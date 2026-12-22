@@ -419,10 +419,13 @@ def palmerah(b,y,st):
             b.labels.append((x,z,h+6,'Monumen Lokomotif'));break
     x,z=A(-14,34)
     if y.spot(x,z,(1,0),1,1): h=b.high(x,z);y.p('Flag pole',x,z,h+6,(.12,12,.12),col=(230,230,230),mat=METAL);y.p('Flag',x+.8,z,h+11.6,(1.5,.5,.04),col=(206,30,40));y.p('Flag',x+.8,z,h+11.1,(1.5,.5,.04),col=(245,245,245))
-def build(b):
-    y=Yard(b);b.halls_s=[]
+def spans(b):
+    """The halls again, measured along the line."""
+    b.halls_s=[]
     for h in b.halls:
         c=[(b.E.line.project(Point(p)),p) for p in list(h.exterior.coords)[:4]];t=[(p[0]-b.E.at(d)[0])*-b.E.at(d)[2][1]+(p[1]-b.E.at(d)[1])*b.E.at(d)[2][0] for d,p in c];b.halls_s.append((min(d for d,_ in c),max(d for d,_ in c),min(t),max(t)))
+def build(b):
+    y=Yard(b);spans(b)
     import rail
     for st in b.R['stations']:
         n=st['name'];big=n in FULL

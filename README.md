@@ -69,14 +69,14 @@ The scripts in `map/builder/sources/` made the route and data files. They are ke
 
 ## Commuter line
 
-`places/commuter-line.rbxlx` is the KRL line from Stasiun Jatake to Stasiun Tanah Abang on its own, at real length. Press Play, walk to a platform and step into a train. **Bring the next train** and **Skip to** save waiting, and **Stations** takes you to any station.
+`places/commuter-line.rbxlx` is the KRL line from Stasiun Jatake to Stasiun Tanah Abang on its own, at real length. Press Play, walk to a platform and step into a train. The trains follow the real timetable (`map/builder/data/timetable.csv`, 201 trains, valid from 1 December 2026), and the panel shows the time, the train number and where it goes. Most trains stop at every station; a few start or end at Serpong and never reach Jatake. **Bring the next train** and **Skip to** save waiting, and **Stations** takes you to any station.
 
 ```powershell
 py map/builder/rail.py --out places/commuter-line.rbxlx
 py map/builder/check_rail.py places/commuter-line.rbxlx
 ```
 
-`rail.py` lays the line, `rail_stations.py` holds the layout of each station, `rail_areas.py` holds landmarks, trees, parking and people around them, and `Trains.client.lua` runs the timetable. Timetable, train length and platform height are at the top of `rail.py`. The check rides the line, measures the space around the tracks and walks from the street to every platform.
+`rail.py` lays the line, `rail_stations.py` holds the layout of each station, `rail_areas.py` holds landmarks, trees, parking and people around them, and `timetable.py` turns the published minutes into seconds and gives each train a platform at Tanah Abang, and `Trains.client.lua` runs the trains. Train length, platform height and the time of day at the start (06:30) are at the top of `rail.py`. `rail_single.py` gives the road maps one station on its own. The check rides the line, measures the space around the tracks and walks from the street to every platform.
 
 ## Credits
 

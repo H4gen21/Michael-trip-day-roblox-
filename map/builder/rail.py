@@ -8,7 +8,7 @@ from shapely.geometry import LineString,Point,Polygon
 from shapely.strtree import STRtree
 from xml.sax.saxutils import escape
 HERE=os.path.dirname(os.path.abspath(__file__));sys.path.insert(0,HERE)
-import rail_stations,rail_areas,terrain,hills
+import rail_stations,rail_areas,timetable,terrain,hills
 import numpy as np
 SPM=1/0.28;K=111320;CX=math.cos(math.radians(6.22))
 PLASTIC,CONCRETE,PEBBLE,GLASS,METAL,NEON,BRICK,GRASS=272,816,864,1568,1088,288,848,1280
@@ -17,9 +17,10 @@ PLAT=1.45    # platform height
 DECK=7.2     # floor of the halls that stand over the tracks: the overhead wire and its supports pass below
 WIRE=5.35
 CAR=20;CARS=10   # length of a car with its coupling, and cars in a train
-HUB=430;HEADWAY=300;DWELL=30;TURN=240;VMAX=80/3.6;ACC=.8  # seconds, metres per second
-LOOK={  # colours and roof shapes. Layout comes from the map data; these looks are guesses until there are photos.
- 'Jatake':dict(wall=(236,234,228),roof=(96,104,108),accent=(60,130,90),canopy='wing',top='wing',floors=3),
+HUB=430;DWELL=40;ACC=.8  # seconds at a stop, metres per second squared. The times come from data/timetable.csv
+CLOCK='06:30'     # time of day in the game when a server starts
+LOOK={  # colours and roof shapes. Layout comes from the map data. From photos or reports: Palmerah, Jatake (brown and white, three floors), Sudimara's low grey roof. The other colours are guesses.
+ 'Jatake':dict(wall=(242,240,234),roof=(112,84,64),accent=(134,92,62),canopy='wing',top='wing',floors=3),
  'Cicayur':dict(wall=(238,234,220),roof=(150,78,58),accent=(230,120,40),canopy='gable',top='gable',floors=1),
  'Cisauk':dict(wall=(240,241,242),roof=(222,226,230),accent=(228,96,38),canopy='arch',top='arch',floors=2),
  'Serpong':dict(wall=(234,232,226),roof=(108,116,124),accent=(40,92,160),canopy='flat',top='flat',floors=2),
@@ -52,7 +53,7 @@ class Path:
 
 class Builder:
     def __init__(s,cx,cy,avoid=None):
-        s.cx,s.cy=cx,cy;s.n=0;s.f={};s.labels=[];s.avoid=avoid
+        s.cx,s.cy=cx,cy;s.n=0;s.prefix="L";s.f={};s.labels=[];s.avoid=avoid;s.sun=True;s.span=None  # span: draw only this stretch of the line, in metres along it
         s.R=json.load(open(HERE+'/data/rail.json',encoding='utf-8'));s.P={k:Path(v) for k,v in s.R['paths'].items()};s.E,s.W=s.P['east5'],s.P['west5']
         s.solid=[];s.gates=[];s.halls=[];s.stations();s.profile();s.shape_land()
     # ---- heights: the track bed follows the land, evened out to slopes a train can climb and level through stations
@@ -62,7 +63,18 @@ class Builder:
         for b in s.R['bridges']:
             d=sorted(s.E.line.project(Point(b[k])) for k in(0,-1))
             if d[1]-d[0]>8 and not any(abs(d[0]-o[0])<25 for o in s.over): s.over.append(d)
-        s.over.sort()
+        s.over.sort();s.grown=[]
+        # the banks of a bridge stand clear of the streets below it, also where they pass at an angle
+        for o in s.over:
+            z=shapely.ops.substring(s.E.line,*o);a,b=o
+            for r in s.R['roads']:
+                l=LineString(r['points'])
+                if r['bridge'] or r['tunnel'] or not l.intersects(z): continue
+                sp=s.E.side((a+b)/2,s.W.line) or 4;x=l.intersection(z).centroid;q=l.intersection(shapely.ops.substring(s.E.line,max(0,o[0]-30),min(s.E.length,o[1]+30)).buffer(abs(sp)+6.5,cap_style='flat')).intersection(x.buffer(40)).buffer(s.width(r)/2+1)
+                band=Polygon([s.E.on(d,t) for d,t in((o[0]-25,min(0,sp)-6),(o[1]+25,min(0,sp)-6),(o[1]+25,max(0,sp)+6),(o[0]-25,max(0,sp)+6))]);q=q.intersection(band)
+                d=[s.E.line.project(Point(p)) for g in parts_of(q,'Polygon') for p in g.exterior.coords]
+                if d and min(d)>o[0]-14 and max(d)<o[1]+14: a,b=min(a,min(d)-.5),max(b,max(d)+.5)
+            if (a,b)!=tuple(o): s.grown.append((*o,o[0]-a,b-o[1]));o[:]=[a,b]
         # a bridge starts and ends at the height of its banks, so valleys do not pull the track down
         for a,b in s.over:
             i,j=max(0,int(a//25)-3),min(n-1,int(b//25)+4);g[i:j+1]=np.linspace(g[i],g[j],j-i+1)
@@ -107,6 +119,7 @@ class Builder:
                     for z in parts_of(g.buffer(e),'Polygon'):
                         for k in np.arange(0,z.exterior.length,30): q=z.exterior.interpolate(k);C.add(q.x,q.y,lv-1.8,4)
         lake=shapely.union_all([g for g,_ in s.lakes]).buffer(4) if s.lakes else Point(0,0)
+        s.underpasses(C)
         for d,h,bridge in sorted(R_,key=lambda r:r[0]):
             sp=s.E.side(d,s.W.line) or 4;yard=any(a-6<=d<=b+6 for a,b in yards);lo,hi=min(0,sp)-6,max(0,sp)+6
             if yard: lo,hi=-62,9 if d>s.E.length-600 else 74
@@ -124,6 +137,7 @@ class Builder:
                 x,y=s.E.on(d,t);far=v is None
                 if far and abs(t-sp/2)>20 and s.E.line.distance(Point(x,y))<abs(t)*.6: continue
                 if (far or abs(t)>12) and lake.contains(Point(x,y)): continue
+                if bridge and s.pits.contains(Point(x,y)) or s.dug.contains(Point(x,y)): continue
                 if not far: level.add((round(x,2),round(y,2)))
                 C.add(x,y,float(terrain.ground(x,y)) if far else v,(1.5 if bridge and abs(t)<20 else 22 if abs(t)<100 else 60) if far else 1)
         # the whole neighbourhood of the two stations that are drawn in full
@@ -139,6 +153,53 @@ class Builder:
         s.slabs=[]
         for a,ha,l0,h0,d,hb,l1,h1 in s.strip: s.slabs.append((a,ha,d,hb,min(l0,l1) if abs(l0-l1)<9 else max(l0,l1),max(h0,h1) if abs(h0-h1)<9 else min(h0,h1)))
         s.flatland=[Polygon([s.E.on(a,lo),s.E.on(a,hi),s.E.on(d,hi),s.E.on(d,lo)]).buffer(1.2) for a,_,d,_,lo,hi in s.slabs];tr=STRtree(s.flatland);i,_=tr.query(n.tri,predicate='within');lv=np.array([all((round(x,2),round(y,2)) in level for x,y in t) for t in n.co]);s.drawn=np.ones(len(n.tri),bool);s.drawn[i]=False;s.drawn|=~lv
+    def underpasses(s,C):
+        """Streets dip under the railway bridges, so that a truck (or a motorbike, on small streets) fits below the deck."""
+        def longer(l,x):
+            # the ramps may run on into the next piece of the same way: take the one that goes straight on
+            c=list(l.coords)
+            for turn in(0,1):
+                c=c[::-1]
+                while LineString(c).length-LineString(c).project(x)<65:
+                    p,q=c[-2],c[-1];best=[]
+                    for o,_,_ in L:
+                        for k in(list(o.coords),list(o.coords)[::-1]):
+                            if math.dist(k[0],q)<.5 and math.dist(k[1],p)>.5 and o.length>1: best.append((abs(angle(math.atan2(k[1][1]-k[0][1],k[1][0]-k[0][0]),math.atan2(q[1]-p[1],q[0]-p[0]))),k))
+                    best=min(best,key=lambda b:b[0],default=(9,))
+                    if best[0]>.9 or len(c)>200: break
+                    c+=best[1][1:]
+            return LineString(c)
+        s.under=[];L=[(LineString(r['points']),s.width(r),r) for r in s.R['roads'] if not r['bridge'] and not r['tunnel']];side=[]
+        def dig(l,w,m,floor,level,name,d0,turns=2):
+            g=lambda d:float(terrain.ground(*l.interpolate(d).coords[0]));dip=lambda d:floor+.08*max(0,abs(d-m)-level)
+            if g(min(max(m,0),l.length))<=floor+.3: return
+            at={max(0,m-level),min(l.length,m+level)}
+            for way in(-1,1):  # the ramp up to where it meets the land
+                d=m+way*level
+                while 0<d<l.length and dip(d)<g(d)-.05: d+=way
+                d=min(max(d,0),l.length);at|={d}|{q for q in(l.project(Point(q)) for q in l.simplify(.7).coords) if min(m,d)<q<max(m,d)}
+                if turns and d in(0,l.length) and g(d)-dip(d)>.4:  # the way ends on another street before it is up again, so that one dips too
+                    e=l.interpolate(d);o=min((o for o in L if o[0].distance(l.interpolate(abs(d-3)))>1),key=lambda o:o[0].distance(e),default=None)
+                    if o and o[0].distance(e)<1: z=longer(o[0],e);todo.append((z,o[1],z.project(e),dip(d),1,name,d0,turns-1))
+            at=sorted(at);at=sorted({q for q in at+[m-level-12,m-level-8,m-level-4,m+level+4,m+level+8,m+level+12] if at[0]<=q<=at[-1]});at=sorted({x+(y-x)*k/max(1,math.ceil((y-x)/8)) for x,y in zip(at,at[1:]) for k in range(math.ceil((y-x)/8)+1)});at=[v for i,v in enumerate(at) if i==0 or v-at[i-1]>1.5]
+            s.under.append((name,d0,floor,w,l,m,max(0,*(g(d)-dip(d) for d in(min(at),max(at))))))
+            for d in at:
+                p,q=l.interpolate(max(0,d-1)),l.interpolate(min(l.length,d+1));n=math.dist((p.x,p.y),(q.x,q.y));u=((q.x-p.x)/n,(q.y-p.y)/n);o=l.interpolate(d);h=min(g(d),dip(d));near=abs(d-m)<level+3
+                for i in(-1,1):
+                    t=(w/2+(.5 if near else 1.2))*i;C.add(o.x-u[1]*t,o.y+u[0]*t,h,1)
+                    if not near: t=(w/2+3+(g(d)-h))*i;side.append((o.x-u[1]*t,o.y+u[0]*t))
+        todo=[]
+        for l,w,r in L:
+            for a,b in s.over:
+                x=l.intersection(shapely.ops.substring(s.E.line,a,b))
+                if x.is_empty: continue
+                x=x.centroid;l=longer(l,x);m=l.project(x);d0=s.E.line.project(x);sp=s.E.side((a+b)/2,s.W.line) or 4;c=l.interpolate(min(l.length,m+1));e=s.E.at(d0)[2];n=math.dist((c.x,c.y),(x.x,x.y)) or 1
+                k=((c.x-x.x)*-e[1]+(c.y-x.y)*e[0])/n;m+=sp/2/(k if abs(k)>.4 else math.copysign(.4,k))  # the middle between both tracks
+                todo.append((l,w,m,s.bed_at(d0)-(4.3 if WAY[r['kind']]>=6 else 3.5),(abs(sp)/2+4)/max(.4,abs(k)),r['name'] or r['kind'],d0))
+        while todo: dig(*todo.pop(0))
+        s.dug=shapely.union_all([shapely.ops.substring(l,max(0,m-25),m+25).buffer(w/2+.2) for _,_,_,w,l,m,_ in s.under]);s.pits=shapely.union_all([shapely.ops.substring(l,m-40,m+40).buffer(w/2+5) for _,_,_,w,l,m,_ in s.under]) if s.under else Point(0,0)
+        for x,y in side:
+            if all(l.distance(Point(x,y))>w/2+1.5 for _,_,_,w,l,*_ in s.under) and s.E.line.distance(Point(x,y))>13: C.add(x,y,float(terrain.ground(x,y)),2)
     def high(s,x,y):
         k=(round(x,1),round(y,1))
         if k not in s.memo: s.memo[k]=float(s.land.height(x,y,lambda a,b:terrain.ground(a,b))[0])
@@ -155,7 +216,7 @@ class Builder:
         for i,(p,q) in enumerate(zip(P,P[1:])): s.beam(f,name,(p[0],p[1],p[2]+up-thick/2),(q[0],q[1],q[2]+up-thick/2),wide,thick,extend=ex if len(P)==2 else ex/2+.1,**k)
     # ---- parts
     def item(s,cls,props,kids=''):
-        s.n+=1;return f'<Item class="{cls}" referent="L{s.n}"><Properties>{props}</Properties>{kids}</Item>'
+        s.n+=1;return f'<Item class="{cls}" referent="{s.prefix}{s.n}"><Properties>{props}</Properties>{kids}</Item>'
     def part(s,f,name,x,y,h,size,u=(1,0),pitch=0,col=(200,200,200),mat=PLASTIC,solid=False,clear=0,shape=1,kids='',roll=0):
         # u is the direction the length points in, pitch tips it up
         n=math.hypot(*u);dx,dz=u[0]/n,-u[1]/n;cp,sp=math.cos(pitch),math.sin(pitch);ex,ey,ez=(dx*cp,sp,dz*cp),(-dx*sp,cp,-dz*sp),(-dz,0,dx)
@@ -180,7 +241,9 @@ class Builder:
     # ---- tracks
     def tracks(s):
         drawn=None;lines=[]
+        if s.span: s.near_=shapely.ops.substring(s.E.line,*s.span).buffer(60,cap_style='flat')
         for l in [s.P[k].line for k in('east5','west5','east6','west6')]+[LineString(c) for c in s.R['sidings']]:
+            if s.span: l=l.intersection(s.near_)
             for q in parts_of(l.difference(drawn) if drawn is not None else l):
                 if q.length>8: lines.append(q)
             b=l.simplify(.05).buffer(.5,quad_segs=2);drawn=b if drawn is None else drawn.union(b)
@@ -197,8 +260,8 @@ class Builder:
         s.allrun=shapely.union_all([p.line.simplify(.1).buffer(1.7,quad_segs=2) for p in s.P.values()]+[LineString(c).buffer(1.7,quad_segs=2) for c in s.R['sidings']]);shapely.prepare(s.allrun)
     def wires(s):
         # portals every 50 m over both tracks, left out where a station hall or a road is in the way
-        E,W=s.E,s.W;d=20;last={};run={'e':[],'w':[]}
-        while d<E.length-5:
+        E,W=s.E,s.W;d=s.span[0] if s.span else 20;last={};run={'e':[],'w':[]}
+        while d<(s.span[1] if s.span else E.length-5):
             sp=(E.side(d,W.line) or 4);lo,hi=min(0,sp)-2.9,max(0,sp)+2.9;p=E.on(d);h=s.bed(*p);u=E.at(d)[2]
             inside=any(a-2<d<b+2 for a,b in s.platspan);road=any(Point(E.on(d,t)).distance(s.crossroads)<3 for t in(lo,hi)) if s.crossroads else False
             clash=inside or any(s.allrun.intersects(Point(E.on(d,t))) for t in(lo,hi))
@@ -219,7 +282,7 @@ class Builder:
 
     # ---- roads, crossings, flyovers and water
     def roads(s):
-        s.cross=[];cr=[];both_=s.E.line
+        s.cross=[];cr=[];both_=s.E.line;ontrack=s.allrun.difference(shapely.union_all([shapely.ops.substring(l,max(0,m-20),m+20).buffer(w/2+1) for _,_,_,w,l,m,_ in s.under]))  # streets stop at the tracks, except below a bridge
         for r in s.R['roads']:
             l=LineString(r['points']);w=s.width(r)
             up=[LineString(b) for b in r['bridge'] if LineString(b).distance(s.E.line)<4];low=[LineString(b) for b in r['tunnel']]
@@ -229,7 +292,7 @@ class Builder:
             if r['kind'] in('service','living_street') and not l.crosses(s.E.line) and min(l.distance(Point(q['at'])) for q in s.R['stations'])>170: continue
             level=any(q.crosses(s.E.line) for q in parts_of(l)) and not any(LineString(b).distance(l)<6 for b in s.R['bridges'])
             for q in parts_of(l):
-                if not level: q=q.difference(s.allrun)
+                if not level: q=q.difference(ontrack)
                 for z in parts_of(q):
                     if z.length<1: continue
                     c=list(z.simplify(.7).coords);main=WAY[r['kind']]>=6
@@ -281,7 +344,12 @@ class Builder:
         for b in s.R['bridges']:
             a,c=b[0],b[-1];L=math.dist(a,c)
             if L<8: continue
-            u=((c[0]-a[0])/L,(c[1]-a[1])/L);h=s.bed(*a);h2=s.bed(*c)
+            u=((c[0]-a[0])/L,(c[1]-a[1])/L);d1,d2=(s.E.line.project(Point(p)) for p in(a,c))
+            for p,q,more,after in s.grown:
+                if abs(min(d1,d2)-p)<25 and abs(max(d1,d2)-q)<25:
+                    if d1>d2: more,after=after,more
+                    a,c=(a[0]-u[0]*more,a[1]-u[1]*more),(c[0]+u[0]*after,c[1]+u[1]*after);L+=more+after
+            h=s.bed(*a);h2=s.bed(*c)
             s.beam('Track','Bridge deck',(*a,h-.35),(*c,h2-.35),4.6,.7,col=(150,150,146),mat=CONCRETE,solid=True,extend=1)
             for k in range(1,round(L/30)):  # piers stand in the river or beside the road below
                 x,y=a[0]+u[0]*L*k/round(L/30),a[1]+u[1]*L*k/round(L/30);g=s.high(x,y)-1;top=h+(h2-h)*k/round(L/30)-.7
@@ -573,8 +641,8 @@ class Builder:
             cs=st['pl'][-1];c=cs[len(cs)//2+2];sta.append('\t{ name = %s, x = %g, y = %g, z = %g, px = %g, py = %g, pz = %g },\n'%(q(st['name']),*X(*s.E.on(st['d']),s.bed(*st['at'])),*X(*s.E.on(c[0],(c[1]+c[2])/2),s.bed(*st['at'])+PLAT+1)))
         gt=''.join('\t{ x = %g, y = %g, z = %g, tx = %g, tz = %g, length = %g, s = %.1f },\n'%(*X(*a,h+1.05),X(*b,0)[0],X(*b,0)[2],w*SPM,d*SPM) for a,b,h,d,w in s.gates)
         lab=''.join('\t{ x = %g, y = %g, z = %g, text = %s },\n'%(*X(x,y,h),q(t)) for x,y,h,t in s.labels)
-        mods['Gates']='return {\n'+gt+'}\n';mods['Labels']='return {\n'+lab+'}\n'
-        main=f'-- {s.R["attribution"]}\nreturn {{\n\tStudsPerMetre = {SPM:.4f}, CarLength = {CAR*SPM:.3f}, Cars = {CARS}, Headway = {HEADWAY}, Dwell = {DWELL}, Turnaround = {TURN}, TopSpeed = {VMAX*SPM:.3f}, Acceleration = {ACC*SPM:.3f},\n\tPlatformHeight = {(PLAT-RAIL)*SPM:.3f},\n\tLines = {{\n'+''.join('\t'+l for l in lines)+'\t},\n\tStations = {\n'+''.join('\t'+l for l in sta)+'\t},\n\tGates = require(script:WaitForChild("Gates")),\n\tLabels = require(script:WaitForChild("Labels")),\n}\n'
+        mods['Timetable']=timetable.lua([st['d'] for st in s.R['stations']],DWELL,ACC);mods['Gates']='return {\n'+gt+'}\n';mods['Labels']='return {\n'+lab+'}\n'
+        main=f'-- {s.R["attribution"]}\nreturn {{\n\tStudsPerMetre = {SPM:.4f}, CarLength = {CAR*SPM:.3f}, Cars = {CARS}, ClockStart = {(int(CLOCK[:2])*60+int(CLOCK[3:]))*60}, MoveSun = {str(s.sun).lower()}, Acceleration = {ACC*SPM:.3f},\n\tPlatformHeight = {(PLAT-RAIL)*SPM:.3f},\n\tLines = {{\n'+''.join('\t'+l for l in lines)+'\t},\n\tStations = {\n'+''.join('\t'+l for l in sta)+'\t},\n\tTimetable = require(script:WaitForChild("Timetable")),\n\tGates = require(script:WaitForChild("Gates")),\n\tLabels = require(script:WaitForChild("Labels")),\n}\n'
         assert max(map(len,mods.values()))<190000
         return main,mods
     def build(s):
