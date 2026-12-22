@@ -385,7 +385,7 @@ def pieces(m,depth=0):
 def along_branch(g,area):  # buildings also line the roads that lead away from the ride
     return any(area>least and not b.is_empty and b.distance(g)<far_ for b,far_,least in zip(branch,(24,13),(50,50)))
 monuments=[((l['at'][0]-cx)*LS,(l['at'][1]-cy)*LS) for l in R.get('landmarks',[]) if l['kind']=='rotunda']
-bs=[];bigs=[];roofs=[];roofid=set()
+bs=[];bigs=[];roofs=[];roofid=set();mosques=[]
 for b in load('building',['height','num_floors','names','measured_height','class']):
     g=shapely.from_wkb(b['geometry']);c=g.centroid;gx,gy=loc(c.x,c.y)
     if near_route.distance(Point(gx,gy))>BUILD_REACH+350 and not along_branch(Point(gx,gy).buffer(20),99): continue
@@ -394,6 +394,7 @@ for b in load('building',['height','num_floors','names','measured_height','class
     d=near_route.distance(translate(real,gx,gy))
     if d>(BUILD_REACH+120 if real.area>800 else (8 if real.area>120 else -12 if ALL else 0)+BUILD_REACH if real.area>60 else BUILD_REACH-(20 if ALL else 8)) and not along_branch(translate(real,gx,gy),real.area): continue
     if any(math.dist((gx,gy),m)<20 for m in monuments): continue
+    if b['class']=='mosque': mosques.append(id(b))
     if real.area>400: bigs.append((translate(real,gx,gy),id(b)))
     if b['class']=='roof' and real.area>90:  # an open roof on columns, such as at a petrol station
         c_=list(real.minimum_rotated_rectangle.exterior.coords);u_,v_=(c_[0],c_[1]),(c_[1],c_[2]);u_,v_=(u_,v_) if math.dist(*u_)>math.dist(*v_) else (v_,u_)
@@ -433,6 +434,7 @@ st=lambda k,v,t='string':f'<{t} name="{k}">{escape(str(v))}</{t}>'
 AT=None  # set while drawing something made of several parts, so that all of it is lifted by the same height
 def part(*t): return (*t,*(1,'Part','')[len(t)-11:],AT)
 def part_xml(name,X,Y,Z,sx,sy,sz,r,col,mat,collide,shape=1,cls='Part',extra=''):
+    assert max(sx,sy,sz)<=2048,('Studio cuts parts to 2048 studs',name,sx,sy,sz)
     m=''.join(f'<R{i}{j}>{r[i][j]:.5g}</R{i}{j}>' for i in range(3) for j in range(3))
     c=0xFF000000|col[0]<<16|col[1]<<8|col[2];b=lambda v:'true' if v else 'false'
     return item(cls,st('Name',name)+f'<CoordinateFrame name="CFrame"><X>{X:.3f}</X><Y>{Y:.3f}</Y><Z>{Z:.3f}</Z>{m}</CoordinateFrame><Vector3 name="size"><X>{sx:.3f}</X><Y>{sy:.3f}</Y><Z>{sz:.3f}</Z></Vector3><Color3uint8 name="Color3uint8">{c}</Color3uint8>'
@@ -520,6 +522,13 @@ labels=[]
 # ---- the land: a net of triangles through the roads, with river beds and underpasses cut into a copy of it
 far=lambda x,y:terrain.ground(np.asarray(x)/LS+cx,np.asarray(y)/LS+cy)
 zone=shapely.union_all([near_route.buffer(ROAD_REACH+85,quad_segs=4)]+[b.buffer(45,quad_segs=2) for b in branch]);C0=hills.Corners();rows=[]
+# the station at the end or the start of a ride: hall, platforms, footbridge and tracks, from the commuter line
+STOP=None;where_='Palmerah' if WHOLE else 'Cisauk' if a.section=='cisauk' else None
+if where_ and LS==1:
+    import rail_single;STOP=rail_single.station(where_,cx,cy);STOP['ground']=translate(STOP['ground'],-cx,-cy);zone=zone.union(STOP['ground'].buffer(60))
+    for x,y,h in STOP['corners']: C0.add(float(x)-cx,float(y)-cy,float(h))
+    yard_=STOP['ground'];shapely.prepare(yard_)
+    placed=[p for p in placed if not yard_.intersects(shapely.affinity.translate(shapely.affinity.rotate(shapely.box(-p[2]/2,-p[3]/2,p[2]/2,p[3]/2),p[4],origin=(0,0),use_radians=True),p[0],p[1]))]
 for l,o_ in [(l,14) for l in lines_]+[(l,8) for _,l in cuts]:
     n=int(l.length//65)+1
     for k in range(n+1):
@@ -683,10 +692,12 @@ def footprint(x,y):  # the blocks of the real building around this spot
     return g and [p for p in placed if owner.get(p[:2])==g[1]]
 MARK=landmarks.World(STREET,street.turn,high,paved,placed,allr,lines_[:1]+[r['rl'] for r in rides])
 landmarks.build(MARK,json.load(open(HERE+'/data/places.json',encoding='utf-8')),roofs,[{**l,'x':wanted(*l['at'])[0],'y':wanted(*l['at'])[1]} for l in R.get('landmarks',[])],footprint,clear,wanted)
-folders['Landmarks']=MARK.parts;keepout=MARK.keepout;print('landmarks',len(MARK.parts),'parts',MARK.notes)
+for i in mosques: landmarks.mosque(MARK,[p for p in placed if owner.get(p[:2])==i])
+folders['Landmarks']=MARK.parts;keepout=MARK.keepout+([STOP['ground'].buffer(1.5)] if STOP else []);print('landmarks',len(MARK.parts),'parts',MARK.notes)
 for l in R.get('landmarks',[]):
     x,y=wanted(*l['at'])
     if near_route.distance(Point(x,y))<60: labels.append((x*SPM,25*SPM,-y*SPM,l['name'],False))
+if STOP: labels+=[((x-cx)*SPM,16*SPM,-(y-cy)*SPM,t,False) for x,y,_,t in STOP['labels'][:1]]
 covered=shapely.union_all(keepout) if keepout else Point(0,0).buffer(0);shapely.prepare(covered)
 isroof=lambda p:owner.get(p[:2]) in roofid
 placed=[p for p in placed if id(p) not in MARK.gone and not (isroof(p) and covered.contains(Point(p[:2])))]
@@ -843,7 +854,7 @@ for k,v in folders.items():
     folders[k]=[part_xml(*t) for t in o]
 sp_=P[0][0]-d[1]/n*24,P[0][1]+d[0]/n*24;spawn=list(spawn[:-1]);spawn[2]+=float(high(sp_[0]/SPM,-sp_[1]/SPM)[0])*SPM;spawn=part_xml(*spawn)
 # everything loads around the player and unloads again behind them, to spare memory; the bike waits for its ground
-kids=''.join(item('Folder',st('Name',k),''.join(v)) for k,v in folders.items())+spawn
+kids=''.join(item('Folder',st('Name',k),''.join(v)) for k,v in folders.items())+(item('Folder',st('Name','Station'),''.join(item('Folder',st('Name',k),''.join(v)) for k,v in STOP['folders'].items())) if STOP else '')+spawn
 xml='<roblox version="4">'+item('Workspace',st('Name','Workspace')+st('StreamingEnabled','true','bool')+st('StreamingMinRadius',400,'int')+st('StreamingTargetRadius',900,'int')+st('StreamOutBehavior',2,'token')+st('FallenPartsDestroyHeight',-200,'float'),kids)\
  +item('Lighting',st('Name','Lighting')+st('TimeOfDay','07:00:00')+st('Brightness',2,'float'),item('Atmosphere',st('Name','Haze')+st('Density',.36,'float')+st('Offset',.1,'float')+st('Haze',1.8,'float')+st('Glare',.1,'float')+'<Color3 name="Color"><R>0.78</R><G>0.8</G><B>0.82</B></Color3><Color3 name="Decay"><R>0.55</R><G>0.57</G><B>0.6</B></Color3>'))\
  +item('ReplicatedStorage',st('Name','ReplicatedStorage'),script('ModuleScript','RouteData',data,''.join(script('ModuleScript',k,v) for k,v in mods.items())))\

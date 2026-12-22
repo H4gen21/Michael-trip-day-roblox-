@@ -97,9 +97,11 @@ local unstick = make("TextButton", UDim2.new(0.5, 65, 0, 68), UDim2.new(0, 120, 
 unstick.Text = "Back to road (R)"
 local change = make("TextButton", UDim2.new(0.5, 0, 0, 104), UDim2.new(0, 360, 0, 30), 14)
 change.Visible = #rides > 1
+change.TextTruncate = Enum.TextTruncate.AtEnd
 local skip = make("TextButton", UDim2.new(0.5, 0, 0, #rides > 1 and 140 or 104), UDim2.new(0, 250, 0, 30), 14)
 local function showButtons()
 	change.Text = "Ride: " .. rides[chosen].name .. "  (tap to change)"
+	change.Size = UDim2.new(0, math.clamp(#change.Text * 8 + 24, 360, 640), 0, 30)
 	skip.Visible = #sections > 1
 end
 showButtons()
@@ -108,6 +110,7 @@ local seat, root, lv, ao
 local speed, yaw, lean, pitch = 0, 0, 0, 0
 local startedAt, finishedIn
 local skipped = false
+local rescuedAt = -10
 
 local function yawOf(cf)
 	local look = cf.LookVector
@@ -224,6 +227,15 @@ RunService.Heartbeat:Connect(function(dt)
 		local v, p = root.AssemblyLinearVelocity, root.Position
 		root.Parent:PivotTo(CFrame.new(p.X, ground.Position.Y + 2.4, p.Z) * CFrame.Angles(0, yaw, 0))
 		root.AssemblyLinearVelocity = Vector3.new(v.X, 0, v.Z)
+	end
+	-- Fallen through or off the map: back onto the road at the same spot, with the ride still running.
+	if not ground and os.clock() - rescuedAt > 2 then
+		local _, _, _, _, _, roadY = locate(root.Position)
+		if root.Position.Y < roadY - 45 then
+			rescuedAt = os.clock()
+			backToRoad()
+			return
+		end
 	end
 	local throttle, steer = seat.ThrottleFloat, seat.SteerFloat
 	local look = Vector3.new(-math.sin(yaw), 0, -math.cos(yaw))

@@ -216,6 +216,16 @@ def anggrek_gate(w,x,y):
     p=r.interpolate(s-10);q=r.interpolate(s-9);k=Kit(w,p.x,p.y,p.x-q.x,p.y-q.y);x_,y_=w.spot(*k.at(-7,0),1.8);g=Kit(w,x_,y_,p.x-x_,p.y-y_)
     g.box('Guard post',0,0,0,2.6,2.8,2.4,WHITE,CONC);g.box('Guard post window',0,1,.05,2,1.1,2.5,GLASS,SMOOTH,False);g.box('Guard post roof',0,2.8,0,3.6,.35,3.4,(90,94,98),CONC);g.sign(0,3.75,1.6,6,1.1,'BINUS UNIVERSITY',(255,255,255),(0,110,180))
     w.keepout.append(Point(x_,y_).buffer(4))
+def mosque(w,blocks):
+    # a dome over the largest block and one minaret; real outline, the look is a guess
+    if not blocks: return
+    x,y,l1,l2,an,h,_=max(blocks,key=lambda p:p[2]*p[3]);small=min(l1,l2)
+    for p in blocks: w.colour[(p[0],p[1])]=((236,238,228),816,None)
+    v=w.road(x,y);k=Kit(w,x,y,math.cos(an),math.sin(an));tone=[(40,130,84),(204,166,60),(60,140,150),(210,214,214)][int(abs(x)+abs(y))%4];d=max(3,min(small*.55,12))
+    k.pillar('Dome ring',0,h,0,d*.16,d*1.05,WHITE,CONC);k.ball('Dome',0,h+d*.3,0,d,tone);k.pillar('Dome tip',0,h+d*.78,0,1.2,.15,(204,166,60),SMOOTH,False)
+    r,o=max(((a*(l2/2+1),b*(l1/2+1)) for a in(-1,1) for b in(-1,1)),key=lambda q:-Point(k.at(*q)).distance(v))
+    if w.paved.intersects(Point(k.at(r,o)).buffer(1)): r,o=r*.8,o*.8
+    t=h+7+d*.4;k.pillar('Minaret',r,0,o,t,1.7,WHITE,CONC);k.pillar('Minaret balcony',r,t-2.6,o,.4,2.6,tone);k.ball('Minaret dome',r,t+.3,o,2,tone)
 # name, spot in the building, wall colour, glass colour, letters
 BUILDINGS=[('SUMMARECON MALL SERPONG',99,-71,WHITE,None,(200,30,36),mall_sms),('Mall @ Alam Sutera',2882,1987,(196,192,184),None,(255,255,255),mall_alsut),('BINUS UNIVERSITY',2406,1796,(232,234,236),(44,92,140),(0,110,180),binus_alsut),
  ('BINUS UNIVERSITY',17137,4286,(224,226,226),(54,104,150),(0,110,180),binus_anggrek),('BINUS UNIVERSITY',17044,4238,(214,208,192),(54,104,150),(0,110,180),None),('RS EMC ALAM SUTERA',2626,-555,WHITE,(86,132,150),(0,120,110),hospital),
