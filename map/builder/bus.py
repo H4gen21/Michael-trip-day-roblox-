@@ -95,7 +95,7 @@ class Bus(rail.Builder):
         # corners on a grid wherever those are too few, so that no triangle is so long that it is left out
         wide=s.path_zone.buffer(100);shapely.prepare(wide);x0,y0,x1,y1=wide.bounds;X,Y=(v.ravel() for v in np.meshgrid(np.arange(x0,x1,70),np.arange(y0,y1,70)));q=shapely.points(X,Y);m=shapely.contains(wide,q)&~shapely.intersects(near,q)&(shapely.distance(s.axis,q)>80)
         for x,y,h in zip(X[m],Y[m],terrain.ground(X[m],Y[m])): C.add(x,y,float(h),75)
-        old=shapely.union_all(s.flatland) if s.flatland else Point(0,0);shapely.prepare(old);zone0=s.zone
+        old=shapely.union_all(s.flatland).buffer(-.45) if s.flatland else Point(0,0);shapely.prepare(old);zone0=s.zone
         s.zone=zone0.union(s.path_zone);s.land=hills.Net(list(s.corners)+C.p,s.zone);s.memo={};n=s.land
         e=np.linalg.norm(n.co-np.roll(n.co,1,axis=1),axis=2).max(axis=1);ok=(e<330)&(shapely.area(n.tri)/e>.3);n.tri,n.co,n.h=n.tri[ok],n.co[ok],n.h[ok];n.tree=STRtree(n.tri)
         # the station yard is drawn as slabs, so the triangles on top of it are left out
