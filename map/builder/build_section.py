@@ -87,7 +87,41 @@ SW=1.6;tar=shapely.unary_union([g.buffer(w/2) for w,g,_ in allr]);walks=[]
 for w,_,g in fr_+br_:
     o=g.offset_curve(w/2+.1+SW/2).difference(tar.buffer(SW/2-.05)) if g.length>3 else LineString()
     walks+=[q for q in getattr(o,'geoms',[o]) if q.geom_type=='LineString' and q.length>1.5]
-paved=shapely.unary_union([g.buffer(w/2+.8) for w,g,_ in allr]+[g.buffer(w/2+2.2) for w,g,_ in roads]);shapely.prepare(paved)
+# median of a divided road: the gap between the two directions is paved over, with a concrete divider
+# down the middle that opens at the lights, at crossing streets and at U-turn gaps
+def at(runs_,q): return min(runs_,key=lambda r:r[2].distance(q))
+med=[];cur=[];s=0
+while bl.length and s<=rl.length:
+    p=rl.interpolate(s);p1,p2=rl.interpolate(max(s-1,0)),rl.interpolate(min(s+1,rl.length));tx,ty=p2.x-p1.x,p2.y-p1.y;tn=math.hypot(tx,ty) or 1
+    rx,ry=ty/tn,-tx/tn  # to the right of travel, where the other direction runs in Indonesia
+    hit=LineString([(p.x,p.y),(p.x+rx*45,p.y+ry*45)]).intersection(bl);ok=False
+    if not hit.is_empty:
+        b=min((h for h in getattr(hit,'geoms',[hit]) if h.geom_type=='Point'),key=p.distance,default=None)
+    if not hit.is_empty and b is not None:
+        d=p.distance(b);fw,bw=at(fr_,p),at(br_,b);gap=d-(fw[0]+bw[0])/2
+        sb=bl.project(b);b1,b2=bl.interpolate(max(sb-1,0)),bl.interpolate(min(sb+1,bl.length))
+        ok=not fw[1] and .6<gap<30 and (b2.x-b1.x)*tx+(b2.y-b1.y)*ty<-.85*tn*b1.distance(b2)  # running the other way
+    if ok: o=fw[0]/2+gap/2;cur.append((p.x+rx*o,p.y+ry*o,gap+2))  # middle of the gap; 1 m under each road edge
+    elif cur: med.append(cur);cur=[]
+    s+=4
+if cur: med.append(cur)
+med=[m for m in med if len(m)>1]
+mline=shapely.unary_union([LineString([q[:2] for q in m]) for m in med])
+# openings: anything that crosses the median, such as a side street or a U-turn link, and every junction with lights
+holes=[q.buffer(8) for j in junc for q in j]  # the divider ends about where traffic stops for the light
+for sg in load('segment',['class']) if med else []:
+    g=LineString([loc(*p) for p in shapely.from_wkb(sg['geometry']).coords])
+    if not g.intersects(mline): continue
+    for x_ in getattr(g.intersection(mline),'geoms',[g.intersection(mline)]):
+        if x_.geom_type!='Point': continue
+        sm,sg_=mline.project(x_),g.project(x_)
+        a1,a2=mline.interpolate(sm-1),mline.interpolate(sm+1);c1,c2=g.interpolate(max(sg_-1,0)),g.interpolate(min(sg_+1,g.length))
+        cosang=abs((a2.x-a1.x)*(c2.x-c1.x)+(a2.y-a1.y)*(c2.y-c1.y))/((a1.distance(a2) or 1)*(c1.distance(c2) or 1))
+        if cosang<.87: holes.append(x_.buffer(WIDTH.get(sg['class'],4)/2+3))  # crosses at more than 30 degrees
+holes=shapely.unary_union(holes) if holes else Point(0,0).buffer(0)
+divider=mline.difference(holes) if med else LineString()
+mfill=shapely.unary_union([LineString([q[:2] for q in m]).buffer(max(q[2] for q in m)/2,cap_style='flat') for m in med]) if med else Point(0,0).buffer(0)
+paved=shapely.unary_union([g.buffer(w/2+.8) for w,g,_ in allr]+[g.buffer(w/2+2.2) for w,g,_ in roads]+[mfill]);shapely.prepare(paved)
 # buildings: life-size footprints at the scaled position, nearest to the route first
 def pieces(m,depth=0):
     # one block per simple outline; L and U shapes are cut in half until blocks fit them
@@ -146,6 +180,25 @@ def road(w,g,main):
         f.append(part('Road',(x+u)/2,top/2,(z+v)/2,L,top,ws,yaw(u-x,v-z),col,272,False))
     for x,z in P: f.append(part('Joint',x,top/2,z,top,ws,ws,FLAT,col,272,False,2))
 for r in allr: road(*r)
+# median: long pieces of tarmac just under the road top, cut where the median bends or widens
+for m in med:
+    i=0
+    while i<len(m)-1:
+        k=i+1
+        while k+1<len(m):
+            ch=LineString([m[i][:2],m[k+1][:2]])
+            if any(ch.distance(Point(q[:2]))>.3 for q in m[i+1:k+1]) or max(q[2] for q in m[i:k+2])-min(q[2] for q in m[i:k+2])>1: break
+            k+=1
+        (x,z),(u,v)=[(q[0]*SPM,-q[1]*SPM) for q in (m[i],m[k])];L=math.dist((x,z),(u,v))
+        if L>.1: folders['Roads'].append(part('Median',(x+u)/2,.05,(z+v)/2,L+.6,.1,max(q[2] for q in m[i:k+1])*SPM,yaw(u-x,v-z),(62,63,68),272,False))
+        i=k
+DH,DW=.8*SPM,.5*SPM
+for q in getattr(divider,'geoms',[divider]):
+    if q.geom_type!='LineString' or q.length<2: continue
+    Q=pts(q,.15)
+    for (x,z),(u,v) in zip(Q,Q[1:]):
+        L=math.dist((x,z),(u,v))
+        if L>.1: folders['Roads'].append(part('Divider',(x+u)/2,DH/2,(z+v)/2,L+DW*.5,DH,DW,yaw(u-x,v-z),(196,196,190),816,True))
 for g in walks:
     P=pts(g,.2)
     for (x,z),(u,v) in zip(P,P[1:]):
@@ -251,5 +304,5 @@ xml='<roblox version="4">'+item('Workspace',st('Name','Workspace')+st('Streaming
  +item('ReplicatedStorage',st('Name','ReplicatedStorage'),script('ModuleScript','RouteData',data))\
  +item('ServerScriptService',st('Name','ServerScriptService'),script('Script','BikeServer',rd('server/BikeServer.server.lua')))\
  +item('StarterPlayer',st('Name','StarterPlayer'),item('StarterPlayerScripts',st('Name','StarterPlayerScripts'),script('LocalScript','BikeClient',rd('client/BikeClient.client.lua'))+script('LocalScript','Traffic',rd('client/Traffic.client.lua'))))+'</roblox>'
-open(a.out,'w',encoding='utf-8').write(xml)
-print(f'scale {LS}: route {RP.length/SPM:.0f} m, main {len(roads)}, side streets {len(sideok)}, buildings {len(placed)}, parts',{k:len(v) for k,v in folders.items()},f'{len(xml)/1e6:.1f} MB')
+open(a.out,'w',encoding='utf-8',newline='\n').write(xml)
+print('median',len(med),'runs',round(mline.length),'m, divider',round(divider.length),'m');print(f'scale {LS}: route {RP.length/SPM:.0f} m, main {len(roads)}, side streets {len(sideok)}, buildings {len(placed)}, parts',{k:len(v) for k,v in folders.items()},f'{len(xml)/1e6:.1f} MB')
