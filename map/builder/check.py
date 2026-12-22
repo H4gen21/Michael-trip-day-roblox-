@@ -18,8 +18,11 @@ for i in root.iter('Item'):
     nm=P(i,'Name').text;c=int(P(i,'Color3uint8').text);col='#%06x'%(c&0xffffff)
     if nm=='Joint':ax.add_patch(plt.Circle((g('X'),g('Z')),sz[1]/2,color=col,lw=0));continue
     q=[(g('X')+r[0][0]*a*sz[0]/2+r[0][2]*b*sz[2]/2,g('Z')+r[2][0]*a*sz[0]/2+r[2][2]*b*sz[2]/2) for a,b in((1,1),(1,-1),(-1,-1),(-1,1))]
+    up=abs(r[1][0])>.9;tall=sz[0] if up else sz[1]
+    if up: q=list(Point(g('X'),g('Z')).buffer(sz[1]/2,quad_segs=4).exterior.coords)
     if nm!='Ground':ax.add_patch(MP(q,color=col,lw=0))
-    if P(i,'CanCollide').text=='true' and nm not in('Ground','Start','Gate beam'):B.append(Polygon(q));BN.append(nm);DV+=[Polygon(q)] if nm=='Divider' else []
+    if P(i,'CanCollide').text=='true' and nm not in('Ground','Start') and g('Y')-tall/2<12:  # higher things pass over the rider
+        B.append(Polygon(q));BN.append(nm);DV+=[Polygon(q)] if nm=='Divider' else []
 print('bad parts',bad,'solid',len(B));T=shapely.STRtree(B)
 src={P(i,'Name').text:P(i,'Source').text for i in root.iter('Item') if i.get('class').endswith('Script')}
 L=lupa.LuaRuntime();L.execute(r'''

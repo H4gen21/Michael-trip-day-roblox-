@@ -240,14 +240,16 @@ def pieces(m,depth=0):
     o=[]
     for h in shapely.ops.split(m,shapely.affinity.scale(LineString([m1,m2]),1.2,1.2)).geoms: o+=pieces(h,depth+1)
     return o
+monuments=[((l['at'][0]-cx)*LS,(l['at'][1]-cy)*LS) for l in R.get('landmarks',[]) if l['kind']=='rotunda']
 bs=[]
 for b in load('building',['height','num_floors','names','measured_height']):
     g=shapely.from_wkb(b['geometry']);c=g.centroid;gx,gy=loc(c.x,c.y)
-    if near_route.distance(Point(gx,gy))>BUILD_REACH+250: continue
+    if near_route.distance(Point(gx,gy))>BUILD_REACH+350: continue
     real=shapely.make_valid(shapely.transform(g,lambda q:(q-[c.x,c.y])*[K*CX,K]))
     # measured from the wall, so a mall counts as near even though its middle is far; big ones show from further away
     d=near_route.distance(translate(real,gx,gy))
-    if d>(BUILD_REACH+35 if real.area>800 else BUILD_REACH-8): continue
+    if d>(BUILD_REACH+120 if real.area>800 else BUILD_REACH+(20 if ALL else 0) if real.area>60 else BUILD_REACH+(5 if ALL else -8)): continue
+    if any(math.dist((gx,gy),m)<20 for m in monuments): continue
     ps=sorted((q for o in getattr(real,'geoms',[real]) if o.geom_type=='Polygon' for q in pieces(o)),key=lambda q:-q.area)
     hh=b['height'] or (b['num_floors'] and b['num_floors']*3.5) or b['measured_height'] or random.choice([4,4,7,7,10])
     for i,m in enumerate(ps):
@@ -350,11 +352,72 @@ while x<Mx:
         if wide.intersects(shapely.box(x,z,x+T_,z+T_)): folders['Ground'].append(part('Ground',x+T_/2,-10,z+T_/2,T_,20,T_,((1,0,0),(0,1,0),(0,0,1)),(118,140,98),272,True))
         z+=T_
     x+=T_
+# water lies flat on the ground; bridges get a railing where the ride crosses a river
+X_=json.load(open(HERE+'/data/extras.json',encoding='utf-8'));I3=((1,0,0),(0,1,0),(0,0,1));mv=lambda p:((p[0]-cx)*LS,(p[1]-cy)*LS);folders['Water']=[];wet=[]
+def box(f,name,p,q,wide_,y,high,col,mat,solid_,extend=0):
+    (x,z),(u,v)=(p[0]*SPM,-p[1]*SPM),(q[0]*SPM,-q[1]*SPM);L=math.dist((x,z),(u,v))
+    if L>.1: folders[f].append(part(name,(x+u)/2,y*SPM,(z+v)/2,L+extend*SPM,high*SPM,wide_*SPM,yaw(u-x,v-z),col,mat,solid_))
+BLUE=(74,104,98)
+for rv in X_['rivers']:
+    last=None
+    for x0,y0,x1,y1,w in rv['pieces']:
+        p,q=mv((x0,y0)),mv((x1,y1))
+        if corr.distance(LineString([p,q]))>250: continue
+        box('Water','River',p,q,w,.007,.014,BLUE,272,False)
+        folders['Water'].append(part('River bend',q[0]*SPM,.007*SPM,-q[1]*SPM,.014*SPM,w*SPM,w*SPM,FLAT,BLUE,272,False,2))
+        wet.append((w,LineString([p,q])))
+        if rv['name'] and rl.distance(LineString([p,q]))<1 and last!=rv['name']: m=LineString([p,q]).centroid;labels.append((m.x*SPM,16,-m.y*SPM,rv['name'],True));last=rv['name']
+for pd in X_['ponds']:
+    g=shapely.Polygon([mv(p) for p in pd])
+    if near_route.distance(g)>90: continue
+    x0,y0,x1,y1=g.bounds;y=y0
+    while y<y1:
+        for q in getattr(g.intersection(LineString([(x0-1,y+2),(x1+1,y+2)])),'geoms',[g.intersection(LineString([(x0-1,y+2),(x1+1,y+2)]))]):
+            if q.geom_type=='LineString' and q.length>1: c=q.coords;box('Water','Pond',c[0],c[-1],4,.007,.014,BLUE,272,False)
+        y+=4
+bigwet=shapely.union_all([g.buffer(w/2+3,cap_style='flat') for w,g in wet if w>=8]) if wet else Point(0,0).buffer(0)
+open_=shapely.union_all([g.buffer(w/2+1) for w,g,_ in sideok if g.distance(bigwet)<5]+[l.buffer(3) for l in (rl,bl)]) if not bigwet.is_empty else bigwet
+for w,_,g in fr_+br_:
+    if g.length<3 or g.distance(bigwet)>20: continue
+    q=g.offset_curve(w/2+2.1).intersection(bigwet).difference(open_)
+    for h in getattr(q,'geoms',[q]):
+        if h.geom_type!='LineString' or h.length<4: continue
+        c=list(h.simplify(.3).coords)
+        for a_,b_ in zip(c,c[1:]): box('Roads','Railing',a_,b_,.25,.5,1,(150,152,156),816,True,.2)
+# footbridges and toll roads that pass over the route
+folders['Overhead']=[];overs=0;clear=shapely.union_all([g.buffer(w/2+.4) for w,g,_ in allr if g.distance(near_route)<60]);shapely.prepare(clear)
+for fb in X_['footbridges']:
+    l=LineString([mv(p) for p in fb])
+    if rl.distance(l)>1: continue
+    c=[l.coords[0],l.coords[-1]];n=l.length;ux,uy=(c[1][0]-c[0][0])/n,(c[1][1]-c[0][1])/n
+    c=[(c[0][0]-ux*2,c[0][1]-uy*2),(c[1][0]+ux*2,c[1][1]+uy*2)];overs+=1
+    box('Overhead','Footbridge',*c,2.4,5.6,.4,(176,178,180),816,True)
+    for sd in(-1.15,1.15): box('Overhead','Footbridge rail',(c[0][0]-uy*sd,c[0][1]+ux*sd),(c[1][0]-uy*sd,c[1][1]+ux*sd),.1,6.4,1.2,(66,120,170),272,False)
+    for e in c:
+        if not clear.intersects(Point(e).buffer(.4)): folders['Overhead'].append(part('Footbridge post',e[0]*SPM,2.7*SPM,-e[1]*SPM,.6*SPM,5.4*SPM,.6*SPM,I3,(150,152,156),816,True))
+for ov in X_['overpasses']:
+    l=LineString([mv(p) for p in ov['points']])
+    if rl.distance(l)>1: continue
+    c=list(l.coords);overs+=1
+    for a_,b_ in zip(c,c[1:]):
+        box('Overhead','Toll road',a_,b_,12,7.6,1.4,(158,158,154),816,True,.6)
+    for k in range(int(l.length//30)+1):
+        p=l.interpolate(k*30)
+        if not clear.intersects(p.buffer(1.4)): folders['Overhead'].append(part('Toll road pillar',p.x*SPM,3.45*SPM,-p.y*SPM,6.9*SPM,2.2*SPM,2.2*SPM,FLAT,(158,158,154),816,True,2))
+print('overhead',overs,'river pieces',len(wet))
 # landmarks: simple stand-ins until they are modelled
 folders['Landmarks']=[]
 for l in R.get('landmarks',[]):
     lx,ly=(l['at'][0]-cx)*LS,(l['at'][1]-cy)*LS
-    if near_route.distance(Point(lx,ly))>60 or l['kind']!='clock_tower': continue
+    if near_route.distance(Point(lx,ly))>60: continue
+    if l['kind']=='rotunda':  # a round base, a ring of columns and a dome
+        X,Z=lx*SPM,-ly*SPM;f=folders['Landmarks'];STONE=(226,220,204)
+        f.append(part('Rotunda base',X,.5*SPM,Z,1*SPM,18*SPM,18*SPM,FLAT,STONE,816,True,2))
+        for k in range(8): f.append(part('Rotunda column',X+math.cos(k*math.pi/4)*6*SPM,5*SPM,Z+math.sin(k*math.pi/4)*6*SPM,8*SPM,1*SPM,1*SPM,FLAT,STONE,816,True,2))
+        f.append(part('Rotunda ring',X,9.5*SPM,Z,1*SPM,14.5*SPM,14.5*SPM,FLAT,STONE,816,True,2))
+        f.append(part('Rotunda dome',X,10*SPM,Z,12*SPM,12*SPM,12*SPM,I3,(150,170,160),816,True,0))
+        labels.append((X,18*SPM,Z,l['name'],False));continue
+    if l['kind']!='clock_tower': continue
     X,Z=lx*SPM,-ly*SPM;I=((1,0,0),(0,1,0),(0,0,1));f=folders['Landmarks'];H=70
     f.append(part('Clock tower base',X,2,Z,4,26,26,FLAT,(190,186,176),816,True,2))
     f.append(part('Clock tower',X,H/2,Z,9,H,9,I,(232,224,206),816,True))
