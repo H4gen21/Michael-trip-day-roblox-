@@ -1,0 +1,154 @@
+"""Street detail that the player's own computer draws near the rider: trees, palms, lamp posts, poles with cables,
+kerbs, shop fronts, windows, roofs and signs. This file only decides what stands where; the shapes are in
+src/client/Street.client.lua. The look of each stretch follows public street photos (KartaView, mostly 2020);
+the exact spot of a single tree or pole is not real. Shop names and their places come from Overture Maps."""
+import json,math,os,random
+import numpy as np,shapely
+from shapely.geometry import LineString,Point
+from shapely.strtree import STRtree
+SPM=1/.28;CELL=250
+# per stretch: up to which km, tree at the side and its spacing in metres, tree on the median, lamp posts, power poles, striped kerb, stalls
+S_=lambda to,tree=None,every=0,mid=None,mevery=0,lamp=0,pole=0,kerb=False,stall=0,shop=.45:dict(to=to,tree=tree,every=every,mid=mid,mevery=mevery,lamp=lamp,pole=pole,kerb=kerb,stall=stall,shop=shop)
+LOOK={'main':[S_(1.9,'T',15,'T',14,40),S_(3.9,'T',26,'T',22,40),S_(6.2,'T',30,'T',30,40,40),S_(9.3,'P',10,'P',11,36),S_(10.5,'T',20,'T',16,36),
+  S_(13.2,'T',24,'T',12,40,shop=.8),S_(15.3,'T',55,None,0,0,34,stall=70,shop=.8),S_(23.4,'T',70,None,0,0,30,True,60,.85),S_(99,'T',30,'T',30,0,36,True,90,.8)],
+ 'cisauk':[S_(4.6,'T',15,'T',15,36),S_(5.2,'P',11,'P',11,36),S_(10.6,'T',16,'T',18,36),S_(99,'T',35,None,0,0,32,stall=60,shop=.8)],
+ 'palmerah':[S_(99,'T',17,'T',24,0,34,True,60,.85)],'alsut':[S_(99,'T',13,'T',14,40)],'alsut2':[S_(99,'T',16,'T',18,40)],'shortcut':[S_(99,'T',70,None,0,0,34,shop=.6)]}
+BRAND=[('indomaret',(0,84,166),(255,221,0)),('alfamart',(206,17,38),(255,240,240)),('alfamidi',(206,17,38),(255,221,0)),('kfc',(196,18,48),(255,255,255)),("mcdonald",(190,20,25),(255,199,44)),
+ ('bca',(0,94,170),(255,255,255)),('mandiri',(0,48,107),(255,184,28)),('bri',(0,82,156),(255,255,255)),('bni',(0,106,113),(255,130,60)),('honda',(200,16,46),(255,255,255)),('ahass',(200,16,46),(255,255,255)),
+ ('yamaha',(20,40,140),(255,255,255)),('starbucks',(0,98,65),(255,255,255)),('pizza hut',(200,16,46),(255,255,255)),('burger king',(190,60,20),(255,240,210)),('kimia farma',(0,70,140),(255,150,40)),('apotek',(0,120,80),(255,255,255)),
+ ('janji jiwa',(30,30,30),(255,255,255)),('kopi kenangan',(170,30,40),(255,255,255)),('hokben',(200,16,46),(255,215,0)),('solaria',(200,90,20),(255,255,255)),('jne',(20,40,110),(255,255,255)),('j&t',(210,20,30),(255,255,255))]
+KIND={'food':[(176,42,34),(224,150,30),(36,96,60),(60,44,36)],'shop':[(26,86,156),(196,40,48),(240,190,40),(40,120,90)],'motor':[(30,34,44),(190,30,36),(24,70,150)],'money':[(20,70,140),(0,100,90)],'service':[(60,70,90),(110,50,110),(20,110,130)],'public':[(30,90,70),(60,70,80)]}
+def colours(name,kind,rnd):
+    n=name.lower()
+    for k,b,t in BRAND:
+        if n==k or n.startswith(k+' ') or (' '+k+' ') in ' '+n+' ' or (len(k)>5 and k in n): return b,t
+    b=rnd.choice(KIND.get(kind,KIND['service']));return b,((30,30,30) if sum(b)>430 else (255,255,255))
+rgb=lambda c:'%02x%02x%02x'%c
+def turn(dx,dy): return math.atan2(-dx,dy)  # yaw that makes a part look along (dx,dy) on the map; Z runs south
+class Street:
+    def __init__(s): s.c={};s.n={}
+    def put(s,far,code,x,y,h,*rest,text=None):
+        # x and y in metres on the map, h in metres above sea level
+        X,Z=x*SPM,-y*SPM;k=(math.floor(X/CELL),math.floor(Z/CELL));f=lambda v:v if isinstance(v,str) else (f'{v:.2f}'.rstrip('0').rstrip('.') or '0')
+        t=' '.join([code,f(round(X,1)),f(round(h*SPM,2)),f(round(Z,1)),*map(f,rest)])
+        if text: t+=' |'+text.replace('\n',' ').replace(']]','')
+        s.c.setdefault(k,([],[]))[0 if far else 1].append(t);s.n[code]=s.n.get(code,0)+1
+    def modules(s):
+        # Studio cannot edit scripts over 200,000 characters
+        o,cur,n={},'',0
+        for (i,j),(a,b) in sorted(s.c.items()):
+            t=f'["{i},{j}"] = {{ [[\n'+'\n'.join(a)+'\n]], [[\n'+'\n'.join(b)+'\n]] },\n'
+            if len(cur)+len(t)>180000: n+=1;o[f'Street{n}']='return {\n'+cur+'}\n';cur=''
+            cur+=t
+        if cur: n+=1;o[f'Street{n}']='return {\n'+cur+'}\n'
+        return o
+def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid,open_,keepout):
+    """rides: [(id,line)], the commute is called main; fr, br: (width, two_way, line); placed: buildings; avoid: water, bridges and
+    underpasses; open_: things overhead; keepout: petrol stations and landmarks"""
+    rnd=random.Random(11);H=lambda x,y:float(high(x,y)[0]) if np.ndim(high(x,y)) else float(high(x,y))
+    lines=rides+[('shortcut',l) for l in cuts]
+    def look(p,own=None):
+        for id_,l in lines:
+            d=l.distance(p)
+            if d<30: 
+                km=l.project(p)/1000;return next(q for q in LOOK.get(id_,LOOK['main']) if km<=q['to'])
+        return None
+    bp=[shapely.affinity.translate(shapely.affinity.rotate(shapely.box(-l1/2,-l2/2,l1/2,l2/2),an,origin=(0,0),use_radians=True),x,y) for x,y,l1,l2,an,h,nm in placed];bt=STRtree(bp)
+    lt=STRtree([g for _,g,_ in allr]);shapely.prepare(avoid);shapely.prepare(open_);shapely.prepare(keepout)
+    free=lambda x,y,r=.6:not paved.intersects(Point(x,y)) and not avoid.intersects(Point(x,y)) and not keepout.intersects(Point(x,y)) and not len(bt.query(Point(x,y).buffer(r),predicate='intersects'))
+    lamps=set();stood=[]
+    def clash(x,y,r):
+        k=(int(x//20),int(y//20));return any(math.dist((x,y),q)<r for i in(-1,0,1) for j in(-1,0,1) for q in grid.get((k[0]+i,k[1]+j),[]))
+    def stand(x,y): grid.setdefault((int(x//20),int(y//20)),[]).append((x,y))
+    grid={}
+    mids=STRtree(list(getattr(divider,'geoms',[divider]))) if not divider.is_empty else None
+    # at the side of the road, outside the sidewalk
+    fr_=[t for t in fr if t[2].length>2];br_=[t for t in br if t[2].length>2];carry={}
+    for group in(fr_,br_):
+        last={};pole=None
+        for w,two,g in group:
+            n=int(g.length)
+            for i in range(n):
+                p=g.interpolate(i);q=g.interpolate(min(i+1,g.length));L=p.distance(q) or 1;ux,uy=(q.x-p.x)/L,(q.y-p.y)/L
+                if i%10==0 or i==0: st=look(p)
+                if not st: continue
+                for k in('every','lamp','pole','stall'): last[k]=last.get(k,0)+1
+                for sd in((1,-1) if two else (1,)):
+                    at=lambda o:(p.x-uy*sd*(w/2+o),p.y+ux*sd*(w/2+o));face=turn(uy*sd,-ux*sd)
+                    if st['every'] and last['every']>=st['every']*rnd.uniform(.8,1.2):
+                        x,y=at(rnd.uniform(2.9,3.6))
+                        if free(x,y,1.2) and not open_.intersects(Point(x,y).buffer(4)) and not clash(x,y,5):
+                            stand(x,y);S.put(True,st['tree'],x,y,H(x,y),rnd.uniform(.8,1.25),rnd.randint(1,99))
+                            if sd==(-1 if two else 1): last['every']=0
+                            if st['tree']=='P':  # broad trees stand behind the palms
+                                x,y=at(9)
+                                if rnd.random()<.6 and free(x,y,2) and not open_.intersects(Point(x,y).buffer(5)) and not clash(x,y,8): stand(x,y);S.put(True,'T',x,y,H(x,y),rnd.uniform(.9,1.2),rnd.randint(1,99))
+                        elif last['every']>st['every']*1.6 and sd==(-1 if two else 1): last['every']=0
+                    if st['lamp'] and last['lamp']>=st['lamp'] and sd==1:
+                        x,y=at(2.5)
+                        if mids is not None and len(mids.query(Point(x-uy*-14,y+ux*-14).buffer(12),predicate='intersects')): last['lamp']=0
+                        elif free(x,y,.3) and not open_.intersects(Point(x,y).buffer(3)): S.put(True,'L',x,y,H(x,y),face,1);stand(x,y);last['lamp']=0
+                    if st['pole'] and last['pole']>=st['pole'] and sd==1:
+                        x,y=at(2.45)
+                        if free(x,y,.2) and not open_.intersects(Point(x,y).buffer(2)):
+                            h=H(x,y);stand(x,y);last['pole']=0
+                            if pole and math.dist(pole[:2],(x,y))<st['pole']*2.2 and not open_.intersects(LineString([pole[:2],(x,y)])): S.put(True,'U',x,y,h,pole[0]*SPM,pole[2]*SPM,-pole[1]*SPM,face)
+                            else: S.put(True,'U',x,y,h,0,0,0,face)
+                            pole=(x,y,h)
+                    if st['stall'] and last['stall']>=st['stall']*rnd.uniform(.7,1.3):
+                        x,y=at(3.3)
+                        if free(x,y,1) and not clash(x,y,3): stand(x,y);S.put(False,'G',x,y,H(x,y),face,rnd.randint(1,99));last['stall']=0
+    # on the median
+    for m in getattr(divider,'geoms',[divider]) if not divider.is_empty else []:
+        st=look(m.interpolate(.5,normalized=True));t=l_=0
+        if not st: continue
+        n=int(m.length)
+        for i in range(2,n-1):
+            p=m.interpolate(i);t+=1;l_+=1
+            if avoid.intersects(p) or open_.intersects(p.buffer(4)): continue
+            q=m.interpolate(i+1)
+            if st['mid'] and t>=st['mevery'] and n>12 and not clash(p.x,p.y,4): t=0;stand(p.x,p.y);S.put(True,st['mid'],p.x,p.y,H(p.x,p.y),rnd.uniform(.75,1.05),rnd.randint(1,99))
+            elif st['lamp'] and l_>=st['lamp'] and not clash(p.x,p.y,2): l_=0;S.put(True,'L',p.x,p.y,H(p.x,p.y),turn(-(q.y-p.y),q.x-p.x),2)
+        if st['mid'] and n>8:  # a low hedge along the middle
+            for i in range(1,n-6,6):
+                a,b=m.interpolate(i),m.interpolate(i+6)
+                if a.distance(b)<5.7 or avoid.intersects(LineString([a,b])): continue
+                S.put(False,'H',(a.x+b.x)/2,(a.y+b.y)/2,(H(a.x,a.y)+H(b.x,b.y))/2,turn(b.x-a.x,b.y-a.y),a.distance(b),H(b.x,b.y)-H(a.x,a.y))
+    # black and white kerbs
+    for g in walks:
+        st=look(g.interpolate(.5,normalized=True))
+        if not st or not st['kerb'] or avoid.intersects(g): continue
+        e=g.offset_curve(-.8)
+        for q in getattr(e,'geoms',[e]):
+            if q.geom_type!='LineString': continue
+            for i in range(0,max(int(q.length)-3,0),4):
+                a,b=q.interpolate(i),q.interpolate(i+4)
+                if a.distance(b)>3.8: S.put(False,'K',(a.x+b.x)/2,(a.y+b.y)/2,(H(a.x,a.y)+H(b.x,b.y))/2,turn(b.x-a.x,b.y-a.y),4,H(b.x,b.y)-H(a.x,a.y))
+    # buildings: which side faces the street, what kind of building, and which real businesses are in it
+    names={};loose=[]
+    for nm,x,y,kind,cat in json.load(open(os.path.join(here,'data/places.json'),encoding='utf-8')):
+        p=Point(x-S.origin[0],y-S.origin[1])
+        if kind=='fuel' or not any(l.distance(p)<70 for _,l in lines): continue
+        i=bt.nearest(p)
+        if len(nm)<40 and bp[i].distance(p)<9: names.setdefault(int(i),[]).append((nm,kind))
+        elif len(nm)<32 and kind!='public' and free(p.x,p.y,1) and not clash(p.x,p.y,6): loose.append((nm,kind,p))
+    for i,(x,y,l1,l2,an,h,nm) in enumerate(placed):
+        j=lt.nearest(Point(x,y));g=allr[j][1];q=g.interpolate(g.project(Point(x,y)));vx,vy=q.x-x,q.y-y
+        best=max(range(4),key=lambda k:math.cos(an+k*math.pi/2)*vx+math.sin(an+k*math.pi/2)*vy);t=an+best*math.pi/2;fx,fy=math.cos(t),math.sin(t)
+        w,d=(l2,l1) if best%2==0 else (l1,l2);gap=q.distance(Point(x+fx*d/2,y+fy*d/2))-allr[j][0]/2;near=min(l.distance(bp[i]) for _,l in lines)
+        st=look(Point(x,y).buffer(0) if 0 else Point(q.x,q.y));area=l1*l2;mine=names.get(i,[])
+        if keepout.contains(Point(x,y)): continue
+        big=area>800;kind='o' if h>=13 else 'm' if big else 's' if (mine or (gap<12 and near<45 and rnd.random()<(st or LOOK['main'][0])['shop'])) and w>2.5 else 'h'
+        S.put(True,'B',x,y,H(x,y),turn(fx,fy),w,d,h,kind,rnd.randint(1,999),1 if near<60 else 0)
+        # signs, side by side on the front
+        room=max(1,int(w//4.5));mine=sorted({n:k for n,k in mine if n!=nm}.items(),key=lambda q:q[1]=='public')[:min(room,6)];top=3.35 if kind!='m' else min(h-1.2,6)
+        if gap>40 or near>80: continue
+        for c,(n_,k_) in enumerate(mine):
+            ww=min(w/len(mine)-.3,8);o=(c+.5)/len(mine)*w-w/2;b,tc=colours(n_,k_,rnd);sx,sy=x+fx*(d/2+.22)-fy*o,y+fy*(d/2+.22)+fx*o
+            if ww>1.2: S.put(False,'S',sx,sy,H(x,y)+top+.5,turn(fx,fy),ww,1.05,rgb(b),rgb(tc),text=n_)
+        if nm and (h>=13 or big): S.put(True,'S',x+fx*(d/2+.3),y+fy*(d/2+.3),H(x,y)+max(h-2.4,4.5),turn(fx,fy),min(w*.8,26),min(3.2,max(1.6,h/10)),'none','ffffff',text=nm)
+    for nm,kind,p in loose:  # businesses without a building in the map data get a sign on a post
+        j=lt.nearest(p);g=allr[j][1];q=g.interpolate(g.project(p));L=q.distance(p)
+        if L>28 or L<1 or keepout.contains(p) or clash(p.x,p.y,6): continue
+        stand(p.x,p.y);b,tc=colours(nm,kind,rnd);S.put(False,'N',p.x,p.y,H(p.x,p.y),turn((q.x-p.x)/L,(q.y-p.y)/L),rgb(b),rgb(tc),text=nm)
+    return S
