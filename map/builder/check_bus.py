@@ -7,14 +7,16 @@ f=sys.argv[1];what=set(sys.argv[2:]) or {'fit','ground','time','ride'};M=1/.28;o
 def say(good,*a):
     global ok
     ok&=bool(good);print('OK  ' if good else 'FAIL',*a,flush=True)
-P=[];TAR=[];src={};refs=set();n=0
+P=[];TAR=[];long=[];src={};refs=set();n=0
 for _,i in ET.iterparse(f,tag='Item',huge_tree=True):
     n+=1;refs.add(i.get('referent'));p={c.get('name'):c for c in i.find('Properties')};k=i.get('class')
+    if 'size' in p and max(float(c.text) for c in p['size'])>2048: long.append(p['Name'].text)
     if k.endswith('Script'): src[p['Name'].text]=p['Source'].text or ''
-    if k=='Part' and 'road' in p['Name'].text.lower(): cf=[float(c.text) for c in p['CFrame']];TAR.append((p['Name'].text,np.array(cf[:3]),np.array(cf[3:]).reshape(3,3),np.array([float(c.text) for c in p['size']]),False))
+    if k=='Part' and 'road' in p['Name'].text.lower(): cf=[float(c.text) for c in p['CFrame']];TAR.append((p['Name'].text,np.array(cf[:3]),np.array(cf[3:]).reshape(3,3),np.minimum([float(c.text) for c in p['size']],2048),False))
     if k in('Part','SpawnLocation','WedgePart') and ('CanCollide' not in p or p['CanCollide'].text=='true'):
-        cf=[float(c.text) for c in p['CFrame']];P.append((p['Name'].text,np.array(cf[:3]),np.array(cf[3:]).reshape(3,3),np.array([float(c.text) for c in p['size']]),k=='WedgePart'))
+        cf=[float(c.text) for c in p['CFrame']];P.append((p['Name'].text,np.array(cf[:3]),np.array(cf[3:]).reshape(3,3),np.minimum([float(c.text) for c in p['size']],2048),k=='WedgePart'))
 say(n==len(refs),n,'items, no repeated ids')
+say(not long,'no part is over 2,048 studs, where Studio would cut it',long[:4])
 odd=[(q[0],q[3]) for q in P if abs(np.linalg.det(q[2])-1)>2e-3 or max(q[3])>2048 or not np.isfinite(q[1]).all()];say(not odd,len(P),'solid parts have valid shapes',odd[:4])
 SH=[];LO=[];HI=[]
 for nm,c,r,s,wedge in P:
