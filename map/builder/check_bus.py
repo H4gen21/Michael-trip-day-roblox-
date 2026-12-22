@@ -1,16 +1,17 @@
 """Tests a map with the Transjakarta buses, without Roblox: clearance, stops, timetable, and a trip to Stasiun Palmerah and back.
-usage: check_bus.py FILE [fit|time|ride ...]   (the parts can run side by side)"""
+usage: check_bus.py FILE [fit|ground|time|ride ...]   (the parts can run side by side)"""
 import sys,os,re,math,collections,lxml.etree as ET,numpy as np
 import shapely,shapely.ops;from shapely.geometry import Polygon,Point,LineString,box;from shapely.strtree import STRtree
 import lupa.lua54 as lupa
-f=sys.argv[1];what=set(sys.argv[2:]) or {'fit','time','ride'};M=1/.28;ok=True
+f=sys.argv[1];what=set(sys.argv[2:]) or {'fit','ground','time','ride'};M=1/.28;ok=True
 def say(good,*a):
     global ok
     ok&=bool(good);print('OK  ' if good else 'FAIL',*a,flush=True)
-P=[];src={};refs=set();n=0
+P=[];TAR=[];src={};refs=set();n=0
 for _,i in ET.iterparse(f,tag='Item',huge_tree=True):
     n+=1;refs.add(i.get('referent'));p={c.get('name'):c for c in i.find('Properties')};k=i.get('class')
     if k.endswith('Script'): src[p['Name'].text]=p['Source'].text or ''
+    if k=='Part' and 'road' in p['Name'].text.lower(): cf=[float(c.text) for c in p['CFrame']];TAR.append((p['Name'].text,np.array(cf[:3]),np.array(cf[3:]).reshape(3,3),np.array([float(c.text) for c in p['size']]),False))
     if k in('Part','SpawnLocation','WedgePart') and ('CanCollide' not in p or p['CanCollide'].text=='true'):
         cf=[float(c.text) for c in p['CFrame']];P.append((p['Name'].text,np.array(cf[:3]),np.array(cf[3:]).reshape(3,3),np.array([float(c.text) for c in p['size']]),k=='WedgePart'))
 say(n==len(refs),n,'items, no repeated ids')
@@ -68,6 +69,40 @@ if 'fit' in what:
                 gate=[P[j][0] for j in tree.query(Point(q[0],q[2]).buffer(.35*M),predicate='intersects') if HI[j]>y+want+.3*M and LO[j]<y+want+1.8*M]
                 if gate: miss.append(gate)
             say(not miss,l.id,st.name,'doors open onto the '+('platform' if st.right else 'pavement'),miss or '')
+if 'ground' in what:
+    # solid ground and a drawn road under the whole width of the bus, all the way, and ground around every stop
+    n=len(P);P+=TAR
+    for nm,c,r,s,_ in TAR: k=np.array([[a,b,d] for a in(-.5,.5) for b in(-.5,.5) for d in(-.5,.5)])*s@r.T+c;SH.append(shapely.convex_hull(shapely.MultiPoint(k[:,[0,2]])));LO.append(k[:,1].min());HI.append(k[:,1].max())
+    all_=STRtree(SH);STEP=3  # studs; seams under a tenth of a stud do not count
+    def runs(b):  # neighbouring spots as stretches: from metre, length
+        o=[]
+        for s in sorted(set(b)):
+            if o and s-o[-1][1]<=STEP*1.5: o[-1][1]=s
+            else: o.append([s,s])
+        return [(round(a/M),round((e-a+STEP)/M,1)) for a,e in o]
+    for l in lines:
+        t=l.track;S=np.arange(STEP,t.length-STEP,STEP);hole=[];bare=[];Q=[];W=[]
+        for s in S:
+            p,q=xyz(A.at(t,float(s))),xyz(A.at(t,float(s)+2));d=(q-p)/np.linalg.norm((q-p)[[0,2]])
+            for x in(-1.2,0,1.2): Q.append((p[0]-d[2]*x*M,p[2]+d[0]*x*M));W.append((float(s),p[1]))
+        near=collections.defaultdict(list)
+        for i,j in zip(*all_.query(shapely.points(Q),predicate='dwithin',distance=.1)): near[i].append(int(j))
+        for i,(s,y) in enumerate(W):
+            h=[(levels(j,*Q[i])[1]-y,j>=n) for j in near[i] if LO[j]<y+M and HI[j]>y-3*M]
+            if not any(not tar and -.6*M<v<.3*M for v,tar in h): hole.append(s)
+            if not any(-.25*M<v<.3*M for v,tar in h if tar): bare.append(s)
+        say(not hole,l.id,len(S),'spots along the way; stretches without solid ground (metre, length):',runs(hole)[:12]);say(not bare,l.id,'stretches without a drawn road:',len(runs(bare)),runs(bare)[:12])
+        # and the land beside the road, out to 60 m
+        q=[];e=[]
+        for s in np.arange(10*M,t.length-10*M,5*M):
+            a,b=xyz(A.at(t,float(s))),xyz(A.at(t,float(s)+2));d=(b-a)/np.linalg.norm((b-a)[[0,2]])
+            for x in range(-60,61,6): q.append((a[0]-d[2]*x*M,a[2]+d[0]*x*M));e.append((round(float(s)/M),x))
+        full=set(tree.query(shapely.points(q),predicate='dwithin',distance=.1)[0].tolist());bad=[e[i] for i in range(len(q)) if i not in full];say(not bad,l.id,len(q),'spots beside the road, without anything solid:',len(bad),bad[:8])
+    for i,p in B.Places.items():
+        miss=0;X=np.arange(-10*M,10*M+1,3);q=[(p.x+a,p.z+b) for a in X for b in X];got=collections.defaultdict(list)
+        for a,j in zip(*tree.query(shapely.points(q),predicate='dwithin',distance=.1)): got[a].append(levels(int(j),*q[a])[1]-p.y)
+        miss=sum(not any(-8*M<h<1.5*M for h in got[a]) for a in range(len(q)))
+        feet=any(abs(h)<.15*M for h in (levels(int(j),p.x,p.z)[1]-p.y for j in tree.query(Point(p.x,p.z),predicate='intersects')));say(not miss and feet,p.name,'ground around the stop',len(q),'spots, holes:',miss,'' if feet else 'nothing where the player arrives')
 if 'time' in what:
     for l in lines:
         n=len(l.stops);due=l.first;t=l.enter+.01;last=None;jump=0;acc=0;seen=[]

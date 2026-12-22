@@ -91,7 +91,11 @@ class Bus(rail.Builder):
                     if near.contains(Point(x,y)): continue
                     if not far and l.distance(Point(x,y))<abs(t)*.8 or far and s.axis.distance(Point(x,y))<(36 if abs(t)<110 else 90): continue
                     C.add(x,y,h if not far else float(terrain.ground(x,y)),16 if not far else 34)
-        s.path_zone=shapely.union_all([l.simplify(3).buffer(122,quad_segs=2) for l in L.values()]);old=shapely.union_all(s.flatland) if s.flatland else Point(0,0);shapely.prepare(old);zone0=s.zone
+        s.path_zone=shapely.union_all([l.simplify(3).buffer(122,quad_segs=2) for l in L.values()])
+        # corners on a grid wherever those are too few, so that no triangle is so long that it is left out
+        wide=s.path_zone.buffer(100);shapely.prepare(wide);x0,y0,x1,y1=wide.bounds;X,Y=(v.ravel() for v in np.meshgrid(np.arange(x0,x1,70),np.arange(y0,y1,70)));q=shapely.points(X,Y);m=shapely.contains(wide,q)&~shapely.intersects(near,q)&(shapely.distance(s.axis,q)>80)
+        for x,y,h in zip(X[m],Y[m],terrain.ground(X[m],Y[m])): C.add(x,y,float(h),75)
+        old=shapely.union_all(s.flatland) if s.flatland else Point(0,0);shapely.prepare(old);zone0=s.zone
         s.zone=zone0.union(s.path_zone);s.land=hills.Net(list(s.corners)+C.p,s.zone);s.memo={};n=s.land
         e=np.linalg.norm(n.co-np.roll(n.co,1,axis=1),axis=2).max(axis=1);ok=(e<330)&(shapely.area(n.tri)/e>.3);n.tri,n.co,n.h=n.tri[ok],n.co[ok],n.h[ok];n.tree=STRtree(n.tri)
         # the station yard is drawn as slabs, so the triangles on top of it are left out
@@ -177,7 +181,7 @@ class Bus(rail.Builder):
                 if math.dist(P[i],P[keep[-1]])>1.2: keep.append(i)
             P=[P[i] for i in keep];at=at[keep];kind=[kind[i] for i in keep]
             H=[]
-            for p,d in zip(P,at): e,v=edge(d);H.append(s.high(*p)+s.rise(e,v)+UP)
+            for p,d in zip(P,at): e,v=edge(d);r=s.rise(e,v);H.append(s.high(*p)+max([r]+[z for _,z in s.surface(p,band=1) if r<z<r+.5])+UP)  # on the highest of roads that meet
             H=np.array(H)
             for _ in range(2): H=np.array([H[max(0,i-1):i+2].mean() for i in range(len(H))])
             # stops become points of the course
@@ -242,9 +246,24 @@ class Bus(rail.Builder):
                     if not hub.contains(s.lines_[i]): s.deck(i,x,y,col)
             lay()
         s.barriers()
+    def patches(s):
+        # where a bus cuts a corner or changes from one road to the next, a strip of tar fills what the roads leave open
+        s.patched=0;laid=[]
+        for q in s.buses:
+            for a,b,ha,hb in zip(q['P'],q['P'][1:],q['H'],q['H'][1:]):
+                L=math.dist(a,b);u=unit(a,b);m=((a[0]+b[0])/2,(a[1]+b[1])/2)
+                if s.hub.contains(Point(m)) or any(math.dist(m,o)<1 and abs((ha+hb)/2-h)<.1 for o,h in laid): continue
+                def open_(d,t):
+                    x,y=a[0]+u[0]*d-u[1]*t,a[1]+u[1]*d+u[0]*t;h=ha+(hb-ha)*d/L-s.high(x,y)-UP;p=Point(x,y)
+                    for i in s.etree.query(p,predicate='dwithin',distance=8):
+                        e,l=s.edges[i],s.lines_[i];v=l.project(p)
+                        if l.distance(p)<e['w']/2-.05 and (.01<v<e['len']-.01 or l.distance(p)<e['w']*.3) and abs(s.rise(e,v/e['len'])-h)<.15: return False
+                    return True
+                if any(open_(L*(j+.5)/max(1,round(L/1.5)),t) for j in range(max(1,round(L/1.5))) for t in(-1.4,0,1.4)):
+                    laid.append((m,(ha+hb)/2));s.patched+=1;s.beam('Roads','Road patch',(*a,ha-.115),(*b,hb-.115),3.4,.2,col=TAR,solid=True,extend=.5)
     def deck(s,i,x,y,col):
         e=s.edges[i];a,b,w,r=e['a'],e['b'],e['w'],e['r'];ga,gb=s.high(*a),s.high(*b);u=unit(a,b);n=(-u[1],u[0]);T=.9;m=((a[0]+b[0])/2,(a[1]+b[1])/2)
-        s.beam('Flyovers','Flyover road',(*a,ga+x+UP-.1),(*b,gb+y+UP-.1),w,.2,col=col,extend=min(w*.12,.8))
+        s.beam('Flyovers','Flyover road',(*a,ga+x+UP-.1),(*b,gb+y+UP-.1),w,.2,col=col,solid=True,extend=min(w*.12,.8))
         low=min(x,y);under=[q for q in s.surface(m,(i,)) if q[1]<(x+y)/2-3]
         if max(x,y)<3.4 and not under:  # a ramp between walls
             h0=min(ga,gb)-.6;top=(ga+x+gb+y)/2+UP-.22;s.beam('Flyovers','Ramp',(*a,(h0+ga+x)/2),(*b,(h0+gb+y)/2),w+.5,max(.3,top-h0-abs(x+ga-y-gb)/2),col=GREY,mat=CONCRETE,solid=True,extend=.3)
@@ -470,7 +489,7 @@ class Bus(rail.Builder):
             s.lanes.append((keep,v))
         print('car lanes',[(round(LineString([p[:2] for p in P]).length),v,len(P)) for P,v in s.lanes])
     def build2(s):
-        s.make_stops();s.toll();s.build();s.draw_roads();s.rivers();s.buildings2();s.tower_clock();s.footbridges();s.gantries();s.lamps();s.plants();s.car_lanes();s.land2();return s
+        s.make_stops();s.toll();s.build();s.draw_roads();s.patches();s.rivers();s.buildings2();s.tower_clock();s.footbridges();s.gantries();s.lamps();s.plants();s.car_lanes();s.land2();return s
     def land2(s):
         for a,ha,d,hb,lo,hi in s.slabs: t=(lo+hi)/2;s.beam('Land','Ground',(*s.E.on(a,t),ha-1.02),(*s.E.on(d,t),hb-1.02),hi-lo+.2,2,col=(152,149,140) if hi-lo>40 else (118,140,98),solid=True,extend=.3)
         n=s.land;pal=s.hub.buffer(45)
@@ -512,4 +531,4 @@ if __name__=='__main__':
      +b.item('Lighting',P('Lighting','<string name="TimeOfDay">07:00:00</string><float name="Brightness">2</float>'),b.item('Atmosphere',P('Haze','<float name="Density">0.36</float><float name="Offset">0.1</float><float name="Haze">1.8</float><Color3 name="Color"><R>0.78</R><G>0.8</G><B>0.82</B></Color3><Color3 name="Decay"><R>0.55</R><G>0.57</G><B>0.6</B></Color3>')))+b.item('ReplicatedStorage',P('ReplicatedStorage'),data)\
      +b.item('ServerScriptService',P('ServerScriptService'),script(b,'Script','BusServer',rd('server/BusServer.server.lua')))\
      +b.item('StarterPlayer',P('StarterPlayer'),b.item('StarterPlayerScripts',P('StarterPlayerScripts'),script(b,'LocalScript','Bus',rd('client/Bus.client.lua'))))+'</roblox>'
-    open(a.out,'w',encoding='utf-8',newline='\n').write(xml);print('parts',sum(cnt.values()),cnt,'buildings',b.done2+b.count,'trees',b.trees,'gates',b.gates_made,'footbridges',b.over,f'{len(xml)/1e6:.1f} MB')
+    open(a.out,'w',encoding='utf-8',newline='\n').write(xml);print('parts',sum(cnt.values()),cnt,'buildings',b.done2+b.count,'trees',b.trees,'gates',b.gates_made,'footbridges',b.over,'patches',b.patched,f'{len(xml)/1e6:.1f} MB')
