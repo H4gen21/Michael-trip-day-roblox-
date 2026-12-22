@@ -590,14 +590,15 @@ class Builder:
         s.built=[];s.fronts=[];s.block=block=shapely.union_all([s.allrun.buffer(1.5,quad_segs=2),*s.taken,*[h.buffer(1) for h in s.halls]]);shapely.prepare(block);fly=shapely.union_all(s.flyspans) if s.flyspans else Point(0,0);shapely.prepare(fly)
         road=[(LineString(r['points']),(r['width'] or WAY[r['kind']])/2) for r in s.R['roads'] if not r['bridge'] and not r['tunnel']];tar=shapely.union_all([l.buffer(min(w,5)*.8,quad_segs=2) for l,w in road]);shapely.prepare(tar)
         big={st['name']:Point(st['at']) for st in s.R['stations']};WALL=[(222,214,200),(205,196,180),(236,230,218),(190,198,200),(214,184,160),(200,210,190),(226,206,170),(188,176,164)];ROOF=[(150,78,56),(134,70,54),(164,92,66),(112,104,100),(128,84,66)]
-        s.count=0;C=[]
+        s.count=0;C=[];big_={n:s.E.line.project(p) for n,p in big.items()};big_.setdefault('Kebayoran',9e9)
         for b in pq.read_table(HERE+'/data/rail_buildings.parquet').to_pylist():
             g=shapely.transform(shapely.from_wkb(b['geometry']),lambda q:(q-O)*[K*CX,K])
             if b['class']=='train_station' or not g.is_valid: continue
             d=s.E.line.distance(g);near=min((g.distance(p),n) for n,p in big.items());C.append((d,b,g,near))
         for d,b,g,(ds,sn) in sorted(C,key=lambda c:c[0]):
             nm=(b['names'] or {}).get('primary');area=g.area;hub=ds<(HUB-10 if sn in rail_areas.FULL else 130)
-            if not hub and (d>34 or area<45): continue
+            k=s.E.line.project(g.centroid) if 34<d<=60 else 0;wide=big_['Kebayoran']+100<k<big_['Palmerah']-100  # two rows deep between Kebayoran and Palmerah, where the land looked bare
+            if not hub and (d>(60 if wide else 34) or area<45): continue
             if hub and area<(30 if ds<150 else 80 if ds<300 else 150): continue
             if s.avoid is not None and s.avoid.intersects(g): continue
             q=g if g.geom_type=='Polygon' else max(g.geoms,key=lambda z:z.area)

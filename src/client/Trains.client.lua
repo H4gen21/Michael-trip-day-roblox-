@@ -202,7 +202,7 @@ local WINDOW, GREY, SEAT = Color3.fromRGB(96, 124, 140), Color3.fromRGB(206, 206
 local shape = {}
 local function add(w, h, l, x, y, z, color, o)
 	o = o or {}
-	shape[#shape + 1] = { size = Vector3.new(w, h, l) * M, offset = Vector3.new(x, y, z) * M, color = color, solid = o.solid, clear = o.clear, side = o.side, slide = o.slide, material = o.material }
+	shape[#shape + 1] = { size = Vector3.new(w, h, l) * M, offset = Vector3.new(x, y, z) * M, color = color, solid = o.solid, clear = o.clear, side = o.side, slide = o.slide, material = o.material, stripe = color == RED or color == YELLOW }
 end
 local F = FLOOR / M
 add(2.8, 0.2, 20, 0, F - 0.1, 0, GREY, { solid = true })
@@ -281,7 +281,15 @@ local function newPool(list, size)
 end
 local detailPool, simplePool, cabPool = newPool(shape, DETAIL_CARS), newPool(simple, SIMPLE_CARS), newPool(cab, 6)
 local moveParts, moveFrames = {}, {}
-local function put(set, cf, doors, doorSide)
+local function put(set, cf, doors, doorSide, aboard)
+	-- the stripes on the outside would hide the view of someone in the car, because the camera only looks through solid parts
+	aboard = aboard or false
+	if set.aboard ~= aboard then
+		set.aboard = aboard
+		for i, d in ipairs(set.list) do
+			if d.stripe then set.parts[i].Transparency = aboard and 1 or 0 end
+		end
+	end
 	for i, d in ipairs(set.list) do
 		local offsetNow = d.offset
 		if d.slide and d.side == doorSide and doors > 0 then offsetNow = offsetNow + Vector3.new(d.side * 0.05 * M, 0, d.slide * doors) end
@@ -381,7 +389,7 @@ local function widget(class, parent, position, size, textSize)
 	l.Parent = parent
 	return l
 end
-local status = widget("TextLabel", gui, UDim2.new(0.5, -200, 1, -132), UDim2.new(0, 400, 0, 68), 17)
+local status = widget("TextLabel", gui, UDim2.new(0.5, -245, 1, -132), UDim2.new(0, 490, 0, 68), 17)
 local action = widget("TextButton", gui, UDim2.new(0.5, -110, 1, -58), UDim2.new(0, 220, 0, 30), 14)
 local menu = widget("TextButton", gui, UDim2.new(0, 10, 0.5, -170), UDim2.new(0, 130, 0, 28), 14)
 menu.Text = "Stations"
@@ -589,7 +597,7 @@ RunService.PreSimulation:Connect(function(dt)
 				-- doors open on the platform's side; going back, the car's right is the train's left
 				local side
 				if n.o.at then side = (n.o.left == n.o.line.east) and -1 or 1 end
-				put(set, n.frame, n.o.doors, side)
+				put(set, n.frame, n.o.doors, side, riding and riding.k == n.k and riding.car == n.car)
 				poses[key] = n
 				n.done = true
 			end
