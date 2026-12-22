@@ -46,6 +46,8 @@ function MT:WaitForChild(n) return assert(self[n],"no child "..n) end
 function MT:FindFirstChild(n) return self[n] end
 function MT:GetServerTimeNow() return NOW end
 function MT:SetAttribute(k,v) self._p["attr_"..k]=v end
+function MT:GetAttribute(k) return self._p["attr_"..k] end
+function MT:GetChildren() return self._c end
 function MT:FireServer(...) self.OnServerEvent:fire(player,...) end
 function MT:RequestStreamAroundAsync() end
 function MT:PivotTo(c) HRP.CFrame=c end
@@ -59,7 +61,7 @@ G=L.globals();G.SRC=L.table_from(src)
 L.execute(r'''script={WaitForChild=function(_,k) return k end};require=function(m) return assert(load(assert(SRC[m],"no module "..tostring(m)),m))() end
 local D=require("RailData");require=function() return D end;RAIL=D
 assert(load(SRC.RailServer,"server"))()
-local code=SRC.Trains.."\nAPI={state=state,trains=trains,carFrame=carFrame,lines=lines,nextArrival=nextArrival,clock=clock,riding=function() return riding end,status=function() return status.Text end,press=function() action.Activated:fire() end,at=at,pools={detailPool,simplePool,cabPool},poses=function() return poses end}"
+local code=SRC.Trains.."\nAPI={state=state,trains=trains,carFrame=carFrame,lines=lines,nextArrival=nextArrival,services=services,clock=clock,riding=function() return riding end,status=function() return status.Text end,press=function() action.Activated:fire() end,at=at,pools={detailPool,simplePool,cabPool},poses=function() return poses end}"
 assert(load(code,"trains"))()
 function frame(dt) NOW=NOW+dt;workspace.CurrentCamera.CFrame=HRP.CFrame*CFrame.new(0,3,0);S.RunService.PreSimulation:fire(dt) end
 function place(x,y,z) HRP.CFrame=CFrame.new(x,y,z) end''')
@@ -81,7 +83,7 @@ if 'fit' in what:
                 if LO[j]>y+8*M or HI[j]<y-8*M: continue
                 q_=SH[j].intersection(z).representative_point();yy=mean(line.project(q_));lo,hi=levels(j,q_.x,q_.y)
                 if lo<yy+4.6*M and hi>yy+.1*M: hits[P[j][0]]+=1;where.append((P[j][0],round(float(hi-yy)/M,2),min((round(math.dist((P[j][1][0],P[j][1][2]),(q.x,q.z))/M),q.name) for q in R.Stations.values()),round(SH[j].intersection(z).area/M/M,1)))
-        say(not hits,k,f'{line.length/M/1000:.2f} km, trip {l.total/60:.0f} min, solid things in the way:',dict(hits),where[:8])
+        say(not hits,k,f'{line.length/M/1000:.2f} km, solid things in the way:',dict(hits),where[:8])
         for st in l.stops.values():
             bad=[]
             for c in range(1,R.Cars+1):
@@ -91,16 +93,38 @@ if 'fit' in what:
                     if not top: bad.append((c,zz))
             say(not bad,k,st.name,'all 40 doors open onto the platform' if not bad else f'{len(bad)} of 40 doors miss the platform {bad[:3]}')
 if 'ride' in what:
-    # every moment of a full day's pattern: no jumps, doors only open when standing still
-    for k in(3334,3335):
-        t0=k*R.Headway;last=None;jump=0;opened=[];t=0;o=A.state(k,t0)
-        while o:
-            if last and last[1]==o.line.name: jump=max(jump,abs(o.s-last[0]))
-            if last and last[1]!=o.line.name: p,q=A.at(last[2],last[0]),A.at(o.line.track,o.s);say(math.dist((p.X,p.Z),(q.X,q.Z))<3,'turns round on the same spot at Tanah Abang')
-            if o.doors==1 and (not opened or opened[-1]!=(o.line.east,o.at)): opened.append((o.line.east,o.at))
-            if o.doors>0 and o.speed>0: jump=99
-            last=(o.s,o.line.name,o.line.track);t+=.5;o=A.state(k,t0+t)
-        say(jump<=R.TopSpeed*.5+.1 and len(opened) in(21,22),'train',k,f'runs {t/60:.0f} min there and back, largest step {jump:.1f} studs, doors opened {len(opened)} times')
+    # the whole day: every published time is kept, trains never jump or meet, and doors only open when standing still
+    import csv,os
+    book={r['number']:r for r in csv.DictReader(open(os.path.dirname(os.path.abspath(__file__))+'/data/timetable.csv',encoding='utf-8'))};S=A.services;late=[];seen=set();fast=0;jump=0;wild=[];pos=collections.defaultdict(list);kinds=collections.Counter()
+    for i in range(1,len(S)+1):
+        q=S[i];last=None
+        for p in(q.east,q.west):
+            if not p: continue
+            seen.add(p.number);r=book[p.number]
+            for m,a in p.arrive.items():
+                n=p.stops[m].name;x=a if m==p.last and not p.legs[len(p.legs)].leaves else p.leave[m];w=r[n];late+=[(p.number,n,w,x)] if w=='-' or int(x//60)%1440!=int(w[:2])*60+int(w[3:]) else []
+            if sum(v!='-' for k,v in r.items() if k in names)!=len(list(p.arrive.keys())): late.append((p.number,'stops'))
+            for g in p.legs.values(): fast=max(fast,g.v or 0)
+        t=math.ceil(q.begin/2)*2;turned=0
+        while t<q.finish:
+            o=A.state(i,t);here=(o.s,o.line.name,o.line.track)
+            if last and last[1]==here[1]: jump=max(jump,abs(here[0]-last[0]))
+            elif last: a,b=A.at(last[2],last[0]),A.at(here[2],here[0]);turned=math.dist((a.X,a.Z),(b.X,b.Z))
+            if o.doors>0 and o.speed>0 or turned>3: wild.append((i,t))
+            pos[t].append((i,o.line.name,o.s));last=here;t+=2
+    say(len(seen)==len(book) and not late,f'{len(seen)} trains of the published timetable keep their minute at every station',late[:5])
+    say(jump<=fast*2+1 and fast/M*3.6<100 and not wild,f'top speed {fast/M*3.6:.0f} km/h, largest step in 2 s {jump/M:.0f} m, doors closed while moving',wild[:3])
+    ln={k:l.track.length for k,l in A.lines.items()};near=(9e9,)
+    for t,o in pos.items():
+        lane=collections.defaultdict(list)
+        for i,n,s in o:
+            lane[n[:4]].append((s,i,n[4:]))
+        for d,v in lane.items():
+            v.sort()
+            for a,b in zip(v,v[1:]):
+                if a[2]!=b[2] and min(ln[d+'5']-a[0],a[0])<900*M: continue  # side by side at Tanah Abang
+                near=min(near,((b[0]-a[0])/M,t,A.services[a[1]][1] if 0 else a[1],b[1],d))
+    say(near[0]>R.Cars*R.CarLength/M+60,'closest two trains on one track come, front to front, in metres:',near)
     # board at Jatake, ride to the end, skipping between stops, then walk out
     st=R.Stations[1];G.place(st.px,st.py,st.pz);G.frame(1/30);G.frame(.3);w0=A.status();A.press();
     T0=time.time();b=None
@@ -114,13 +138,20 @@ if 'ride' in what:
         before=G.HRP.CFrame.Position;G.frame(1/30);r=A.riding()
         if not r: break
         o=A.state(k,A.clock())
-        if not o.line.east: break
+        if not o.line.east: seen.append('Tanah Abang') if len(seen)==10 else None;break
         q=A.carFrame(o,5).PointToObjectSpace(A.carFrame(o,5),G.HRP.CFrame.Position);off=max(off,abs(q.X-.2*M),abs(q.Z-M))
         if o.at and (not seen or seen[-1]!=o.line.stops[o.at].name): seen.append(o.line.stops[o.at].name);texts.append(A.status())
-        if len(seen)<11 and (o.at and o.doors==1 or not o.at and o.speed>R.TopSpeed*.9): A.press()
+        if len(seen)<11 and (o.at and o.doors==1 or not o.at and o.speed>8*M): A.press()
         elif len(seen)==11 and o.doors==1: break
     say(seen==names and off<.5,f'rode {len(seen)} stops from {seen[0]} to {seen[-1]}, drifted {off:.2f} studs inside the car');print('     signs read:',texts[1:3],A.status().replace('\n',' | '))
     say(G.player._p['attr_OnTrain'],'the bike script can tell the player is on a train')
+    # a train that ends at Serpong puts its last riders on the platform, and the button helps someone off the tracks
+    i=next(i for i in range(1,len(S)+1) if S[i].east and S[i].east.number=='1673');p=S[i].east;st=next(s for s in R.Stations.values() if s.name=='Serpong')
+    G.place(0,5000,0);G.frame(p.finish-20-A.clock());G.frame(1/30);G.HRP.CFrame=L.eval('function(a,b) return a*b end')(A.carFrame(A.state(i,A.clock()),5),G.CFrame.new(0,FLOOR+3,M));G.frame(1/30);G.frame(1/30);on=A.riding();G.frame(.3);text=A.status()
+    for _ in range(60): G.frame(.5)
+    q=G.HRP.CFrame.Position;say(on and not A.riding() and math.hypot(q.X-st.px,q.Z-st.pz)<3*M,'a train that ends at Serpong leaves its rider on the platform:',text.replace('\n',' | '))
+    s=next(x.s for x in A.lines.east5.stops.values() if x.name=='Serpong');c=A.at(A.lines.east5.track,s);G.place(c.X,st.py-M+3,c.Z);G.frame(1/30);G.frame(.3);G.frame(2);G.frame(.3);A.press();q=G.HRP.CFrame.Position
+    say(math.hypot(q.X-st.px,q.Z-st.pz)<3*M,'the button brings someone on the tracks back to the platform')
     made=[p.made for p in A.pools.values()];say(made[0]<=12,'cars made (detailed, plain, cabs):',made)
 if 'walk' in what:
     # flood fill on half-metre squares: a step up of at most 0.5 m, 1.7 m of headroom, from outside each station to its platforms

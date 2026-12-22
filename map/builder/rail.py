@@ -8,7 +8,7 @@ from shapely.geometry import LineString,Point,Polygon
 from shapely.strtree import STRtree
 from xml.sax.saxutils import escape
 HERE=os.path.dirname(os.path.abspath(__file__));sys.path.insert(0,HERE)
-import rail_stations,rail_areas,terrain,hills
+import rail_stations,rail_areas,timetable,terrain,hills
 import numpy as np
 SPM=1/0.28;K=111320;CX=math.cos(math.radians(6.22))
 PLASTIC,CONCRETE,PEBBLE,GLASS,METAL,NEON,BRICK,GRASS=272,816,864,1568,1088,288,848,1280
@@ -17,7 +17,8 @@ PLAT=1.45    # platform height
 DECK=7.2     # floor of the halls that stand over the tracks: the overhead wire and its supports pass below
 WIRE=5.35
 CAR=20;CARS=10   # length of a car with its coupling, and cars in a train
-HUB=430;HEADWAY=300;DWELL=30;TURN=240;VMAX=80/3.6;ACC=.8  # seconds, metres per second
+HUB=430;DWELL=40;ACC=.8  # seconds at a stop, metres per second squared. The times come from data/timetable.csv
+CLOCK='06:30'     # time of day in the game when a server starts
 LOOK={  # colours and roof shapes. Layout comes from the map data; these looks are guesses until there are photos.
  'Jatake':dict(wall=(236,234,228),roof=(96,104,108),accent=(60,130,90),canopy='wing',top='wing',floors=3),
  'Cicayur':dict(wall=(238,234,220),roof=(150,78,58),accent=(230,120,40),canopy='gable',top='gable',floors=1),
@@ -52,7 +53,7 @@ class Path:
 
 class Builder:
     def __init__(s,cx,cy,avoid=None):
-        s.cx,s.cy=cx,cy;s.n=0;s.f={};s.labels=[];s.avoid=avoid
+        s.cx,s.cy=cx,cy;s.n=0;s.prefix="L";s.f={};s.labels=[];s.avoid=avoid;s.sun=True;s.span=None  # span: draw only this stretch of the line, in metres along it
         s.R=json.load(open(HERE+'/data/rail.json',encoding='utf-8'));s.P={k:Path(v) for k,v in s.R['paths'].items()};s.E,s.W=s.P['east5'],s.P['west5']
         s.solid=[];s.gates=[];s.halls=[];s.stations();s.profile();s.shape_land()
     # ---- heights: the track bed follows the land, evened out to slopes a train can climb and level through stations
@@ -155,7 +156,7 @@ class Builder:
         for i,(p,q) in enumerate(zip(P,P[1:])): s.beam(f,name,(p[0],p[1],p[2]+up-thick/2),(q[0],q[1],q[2]+up-thick/2),wide,thick,extend=ex if len(P)==2 else ex/2+.1,**k)
     # ---- parts
     def item(s,cls,props,kids=''):
-        s.n+=1;return f'<Item class="{cls}" referent="L{s.n}"><Properties>{props}</Properties>{kids}</Item>'
+        s.n+=1;return f'<Item class="{cls}" referent="{s.prefix}{s.n}"><Properties>{props}</Properties>{kids}</Item>'
     def part(s,f,name,x,y,h,size,u=(1,0),pitch=0,col=(200,200,200),mat=PLASTIC,solid=False,clear=0,shape=1,kids='',roll=0):
         # u is the direction the length points in, pitch tips it up
         n=math.hypot(*u);dx,dz=u[0]/n,-u[1]/n;cp,sp=math.cos(pitch),math.sin(pitch);ex,ey,ez=(dx*cp,sp,dz*cp),(-dx*sp,cp,-dz*sp),(-dz,0,dx)
@@ -180,7 +181,9 @@ class Builder:
     # ---- tracks
     def tracks(s):
         drawn=None;lines=[]
+        if s.span: s.near_=shapely.ops.substring(s.E.line,*s.span).buffer(60,cap_style='flat')
         for l in [s.P[k].line for k in('east5','west5','east6','west6')]+[LineString(c) for c in s.R['sidings']]:
+            if s.span: l=l.intersection(s.near_)
             for q in parts_of(l.difference(drawn) if drawn is not None else l):
                 if q.length>8: lines.append(q)
             b=l.simplify(.05).buffer(.5,quad_segs=2);drawn=b if drawn is None else drawn.union(b)
@@ -197,8 +200,8 @@ class Builder:
         s.allrun=shapely.union_all([p.line.simplify(.1).buffer(1.7,quad_segs=2) for p in s.P.values()]+[LineString(c).buffer(1.7,quad_segs=2) for c in s.R['sidings']]);shapely.prepare(s.allrun)
     def wires(s):
         # portals every 50 m over both tracks, left out where a station hall or a road is in the way
-        E,W=s.E,s.W;d=20;last={};run={'e':[],'w':[]}
-        while d<E.length-5:
+        E,W=s.E,s.W;d=s.span[0] if s.span else 20;last={};run={'e':[],'w':[]}
+        while d<(s.span[1] if s.span else E.length-5):
             sp=(E.side(d,W.line) or 4);lo,hi=min(0,sp)-2.9,max(0,sp)+2.9;p=E.on(d);h=s.bed(*p);u=E.at(d)[2]
             inside=any(a-2<d<b+2 for a,b in s.platspan);road=any(Point(E.on(d,t)).distance(s.crossroads)<3 for t in(lo,hi)) if s.crossroads else False
             clash=inside or any(s.allrun.intersects(Point(E.on(d,t))) for t in(lo,hi))
@@ -573,8 +576,8 @@ class Builder:
             cs=st['pl'][-1];c=cs[len(cs)//2+2];sta.append('\t{ name = %s, x = %g, y = %g, z = %g, px = %g, py = %g, pz = %g },\n'%(q(st['name']),*X(*s.E.on(st['d']),s.bed(*st['at'])),*X(*s.E.on(c[0],(c[1]+c[2])/2),s.bed(*st['at'])+PLAT+1)))
         gt=''.join('\t{ x = %g, y = %g, z = %g, tx = %g, tz = %g, length = %g, s = %.1f },\n'%(*X(*a,h+1.05),X(*b,0)[0],X(*b,0)[2],w*SPM,d*SPM) for a,b,h,d,w in s.gates)
         lab=''.join('\t{ x = %g, y = %g, z = %g, text = %s },\n'%(*X(x,y,h),q(t)) for x,y,h,t in s.labels)
-        mods['Gates']='return {\n'+gt+'}\n';mods['Labels']='return {\n'+lab+'}\n'
-        main=f'-- {s.R["attribution"]}\nreturn {{\n\tStudsPerMetre = {SPM:.4f}, CarLength = {CAR*SPM:.3f}, Cars = {CARS}, Headway = {HEADWAY}, Dwell = {DWELL}, Turnaround = {TURN}, TopSpeed = {VMAX*SPM:.3f}, Acceleration = {ACC*SPM:.3f},\n\tPlatformHeight = {(PLAT-RAIL)*SPM:.3f},\n\tLines = {{\n'+''.join('\t'+l for l in lines)+'\t},\n\tStations = {\n'+''.join('\t'+l for l in sta)+'\t},\n\tGates = require(script:WaitForChild("Gates")),\n\tLabels = require(script:WaitForChild("Labels")),\n}\n'
+        mods['Timetable']=timetable.lua([st['d'] for st in s.R['stations']],DWELL,ACC);mods['Gates']='return {\n'+gt+'}\n';mods['Labels']='return {\n'+lab+'}\n'
+        main=f'-- {s.R["attribution"]}\nreturn {{\n\tStudsPerMetre = {SPM:.4f}, CarLength = {CAR*SPM:.3f}, Cars = {CARS}, ClockStart = {(int(CLOCK[:2])*60+int(CLOCK[3:]))*60}, MoveSun = {str(s.sun).lower()}, Acceleration = {ACC*SPM:.3f},\n\tPlatformHeight = {(PLAT-RAIL)*SPM:.3f},\n\tLines = {{\n'+''.join('\t'+l for l in lines)+'\t},\n\tStations = {\n'+''.join('\t'+l for l in sta)+'\t},\n\tTimetable = require(script:WaitForChild("Timetable")),\n\tGates = require(script:WaitForChild("Gates")),\n\tLabels = require(script:WaitForChild("Labels")),\n}\n'
         assert max(map(len,mods.values()))<190000
         return main,mods
     def build(s):

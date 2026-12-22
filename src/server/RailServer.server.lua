@@ -1,7 +1,10 @@
--- Takes a player to a station when they pick one, once the ground there has loaded for them.
+-- Starts the station clock, and takes a player to a station when they pick one, once the ground there has loaded for them.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Rail = require(ReplicatedStorage:WaitForChild("RailData"))
+
+-- Everyone's trains follow this clock: seconds since midnight are the server time minus this number.
+workspace:SetAttribute("ClockBase", workspace:GetServerTimeNow() - Rail.ClockStart)
 
 local event = Instance.new("RemoteEvent")
 event.Name = "RailEvent"
