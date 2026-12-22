@@ -19,8 +19,8 @@ WIRE=5.35
 CAR=20;CARS=10   # length of a car with its coupling, and cars in a train
 HUB=430;DWELL=40;ACC=.8  # seconds at a stop, metres per second squared. The times come from data/timetable.csv
 CLOCK='06:30'     # time of day in the game when a server starts
-LOOK={  # colours and roof shapes. Layout comes from the map data; these looks are guesses until there are photos.
- 'Jatake':dict(wall=(236,234,228),roof=(96,104,108),accent=(60,130,90),canopy='wing',top='wing',floors=3),
+LOOK={  # colours and roof shapes. Layout comes from the map data. From photos or reports: Palmerah, Jatake (brown and white, three floors), Sudimara's low grey roof. The other colours are guesses.
+ 'Jatake':dict(wall=(242,240,234),roof=(112,84,64),accent=(134,92,62),canopy='wing',top='wing',floors=3),
  'Cicayur':dict(wall=(238,234,220),roof=(150,78,58),accent=(230,120,40),canopy='gable',top='gable',floors=1),
  'Cisauk':dict(wall=(240,241,242),roof=(222,226,230),accent=(228,96,38),canopy='arch',top='arch',floors=2),
  'Serpong':dict(wall=(234,232,226),roof=(108,116,124),accent=(40,92,160),canopy='flat',top='flat',floors=2),
