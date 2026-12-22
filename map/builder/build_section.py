@@ -614,11 +614,12 @@ for w,g,main in allr:
             # the first and last bit of a deck comes down to the ground, so there is no edge to hit
             for e_,p_ in((0,c[0]),(-1,c[-1])):
                 if math.dist(p_,(a_,b_)[e_])<.01 and not deep_.intersects(Point(p_)): d_=float(dirt(*p_)[0]);pr[e_]=(pr[e_][0],d_) if abs(d_-pr[e_][1])<.6 else pr[e_]
+            low_=0 if main else .04  # side streets lie a little lower, so their edge does not stick out of the road they cross
             for (t0,h0),(t1,h1) in zip(pr,pr[1:]):
-                f_=lambda t:(a_[0]+(b_[0]-a_[0])*t,a_[1]+(b_[1]-a_[1])*t);folders['Ground'].append(slab('Bridge',(*f_(t0),h0),(*f_(t1),h1),w+(4.4 if main else .8),.9,CON,816,True,4));decked+=1
+                h0-=low_;h1-=low_;f_=lambda t:(a_[0]+(b_[0]-a_[0])*t,a_[1]+(b_[1]-a_[1])*t);folders['Ground'].append(slab('Bridge',(*f_(t0),h0),(*f_(t1),h1),w+(4.4 if main else .8),.9,CON,816,True,4));decked+=1
 for m in med:  # the strip between two carriageways has to carry a bike as well
     for q,q2 in zip(m,m[1:]):
-        if max(q[2],q2[2])<=PAVE+2 and over_.intersects(LineString([q[:2],q2[:2]])): folders['Ground'].append(slab('Bridge',(*q[:2],float(high(*q[:2])[0])),(*q2[:2],float(high(*q2[:2])[0])),max(q[2],q2[2],1),.9,CON,816,True,1))
+        if max(q[2],q2[2])<=PAVE+2 and over_.intersects(LineString([q[:2],q2[:2]])): folders['Ground'].append(slab('Bridge',(*q[:2],float(high(*q[:2])[0])-.04),(*q2[:2],float(high(*q2[:2])[0])-.04),max(q[2],q2[2],1),.9,CON,816,True,1))
 for row in COVER:
     for r,r2 in zip(row,row[1:]):
         mid=lambda r:(r[1]-r[4]*(r[5]-r[6])/2,r[2]+r[3]*(r[5]-r[6])/2);p,q=mid(r),mid(r2)
@@ -817,7 +818,7 @@ for s_ in SS:
 # trees, poles, shop fronts and signs are drawn by the player's own computer, only near the rider
 wetland=[g.buffer(w/2+6) for w,g in wet]+[TRZ.buffer(5)];overhead_=[LineString([mv(p) for p in q]) for q in X_['footbridges']]+[LineString([mv(p) for p in q['points']]).buffer(6) for q in X_['overpasses']]
 none_=Point(0,0).buffer(0);street.build(STREET,HERE,high,[('main' if WHOLE or a.section.isdigit() else a.section,rl)]+[(r['id'],r['rl']) for r in rides],[l for _,l in cuts],fr_,br_,walks,med,divider,paved,placed,allr,
- shapely.union_all(wetland),shapely.union_all([q.buffer(2) for q in overhead_]) if overhead_ else none_,covered,MARK.colour,shapely.union_all(MARK.views) if MARK.views else none_)
+ shapely.union_all(wetland),shapely.union_all([q.buffer(2) for q in overhead_]) if overhead_ else none_,covered,MARK.colour,shapely.union_all(MARK.views) if MARK.views else none_,shapely.union_all(MARK.clear) if MARK.clear else none_)
 print('street',STREET.n,'map centre',(round(cx,1),round(cy,1)))
 # Studio cannot edit scripts over 200,000 characters, so the data is split over child modules
 mods={'Points':'return {\n'+''.join(f'\t{{ x = {x:.2f}, y = {y:.2f}, z = {z:.2f}, name = {q(n)} }},\n' for x,z,y,n in P3)+'}\n',

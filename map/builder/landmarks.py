@@ -41,7 +41,7 @@ class Kit:
 class World:
     def __init__(w,street,turn,high,paved,placed,roads,rides):
         w.street,w.turn,w.paved,w.placed,w.roads,w.rides=street,turn,paved,placed,roads,rides;w.high=lambda x,y:float(high(x,y)[0])
-        w.parts=[];w.keepout=[];w.views=[];w.colour={};w.gone=[];w.notes=[]
+        w.parts=[];w.keepout=[];w.views=[];w.clear=[];w.colour={};w.gone=[];w.notes=[]
         w.boxes=[(shapely.affinity.translate(shapely.affinity.rotate(shapely.box(-p[2]/2,-p[3]/2,p[2]/2,p[3]/2),p[4],origin=(0,0),use_radians=True),p[0],p[1]),p) for p in placed]
     def road(w,x,y): return min((nearest_points(l,Point(x,y))[0] for l in w.rides),key=lambda p:p.distance(Point(x,y)))
     def view(w,x,y,back=(100,70,45,20)):
@@ -66,7 +66,7 @@ class World:
         if best:
                     _,k,site=best
                     k.box('Name board',0,-.4,0,wide+.8,high+1.9,.7,back,CONC);k.box('Name board foot',0,-.4,0,wide+1.6,.9,1.4,(120,118,112),CONC);k.sign(0,.75+high/2,.45,wide,high,name,ink);k.turned(180).sign(0,.75+high/2,.45,wide,high,name,ink)
-                    w.keepout.append(site.buffer(2));w.view(k.x,k.y,(80,55,30));return k
+                    w.keepout.append(site.buffer(2));w.view(k.x,k.y,(80,55,30));e=[r.interpolate(max(r.project(Point(k.x,k.y))-b,0)) for b in(60,25)];w.clear.append(shapely.convex_hull(shapely.multipoints([(q.x,q.y) for q in e]+[k.at(-wide/2,.5),k.at(wide/2,.5)])));return k
         w.notes.append('no room for a name board: '+name)
     _tree=None
     def sights(w,spots,far=170,eye=2.4):

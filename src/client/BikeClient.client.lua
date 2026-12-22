@@ -112,6 +112,10 @@ menu.Activated:Connect(function()
 	open = not open
 	showButtons()
 end)
+local function closeMenu()
+	open = false
+	showButtons()
+end
 -- The player list would cover the same corner
 task.spawn(function()
 	pcall(function()
@@ -156,10 +160,13 @@ local function startOver()
 	startedAt, finishedIn, skipped, lastSegment = nil, nil, false, 1
 	place(points[1].x, points[1].y, points[1].z, 1)
 end
-restart.Activated:Connect(startOver)
+restart.Activated:Connect(function()
+	closeMenu()
+	startOver()
+end)
 change.Activated:Connect(function()
 	useRide(chosen % #rides + 1)
-	showButtons()
+	closeMenu()
 	startOver()
 end)
 unstick.Activated:Connect(backToRoad)
@@ -172,6 +179,7 @@ local function nextSection()
 	return sections[2] and sections[1]
 end
 skip.Activated:Connect(function()
+	closeMenu()
 	local section = nextSection()
 	if not section then return end
 	lastSegment, skipped, finishedIn = section.point, true, nil
@@ -250,6 +258,12 @@ RunService.Heartbeat:Connect(function(dt)
 			backToRoad()
 			return
 		end
+	end
+	-- Small edges in the road can kick a fast bike into the air: take away any climb the road does not have.
+	if ground and ground.Normal.Y > 0.94 and root.Position.Y < ground.Position.Y + 5 then
+		local v = root.AssemblyLinearVelocity
+		local climb = math.max(-(v.X * ground.Normal.X + v.Z * ground.Normal.Z) / ground.Normal.Y, 0) + 4
+		if v.Y > climb then root.AssemblyLinearVelocity = Vector3.new(v.X, climb, v.Z) end
 	end
 	local throttle, steer = seat.ThrottleFloat, seat.SteerFloat
 	local look = Vector3.new(-math.sin(yaw), 0, -math.cos(yaw))

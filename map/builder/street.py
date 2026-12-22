@@ -43,7 +43,7 @@ class Street:
             cur+=t
         if cur: n+=1;o[f'Street{n}']='return {\n'+cur+'}\n'
         return o
-def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid,open_,keepout,dressed={},views=None):
+def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid,open_,keepout,dressed={},views=None,boards=Point(0,0).buffer(0)):
     """rides: [(id,line)], the commute is called main; fr, br: (width, two_way, line); placed: buildings; avoid: water, bridges and
     underpasses; open_: things overhead; keepout: petrol stations and landmarks"""
     rnd=random.Random(11);H=lambda x,y:float(high(x,y)[0]) if np.ndim(high(x,y)) else float(high(x,y))
@@ -91,7 +91,7 @@ def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid
                         elif free(x,y,.3) and not open_.intersects(Point(x,y).buffer(3)): S.put(True,'L',x,y,H(x,y),face,1);stand(x,y);last['lamp']=0
                     if st['pole'] and last['pole']>=st['pole'] and sd==1:
                         x,y=at(2.45)
-                        if free(x,y,.2) and not open_.intersects(Point(x,y).buffer(2)):
+                        if free(x,y,.2) and not boards.intersects(Point(x,y)) and not open_.intersects(Point(x,y).buffer(2)):
                             h=H(x,y);stand(x,y);last['pole']=0
                             if pole and math.dist(pole[:2],(x,y))<st['pole']*2.2 and not open_.intersects(LineString([pole[:2],(x,y)])): S.put(True,'U',x,y,h,pole[0]*SPM,pole[2]*SPM,-pole[1]*SPM,face)
                             else: S.put(True,'U',x,y,h,0,0,0,face)
