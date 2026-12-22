@@ -232,6 +232,27 @@ while x<Mx:
         if wide.intersects(shapely.box(x,z,x+T_,z+T_)): folders['Ground'].append(part('Ground',x+T_/2,-2,z+T_/2,T_,4,T_,((1,0,0),(0,1,0),(0,0,1)),(118,140,98),272,True))
         z+=T_
     x+=T_
+# landmarks: simple stand-ins until they are modelled
+folders['Landmarks']=[]
+for l in R.get('landmarks',[]):
+    lx,ly=(l['at'][0]-cx)*LS,(l['at'][1]-cy)*LS
+    if near_route.distance(Point(lx,ly))>60 or l['kind']!='clock_tower': continue
+    X,Z=lx*SPM,-ly*SPM;I=((1,0,0),(0,1,0),(0,0,1));f=folders['Landmarks'];H=70
+    f.append(part('Clock tower base',X,2,Z,4,26,26,FLAT,(190,186,176),816,True,2))
+    f.append(part('Clock tower',X,H/2,Z,9,H,9,I,(232,224,206),816,True))
+    f.append(part('Clock tower head',X,H+6,Z,12,12,12,I,(214,200,170),816,True))
+    f.append(part('Clock tower roof',X,H+13.5,Z,8,3,8,I,(120,72,58),816,True))
+    for k in range(4):
+        dx,dz=((1,0),(0,1),(-1,0),(0,-1))[k]
+        f.append(part('Clock face',X+dx*6.1,H+6,Z+dz*6.1,.3,9,9,yaw(dx,dz),(250,250,245),272,False,2))
+        # hands stand at ten past seven
+        for ang,ln in((60,3.6),(215,2.4)):
+            t=math.radians(ang);u,v=math.sin(t)*ln/2,math.cos(t)*ln/2
+            right=(dz,0,-dx)
+            up=(right[0]*math.sin(t),math.cos(t),right[2]*math.sin(t));nx_=(dx,0,dz)
+            zz=(nx_[1]*up[2]-nx_[2]*up[1],nx_[2]*up[0]-nx_[0]*up[2],nx_[0]*up[1]-nx_[1]*up[0])
+            f.append(part('Clock hand',X+dx*6.35+right[0]*u,H+6+v,Z+dz*6.35+right[2]*u,.2,ln,.5,tuple((nx_[i],up[i],zz[i]) for i in range(3)),(30,30,34),272,False))
+    labels.append((X,H+20,Z,l['name'],False))
 # finish gate across the end of the route
 (e0,e1),(u,v)=P[-2],P[-1];fr=RP.interpolate(RP.length-20);n=math.hypot(u-e0,v-e1);dx,dz=(u-e0)/n,(v-e1)/n;hw=8*SPM
 for sgn in(-1,1): folders['Markings'].append(part('Gate post',fr.x-dz*sgn*hw,11,fr.y+dx*sgn*hw,2,22,2,yaw(dx,dz),(0,96,170),272,True))

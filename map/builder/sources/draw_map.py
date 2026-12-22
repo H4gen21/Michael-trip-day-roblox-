@@ -18,8 +18,10 @@ def base(ax):
     ax.set_xticks([]);ax.set_yticks([]);ax.set_aspect('equal')
 col=['#2a9d8f','#e9a820','#e76f51','#c1121f','#3a5a9b'];SC='#7b2cbf'
 fig,A=plt.subplots(figsize=(16,9),dpi=130);fig.subplots_adjust(0,0,1,1);base(A);A.set_xlim(X0,X1);A.set_ylim(Y0,Y1);h=lambda w=4:[pe.withStroke(linewidth=w,foreground='#f7f5f0')]
-for n,p,o in zip([s['start'] for s in S]+[S[-1]['end']],[l[0] for l in P]+[P[-1][-1]],[(30,-34),(0,-34),(-10,20),(10,20),(0,-34),(-10,26)]):
+for n,p,o in zip([s['start'] for s in S]+[S[-1]['end']],[l[0] for l in P]+[P[-1][-1]],[(30,-34),(0,20),(-10,20),(10,20),(0,-34),(-10,26)]):
     A.plot(*p,'o',ms=12,mfc='white',mec='#222',mew=2.5,zorder=7);A.annotate(n,p,xytext=o,textcoords='offset points',ha='center',fontsize=14,weight='bold',color='#222',zorder=8,path_effects=h())
+for l in R.get('landmarks',[]):
+    A.plot(*l['at'],marker='*',ms=17,mfc='#ffd166',mec='#222',mew=1.5,zorder=8);A.annotate(l['name'],l['at'],xytext=(0,-26),textcoords='offset points',ha='center',fontsize=12,weight='bold',color='#222',zorder=9,path_effects=h())
 ln=lambda l:sum(math.dist(p,q) for p,q in zip(l,l[1:]))/1000
 for i,(s,l,c) in enumerate(zip(S,P,col)):A.text(.02,.97-.045*i,f"{i+1}. {s['start']} to {s['end']}: {ln(l):.1f} km",transform=A.transAxes,va='top',fontsize=13,weight='bold',color=c,path_effects=h(5),zorder=9)
 A.text(.02,.97-.045*5,f"Jalan tikus: Jalan Basoka Raya, {ln(C):.1f} km",transform=A.transAxes,va='top',fontsize=13,weight='bold',color=SC,path_effects=h(5),zorder=9)
