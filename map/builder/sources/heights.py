@@ -3,11 +3,11 @@ import json,math,os,numpy as np,pyarrow as pa,pyarrow.parquet as pq,shapely,pypr
 from rasterio.features import geometry_mask
 from rasterio.windows import from_bounds
 from concurrent.futures import ProcessPoolExecutor
-R=json.load(open(os.path.dirname(os.path.abspath(__file__))+'/../../route.json',encoding='utf-8'));O=R['origin_lonlat'];cx=math.cos(math.radians(6.22))
-L=[shapely.LineString([(O[0]+x/(111320*cx),O[1]+y/111320) for x,y in r['points']]) for s in R['sections']+R['shortcuts'] for k in('roads','oncoming') for r in s.get(k,[])]
+from common import O,CX as cx,lines
+L=[shapely.LineString([(O[0]+x/(111320*cx),O[1]+y/111320) for x,y in l.coords]) for l in lines()]
 ml=shapely.union_all(L)
-t=pq.read_table('/tmp/data/building_all.parquet',columns=['height','num_floors','names','class','bbox','geometry','sources'])
-g=shapely.from_wkb(t['geometry'].to_numpy(zero_copy_only=False));shapely.prepare(near:=ml.buffer(130/111320))
+t=pq.read_table('/tmp/data/building.parquet',columns=['height','num_floors','names','class','bbox','geometry','sources'])
+g=shapely.from_wkb(t['geometry'].to_numpy(zero_copy_only=False));shapely.prepare(near:=ml.buffer(175/111320))
 keep=np.nonzero(shapely.intersects(near,g))[0];t=t.take(keep);g=g[keep]
 T=pyproj.Transformer.from_crs(4326,32748,always_xy=True)
 u=shapely.transform(g,lambda q:np.column_stack(T.transform(q[:,0],q[:,1])))

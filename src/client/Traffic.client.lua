@@ -166,13 +166,14 @@ local function sideFor(v, hw, two)
 end
 
 local function spawnVehicle(v, here, filling)
-	-- The route, the opposite direction, or a crossing road or shortcut close to the player
-	local close = {}
-	for i = 3, #paths do
-		if here[i].away < 700 and (v.kind == "Motorbike" or not paths[i].small) then table.insert(close, i) end
+	-- A direction of a ride, or a crossing road or shortcut, close to the player
+	local main, close = {}, {}
+	for i, path in ipairs(paths) do
+		if here[i].away < (path.ride and 300 or 700) and (v.kind == "Motorbike" or not path.small) then table.insert(path.ride and main or close, i) end
 	end
-	local r = math.random()
-	local index = r < 0.45 and 1 or r < 0.85 and 2 or (#close > 0 and close[math.random(#close)] or math.random(2))
+	local from = #main > 0 and (#close == 0 or math.random() < 0.85) and main or close
+	if #from == 0 then return end
+	local index = from[math.random(#from)]
 	local path, me = paths[index], here[index]
 	local s
 	v.manner, v.dir = "normal", 1
@@ -203,6 +204,7 @@ local function spawnVehicle(v, here, filling)
 end
 
 local first, clock = true, 0
+local here, turn = {}, 0
 RunService.Heartbeat:Connect(function(dt)
 	dt = math.min(dt, 0.1)
 	clock = clock + dt
@@ -222,10 +224,13 @@ RunService.Heartbeat:Connect(function(dt)
 		end
 	end
 
-	local here = {}
+	-- Paths far away are looked up one per frame, near ones every frame
+	turn = turn % #paths + 1
 	for i, path in ipairs(paths) do
-		local s, away = project(path, pos.X, pos.Z)
-		here[i] = { s = s, away = away }
+		if not here[i] or here[i].away < 1500 or i == turn then
+			local s, away = project(path, pos.X, pos.Z)
+			here[i] = { s = s, away = away }
+		end
 	end
 
 	local parts, frames = {}, {}
@@ -279,7 +284,7 @@ RunService.Heartbeat:Connect(function(dt)
 			local gone = v.s < 0 or v.s > path.length
 			local far = math.abs(v.s - here[v.index].s)
 			-- a vehicle that cannot get past you gives up after a while, so a queue never locks up
-			if not path.cross and (far > GONE or v.stuck > (far > 250 and 45 or 20)) then gone = true end
+			if not path.cross and (far > GONE or here[v.index].away > 900 or v.stuck > (far > 250 and 45 or 20)) then gone = true end
 			if gone then
 				v.active = false
 			else

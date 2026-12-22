@@ -2,8 +2,8 @@ import sys,math,re,lxml.etree as ET
 import lupa.lua54 as lupa
 import numpy as np;import shapely,shapely.ops;from shapely.geometry import Polygon,Point,LineString
 import matplotlib;matplotlib.use('Agg');import matplotlib.pyplot as plt
-# usage: check.py FILE PNG [seed] [from_km] [to_km]   or: check.py FILE PNG SEED shortcut   (a long map can be checked in parts, side by side)
-f,png=sys.argv[1:3];FROM=float(sys.argv[4])*1000/.28 if len(sys.argv)>5 else 0;TO=float(sys.argv[5])*1000/.28 if len(sys.argv)>5 else 1e9;root=ET.parse(f,ET.XMLParser(huge_tree=True)).getroot()
+# usage: check.py FILE PNG [seed] [from_km] [to_km]   or: check.py FILE PNG SEED shortcut   or: check.py FILE PNG SEED ride2 [from_km] [to_km]   (a long map can be checked in parts, side by side)
+f,png=sys.argv[1:3];NUM=[q for q in sys.argv[3:] if re.fullmatch(r'[\d.]+',q)];FROM=float(NUM[1])*1000/.28 if len(NUM)>2 else 0;TO=float(NUM[2])*1000/.28 if len(NUM)>2 else 1e9;root=ET.parse(f,ET.XMLParser(huge_tree=True)).getroot()
 refs=[i.get('referent') for i in root.iter('Item')];assert len(refs)==len(set(refs))
 def P(i,n): 
     for c in i.find('Properties'):
@@ -52,9 +52,9 @@ def ray(x,z,top):
     q=surface(x,z,top) or surface(x+.05,z+.03,top) or surface(x-.05,z-.03,top);return (float(q[0]),*map(float,q[1])) if q else None
 L.globals().RAY=ray;L.execute(r'''
 math.clamp=function(x,a,b) return math.max(a,math.min(b,x)) end; unpack=table.unpack
-local V={};V.__index=function(v,k) if k=="Unit" then local m=math.sqrt(v.X^2+v.Y^2+v.Z^2);return v/m end return V[k] end
+local V={};V.__index=function(v,k) if k=="Unit" then local m=math.sqrt(v.X^2+v.Y^2+v.Z^2);return v/m end if k=="Magnitude" then return math.sqrt(v.X^2+v.Y^2+v.Z^2) end return V[k] end
 Vector3={new=function(x,y,z) return setmetatable({X=x or 0,Y=y or 0,Z=z or 0},V) end}
-V.__add=function(a,b)return Vector3.new(a.X+b.X,a.Y+b.Y,a.Z+b.Z)end; V.__mul=function(a,s)return Vector3.new(a.X*s,a.Y*s,a.Z*s)end; V.__div=function(a,s)return a*(1/s)end
+V.__sub=function(a,b)return Vector3.new(a.X-b.X,a.Y-b.Y,a.Z-b.Z)end; V.__add=function(a,b)return Vector3.new(a.X+b.X,a.Y+b.Y,a.Z+b.Z)end; V.__mul=function(a,s)return Vector3.new(a.X*s,a.Y*s,a.Z*s)end; V.__div=function(a,s)return a*(1/s)end
 function V.Dot(a,b)return a.X*b.X+a.Y*b.Y+a.Z*b.Z end
 local C={} -- upright frames only: position + yaw
 C.__index=function(c,k) if k=="LookVector" then return Vector3.new(-math.sin(c.yaw),0,-math.cos(c.yaw)) elseif k=="Rotation" then return CFrame.Angles(0,c.yaw,0) end end
@@ -78,6 +78,7 @@ function M:WaitForChild(n) return assert(self[n],"no child "..n) end
 function M:FindFirstChild(n) return self[n] end
 function M:IsA(c) return self.ClassName==c end
 function M:GetPropertyChangedSignal(n) self._s[n]=self._s[n] or signal() return self._s[n] end
+function M:RequestStreamAroundAsync() end
 function M:PivotTo(cf) if self.PrimaryPart then self.PrimaryPart.CFrame=cf self.PrimaryPart.Position=cf.p end end
 function M:SetNetworkOwner(p) owner=p end
 function M:GetPlayers() return self._c end
@@ -106,9 +107,16 @@ assert(anchoredWithoutGround,"bike let go before the ground was there")
 function grab() B=workspace["ran_Motor"];R=B.Root;SEAT=hum.SeatPart;assert(owner==player and not R.Anchored and SEAT.Parent==B) end
 grab();R.Position=R.CFrame.p;HRP.Position=R.Position;R.AssemblyMass=20;R.AssemblyLinearVelocity=Vector3.new()
 function step(dt,th,st) NOW=NOW+dt;SEAT.ThrottleFloat=th;SEAT.SteerFloat=st;S.RunService.Heartbeat:fire(dt) local v=R.Velocity.VectorVelocity; return v.X,v.Z,R.Upright.CFrame.yaw end
-function moved(x,z,vx,vz,y,h) h=(h or RAY(x,z,R.Position.Y+7))+1.7 R.Position=Vector3.new(x,h,z);HRP.Position=R.Position;R.AssemblyLinearVelocity=Vector3.new(vx,0,vz) R.CFrame=CFrame.new(x,h,z)*CFrame.Angles(0,y,0) end
+function moved(x,z,vx,vz,y,h) h=(h or RAY(x,z,R.Position.Y+7) or R.Position.Y-1.7)+1.7 R.Position=Vector3.new(x,h,z);HRP.Position=R.Position;R.AssemblyLinearVelocity=Vector3.new(vx,0,vz) R.CFrame=CFrame.new(x,h,z)*CFrame.Angles(0,y,0) end
 function status() for _,c in ipairs(player.PlayerGui.RideHud._c) do if c.ClassName=="TextLabel" then return c.Text end end end''')
 G=L.globals();pt=[(p.x,p.z) for p in G.ROUTE.Points.values()];ry=[p.y for p in G.ROUTE.Points.values()];al=np.r_[0,np.cumsum([math.dist(a,b) for a,b in zip(pt,pt[1:])])];road_y=lambda s:float(np.interp(s,al,ry));rl=LineString(pt)
+ride=next((int(q[4:]) for q in sys.argv if re.fullmatch(r'ride\d',q)),1)
+if ride>1:  # one of the other rides, picked with the button
+    L.execute('SEATED=hum.SeatPart;for _,c in ipairs(player.PlayerGui.RideHud._c) do if c.ClassName=="TextButton" and (c.Text or ""):find("tap to change") then PICK=c end end')
+    for _ in range(ride-1): L.execute('NOW=NOW+5;PICK.Activated:fire()')
+    L.execute('grab();R.Position=R.CFrame.p;HRP.Position=R.Position;R.AssemblyMass=20;R.AssemblyLinearVelocity=Vector3.new()')
+    q_=list(G.ROUTE.Rides.values())[ride-2].points.values();q_=[(p.x,p.z,p.y) for p in q_];pt=[p[:2] for p in q_];rl=LineString(pt);ry=[p[2] for p in q_];al=np.r_[0,np.cumsum([math.dist(a,b) for a,b in zip(pt,pt[1:])])]
+    print('picked',G.PICK.Text,'bike',round(math.dist(pt[0],(G.R.Position.X,G.R.Position.Z)),1),'studs from its start')
 FULL=rl
 if 'shortcut' in sys.argv:  # ride from 200 m before the shortcut, through it, and on along the route
     c=[(p.x,p.z) for p in G.ROUTE.Shortcuts[1].values()];a0,a1=rl.project(Point(c[0])),rl.project(Point(c[-1]));cut_=shapely.ops.substring
@@ -132,6 +140,9 @@ while t<1500 and time.time()-T0<100:
         f_=(cx-x)*lx+(cz-z)*lz;q=abs((cz-z)*lx-(cx-x)*lz)
         if 0<f_<200 and q<(5 if k=='Car' else 3):gap=min(gap,f_-(12 if k=='Car' else 8))
     st=max(-1,min(1,-e*3));lim=math.sqrt(2*30*max(gap,0)) if gap<1e8 else 1e9
+    # slows down for a sharp corner ahead
+    c0,c1,c2,c3=(rl.interpolate(s+k) for k in(0,6,v*1.1+12,v*1.1+20));turn=abs((math.atan2(c3.y-c2.y,c3.x-c2.x)-math.atan2(c1.y-c0.y,c1.x-c0.x)+math.pi)%(2*math.pi)-math.pi)
+    if turn>.7: lim=min(lim,30)
     th=-1 if v>lim else (1 if (abs(e)<.5 or v<15) and v<lim-3 else 0)
     if v<2 and th<=0:th=0;waited+=STEP
     vx,vz,yaw=G.step(STEP,th,st);v=math.hypot(vx,vz);nx,nz=x+vx*STEP,z+vz*STEP
@@ -164,6 +175,7 @@ print('bike height',round(min(ys)),'to',round(max(ys)),'studs, steepest',round(f
 print('per second on the road:',{' '.join(k):round(v/snaps,1) for k,v in kinds.items()},'avg km/h',{k:round(sum(v)/len(v)) for k,v in sp.items()})
 print('crossing a stop line:',dict(red),'| vehicles inside solids',inb,dict(inwhere.most_common(5)),'at km | same-lane overlaps',over,'| longest stuck',round(maxstuck),'s')
 ax.scatter([c[3] for c in cars],[c[4] for c in cars],s=3,color='yellow',zorder=9)
+if ride>1: sys.exit()
 # speed is dropped on a crash, R puts the bike back on the road
 G.moved(x,z,0,0,yaw);vx,vz,_=G.step(1/30,0,0);print('after dead stop speed',round(math.hypot(vx,vz),1))
 G.moved(x+60,z+60,0,0,yaw);L.execute('S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode.R},false)');p=G.R.CFrame.p;print('reset distance from road',round(rl.distance(Point(p.X,p.Z)),2))

@@ -3,9 +3,8 @@ usage: extras.py FOLDER   (with water, segment and infrastructure .parquet from 
 import sys,os,json,math
 import pyarrow.parquet as pq,shapely,shapely.ops
 from shapely.geometry import LineString,Point
-HERE=os.path.dirname(os.path.abspath(__file__));R=json.load(open(HERE+'/../../route.json',encoding='utf-8'))
-O=R['origin_lonlat'];CX=math.cos(math.radians(6.22));K=111320
-rl=shapely.union_all([LineString(d['points']) for s in R['sections'] for k in('roads','oncoming') for d in s[k] if len(d['points'])>1])
+from common import HERE,O,K,CX,lines
+rl=shapely.union_all(lines())
 def geo(f,cols):
     T=pq.read_table(f'{sys.argv[1]}/{f}.parquet',columns=cols+['geometry']);return zip(T.to_pylist(),shapely.transform(shapely.from_wkb(T['geometry'].to_numpy(zero_copy_only=False)),lambda q:(q-O)*[K*CX,K]))
 near=rl.buffer(260);shapely.prepare(near);o=dict(rivers=[],ponds=[],footbridges=[],overpasses=[])

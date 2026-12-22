@@ -17,13 +17,22 @@ local player = Players.LocalPlayer
 
 local KMH = Route.StudsPerMetre / 3.6
 local TOP = TOP_SPEED_KMH * KMH
-local points = Route.Points
-local along = { 0 }
-for i = 2, #points do
-	local a, b = points[i - 1], points[i]
-	along[i] = along[i - 1] + math.sqrt((b.x - a.x) ^ 2 + (b.z - a.z) ^ 2)
+-- The rides to pick from: the one this map is made for, then any others on it
+local rides = { { name = Route.Name, finish = Route.Finish, points = Route.Points, sections = Route.Sections or {} } }
+for _, ride in ipairs(Route.Rides or {}) do table.insert(rides, ride) end
+local chosen = 1
+local points, along, total, sections
+local function useRide(n)
+	chosen = n
+	points, along = rides[n].points, { 0 }
+	sections = rides[n].sections or {}
+	for i = 2, #points do
+		local a, b = points[i - 1], points[i]
+		along[i] = along[i - 1] + math.sqrt((b.x - a.x) ^ 2 + (b.z - a.z) ^ 2)
+	end
+	total = along[#points]
 end
-local total = along[#points]
+useRide(1)
 
 -- Closest spot on a line of points: distance along it, sideways distance, segment, x, z, y
 local function closest(line, pos, from, to)
@@ -86,9 +95,14 @@ local restart = make("TextButton", UDim2.new(0.5, -65, 0, 68), UDim2.new(0, 120,
 restart.Text = "Restart ride"
 local unstick = make("TextButton", UDim2.new(0.5, 65, 0, 68), UDim2.new(0, 120, 0, 30), 14)
 unstick.Text = "Back to road (R)"
-local sections = Route.Sections or {}
-local skip = make("TextButton", UDim2.new(0.5, 0, 0, 104), UDim2.new(0, 250, 0, 30), 14)
-skip.Visible = #sections > 1
+local change = make("TextButton", UDim2.new(0.5, 0, 0, 104), UDim2.new(0, 360, 0, 30), 14)
+change.Visible = #rides > 1
+local skip = make("TextButton", UDim2.new(0.5, 0, 0, #rides > 1 and 140 or 104), UDim2.new(0, 250, 0, 30), 14)
+local function showButtons()
+	change.Text = "Ride: " .. rides[chosen].name .. "  (tap to change)"
+	skip.Visible = #sections > 1
+end
+showButtons()
 
 local seat, root, lv, ao
 local speed, yaw, lean, pitch = 0, 0, 0, 0
@@ -105,8 +119,8 @@ local function place(x, y, z, i, line)
 	local a, b = line[i], line[i + 1]
 	yaw = math.atan2(-(b.x - a.x), -(b.z - a.z))
 	speed, lean, pitch = 0, 0, 0
-	if not root or not root.Parent then
-		-- Off the bike, or it is gone: ask for a new one here.
+	if not root or not root.Parent or (root.Position - Vector3.new(x, y, z)).Magnitude > 250 then
+		-- Off the bike, or going far: ask for a new one there. It waits until the ground has loaded.
 		event:FireServer("new bike", x, y, z, yaw)
 		return
 	end
@@ -121,9 +135,15 @@ local function backToRoad()
 	local line, li, lx, lz, ly = onShortcut(body.Position, away)
 	if line then place(lx, ly, lz, li, line) else place(x, y, z, i) end
 end
-restart.Activated:Connect(function()
+local function startOver()
 	startedAt, finishedIn, skipped, lastSegment = nil, nil, false, 1
 	place(points[1].x, points[1].y, points[1].z, 1)
+end
+restart.Activated:Connect(startOver)
+change.Activated:Connect(function()
+	useRide(chosen % #rides + 1)
+	showButtons()
+	startOver()
 end)
 unstick.Activated:Connect(backToRoad)
 
@@ -132,7 +152,7 @@ local function nextSection()
 	for _, section in ipairs(sections) do
 		if section.point > lastSegment + 1 then return section end
 	end
-	return sections[1]
+	return sections[2] and sections[1]
 end
 skip.Activated:Connect(function()
 	local section = nextSection()
@@ -230,7 +250,12 @@ RunService.Heartbeat:Connect(function(dt)
 
 	look = Vector3.new(-math.sin(yaw), 0, -math.cos(yaw))
 	-- Nose up or down with the slope of the road
-	local wantPitch = ground and -math.asin(math.clamp(ground.Normal:Dot(look), -0.4, 0.4)) or 0
+	local wantPitch = pitch
+	if not ground then
+		wantPitch = 0
+	elseif ground.Normal.Y > 0.94 then -- a steeper face is the side of something, not the road
+		wantPitch = -math.asin(math.clamp(ground.Normal:Dot(look), -0.4, 0.4))
+	end
 	pitch = pitch + (wantPitch - pitch) * math.min(dt * 10, 1)
 	local force = root.AssemblyMass * 400
 	lv.MaxAxesForce = Vector3.new(force, 0, force)
@@ -247,7 +272,7 @@ RunService.Heartbeat:Connect(function(dt)
 	local following = nextSection()
 	if following then skip.Text = "Skip to " .. following.name end
 	if finishedIn then
-		status.Text = "You reached " .. Route.Finish .. " in " .. clock .. (skipped and " (skipped ahead)" or "")
+		status.Text = "You reached " .. rides[chosen].finish .. " in " .. clock .. (skipped and " (skipped ahead)" or "")
 	else
 		status.Text = string.format("%s\n%d km/h   %s   %.1f km left", road, math.floor(math.abs(speed) / KMH + 0.5), clock, left / Route.StudsPerMetre / 1000)
 	end
