@@ -1,0 +1,176 @@
+"""Tests a map with the commuter line, without Roblox: trains, doors, clearance, and whether you can walk from the street to every platform.
+usage: check_rail.py FILE [ride|fit|walk ...]   (the parts can run side by side)"""
+import sys,math,time,heapq,collections,lxml.etree as ET,numpy as np
+import shapely,shapely.ops;from shapely.geometry import Polygon,Point,LineString;from shapely.strtree import STRtree
+f=sys.argv[1];what=set(sys.argv[2:]) or {'ride','fit','walk'};M=1/.28;ok=True
+def say(good,*a):
+    global ok
+    ok&=bool(good);print('OK  ' if good else 'FAIL',*a)
+P=[];src={};refs=set();n=0
+for _,i in ET.iterparse(f,tag='Item',huge_tree=True):
+    n+=1;refs.add(i.get('referent'));p={c.get('name'):c for c in i.find('Properties')}
+    if i.get('class').endswith('Script'): src[p['Name'].text]=p['Source'].text or ''
+    if i.get('class') in('Part','SpawnLocation','WedgePart') and ('CanCollide' not in p or p['CanCollide'].text=='true'):
+        cf=[float(c.text) for c in p['CFrame']];P.append((p['Name'].text,cf[:3],np.array(cf[3:]).reshape(3,3),[float(c.text) for c in p['size']],i.get('class')=='WedgePart'))
+say(n==len(refs),n,'items, no repeated ids')
+odd=[(q[0],q[3]) for q in P if abs(np.linalg.det(q[2])-1)>2e-3 or max(q[3])>2048];say(not odd,len(P),'solid parts have valid shapes',odd[:4])
+# outline from above, and lowest and highest point
+SH=[];LO=[];HI=[]
+for nm,c,r,s,wedge in P:
+    k=np.array([[a,b,d] for a in(-.5,.5) for b in(-.5,.5) for d in(-.5,.5) if not wedge or b<0 or d>0])*s@r.T+c;SH.append(shapely.convex_hull(shapely.MultiPoint(k[:,[0,2]])));LO.append(k[:,1].min());HI.append(k[:,1].max())
+import lupa.lua54 as lupa
+L=lupa.LuaRuntime();L.execute(r'''
+math.clamp=function(x,a,b) return math.max(a,math.min(b,x)) end
+local V={};V.__index=function(v,k) if k=="Magnitude" then return math.sqrt(v.X^2+v.Y^2+v.Z^2) end if k=="Unit" then return v/v.Magnitude end return V[k] end
+local function vec(x,y,z) return setmetatable({X=x or 0,Y=y or 0,Z=z or 0},V) end
+Vector3={new=vec};V.__add=function(a,b) return vec(a.X+b.X,a.Y+b.Y,a.Z+b.Z) end;V.__sub=function(a,b) return vec(a.X-b.X,a.Y-b.Y,a.Z-b.Z) end;V.__unm=function(a) return vec(-a.X,-a.Y,-a.Z) end
+V.__mul=function(a,s) return vec(a.X*s,a.Y*s,a.Z*s) end;V.__div=function(a,s) return a*(1/s) end
+local C={};C.__index=function(c,k) if k=="Position" then return vec(c[1],c[2],c[3]) elseif k=="LookVector" then return vec(-c[6],-c[9],-c[12]) end return C[k] end
+local function cf(...) return setmetatable({...},C) end
+local function rot(c,v) return c[4]*v.X+c[5]*v.Y+c[6]*v.Z,c[7]*v.X+c[8]*v.Y+c[9]*v.Z,c[10]*v.X+c[11]*v.Y+c[12]*v.Z end
+C.__mul=function(a,b) local x,y,z=rot(a,vec(b[1],b[2],b[3]));local o={a[1]+x,a[2]+y,a[3]+z} for i=0,2 do for j=0,2 do o[4+i*3+j]=a[4+i*3]*b[4+j]+a[5+i*3]*b[7+j]+a[6+i*3]*b[10+j] end end return setmetatable(o,C) end
+function C:Inverse() local r=cf(0,0,0,self[4],self[7],self[10],self[5],self[8],self[11],self[6],self[9],self[12]);local x,y,z=rot(r,vec(self[1],self[2],self[3]));r[1],r[2],r[3]=-x,-y,-z return r end
+function C:PointToObjectSpace(p) local i=self:Inverse();local x,y,z=rot(i,p) return vec(x+i[1],y+i[2],z+i[3]) end
+CFrame={new=function(x,y,z) if type(x)=="table" then x,y,z=x.X,x.Y,x.Z end return cf(x or 0,y or 0,z or 0,1,0,0,0,1,0,0,0,1) end,
+ lookAt=function(a,b) local b_=(a-b).Unit;local rx,rz=b_.Z,-b_.X;local m=math.sqrt(rx*rx+rz*rz);rx,rz=rx/m,rz/m;return cf(a.X,a.Y,a.Z,rx,b_.Y*rz,b_.X,0,b_.Z*rx-b_.X*rz,b_.Y,rz,-b_.Y*rx,b_.Z) end,
+ Angles=function(x,y,z) local a,b=math.cos(x),math.sin(x);local c,d=math.cos(y),math.sin(y);return cf(0,0,0,c,0,d,b*d,a,-b*c,-a*d,b,a*c) end}
+Color3={fromRGB=function(...) return {...} end};UDim2={new=function(...) return {...} end}
+Enum=setmetatable({},{__index=function(_,k) return setmetatable({},{__index=function(_,j) return k.."."..j end}) end})
+function signal() local s={h={}} function s:Connect(f) s.h[#s.h+1]=f end function s:fire(...) for _,f in ipairs(s.h) do f(...) end end return s end
+local MT={};local I={};local SIG={Activated=1,PreSimulation=1,OnServerEvent=1,PlayerRemoving=1}
+I.__index=function(o,k) if MT[k] then return MT[k] end local s=rawget(o,"_s") if SIG[k] then s[k]=s[k] or signal() return s[k] end if o._p[k]~=nil then return o._p[k] end if k=="Position" and o._p.CFrame then return o._p.CFrame.Position end for _,c in ipairs(o._c) do if c._p.Name==k then return c end end end
+I.__newindex=function(o,k,v) o._p[k]=v if k=="Parent" and v then table.insert(v._c,o) end end
+function Obj(n,p) local o=setmetatable({_p=p or {},_c={},_s={}},I);o._p.Name=n return o end
+Instance={new=function(c) return Obj(c) end}
+function MT:WaitForChild(n) return assert(self[n],"no child "..n) end
+function MT:FindFirstChild(n) return self[n] end
+function MT:GetServerTimeNow() return NOW end
+function MT:SetAttribute(k,v) self._p["attr_"..k]=v end
+function MT:FireServer(...) self.OnServerEvent:fire(player,...) end
+function MT:RequestStreamAroundAsync() end
+function MT:PivotTo(c) HRP.CFrame=c end
+function MT:BulkMoveTo(ps,cs) for i,p in ipairs(ps) do p.CFrame=cs[i] end end
+NOW=1000000;os.clock=function() return NOW end;task={delay=function(t,f) LATER=f end}
+S={};game={GetService=function(_,n) S[n]=S[n] or Obj(n) return S[n] end};workspace=Obj("workspace");workspace.CurrentCamera=Obj("Camera",{CFrame=CFrame.new(0,0,0)})
+Obj("RailData").Parent=game:GetService("ReplicatedStorage")
+player=Obj("ran");Obj("PlayerGui").Parent=player;char=Obj("ran");hum=Obj("Humanoid",{Health=100});hum.Parent=char;HRP=Obj("HumanoidRootPart",{CFrame=CFrame.new(0,50,0)});HRP.Parent=char;player.Character=char;game:GetService("Players").LocalPlayer=player
+''')
+G=L.globals();G.SRC=L.table_from(src)
+L.execute(r'''script={WaitForChild=function(_,k) return k end};require=function(m) return assert(load(assert(SRC[m],"no module "..tostring(m)),m))() end
+local D=require("RailData");require=function() return D end;RAIL=D
+assert(load(SRC.RailServer,"server"))()
+local code=SRC.Trains.."\nAPI={state=state,trains=trains,carFrame=carFrame,lines=lines,nextArrival=nextArrival,clock=clock,riding=function() return riding end,status=function() return status.Text end,press=function() action.Activated:fire() end,at=at,pools={detailPool,simplePool,cabPool},poses=function() return poses end}"
+assert(load(code,"trains"))()
+function frame(dt) NOW=NOW+dt;workspace.CurrentCamera.CFrame=HRP.CFrame*CFrame.new(0,3,0);S.RunService.PreSimulation:fire(dt) end
+function place(x,y,z) HRP.CFrame=CFrame.new(x,y,z) end''')
+A=G.API;R=G.RAIL;tree=STRtree(SH);FLOOR=R.PlatformHeight;names=[s.name for s in R.Stations.values()]
+def levels(j,x,z):
+    # lowest and highest height of a part at one spot
+    _,c,r,s,_=P[j];k=int(np.argmax(abs(r[1])));up=r[:,k]
+    if abs(up[1])<.5: return LO[j],HI[j]
+    y=c[1]+((c[0]-x)*up[0]+(c[2]-z)*up[2])/up[1];return max(LO[j],y-s[k]/2/abs(up[1])),min(HI[j],y+s[k]/2/abs(up[1]))
+if 'fit' in what:
+    # the train's outline swept along every track must not touch anything solid, and platforms must be at its doors
+    for k,l in A.lines.items():
+        t=l.track;pts=[(t.x[i],t.z[i]) for i in range(1,len(t.x)+1)];line=LineString(pts);ys=t.y;hits=collections.Counter();where=[];mean=lambda s:A.at(t,s).Y
+        for i in range(0,int(line.length/200)+1):
+            seg=shapely.ops.substring(line,i*200,min(line.length,i*200+200)) if i*200<line.length else None
+            if seg is None or seg.length<1: continue
+            z=seg.buffer(1.45*M,cap_style='flat');y=mean(i*200+100)
+            for j in tree.query(z,predicate='intersects'):
+                if LO[j]>y+8*M or HI[j]<y-8*M: continue
+                q_=SH[j].intersection(z).representative_point();yy=mean(line.project(q_));lo,hi=levels(j,q_.x,q_.y)
+                if lo<yy+4.6*M and hi>yy+.1*M: hits[P[j][0]]+=1;where.append((P[j][0],round(float(hi-yy)/M,2),min((round(math.dist((P[j][1][0],P[j][1][2]),(q.x,q.z))/M),q.name) for q in R.Stations.values()),round(SH[j].intersection(z).area/M/M,1)))
+        say(not hits,k,f'{line.length/M/1000:.2f} km, trip {l.total/60:.0f} min, solid things in the way:',dict(hits),where[:8])
+        for st in l.stops.values():
+            bad=[]
+            for c in range(1,R.Cars+1):
+                for zz in(-7.2,-2.4,2.4,7.2):
+                    s=st.s+(R.Cars/2+.5-c)*R.CarLength+zz*M;p=A.at(t,s);q=A.at(t,s+2);u=((q.X-p.X)/2,(q.Z-p.Z)/2);sg=-1 if st.left else 1  # right of travel is (-uz, ux) in x, z
+                    e=Point(p.X-u[1]*sg*2.2*M,p.Z+u[0]*sg*2.2*M);top=[HI[j]-p.Y for j in tree.query(e,predicate='intersects') if abs(HI[j]-p.Y-FLOOR)<.5]
+                    if not top: bad.append((c,zz))
+            say(not bad,k,st.name,'all 40 doors open onto the platform' if not bad else f'{len(bad)} of 40 doors miss the platform {bad[:3]}')
+if 'ride' in what:
+    # every moment of a full day's pattern: no jumps, doors only open when standing still
+    for k in(3334,3335):
+        t0=k*R.Headway;last=None;jump=0;opened=[];t=0;o=A.state(k,t0)
+        while o:
+            if last and last[1]==o.line.name: jump=max(jump,abs(o.s-last[0]))
+            if last and last[1]!=o.line.name: p,q=A.at(last[2],last[0]),A.at(o.line.track,o.s);say(math.dist((p.X,p.Z),(q.X,q.Z))<3,'turns round on the same spot at Tanah Abang')
+            if o.doors==1 and (not opened or opened[-1]!=(o.line.east,o.at)): opened.append((o.line.east,o.at))
+            if o.doors>0 and o.speed>0: jump=99
+            last=(o.s,o.line.name,o.line.track);t+=.5;o=A.state(k,t0+t)
+        say(jump<=R.TopSpeed*.5+.1 and len(opened) in(21,22),'train',k,f'runs {t/60:.0f} min there and back, largest step {jump:.1f} studs, doors opened {len(opened)} times')
+    # board at Jatake, ride to the end, skipping between stops, then walk out
+    st=R.Stations[1];G.place(st.px,st.py,st.pz);G.frame(1/30);G.frame(.3);w0=A.status();A.press();
+    T0=time.time();b=None
+    for i in range(3000):
+        G.frame(1/20)
+        o=[o for o in A.trains(A.clock()).values() if o.at and o.doors==1 and o.line.east and o.line.stops[o.at].name=='Jatake']
+        if o: b=o[0];break
+    say(b,'waiting at Jatake shows:',w0.replace('\n',' | '),'and the train comes when called')
+    cf=A.carFrame(b,5);G.HRP.CFrame=L.eval('function(a,b) return a*b end')(cf,G.CFrame.new(0.2*M,FLOOR+3,1*M));k=b.k;seen=[];off=0;texts=[]
+    while time.time()-T0<75:
+        before=G.HRP.CFrame.Position;G.frame(1/30);r=A.riding()
+        if not r: break
+        o=A.state(k,A.clock())
+        if not o.line.east: break
+        q=A.carFrame(o,5).PointToObjectSpace(A.carFrame(o,5),G.HRP.CFrame.Position);off=max(off,abs(q.X-.2*M),abs(q.Z-M))
+        if o.at and (not seen or seen[-1]!=o.line.stops[o.at].name): seen.append(o.line.stops[o.at].name);texts.append(A.status())
+        if len(seen)<11 and (o.at and o.doors==1 or not o.at and o.speed>R.TopSpeed*.9): A.press()
+        elif len(seen)==11 and o.doors==1: break
+    say(seen==names and off<.5,f'rode {len(seen)} stops from {seen[0]} to {seen[-1]}, drifted {off:.2f} studs inside the car');print('     signs read:',texts[1:3],A.status().replace('\n',' | '))
+    say(G.player._p['attr_OnTrain'],'the bike script can tell the player is on a train')
+    made=[p.made for p in A.pools.values()];say(made[0]<=12,'cars made (detailed, plain, cabs):',made)
+if 'walk' in what:
+    # flood fill on half-metre squares: a step up of at most 0.5 m, 1.7 m of headroom, from outside each station to its platforms
+    only=[w for w in sys.argv[2:] if w in names]
+    for st in R.Stations.values():
+        if only and st.name not in only: continue
+        cx,cz=st.x,st.z;W=170*M;g=.4*M;box=shapely.box(cx-W,cz-W,cx+W,cz+W);J=[j for j in tree.query(box)];n=int(2*W/g);cells=collections.defaultdict(list);yard=st.y
+        for j in J:
+            if P[j][0]=='Ground': continue
+            c,r,s=np.array(P[j][1]),P[j][2],np.array(P[j][3]);x0,z0,x1,z1=SH[j].bounds;fat=.45*M/2.6
+            xs=np.arange(max(0,int((x0-fat-cx+W)/g)),min(n-1,int((x1+fat-cx+W)/g)+1)+1);zs=np.arange(max(0,int((z0-fat-cz+W)/g)),min(n-1,int((z1+fat-cz+W)/g)+1)+1)
+            if not len(xs) or not len(zs): continue
+            X,Z=np.meshgrid(cx-W+(xs+.5)*g,cz-W+(zs+.5)*g,indexing='ij');near=shapely.distance(SH[j],shapely.points(X,Z))
+            # height of the part's top and underside above each square
+            up=r[:,1];dy=((c[0]-X)*up[0]+(c[2]-Z)*up[2])/up[1]+c[1] if abs(up[1])>.5 else None
+            top=dy+s[1]/2/up[1] if dy is not None else np.full(X.shape,HI[j]);bot=dy-s[1]/2/up[1] if dy is not None else np.full(X.shape,LO[j])
+            for a,b in zip(*np.nonzero(near<=fat)): cells[xs[a],zs[b]].append((float(np.clip(bot[a,b],LO[j],HI[j])),float(np.clip(top[a,b],LO[j],HI[j])),near[a,b]<=g*.2))
+        head=1.7*M;step=.55*M
+        def stand(c):
+            o=[]
+            v=cells.get(c,());
+            for h in [yard]+[t for _,t,on in v if on]:
+                if not any(b<h+head and t>h+step*.6 for b,t,_ in v): o.append(h)
+            return o
+        memo={};S_=lambda c:memo.setdefault(c,None) or memo.__setitem__(c,stand(c)) or memo[c]
+        start=[(i,j) for i in(1,n-2) for j in range(1,n-1,9)]+[(i,j) for j in(1,n-2) for i in range(1,n-1,9)];Q=collections.deque((c,h) for c in start for h in S_(c) if abs(h-yard)<.3);seen=set((c,round(h,1)) for c,h in Q)
+        # the tracks are out of bounds: walking across the rails does not count
+        rail=[LineString([(l.track.x[i],l.track.z[i]) for i in range(1,len(l.track.x)+1)]).intersection(box).buffer(1.5*M) for l in A.lines.values()];ban=shapely.union_all(rail);shapely.prepare(ban);wk=shapely.union_all([SH[j] for j in J if P[j][0]=='Walkway']) if any(P[j][0]=='Walkway' for j in J) else Point(0,0);bad={}
+        def banned(c,h):
+            if h>yard+4*M: return False
+            if c not in bad: p=Point(cx-W+(c[0]+.5)*g,cz-W+(c[1]+.5)*g);bad[c]=ban.intersects(p) and not wk.intersects(p)
+            return bad[c]
+        while Q:
+            c,h=Q.popleft()
+            for d in((1,0),(-1,0),(0,1),(0,-1)):
+                e=(c[0]+d[0],c[1]+d[1])
+                if not(0<=e[0]<n and 0<=e[1]<n): continue
+                for h2 in S_(e):
+                    k=(e,round(h2,1))
+                    if k not in seen and -3*M<h2-h<step and not banned(e,h2): seen.add(k);Q.append((e,h2))
+        if 'map' in what:  # picture of where you can walk, coloured by height
+            import matplotlib;matplotlib.use('Agg');import matplotlib.pyplot as plt;im=np.full((n,n),np.nan)
+            for (a,b),h in sorted(seen,key=lambda q:q[1]): im[b,a]=(h-yard)/M
+            plt.figure(figsize=(16,16));plt.imshow(im,cmap='turbo');[plt.plot((np.array(SH[j].exterior.xy[0])-cx+W)/g,(np.array(SH[j].exterior.xy[1])-cz+W)/g,'k',lw=.5) for j in J if P[j][0]!='Ground' and SH[j].geom_type=='Polygon'];plt.xlim(0,n);plt.ylim(n,0);plt.savefig('/tmp/walk_'+st.name+'.png',dpi=70)
+        plats=[j for j in J if P[j][0]=='Platform'];res=[]
+        # count platform pieces reached
+        groups=[]
+        for u in getattr(shapely.union_all([SH[j].buffer(.3) for j in plats]),'geoms',[shapely.union_all([SH[j].buffer(.3) for j in plats])]):
+            js=[j for j in plats if u.intersects(Point(P[j][1][0],P[j][1][2]))];got=0
+            for j in js: c=(int((P[j][1][0]-cx+W)/g),int((P[j][1][2]-cz+W)/g));got+=any(((c[0]+a,c[1]+b),round(HI[j],1)) in seen or ((c[0]+a,c[1]+b),round(HI[j]+.1,1)) in seen or ((c[0]+a,c[1]+b),round(HI[j]-.1,1)) in seen for a in range(-2,3) for b in range(-2,3))
+            groups.append((got,len(js)))
+        used=[q for q in groups if q[1]>3];say(sum(q[0]>=.7*q[1] for q in used)>=(2 if st.name!='Tanah Abang' else 1) and (all(q[0] for q in used) or st.name=='Tanah Abang'),st.name,'platform pieces you can walk to from the street, per platform:',groups)
+sys.exit(not ok)
