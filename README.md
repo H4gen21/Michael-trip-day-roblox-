@@ -15,14 +15,14 @@ A Roblox game about riding a motorbike from Gading Serpong to BINUS Anggrek befo
 
 ## First-time setup on Windows
 
-1. Install [GitHub Desktop](https://desktop.github.com), sign in and clone this repository.
+1. Get the files. If disk space is tight, choose **Code > Download ZIP** on GitHub and extract it; this needs no Git tools. To send your own changes back to GitHub later, install [GitHub Desktop](https://desktop.github.com) and clone the repository instead.
 2. Install Rokit, which installs Rojo. In PowerShell:
 
    ```powershell
    Invoke-RestMethod https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.ps1 | Invoke-Expression
    ```
 
-3. Close PowerShell. In GitHub Desktop choose **Repository > Open in Command Prompt** (or PowerShell), then run:
+3. Close PowerShell. Open the repository folder in File Explorer, type `powershell` in the address bar and press Enter, then run:
 
    ```powershell
    rokit install
@@ -42,7 +42,7 @@ While Rojo is connected, saving a file in `src/` updates the script in Studio. E
 
 ## Building a map
 
-Only needed to change the map or build another section. It needs Python 3.
+Only needed to change the map or build another section. It needs Python 3. Skip this on a PC with little free space: Claude can build maps in the cloud and add them to `places/`.
 
 ```powershell
 py -m pip install -r requirements.txt
