@@ -1,0 +1,69 @@
+# Commute game
+
+A Roblox game about riding a motorbike from Gading Serpong to BINUS Anggrek before class starts.
+
+## Where things are
+
+| Path | What it is |
+| --- | --- |
+| `src/server/` | Script that gives each player a motorbike |
+| `src/client/` | Bike controls and on-screen display (`BikeClient`), traffic and traffic lights (`Traffic`) |
+| `places/` | Ready-made maps to open in Roblox Studio |
+| `map/route.json` | The whole route, in five sections |
+| `map/builder/` | Python code and map data that generate the maps |
+| `default.project.json` | Tells Rojo where each script goes in Studio |
+
+## First-time setup on Windows
+
+1. Install [GitHub Desktop](https://desktop.github.com), sign in and clone this repository.
+2. Install Rokit, which installs Rojo. In PowerShell:
+
+   ```powershell
+   Invoke-RestMethod https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.ps1 | Invoke-Expression
+   ```
+
+3. Close PowerShell. In GitHub Desktop choose **Repository > Open in Command Prompt** (or PowerShell), then run:
+
+   ```powershell
+   rokit install
+   rojo plugin install
+   ```
+
+   Say yes if Rokit asks whether you trust `rojo-rbx/rojo`. Restart Studio if it was open.
+
+## Every time you work
+
+1. In the repository folder, run `rojo serve` and leave the window open.
+2. In Roblox Studio, open `places/pos-pengumben-to-binus.rbxlx`.
+3. On the **Plugins** tab, open **Rojo** and press **Connect**.
+4. Press Play to ride: W and S to go and brake, A and D to steer, R to get back on the road.
+
+While Rojo is connected, saving a file in `src/` updates the script in Studio. Edit scripts in the files, not in Studio: Rojo replaces a script changed only in Studio. The map is not managed by Rojo, so it stays as it is in the place file.
+
+## Building a map
+
+Only needed to change the map or build another section. It needs Python 3.
+
+```powershell
+py -m pip install -r requirements.txt
+py map/builder/build_section.py --section 5 --out places/pos-pengumben-to-binus.rbxlx
+py map/builder/check.py places/pos-pengumben-to-binus.rbxlx build/check.png
+```
+
+Building over a place file replaces it, including anything added by hand in Studio. `check.py` simulates a ride and looks for crashes and blocked roads. It does not replace a real test in Studio. If `build/` does not exist yet, create it first.
+
+| Section | From | To |
+| --- | --- | --- |
+| 1 | Summarecon Mall Serpong | Graha Raya |
+| 2 | Graha Raya | Ciledug |
+| 3 | Ciledug | Joglo |
+| 4 | Joglo | Pos Pengumben |
+| 5 | Pos Pengumben | BINUS Anggrek |
+
+`--length-scale 0.25` shortens distances to a quarter; the default is real length. The Jalan Basoka Raya shortcut is in `route.json`, but the builder does not build shortcuts yet.
+
+The scripts in `map/builder/sources/` made the route and data files. They are kept for reference, use scratch folders under `/tmp`, and need extra packages (`pyproj`, `rasterio`).
+
+## Credits
+
+The map uses open data that must be credited. See [CREDITS.md](CREDITS.md).

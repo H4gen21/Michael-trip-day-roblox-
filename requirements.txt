@@ -1,0 +1,8 @@
+# Needed to build a map
+networkx
+pyarrow
+shapely
+# Needed by map/builder/check.py
+lupa
+lxml
+matplotlib

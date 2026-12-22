@@ -1,0 +1,122 @@
+import sys,math,re,lxml.etree as ET
+import lupa.lua54 as lupa
+import shapely;from shapely.geometry import Polygon,Point,LineString
+import matplotlib;matplotlib.use('Agg');import matplotlib.pyplot as plt
+f,png=sys.argv[1:3];root=ET.parse(f,ET.XMLParser(huge_tree=True)).getroot()
+refs=[i.get('referent') for i in root.iter('Item')];assert len(refs)==len(set(refs))
+def P(i,n): 
+    for c in i.find('Properties'):
+        if c.get('name')==n:return c
+fig,ax=plt.subplots(figsize=(15,9));B=[];bad=0;spawn=None
+from matplotlib.patches import Polygon as MP
+for i in root.iter('Item'):
+    if i.get('class') not in('Part','SpawnLocation'):continue
+    cf=P(i,'CFrame');g=lambda k:float(cf.find(k).text);sz=[float(c.text) for c in P(i,'size')]
+    r=[[g(f'R{a}{b}') for b in range(3)] for a in range(3)]
+    det=sum(r[0][k]*(r[1][(k+1)%3]*r[2][(k+2)%3]-r[1][(k+2)%3]*r[2][(k+1)%3]) for k in range(3));bad+=abs(det-1)>1e-3 or max(sz)>2048 or min(sz)<.03
+    nm=P(i,'Name').text;c=int(P(i,'Color3uint8').text);col='#%06x'%(c&0xffffff)
+    if nm=='Joint':ax.add_patch(plt.Circle((g('X'),g('Z')),sz[1]/2,color=col,lw=0));continue
+    q=[(g('X')+r[0][0]*a*sz[0]/2+r[0][2]*b*sz[2]/2,g('Z')+r[2][0]*a*sz[0]/2+r[2][2]*b*sz[2]/2) for a,b in((1,1),(1,-1),(-1,-1),(-1,1))]
+    if nm!='Ground':ax.add_patch(MP(q,color=col,lw=0))
+    if P(i,'CanCollide').text=='true' and nm not in('Ground','Start','Gate beam'):B.append(Polygon(q))
+print('bad parts',bad,'solid',len(B));T=shapely.STRtree(B)
+src={P(i,'Name').text:P(i,'Source').text for i in root.iter('Item') if i.get('class').endswith('Script')}
+L=lupa.LuaRuntime();L.execute(r'''
+math.clamp=function(x,a,b) return math.max(a,math.min(b,x)) end; unpack=table.unpack
+local V={};V.__index=function(v,k) if k=="Unit" then local m=math.sqrt(v.X^2+v.Y^2+v.Z^2);return v/m end return V[k] end
+Vector3={new=function(x,y,z) return setmetatable({X=x or 0,Y=y or 0,Z=z or 0},V) end}
+V.__add=function(a,b)return Vector3.new(a.X+b.X,a.Y+b.Y,a.Z+b.Z)end; V.__mul=function(a,s)return Vector3.new(a.X*s,a.Y*s,a.Z*s)end; V.__div=function(a,s)return a*(1/s)end
+function V.Dot(a,b)return a.X*b.X+a.Y*b.Y+a.Z*b.Z end
+local C={} -- upright frames only: position + yaw
+C.__index=function(c,k) if k=="LookVector" then return Vector3.new(-math.sin(c.yaw),0,-math.cos(c.yaw)) elseif k=="Rotation" then return CFrame.Angles(0,c.yaw,0) end end
+C.__mul=function(a,b) local s,c=math.sin(a.yaw),math.cos(a.yaw);return setmetatable({p=a.p+Vector3.new(b.p.X*c+b.p.Z*s,b.p.Y,-b.p.X*s+b.p.Z*c),yaw=a.yaw+b.yaw,roll=b.roll},C) end
+CFrame={new=function(x,y,z) return setmetatable({p=Vector3.new(x,y,z),yaw=0,roll=0},C) end,Angles=function(x,y,z) return setmetatable({p=Vector3.new(),yaw=y,roll=z},C) end,
+ lookAt=function(a,b) local d=b+a*-1 return setmetatable({p=a,yaw=math.atan(-d.X,-d.Z),roll=0},C) end}
+math.atan2=math.atan
+Color3={fromRGB=function(...)return{...}end};UDim2={new=function(...)return{...}end};Vector2=UDim2;PhysicalProperties=UDim2
+Enum=setmetatable({},{__index=function(_,k)return setmetatable({},{__index=function(_,j)return k.."."..j end})end})
+function signal() local s={h={}} function s:Connect(f) s.h[#s.h+1]=f end function s:fire(...) for _,f in ipairs(s.h) do f(...) end end return s end
+local M={};local I={};I.__index=function(o,k)
+ if M[k] then return M[k] end
+ local s=rawget(o,"_s"); if k=="Activated" or k=="Seated" or k=="InputBegan" or k=="Heartbeat" or k=="PlayerAdded" or k=="PlayerRemoving" or k=="CharacterAdded" then s[k]=s[k] or signal() return s[k] end
+ if o._p[k]~=nil then return o._p[k] end
+ for _,c in ipairs(o._c) do if c._p.Name==k then return c end end end
+I.__newindex=function(o,k,v) o._p[k]=v; if k=="Parent" and v then table.insert(v._c,o) end end
+function Obj(n,cls,p) local o=setmetatable({_p=p or {},_c={},_s={}},I);o._p.Name=n;o._p.ClassName=cls return o end
+Instance={new=function(c) return Obj(c,c) end}
+function M:WaitForChild(n) return assert(self[n],"no child "..n) end
+function M:FindFirstChild(n) return self[n] end
+function M:IsA(c) return self.ClassName==c end
+function M:GetPropertyChangedSignal(n) self._s[n]=self._s[n] or signal() return self._s[n] end
+function M:PivotTo(cf) if self.PrimaryPart then self.PrimaryPart.CFrame=cf self.PrimaryPart.Position=cf.p end end
+function M:SetNetworkOwner(p) owner=p end
+function M:GetPlayers() return self._c end
+function M:GetPlayerFromCharacter(c) return player end
+function M:Destroy() end
+function M:Sit(h) self.Occupant=h; h.SeatPart=self; self:GetPropertyChangedSignal("Occupant"):fire(); h.Seated:fire(true,self) end
+function M:BulkMoveTo(ps,cs) for i,p in ipairs(ps) do p.CFrame=cs[i] end end
+os.clock=function() return NOW end; NOW=0
+task={wait=function()end,spawn=function(f,...) f(...) end}
+S={};game={GetService=function(_,n) S[n]=S[n] or Obj(n,n) return S[n] end};workspace=Obj("workspace")
+Obj("RouteData").Parent=game:GetService("ReplicatedStorage")
+player=Obj("ran","Player",{UserId=5});Obj("PlayerGui").Parent=player;char=Obj("ran","Model");hum=Obj("Humanoid");hum.Parent=char;HRP=Obj("HumanoidRootPart");HRP.Parent=char;char.Parent=workspace;player.Character=char;player.Parent=game:GetService("Players");S.Players._p.LocalPlayer=player
+''')
+L.globals().SRC=L.table_from(src);L.globals().SEED=int(sys.argv[3]) if len(sys.argv)>3 else 1
+L.execute('''local D=assert(load(SRC.RouteData,"RouteData"))();require=function() return D end;ROUTE=D
+assert(load(SRC.BikeServer,"server"))();assert(load(SRC.BikeClient,"client"))()
+math.randomseed(SEED)
+do local src=SRC.Traffic:gsub("local vehicles = {}","vehicles = {}",1) assert(load(src,"traffic"))() end
+function snap() local o={} for i,v in ipairs(vehicles) do if v.active and v.x then o[#o+1]={i,v.kind,v.manner,v.x,v.z,v.speed,v.s,v.dir,v.index,v.side,v.stuck,v.runsRed and 1 or 0} end end return o end
+B=workspace["ran_Motor"];R=B.Root;SEAT=hum.SeatPart;assert(owner==player);R.Position=R.CFrame.p;HRP.Position=R.Position;R.AssemblyMass=20;R.AssemblyLinearVelocity=Vector3.new()
+function step(dt,th,st) NOW=NOW+dt;SEAT.ThrottleFloat=th;SEAT.SteerFloat=st;S.RunService.Heartbeat:fire(dt) local v=R.Velocity.VectorVelocity; return v.X,v.Z,R.Upright.CFrame.yaw end
+function moved(x,z,vx,vz,y) R.Position=Vector3.new(x,1.7,z);HRP.Position=R.Position;R.AssemblyLinearVelocity=Vector3.new(vx,0,vz) R.CFrame=CFrame.new(x,1.7,z)*CFrame.Angles(0,y,0) end
+function status() for _,c in ipairs(player.PlayerGui.RideHud._c) do if c.ClassName=="TextLabel" then return c.Text end end end''')
+G=L.globals();pt=[(p.x,p.z) for p in G.ROUTE.Points.values()];rl=LineString(pt)
+x,z=G.R.Position.X,G.R.Position.Z;track=[(x,z)];yaw=G.R.CFrame.yaw;v=0;t=0;hits=touch=0
+from collections import Counter,defaultdict
+snaps=0;kinds=Counter();sp=defaultdict(list);inb=over=0;maxstuck=0;prev={};red=Counter();cars=[];waited=0
+LG=[(i,st.s,st.phase) for i,p in G.ROUTE.Paths.items() for st in p.stops.values()];STEP=1/20;n=0
+import time;T0=time.time()
+while t<900 and time.time()-T0<75:
+    # rides 1.9 m left of the middle and only brakes for what is in front
+    s=rl.project(Point(x,z));a=rl.interpolate(s+8+v*.35);b0=rl.interpolate(s+12+v*.35);h=math.hypot(b0.x-a.x,b0.y-a.y) or 1
+    ax_,az_=a.x+(b0.y-a.y)/h*7,a.y-(b0.x-a.x)/h*7
+    want=math.atan2(-(ax_-x),-(az_-z));e=(want-yaw+math.pi)%(2*math.pi)-math.pi
+    lx,lz=-math.sin(yaw),-math.cos(yaw);gap=1e9
+    for i,k,m,cx,cz,*_ in cars:
+        f_=(cx-x)*lx+(cz-z)*lz;q=abs((cz-z)*lx-(cx-x)*lz)
+        if 0<f_<200 and q<(5 if k=='Car' else 3):gap=min(gap,f_-(12 if k=='Car' else 8))
+    st=max(-1,min(1,-e*3));lim=math.sqrt(2*30*max(gap,0)) if gap<1e8 else 1e9
+    th=-1 if v>lim else (1 if (abs(e)<.5 or v<15) and v<lim-3 else 0)
+    if v<2 and th<=0:th=0;waited+=STEP
+    vx,vz,yaw=G.step(STEP,th,st);v=math.hypot(vx,vz);nx,nz=x+vx*STEP,z+vz*STEP
+    if len(T.query(Point(nx,nz).buffer(1.1),predicate='intersects')):hits+=1
+    x,z=nx,nz;G.moved(x,z,vx,vz,yaw);track.append((x,z));t+=STEP;n+=1
+    cars=[tuple(c.values()) for c in G.snap().values()]
+    touch+=any(math.hypot(c[3]-x,c[4]-z)<2.5 for c in cars)
+    for c in cars:
+        i,k,m,cx,cz,spd,cs,d_,idx,side,stuck,rr=c
+        if i in prev and prev[i][1]==idx and 0<abs(cs-prev[i][0])<30 and d_==1:
+            for pi,ss,ph in LG:
+                if pi==idx and prev[i][0]+(7.5 if k=='Car' else 3.4)<=ss<cs+(7.5 if k=='Car' else 3.4):
+                    tt=(t-ph*25)%50;red['red-runner' if rr else 'normal','red' if tt>=23.2 else 'go']+=1
+        prev[i]=(cs,idx)
+    if n%20==0:
+        snaps+=1
+        for c in cars:
+            kinds[c[1],c[2]]+=1;sp[c[1]].append(c[5]*3.6*.28);maxstuck=max(maxstuck,c[10])
+            inb+=len(T.query(Point(c[3],c[4]).buffer(1),predicate='intersects'))>0
+        for i in range(len(cars)):
+            for j in range(i):
+                p,q=cars[i],cars[j]
+                if p[8]==q[8] and p[7]==q[7] and abs(p[9]-q[9])<.6 and abs(p[6]-q[6])<(13 if 'Car' in(p[1],q[1]) else 6):over+=1
+    if 'reached' in G.status():break
+print(f'ride {t:.0f}s (standing {waited:.0f}s), building/gate hits {hits}, frames touching traffic {touch}, HUD:',G.status().replace(chr(10),' '))
+print('per second on the road:',{' '.join(k):round(v/snaps,1) for k,v in kinds.items()},'avg km/h',{k:round(sum(v)/len(v)) for k,v in sp.items()})
+print('crossing a stop line:',dict(red),'| vehicles inside buildings',inb,'| same-lane overlaps',over,'| longest stuck',round(maxstuck),'s')
+ax.scatter([c[3] for c in cars],[c[4] for c in cars],s=3,color='yellow',zorder=9)
+# speed is dropped on a crash, R puts the bike back on the road
+G.moved(x,z,0,0,yaw);vx,vz,_=G.step(1/30,0,0);print('after dead stop speed',round(math.hypot(vx,vz),1))
+G.moved(x+60,z+60,0,0,yaw);L.execute('S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode.R},false)');p=G.R.CFrame.p;print('reset distance from road',round(rl.distance(Point(p.X,p.Z)),2))
+bl=[b for b in B if b.buffer(-.2).intersects(rl.buffer(10))];print('solids inside route road',len(bl))
+ax.set_facecolor('#768c62');ax.plot(*zip(*track),color='red',lw=1);mx,mz,Mx,Mz=rl.bounds;ax.set_xlim(mx-250,Mx+250);ax.set_ylim(Mz+250,mz-250);ax.set_aspect('equal');fig.tight_layout();fig.savefig(png,dpi=110)

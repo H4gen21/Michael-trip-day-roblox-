@@ -1,0 +1,6 @@
+build/
+*.lock
+__pycache__/
+.venv/
+sourcemap.json
+.claude/settings.local.json
