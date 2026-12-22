@@ -1,0 +1,330 @@
+-- Trees, lamp posts, cables, kerbs, shop fronts, windows and signs near the rider.
+-- What stands where comes from RouteData (map/builder/street.py). The parts are used again as the rider moves on,
+-- so the whole route costs no more memory than one neighbourhood.
+local FAR, NEAR = 760, 380 -- studs: trees and buildings, then the small things
+local PER_FRAME = 45 -- objects drawn each frame
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Route = require(ReplicatedStorage:WaitForChild("RouteData"))
+if not Route.Street then return end
+local cells, CELL = Route.Street, Route.StreetCell
+local M = Route.StudsPerMetre
+local player = Players.LocalPlayer
+
+local folder = Instance.new("Folder")
+folder.Name = "Street"
+folder.Parent = workspace
+
+local AWAY = CFrame.new(0, 9000, 0)
+local spare = { Block = {}, Crown = {}, Cylinder = {}, Wedge = {} }
+local spareSigns = {}
+local owner -- the list that new parts are added to
+
+local function rgb(r, g, b) return Color3.fromRGB(r, g, b) end
+local SMOOTH, CONCRETE, GRASS, WOOD = Enum.Material.SmoothPlastic, Enum.Material.Concrete, Enum.Material.Grass, Enum.Material.Wood
+
+-- sizes in metres, cf in studs
+local function part(shape, cf, x, y, z, colour, material)
+	local list = spare[shape]
+	local p = list[#list]
+	if p then
+		list[#list] = nil
+	else
+		p = Instance.new(shape == "Wedge" and "WedgePart" or "Part")
+		if shape == "Crown" then -- a ball that may be flat and wide
+			local mesh = Instance.new("SpecialMesh")
+			mesh.MeshType = Enum.MeshType.Sphere
+			mesh.Parent = p
+		elseif shape ~= "Wedge" then
+			p.Shape = Enum.PartType[shape]
+		end
+		p.Name = shape
+		p.Anchored = true
+		p.CanCollide = false
+		p.CanQuery = false
+		p.CanTouch = false
+		p.CastShadow = false
+		p.TopSurface = Enum.SurfaceType.Smooth
+		p.BottomSurface = Enum.SurfaceType.Smooth
+		p.Parent = folder
+	end
+	p.Size = Vector3.new(x * M, y * M, z * M)
+	p.Color = colour
+	p.Material = material or SMOOTH
+	p.CFrame = cf
+	owner[#owner + 1] = p
+	return p
+end
+
+local function sign(cf, w, h, back, front, text)
+	local s = spareSigns[#spareSigns]
+	if s then
+		spareSigns[#spareSigns] = nil
+	else
+		local p = Instance.new("Part")
+		p.Name = "Sign"
+		p.Anchored = true
+		p.CanCollide = false
+		p.CanQuery = false
+		p.CanTouch = false
+		p.CastShadow = false
+		p.Material = SMOOTH
+		local gui = Instance.new("SurfaceGui")
+		gui.Face = Enum.NormalId.Front
+		gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		gui.PixelsPerStud = 16
+		gui.LightInfluence = 0.6
+		local label = Instance.new("TextLabel")
+		label.Size = UDim2.new(0.94, 0, 0.8, 0)
+		label.Position = UDim2.new(0.03, 0, 0.1, 0)
+		label.BackgroundTransparency = 1
+		label.TextScaled = true
+		label.Font = Enum.Font.GothamBold
+		label.Parent = gui
+		gui.Parent = p
+		p.Parent = folder
+		s = { part = p, label = label }
+	end
+	s.part.Size = Vector3.new(w * M, h * M, 0.12 * M)
+	s.part.Transparency = back and 0 or 1
+	s.part.Color = back or rgb(255, 255, 255)
+	s.label.TextColor3 = front
+	s.label.Text = text
+	s.part.CFrame = cf
+	owner[#owner + 1] = s
+end
+
+local function hex(t)
+	if t == "none" then return nil end
+	local n = tonumber(t, 16)
+	return rgb(math.floor(n / 65536), math.floor(n / 256) % 256, n % 256)
+end
+local function off(cf, x, y, z) return cf * CFrame.new(x * M, y * M, z * M) end
+local UP = CFrame.Angles(0, 0, math.pi / 2) -- a cylinder lies along X: this stands it up
+local function pick(list, seed) return list[seed % #list + 1] end
+
+local GREENS = { rgb(58, 92, 42), rgb(70, 104, 48), rgb(50, 82, 44), rgb(82, 112, 52) }
+local BARK, PALM_BARK = rgb(92, 76, 62), rgb(150, 142, 130)
+local STEEL, POLE, CABLE = rgb(120, 124, 128), rgb(150, 146, 140), rgb(26, 26, 28)
+local GLASS, FRAME, SHUTTER = rgb(66, 84, 100), rgb(236, 234, 228), rgb(150, 154, 158)
+local OFFICE = { rgb(52, 78, 104), rgb(44, 92, 140), rgb(72, 92, 104), rgb(60, 70, 82) }
+local ROOFS = { rgb(158, 78, 52), rgb(172, 92, 62), rgb(136, 66, 48), rgb(120, 84, 70) }
+local BOARDS = { rgb(196, 44, 40), rgb(30, 92, 160), rgb(238, 186, 44), rgb(40, 128, 86), rgb(226, 226, 220), rgb(222, 112, 36) }
+local TARPS = { rgb(40, 96, 170), rgb(214, 88, 40), rgb(38, 130, 96), rgb(222, 180, 60) }
+
+local draw = {}
+
+-- wide rain tree
+function draw.T(cf, a)
+	local s, seed = tonumber(a[1]), tonumber(a[2])
+	local turned = cf * CFrame.Angles(0, seed, 0)
+	local green, other = pick(GREENS, seed), pick(GREENS, seed + 1)
+	part("Cylinder", off(cf, 0, 2.3 * s, 0) * UP, 4.8 * s, 0.42 * s, 0.42 * s, BARK, WOOD)
+	part("Crown", off(turned, 0, 5.6 * s, 0), 8.6 * s, 2.9 * s, 7.6 * s, green, GRASS)
+	part("Crown", off(turned, 1.3 * s, 6.7 * s, 0.6 * s), 5.4 * s, 2.4 * s, 5 * s, other, GRASS)
+	part("Crown", off(turned, -2 * s, 6.2 * s, -0.7 * s), 4.6 * s, 2.2 * s, 4.8 * s, green, GRASS)
+end
+
+-- tall palm
+function draw.P(cf, a)
+	local s, seed = tonumber(a[1]), tonumber(a[2])
+	local h = 9 * s
+	part("Cylinder", off(cf, 0, h / 2, 0) * UP, h, 0.36, 0.36, PALM_BARK, CONCRETE)
+	for k = 1, 5 do
+		local leaf = off(cf, 0, h, 0) * CFrame.Angles(0, seed + k * math.pi * 0.4, 0) * CFrame.Angles(-0.45, 0, 0)
+		part("Block", off(leaf, 0, 0.1, -1.6), 0.75, 0.08, 3.4, pick(GREENS, seed + k), GRASS)
+	end
+end
+
+function draw.L(cf, a)
+	local arms = tonumber(a[1])
+	part("Cylinder", off(cf, 0, 4.5, 0) * UP, 9, 0.16, 0.16, STEEL)
+	for k = 1, arms do
+		local side = cf * CFrame.Angles(0, math.pi * (k - 1), 0)
+		part("Block", off(side, 0, 9, -1), 0.1, 0.1, 2.2, STEEL)
+		part("Block", off(side, 0, 8.95, -2.3), 0.35, 0.12, 0.9, rgb(236, 236, 226))
+	end
+end
+
+-- power pole, with cables to the one before it
+function draw.U(cf, a)
+	part("Cylinder", off(cf, 0, 4.4, 0) * UP, 8.8, 0.24, 0.24, POLE, CONCRETE)
+	part("Block", off(cf, 0, 8.3, 0), 0.1, 0.1, 1.5, STEEL)
+	part("Block", off(cf, 0, 6.6, -0.15), 0.4, 0.5, 0.3, rgb(60, 62, 66))
+	local x, y, z = tonumber(a[1]), tonumber(a[2]), tonumber(a[3])
+	if x == 0 and z == 0 then return end
+	for k, h in ipairs({ 8.35, 7.2, 6.7, 6.3 }) do
+		local from, to = off(cf, 0, h, k == 1 and -0.6 or 0).Position, Vector3.new(x, y + h * M, z)
+		local mid = (from + to) / 2 - Vector3.new(0, (0.35 + k * 0.12) * M, 0) -- the cable hangs a little
+		for _, ends in ipairs({ { from, mid }, { mid, to } }) do
+			local long = (ends[2] - ends[1]).Magnitude / M
+			part("Block", CFrame.lookAt((ends[1] + ends[2]) / 2, ends[2]), k == 2 and 0.12 or 0.06, k == 2 and 0.12 or 0.06, long, CABLE)
+		end
+	end
+end
+
+local function along(cf, a) -- a piece that follows the slope: its length and the rise
+	local long, rise = tonumber(a[1]), tonumber(a[2])
+	return cf * CFrame.Angles(math.atan2(rise, long), 0, 0), long
+end
+function draw.H(cf, a)
+	local c, long = along(cf, a)
+	part("Block", off(c, 0, 0.95, 0), 0.9, 0.6, long, GREENS[2], GRASS)
+end
+function draw.K(cf, a)
+	local c, long = along(cf, a)
+	part("Block", off(c, 0, 0.12, 0), 0.22, 0.26, long, rgb(232, 232, 228), CONCRETE)
+	for k = 0, 1 do part("Block", off(c, 0, 0.122, -long / 4 + k * long / 2), 0.24, 0.28, long / 4, rgb(34, 34, 36), CONCRETE) end
+end
+
+-- food cart with a tarpaulin
+function draw.G(cf, a)
+	local seed = tonumber(a[1])
+	part("Block", off(cf, 0, 0.75, 0), 1.7, 0.9, 0.8, pick(BOARDS, seed), WOOD)
+	part("Block", off(cf, 0, 1.55, 0.1), 1.5, 0.7, 0.5, GLASS)
+	part("Block", off(cf, 0, 2.25, -0.2) * CFrame.Angles(-0.12, 0, 0), 2.6, 0.06, 2.2, pick(TARPS, seed), SMOOTH)
+	part("Cylinder", off(cf, 0, 0.35, 0), 1.9, 0.6, 0.6, rgb(40, 40, 42))
+end
+
+-- buildings are looked at from the street: -Z is the front
+function draw.B(cf, a)
+	local w, d, h, kind, seed, near = tonumber(a[1]), tonumber(a[2]), tonumber(a[3]), a[4], tonumber(a[5]), a[6] == "1"
+	local floors = math.max(1, math.floor(h / 3.4 + 0.3))
+	local tall = h / floors
+	if kind == "o" then -- rows of windows on every side
+		local step = floors > 24 and 2 or 1
+		local glass = pick(OFFICE, seed)
+		for k = 1, floors - 1, step do
+			part("Block", off(cf, 0, (k + 0.55) * tall, 0), w + 0.12, tall * step * 0.55, d + 0.12, glass)
+		end
+		part("Block", off(cf, 0, 1.6, 0), w + 0.16, 2.8, d + 0.16, GLASS)
+		return
+	end
+	if kind == "m" then -- mall, hall or warehouse
+		part("Block", off(cf, 0, h - 0.4, 0), w + 0.5, 0.9, d + 0.5, FRAME)
+		if near then part("Block", off(cf, 0, 1.7, -d / 2), w * 0.7, 3, 0.2, GLASS) end
+		return
+	end
+	if kind == "h" or seed % 5 < 2 and h < 9 then -- tiled roof, the ridge along the longer side
+		local roof, long, short, c = pick(ROOFS, seed), w, d, cf * CFrame.new(0, h * M, 0)
+		if d > w then long, short, c = d, w, c * CFrame.Angles(0, math.pi / 2, 0) end
+		local high = math.min(short * 0.28, 2.6)
+		part("Wedge", off(c, 0, high / 2, -short / 4 - 0.15), long + 0.7, high, short / 2 + 0.3, roof)
+		part("Wedge", off(c, 0, high / 2, short / 4 + 0.15) * CFrame.Angles(0, math.pi, 0), long + 0.7, high, short / 2 + 0.3, roof)
+	else
+		part("Block", off(cf, 0, h, 0), w + 0.3, 0.3, d + 0.3, FRAME)
+	end
+	if not near then return end
+	if d > 7 then -- windows along both side walls
+		for k = kind == "s" and 1 or 0, floors - 1 do part("Block", off(cf, 0, k * tall + 1.8, 0.4), w + 0.1, 1.1, d * 0.62, GLASS) end
+	end
+	if kind == "s" then
+		part("Block", off(cf, 0, 1.35, -d / 2), w * 0.9, 2.5, 0.12, seed % 3 == 0 and SHUTTER or rgb(48, 44, 42)) -- shutter, or open shop
+		if seed % 3 > 0 then part("Block", off(cf, 0, 2.8, -d / 2 - 0.7) * CFrame.Angles(-0.25, 0, 0), w * 0.95, 0.07, 1.5, pick(TARPS, seed)) end
+		part("Block", off(cf, 0, 3.85, -d / 2 - 0.06), w * 0.96, 1.1, 0.16, pick(BOARDS, seed + floors))
+		for k = 1, floors - 1 do
+			if (k + 1) * tall > 5.4 then part("Block", off(cf, 0, math.max((k + 0.55) * tall, 5.3), -d / 2), w * 0.8, tall * 0.42, 0.14, GLASS) end
+		end
+	else
+		part("Block", off(cf, w * 0.22, 1.1, -d / 2), 0.95, 2.1, 0.12, rgb(104, 68, 44), WOOD)
+		for k = 0, floors - 1 do part("Block", off(cf, -w * 0.18, k * tall + 1.6, -d / 2), math.min(w * 0.4, 2.4), 1.1, 0.12, GLASS) end
+	end
+end
+
+function draw.S(cf, a, text) sign(cf, tonumber(a[1]), tonumber(a[2]), hex(a[3]), hex(a[4]), text) end
+function draw.N(cf, a, text)
+	part("Cylinder", off(cf, 0, 1.6, 0) * UP, 3.2, 0.1, 0.1, STEEL)
+	sign(off(cf, 0, 3.7, 0), 2.6, 1.1, hex(a[1]), hex(a[2]), text)
+end
+
+local YAW = { T = false, P = false, U = 4 } -- where the direction is, if it is not the first number
+local function show(line)
+	local text = line:match("|(.*)$")
+	local words = {}
+	for word in line:gsub(" |.*$", ""):gmatch("%S+") do words[#words + 1] = word end
+	local code = words[1]
+	local cf = CFrame.new(tonumber(words[2]), tonumber(words[3]), tonumber(words[4]))
+	local a = {}
+	for i = 5, #words do a[#a + 1] = words[i] end
+	local yaw = YAW[code]
+	if yaw == nil then yaw = 1 end
+	if yaw then cf = cf * CFrame.Angles(0, tonumber(table.remove(a, yaw)), 0) end
+	if draw[code] then draw[code](cf, a, text) end
+end
+
+local shown, waiting = {}, {} -- "cell/level" to its parts; what still has to be drawn
+local function hide(key)
+	for _, p in ipairs(shown[key]) do
+		if type(p) == "table" and p.label then
+			p.part.CFrame = AWAY
+			spareSigns[#spareSigns + 1] = p
+		else
+			p.CFrame = AWAY
+			local list = spare[p.Name]
+			list[#list + 1] = p
+		end
+	end
+	shown[key] = nil
+end
+
+local checked, lastX, lastZ = 0, nil, nil
+local function look(x, z)
+	for key in pairs(shown) do
+		local i, j, level = key:match("(-?%d+),(-?%d+)/(%d)")
+		local dx, dz = (tonumber(i) + 0.5) * CELL - x, (tonumber(j) + 0.5) * CELL - z
+		if math.sqrt(dx * dx + dz * dz) > (level == "1" and FAR or NEAR) + 180 then hide(key) end
+	end
+	local r = math.ceil(FAR / CELL)
+	local ci, cj = math.floor(x / CELL), math.floor(z / CELL)
+	waiting = {}
+	for i = ci - r, ci + r do
+		for j = cj - r, cj + r do
+			local name = i .. "," .. j
+			if cells[name] then
+				local dx, dz = (i + 0.5) * CELL - x, (j + 0.5) * CELL - z
+				local d = math.sqrt(dx * dx + dz * dz)
+				for level, reach in ipairs({ FAR, NEAR }) do
+					local key = name .. "/" .. level
+					if d < reach and not (shown[key] and shown[key].done) then
+						waiting[#waiting + 1] = { key = key, d = d + level, text = cells[name][level] }
+					end
+				end
+			end
+		end
+	end
+	table.sort(waiting, function(a, b) return a.d > b.d end) -- the nearest comes last and is drawn first
+end
+
+RunService.Heartbeat:Connect(function()
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not root then return end
+	local x, z = root.Position.X, root.Position.Z
+	if os.clock() - checked > 0.5 and (not lastX or math.abs(x - lastX) + math.abs(z - lastZ) > 30) then
+		checked, lastX, lastZ = os.clock(), x, z
+		look(x, z)
+	end
+	local left = PER_FRAME
+	while left > 0 and #waiting > 0 do
+		local cell = waiting[#waiting]
+		local list = shown[cell.key]
+		if not list then
+			list = { at = 1 }
+			shown[cell.key] = list
+		end
+		owner = list
+		while left > 0 do
+			local stop = cell.text:find("\n", list.at, true)
+			if not stop then
+				list.done = true
+				break
+			end
+			if stop > list.at then show(cell.text:sub(list.at, stop - 1)) end
+			list.at = stop + 1
+			left = left - 1
+		end
+		if list.done then waiting[#waiting] = nil end
+	end
+end)

@@ -15,7 +15,7 @@ from xml.sax.saxutils import escape
 A=argparse.ArgumentParser();A.add_argument('--section',default='5',help='1 to 5, all, or the id of an extra ride that gets its own map, such as cisauk');A.add_argument('--length-scale',type=float,default=1)
 HERE=os.path.dirname(os.path.abspath(__file__));A.add_argument('--data',default=HERE+'/data');A.add_argument('--out',required=True);a=A.parse_args()
 LS=a.length_scale;WHOLE=a.section=='all';ALL=not a.section.isdigit();APART={'cisauk'}  # APART: rides with a map of their own
-sys.path.insert(0,HERE);import terrain,hills
+sys.path.insert(0,HERE);import terrain,hills,street
 SPM=1/0.28;ROAD_REACH=45 if ALL else 60;BUILD_REACH=38 if ALL else 55
 random.seed(7)
 R=json.load(open(HERE+'/../route.json',encoding='utf-8'))
@@ -430,7 +430,7 @@ def pts(g,tol): return [(x*SPM,-y*SPM) for x,y in g.simplify(tol).coords]
 folders={'Roads':[],'Side streets':[],'Sidewalks':[],'Markings':[],'Buildings':[],'Ground':[]}
 def road(w,g,main):
     P=[(x*SPM,-y*SPM) for x,y in g.simplify(.25).segmentize(400).coords];f=folders['Roads' if main else 'Side streets'];ws=w*SPM;top=.12 if main else .06
-    col=(62,63,68) if main or id(g) in cutroads or id(g) in bigside else (84,84,88)
+    col=(62,63,68) if main or id(g) in cutroads or id(g) in bigside else (68,69,74)
     for (x,z),(u,v) in zip(P,P[1:]):
         L=math.dist((x,z),(u,v))
         if L<.05: continue
@@ -561,8 +561,10 @@ if not nogo.is_empty:
     for p,h in zip(ex,high([p.x for p in ex],[p.y for p in ex])): C1.add(p.x,p.y,h,14)
 soil=hills.Net(C1.p,zone);dirt=lambda x,y:soil.height(x,y,high)
 r3=lambda p:(p[0]*SPM,p[2]*SPM,-p[1]*SPM)
+TOWN=[shapely.ops.substring(rl,13200*LS,rl.length) if WHOLE else None,*[r['rl'] for r in rides if r['id']=='palmerah']]  # packed older streets: hardly any grass there
+TOWN=shapely.union_all([l.buffer(75) for l in TOWN if l]+[l.buffer(60) for _,l in cuts]).difference(wetz) if WHOLE else Point(0,0).buffer(0);shapely.prepare(TOWN)
 for t,h in zip(soil.co,soil.h):
-    skin=((150,150,146),816) if TR and TRZ.contains(Point(t.mean(axis=0))) else ((118,140,98),272)  # underpass walls are concrete
+    skin=((150,150,146),816) if TR and TRZ.contains(Point(t.mean(axis=0))) else ((158,151,138),816) if TOWN.contains(Point(t.mean(axis=0))) else ((104,132,78),1280)  # underpass walls are concrete
     for c_,r,sz in hills.wedges(*[r3((x,y,z)) for (x,y),z in zip(t,h)],6): folders['Ground'].append(part('Ground',*c_,*sz,r,*skin,True,1,'WedgePart')+('fixed',))
 def slab(name,p,q,wide_,thick,col,mat,solid_,over=0):
     # a sloping box whose top runs from p to q (east, north, height in metres)
@@ -664,7 +666,7 @@ for c_ in X_.get('crossings',[]):  # zebra crossings: white bars side by side ac
             o_=(j_-(n_-1)/2)*1.1;box('Markings','Zebra',(m0.x-uy*o_,m0.y+ux*o_),(m1.x-uy*o_,m1.y+ux*o_),.55,.045,.012,(235,235,235),272,False)
 print('overhead',overs,'river pieces',len(wet))
 # landmarks: simple stand-ins until they are modelled
-folders['Landmarks']=[]
+folders['Landmarks']=[];keepout=[]
 for l in R.get('landmarks',[]):
     lx,ly=(l['at'][0]-cx)*LS,(l['at'][1]-cy)*LS
     if near_route.distance(Point(lx,ly))>60: continue
@@ -790,14 +792,21 @@ starts=[]
 for s_ in SS:
     p=s_['roads'][0]['points'][0];d_=rl.project(Point((p[0]-cx)*LS,(p[1]-cy)*LS))*SPM
     i=max(1,min(range(1,len(P)),key=lambda i:abs(RP.project(Point(P[i-1]))-d_)));starts.append((s_['start'],1 if s_ is SS[0] else i))
+# trees, poles, shop fronts and signs are drawn by the player's own computer, only near the rider
+STREET=street.Street();STREET.origin=(cx,cy)
+wetland=[g.buffer(w/2+6) for w,g in wet]+[TRZ.buffer(5)];overhead_=[LineString([mv(p) for p in q]) for q in X_['footbridges']]+[LineString([mv(p) for p in q['points']]).buffer(6) for q in X_['overpasses']]
+none_=Point(0,0).buffer(0);street.build(STREET,HERE,high,[('main' if WHOLE or a.section.isdigit() else a.section,rl)]+[(r['id'],r['rl']) for r in rides],[l for _,l in cuts],fr_,br_,walks,med,divider,paved,placed,allr,
+ shapely.union_all(wetland),shapely.union_all([q.buffer(2) for q in overhead_]) if overhead_ else none_,shapely.union_all(keepout) if keepout else none_)
+print('street',STREET.n)
 # Studio cannot edit scripts over 200,000 characters, so the data is split over child modules
 mods={'Points':'return {\n'+''.join(f'\t{{ x = {x:.2f}, y = {y:.2f}, z = {z:.2f}, name = {q(n)} }},\n' for x,z,y,n in P3)+'}\n',
  'Labels':'return {\n'+''.join(f'\t{{ x = {x:.1f}, y = {y:.1f}, z = {z:.1f}, text = {q(t)}, road = {tf(b)} }},\n' for x,y,z,t,b in labels)+'}\n',
  'Shortcuts':'return {\n'+''.join('{\n'+''.join(f'\t{{ x = {x:.1f}, y = {y:.2f}, z = {z:.1f}, name = {q(n)} }},\n' for x,z,y,_,_,n in sp)+'},\n' for sp in small)+'}\n'}
 for r,p3 in RD_: mods['Ride_'+r['id']]='return {\n'+''.join(f'\t{{ x = {x:.1f}, y = {y:.2f}, z = {z:.1f}, name = {q(n)} }},\n' for x,z,y,n in p3)+'}\n'
 for i,p in enumerate(paths): mods[f'Path{i+1}']='return '+path_src(*p)+'\n'
+mods.update(STREET.modules())
 assert max(map(len,mods.values()))<190000,{k:len(v) for k,v in mods.items()}
-data=f'-- {R["attribution"]}\nreturn {{\n\tStudsPerMetre = {SPM:.4f},\n\tLengthScale = {LS},\n\tName = {q(sec["start"]+" to "+sec["end"])},\n\tFinish = {q(sec["end"])},\n\tPoints = require(script:WaitForChild("Points")),\n\tLabels = require(script:WaitForChild("Labels")),\n\tShortcuts = require(script:WaitForChild("Shortcuts")),\n\tSections = {{\n'+''.join(f'\t\t{{ name = {q(n)}, point = {i} }},\n' for n,i in starts)+'\t},\n\tRides = {\n'+''.join(f'\t\t{{ name = {q(r["start"]+" to "+r["end"])}, finish = {q(r["end"])}, points = require(script:WaitForChild("Ride_{r["id"]}")) }},\n' for r,_ in RD_)+'\t},\n\tPaths = {\n'+''.join(f'\t\trequire(script:WaitForChild("Path{i+1}")),\n' for i in range(len(paths)))+'\t},\n}\n'
+data=f'-- {R["attribution"]}\nreturn {{\n\tStudsPerMetre = {SPM:.4f},\n\tLengthScale = {LS},\n\tName = {q(sec["start"]+" to "+sec["end"])},\n\tFinish = {q(sec["end"])},\n\tPoints = require(script:WaitForChild("Points")),\n\tLabels = require(script:WaitForChild("Labels")),\n\tShortcuts = require(script:WaitForChild("Shortcuts")),\n\tSections = {{\n'+''.join(f'\t\t{{ name = {q(n)}, point = {i} }},\n' for n,i in starts)+'\t},\n\tRides = {\n'+''.join(f'\t\t{{ name = {q(r["start"]+" to "+r["end"])}, finish = {q(r["end"])}, points = require(script:WaitForChild("Ride_{r["id"]}")) }},\n' for r,_ in RD_)+'\t},\n\tPaths = {\n'+''.join(f'\t\trequire(script:WaitForChild("Path{i+1}")),\n' for i in range(len(paths)))+f'\t}},\n\tStreetCell = {street.CELL},\n\tStreet = (function()\n\t\tlocal all = {{}}\n\t\tfor i = 1, {len(STREET.modules())} do\n\t\t\tfor cell, text in pairs(require(script:WaitForChild("Street" .. i))) do all[cell] = text end\n\t\tend\n\t\treturn all\n\tend)(),\n}}\n'
 def script(cls,name,src,kids=''): return item(cls,st('Name',name)+st('Source',src,'ProtectedString'),kids)
 rd=lambda n:open(f'{HERE}/../../src/{n}',encoding='utf-8').read()
 P=[(x_,z_) for x_,z_,*_ in P3];d=(P[1][0]-P[0][0],P[1][1]-P[0][1]);n=math.hypot(*d)
@@ -840,6 +849,6 @@ xml='<roblox version="4">'+item('Workspace',st('Name','Workspace')+st('Streaming
  +item('Lighting',st('Name','Lighting')+st('TimeOfDay','07:00:00')+st('Brightness',2,'float'),item('Atmosphere',st('Name','Haze')+st('Density',.36,'float')+st('Offset',.1,'float')+st('Haze',1.8,'float')+st('Glare',.1,'float')+'<Color3 name="Color"><R>0.78</R><G>0.8</G><B>0.82</B></Color3><Color3 name="Decay"><R>0.55</R><G>0.57</G><B>0.6</B></Color3>'))\
  +item('ReplicatedStorage',st('Name','ReplicatedStorage'),script('ModuleScript','RouteData',data,''.join(script('ModuleScript',k,v) for k,v in mods.items())))\
  +item('ServerScriptService',st('Name','ServerScriptService'),script('Script','BikeServer',rd('server/BikeServer.server.lua')))\
- +item('StarterPlayer',st('Name','StarterPlayer'),item('StarterPlayerScripts',st('Name','StarterPlayerScripts'),script('LocalScript','BikeClient',rd('client/BikeClient.client.lua'))+script('LocalScript','Traffic',rd('client/Traffic.client.lua'))))+'</roblox>'
+ +item('StarterPlayer',st('Name','StarterPlayer'),item('StarterPlayerScripts',st('Name','StarterPlayerScripts'),script('LocalScript','BikeClient',rd('client/BikeClient.client.lua'))+script('LocalScript','Traffic',rd('client/Traffic.client.lua'))+script('LocalScript','Street',rd('client/Street.client.lua'))))+'</roblox>'
 open(a.out,'w',encoding='utf-8',newline='\n').write(xml)
 print('median',len(med),'runs',round(mline.length),'m, divider',round(divider.length),'m');print(f'scale {LS}: route {RP.length/SPM:.0f} m, main {len(roads)}, side streets {len(sideok)}, buildings {len(placed)}, parts',{k:len(v) for k,v in folders.items()},f'{len(xml)/1e6:.1f} MB')

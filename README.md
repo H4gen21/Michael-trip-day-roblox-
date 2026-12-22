@@ -34,7 +34,7 @@ A Roblox game about riding a motorbike from Gading Serpong to BINUS Anggrek befo
 ## Every time you work
 
 1. In the repository folder, run `rojo serve` and leave the window open.
-2. In Roblox Studio, open `places/full-route.rbxlx` (Mall SMS to BINUS Anggrek), or `places/pos-pengumben-to-binus.rbxlx` for only the last section.
+2. In Roblox Studio, open `places/full-route.rbxlx` (Mall SMS to BINUS Anggrek), `places/gading-serpong-to-cisauk.rbxlx` for the ride to Stasiun Cisauk, or `places/pos-pengumben-to-binus.rbxlx` for only the last section.
 3. On the **Plugins** tab, open **Rojo** and press **Connect**.
 4. Press Play to ride: W and S to go and brake, A and D to steer, R to get back on the road.
 
@@ -60,6 +60,8 @@ Building over a place file replaces it, including anything added by hand in Stud
 | 3 | Ciledug | Joglo |
 | 4 | Joglo | Pos Pengumben |
 | 5 | Pos Pengumben | BINUS Anggrek |
+
+Trees, lamp posts, power poles, shop fronts and signs are drawn on the player's own computer, only near the rider (`src/client/Street.client.lua`, placed by `map/builder/street.py`). `check_street.py FILE` follows a ride and counts those parts.
 
 `--length-scale 0.25` shortens distances to a quarter; the default is real length. The Jalan Basoka Raya shortcut is only in the full route. The full route keeps side streets and buildings to a narrower strip so it stays light. To check it faster, give `check.py` a part of the route, such as `check.py FILE PNG 1 5 9.5` for kilometres 5 to 9.5.
 
