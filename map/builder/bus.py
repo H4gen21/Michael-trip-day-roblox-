@@ -518,8 +518,8 @@ class Bus(rail.Builder):
         for t,h in zip(n.co[s.drawn],n.h[s.drawn]):
             m=t.mean(axis=0);tone=0xFF848672 if m[0]>18450 or pal.contains(Point(m)) else 0xFF7E8E6A if m[0]>15900 else 0xFF6F9457 if m[0]<4400 else 0xFF768C62
             for c,r,z in hills.wedges(*[((x-s.cx)*SPM,v*SPM,-(y-s.cy)*SPM) for (x,y),v in zip(t,h)],4):
-                r=np.asarray(r);R=''.join(f'<R{i}{j}>{r[i][j]:.5g}</R{i}{j}>' for i in range(3) for j in range(3))
-                s.f.setdefault('Land',[]).append(s.item('WedgePart',f'<string name="Name">Ground</string><CoordinateFrame name="CFrame"><X>{c[0]:.2f}</X><Y>{c[1]:.3f}</Y><Z>{c[2]:.2f}</Z>{R}</CoordinateFrame><Vector3 name="size"><X>{z[0]:.2f}</X><Y>{z[1]+.08:.2f}</Y><Z>{z[2]+.08:.2f}</Z></Vector3><Color3uint8 name="Color3uint8">{tone}</Color3uint8><bool name="Anchored">true</bool><bool name="CanTouch">false</bool><bool name="CastShadow">false</bool><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token>'))
+                r=np.asarray(r);c=c+r@np.array([0,.03,-.03]);R=''.join(f'<R{i}{j}>{r[i][j]:.5g}</R{i}{j}>' for i in range(3) for j in range(3))
+                s.f.setdefault('Land',[]).append(s.item('WedgePart',f'<string name="Name">Ground</string><CoordinateFrame name="CFrame"><X>{c[0]:.2f}</X><Y>{c[1]:.3f}</Y><Z>{c[2]:.2f}</Z>{R}</CoordinateFrame><Vector3 name="size"><X>{z[0]:.2f}</X><Y>{z[1]+.1:.2f}</Y><Z>{z[2]+.1:.2f}</Z></Vector3><Color3uint8 name="Color3uint8">{tone}</Color3uint8><bool name="Anchored">true</bool><bool name="CanTouch">false</bool><bool name="CastShadow">false</bool><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token>'))
         # (each piece of land is a little larger than its triangle, so that no hair-wide seam stays open)
         # flat land out to the haze, a little below the real surface
         c=n.co.mean(axis=1);done=set();l=shapely.union_all([LineString(q['path']) for q in s.B['lines']])
