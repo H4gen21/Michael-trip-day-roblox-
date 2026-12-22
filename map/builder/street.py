@@ -42,7 +42,7 @@ class Street:
             cur+=t
         if cur: n+=1;o[f'Street{n}']='return {\n'+cur+'}\n'
         return o
-def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid,open_,keepout,dressed={}):
+def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid,open_,keepout,dressed={},views=None):
     """rides: [(id,line)], the commute is called main; fr, br: (width, two_way, line); placed: buildings; avoid: water, bridges and
     underpasses; open_: things overhead; keepout: petrol stations and landmarks"""
     rnd=random.Random(11);H=lambda x,y:float(high(x,y)[0]) if np.ndim(high(x,y)) else float(high(x,y))
@@ -56,7 +56,7 @@ def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid
     bp=[shapely.affinity.translate(shapely.affinity.rotate(shapely.box(-l1/2,-l2/2,l1/2,l2/2),an,origin=(0,0),use_radians=True),x,y) for x,y,l1,l2,an,h,nm in placed];bt=STRtree(bp)
     lt=STRtree([g for _,g,_ in allr]);shapely.prepare(avoid);shapely.prepare(open_);shapely.prepare(keepout)
     free=lambda x,y,r=.6:not paved.intersects(Point(x,y)) and not avoid.intersects(Point(x,y)) and not keepout.intersects(Point(x,y)) and not len(bt.query(Point(x,y).buffer(r),predicate='intersects'))
-    lamps=set();stood=[]
+    seen=views if views is not None else Point(0,0).buffer(0);shapely.prepare(seen);hidden=lambda x,y,code:code in'TP' and seen.intersects(Point(x,y))  # trees keep out of the line of sight to the names of landmarks
     def clash(x,y,r):
         k=(int(x//20),int(y//20));return any(math.dist((x,y),q)<r for i in(-1,0,1) for j in(-1,0,1) for q in grid.get((k[0]+i,k[1]+j),[]))
     def stand(x,y): grid.setdefault((int(x//20),int(y//20)),[]).append((x,y))
@@ -77,12 +77,12 @@ def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid
                     at=lambda o:(p.x-uy*sd*(w/2+o),p.y+ux*sd*(w/2+o));face=turn(uy*sd,-ux*sd)
                     if st['every'] and last['every']>=st['every']*rnd.uniform(.8,1.2):
                         x,y=at(rnd.uniform(2.9,3.6))
-                        if free(x,y,1.2) and not open_.intersects(Point(x,y).buffer(4)) and not clash(x,y,5):
+                        if free(x,y,1.2) and not hidden(x,y,'T') and not open_.intersects(Point(x,y).buffer(4)) and not clash(x,y,5):
                             stand(x,y);S.put(True,st['tree'],x,y,H(x,y),rnd.uniform(.8,1.25),rnd.randint(1,99))
                             if sd==(-1 if two else 1): last['every']=0
                             if st['tree']=='P':  # broad trees stand behind the palms
                                 x,y=at(9)
-                                if rnd.random()<.6 and free(x,y,2) and not open_.intersects(Point(x,y).buffer(5)) and not clash(x,y,8): stand(x,y);S.put(True,'T',x,y,H(x,y),rnd.uniform(.9,1.2),rnd.randint(1,99))
+                                if rnd.random()<.6 and free(x,y,2) and not hidden(x,y,'T') and not open_.intersects(Point(x,y).buffer(5)) and not clash(x,y,8): stand(x,y);S.put(True,'T',x,y,H(x,y),rnd.uniform(.9,1.2),rnd.randint(1,99))
                         elif last['every']>st['every']*1.6 and sd==(-1 if two else 1): last['every']=0
                     if st['lamp'] and last['lamp']>=st['lamp'] and sd==1:
                         x,y=at(2.5)
@@ -107,7 +107,7 @@ def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid
             p=m.interpolate(i);t+=1;l_+=1
             if avoid.intersects(p) or keepout.intersects(p) or open_.intersects(p.buffer(4)): continue
             q=m.interpolate(i+1)
-            if st['mid'] and t>=st['mevery'] and n>12 and not clash(p.x,p.y,4): t=0;stand(p.x,p.y);S.put(True,st['mid'],p.x,p.y,H(p.x,p.y),rnd.uniform(.75,1.05),rnd.randint(1,99))
+            if st['mid'] and t>=st['mevery'] and n>12 and not clash(p.x,p.y,4) and not hidden(p.x,p.y,'T'): t=0;stand(p.x,p.y);S.put(True,st['mid'],p.x,p.y,H(p.x,p.y),rnd.uniform(.75,1.05),rnd.randint(1,99))
             elif st['lamp'] and l_>=st['lamp'] and not clash(p.x,p.y,2): l_=0;S.put(True,'L',p.x,p.y,H(p.x,p.y),turn(-(q.y-p.y),q.x-p.x),2)
         if st['mid'] and n>8:  # a low hedge along the middle
             for i in range(1,n-6,6):
@@ -137,6 +137,7 @@ def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid
         best=max(range(4),key=lambda k:math.cos(an+k*math.pi/2)*vx+math.sin(an+k*math.pi/2)*vy);t=an+best*math.pi/2;fx,fy=math.cos(t),math.sin(t)
         w,d=(l2,l1) if best%2==0 else (l1,l2);gap=q.distance(Point(x+fx*d/2,y+fy*d/2))-allr[j][0]/2;near=min(l.distance(bp[i]) for _,l in lines)
         st=look(Point(x,y).buffer(0) if 0 else Point(q.x,q.y));area=l1*l2;mine=names.get(i,[])
+        if (x,y) in dressed: mine=[q for q in mine if q[1]!='public' and not any(t in q[0].lower() for t in('mall','living world','hospital','summarecon'))]
         if keepout.contains(Point(x,y)): continue
         big=area>800 or (x,y) in dressed;hall=area>5000 and h<30 or (x,y) in dressed and not dressed[(x,y)][2]  # malls and halls have few windows
         kind='m' if hall else 'o' if h>=13 else 'm' if big else 's' if (mine or (gap<12 and near<45 and rnd.random()<(st or LOOK['main'][0])['shop'])) and w>2.5 else 'h'

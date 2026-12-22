@@ -7,7 +7,7 @@ for i in ET.parse(a.file,ET.XMLParser(huge_tree=True)).getroot().iter('Item'):
     if i.get('class') in('ModuleScript','LocalScript'): p={c.get('name'):c.text for c in i.find('Properties')};src[p['Name']]=p['Source']
 L=lupa.LuaRuntime(unpack_returned_tuples=True);G=L.globals();G.SRC=L.table_from(src)
 L.execute(r'''
-unpack=table.unpack; math.atan2=function(a,b) return math.atan(a,b) end
+unpack=table.unpack; math.atan2=function(a,b) return math.atan(a,b) end; math.clamp=function(x,a,b) return math.max(a,math.min(b,x)) end
 local V={};V.__index=function(v,k) if k=="Magnitude" then return math.sqrt(v.X^2+v.Y^2+v.Z^2) end if k=="Unit" then return v/v.Magnitude end end
 Vector3={new=function(x,y,z) return setmetatable({X=x,Y=y,Z=z},V) end}
 V.__add=function(a,b)return Vector3.new(a.X+b.X,a.Y+b.Y,a.Z+b.Z)end;V.__sub=function(a,b)return Vector3.new(a.X-b.X,a.Y-b.Y,a.Z-b.Z)end

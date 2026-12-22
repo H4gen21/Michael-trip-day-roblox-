@@ -26,6 +26,19 @@ class Net:
         o[i]=u*s.h[k,0]+v*s.h[k,1]+(1-u-v)*s.h[k,2];m=np.isnan(o)
         if m.any(): o[m]=other(x[m],y[m]) if other else 0
         return o
+def settle(corners,steep=.12,rounds=12):
+    """Three corners almost in a line, the middle one a little higher or lower, make a sliver that stands up as a step across a road.
+    Moves the middle one of such a sliver to the height of the line between the other two."""
+    p=np.array([c[:3] for c in corners],float);T=shapely.get_parts(shapely.delaunay_triangles(shapely.multipoints(p[:,:2])));k={(round(x,2),round(y,2)):i for i,(x,y,_) in enumerate(p)}
+    t=np.array([[k[round(x,2),round(y,2)] for x,y in c] for c in shapely.get_coordinates(T).reshape(-1,4,2)[:,:3]]);moved=0
+    for _ in range(rounds):
+        a,b,c=p[t[:,0]],p[t[:,1]],p[t[:,2]];n=np.cross(b-a,c-a);bad=np.hypot(n[:,0],n[:,1])>steep*np.abs(n[:,2])
+        if not bad.any(): break
+        for tri in t[bad]:
+            q=p[tri];l=[np.hypot(*(q[(i+1)%3]-q[(i+2)%3])[:2]) for i in range(3)];i=int(np.argmax(l));u,v,m=q[(i+1)%3],q[(i+2)%3],q[i]
+            if abs((v[0]-u[0])*(m[1]-u[1])-(v[1]-u[1])*(m[0]-u[0]))/l[i]>12: continue
+            w=np.clip((m[:2]-u[:2])@(v[:2]-u[:2])/l[i]**2,0,1);p[tri[i],2]=u[2]+(v[2]-u[2])*w;moved+=1
+    print('land slivers settled',moved);return [tuple(map(float,q)) for q in p]
 def simplify(t,h,tol=.03):
     """Indexes of the points of a height profile that a straight line between neighbours cannot replace."""
     keep=[0,len(t)-1];todo=[(0,len(t)-1)]
