@@ -10,7 +10,7 @@ BALL,CYL=0,2
 WHITE,DARK,PANE=(238,238,234),(58,60,64),(104,134,152)
 
 FULL=('Cisauk','Palmerah')   # drawn in full for 400 m around
-EXTRA={'Cisauk':[(170,390,190)],'Palmerah':[(318,-282,130)]}   # and round these spots: the BSD terminal and market, the parliament hall
+EXTRA={'Cisauk':[(170,390,190)],'Palmerah':[(318,-282,130)],'Tanah Abang':[(25,175,135)]}   # and round these spots: the BSD terminal and market, the parliament hall
 CITY={'Palmerah':460,'Kebayoran':300,'Tanah Abang':350}   # paved ground instead of grass
 
 # ---- building pieces

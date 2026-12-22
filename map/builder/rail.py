@@ -19,7 +19,7 @@ WIRE=5.35
 CAR=20;CARS=10   # length of a car with its coupling, and cars in a train
 HUB=430;DWELL=40;ACC=.8  # seconds at a stop, metres per second squared. The times come from data/timetable.csv
 CLOCK='06:30'     # time of day in the game when a server starts
-LOOK={  # colours and roof shapes. Layout comes from the map data. From photos or reports: Palmerah, Jatake (brown and white, three floors), Sudimara's low grey roof. The other colours are guesses.
+LOOK={  # colours and roof shapes. Layout comes from the map data. From photos or reports: Palmerah, Jatake (brown and white, three floors), Sudimara's low grey roof, the wavy roof and glass of Tanah Abang's new building. The other colours are guesses.
  'Jatake':dict(wall=(242,240,234),roof=(112,84,64),accent=(134,92,62),canopy='wing',top='wing',floors=3),
  'Cicayur':dict(wall=(238,234,220),roof=(150,78,58),accent=(230,120,40),canopy='gable',top='gable',floors=1),
  'Cisauk':dict(wall=(240,241,242),roof=(222,226,230),accent=(228,96,38),canopy='arch',top='arch',floors=2),
@@ -671,6 +671,8 @@ def far(b):
         x,y=b.E.on(min(d,b.E.length));near=np.hypot(c[:,0]-x,c[:,1]-y)<650;h=float(b.land.h[near].min())-2.5
         for t in(-560,0,560): b.part('Rail ground','Far ground',*b.E.on(min(d,b.E.length-1),t),h-1,(570,2,570),b.E.at(min(d,b.E.length-1))[2],col=(118,140,98))
         d+=500
+    x,y=b.E.on(b.E.length);u=b.E.at(b.E.length)[2]  # and behind the last station
+    for t in(-560,0,560): b.part('Rail ground','Far ground',x+u[0]*415-u[1]*t,y+u[1]*415+u[0]*t,h-1.05,(570,2,570),u,col=(118,140,98))
 def ground(b):
     for a,ha,d,hb,lo,hi in b.slabs: t=(lo+hi)/2;b.beam('Rail ground','Ground',(*b.E.on(a,t),ha-1.02),(*b.E.on(d,t),hb-1.02),hi-lo+.2,2,col=(152,149,140) if hi-lo>40 else (118,140,98),solid=True,extend=.3)
     city=shapely.union_all([Point(st['at']).buffer(r) for st in b.R['stations'] for n,r in rail_areas.CITY.items() if st['name']==n]);shapely.prepare(city)
