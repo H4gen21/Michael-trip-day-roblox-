@@ -1,4 +1,5 @@
-"""Looks for holes under the road: samples the solid ground every metre along every ride and shortcut, in three lines.
+"""Looks for holes under the road: samples the solid ground every metre along every ride and shortcut, in three lines,
+and the land beside it every 10 metres, out to 60 metres.
 usage: check_ground.py FILE   (exits with an error when there is a gap)"""
 import sys,re,math,numpy as np,shapely,lxml.etree as ET
 S=1/.28;src={};Q=[];TOP=[]
@@ -44,5 +45,17 @@ for name in sorted(src):
                         if gaps and d-gaps[-1][1]<3*S: gaps[-1][1]=d
                         else: gaps.append([d,d,[round(v) for v in q],h and round(h-q[1],1)])
             s+=L
+        side=[]
+        for a,b in zip(pt,pt[1:]):
+            L=math.dist(a,b)
+            if not L: continue
+            ux,uz=(b[0]-a[0])/L,(b[2]-a[2])/L
+            for k in range(int(L/(10*S))+1):
+                q=[a[i]+(b[i]-a[i])*min(1,k*10*S/L) for i in range(3)]
+                for o in range(5,61,5):
+                    for e in(1,-1):
+                        x,z=q[0]-uz*o*S*e,q[2]+ux*o*S*e
+                        if all(ground(x+dx,z+dz,1e4) is None for dx,dz in((0,0),(.3,.1),(-.1,-.3))): side.append((round(x),round(z)))
+        bad+=len(side);print('   land beside it:',len(side),'spots without ground',side[:6])
         bad+=len(gaps);print(f'{name}: {s/S/1000:.2f} km,',f'{len(gaps)} gaps',[(f'km {a/S/1000:.3f} to {b/S/1000:.3f}',at,'ground',h) for a,b,at,h in gaps[:8]])
 sys.exit(bad>0)

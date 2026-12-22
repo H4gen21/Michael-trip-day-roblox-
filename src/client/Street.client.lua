@@ -74,7 +74,6 @@ local function sign(cf, w, h, back, front, text)
 		local gui = Instance.new("SurfaceGui")
 		gui.Face = Enum.NormalId.Front
 		gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-		gui.PixelsPerStud = 16
 		gui.LightInfluence = 0.6
 		local label = Instance.new("TextLabel")
 		label.Size = UDim2.new(0.94, 0, 0.8, 0)
@@ -85,11 +84,12 @@ local function sign(cf, w, h, back, front, text)
 		label.Parent = gui
 		gui.Parent = p
 		p.Parent = folder
-		s = { part = p, label = label }
+		s = { part = p, label = label, gui = gui }
 	end
 	s.part.Size = Vector3.new(w * M, h * M, 0.12 * M)
 	s.part.Transparency = back and 0 or 1
 	s.part.Color = back or rgb(255, 255, 255)
+	s.gui.PixelsPerStud = math.clamp(math.floor(800 / (w * M)), 6, 24)
 	s.label.TextColor3 = front
 	s.label.Text = text
 	s.part.CFrame = cf

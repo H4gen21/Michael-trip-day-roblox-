@@ -540,7 +540,7 @@ for (x,y,tx,ty,o_),h in zip(rows,hh_):
     for e in(o_,-o_): C0.add(x-ty*e,y+tx*e,h,16)
 x0,y0,x1,y1=zone.bounds;STEP=150;hull=zone.buffer(170,quad_segs=2);shapely.prepare(hull);gx_,gy_=np.meshgrid(np.arange(x0-170,x1+170,STEP),np.arange(y0-170,y1+170,STEP));gx_,gy_=gx_.ravel(),gy_.ravel();m_=shapely.contains_xy(hull,gx_,gy_);gx_,gy_=gx_[m_],gy_[m_]
 for x,y,h in zip(gx_,gy_,far(gx_,gy_)): C0.add(x,y,h,45)
-land=hills.Net(C0.p);high=lambda x,y:land.height(x,y,far)
+C0.p=hills.settle(C0.p);land=hills.Net(C0.p);high=lambda x,y:land.height(x,y,far)
 Hlow=lambda x,y:high(x,y)-depth(np.atleast_1d(x),np.atleast_1d(y))
 WIDE=7;beds=[];cut_=[];C1=hills.Corners()
 for row in trench:
@@ -806,7 +806,7 @@ for s_ in SS:
 # trees, poles, shop fronts and signs are drawn by the player's own computer, only near the rider
 wetland=[g.buffer(w/2+6) for w,g in wet]+[TRZ.buffer(5)];overhead_=[LineString([mv(p) for p in q]) for q in X_['footbridges']]+[LineString([mv(p) for p in q['points']]).buffer(6) for q in X_['overpasses']]
 none_=Point(0,0).buffer(0);street.build(STREET,HERE,high,[('main' if WHOLE or a.section.isdigit() else a.section,rl)]+[(r['id'],r['rl']) for r in rides],[l for _,l in cuts],fr_,br_,walks,med,divider,paved,placed,allr,
- shapely.union_all(wetland),shapely.union_all([q.buffer(2) for q in overhead_]) if overhead_ else none_,covered,MARK.colour)
+ shapely.union_all(wetland),shapely.union_all([q.buffer(2) for q in overhead_]) if overhead_ else none_,covered,MARK.colour,shapely.union_all(MARK.views) if MARK.views else none_)
 print('street',STREET.n,'map centre',(round(cx,1),round(cy,1)))
 # Studio cannot edit scripts over 200,000 characters, so the data is split over child modules
 mods={'Points':'return {\n'+''.join(f'\t{{ x = {x:.2f}, y = {y:.2f}, z = {z:.2f}, name = {q(n)} }},\n' for x,z,y,n in P3)+'}\n',
