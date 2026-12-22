@@ -26,7 +26,7 @@ class Net:
         o[i]=u*s.h[k,0]+v*s.h[k,1]+(1-u-v)*s.h[k,2];m=np.isnan(o)
         if m.any(): o[m]=other(x[m],y[m]) if other else 0
         return o
-def settle(corners,steep=.12,rounds=12):
+def settle(corners,steep=.06,rounds=12):
     """Three corners almost in a line, the middle one a little higher or lower, make a sliver that stands up as a step across a road.
     Moves the middle one of such a sliver to the height of the line between the other two."""
     p=np.array([c[:3] for c in corners],float);T=shapely.get_parts(shapely.delaunay_triangles(shapely.multipoints(p[:,:2])));k={(round(x,2),round(y,2)):i for i,(x,y,_) in enumerate(p)}
