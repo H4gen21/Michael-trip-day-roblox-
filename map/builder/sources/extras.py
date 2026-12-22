@@ -1,5 +1,5 @@
-"""Writes data/extras.json: rivers, ponds, footbridges and toll roads that pass over the route, in route.json metres.
-usage: extras.py FOLDER   (with water.parquet and segment.parquet from Overture Maps)"""
+"""Writes data/extras.json: rivers, ponds, footbridges, zebra crossings and toll roads that pass over the route, in route.json metres.
+usage: extras.py FOLDER   (with water, segment and infrastructure .parquet from Overture Maps)"""
 import sys,os,json,math
 import pyarrow.parquet as pq,shapely,shapely.ops
 from shapely.geometry import LineString,Point
@@ -35,4 +35,6 @@ for s,g in geo('segment',['class','names','road_flags']):
     if s['class']=='motorway' and g.intersects(rl):
         for l in parts(g.intersection(rl.buffer(140)),'LineString'):
             if l.intersects(rl): o['overpasses'].append(dict(name=(s['names'] or {}).get('primary'),points=C(l.simplify(.5))))
+# zebra crossings on or beside the ride
+o['crossings']=[[round(g.x,1),round(g.y,1)] for s,g in geo('infrastructure',['class']) if s['class']=='crossing' and g.geom_type=='Point' and g.distance(rl)<2]
 json.dump(o,open(HERE+'/../data/extras.json','w',newline='\n',encoding='utf-8'),ensure_ascii=False,separators=(',',':'));print({k:len(v) for k,v in o.items()},[r['name'] for r in o['rivers']])

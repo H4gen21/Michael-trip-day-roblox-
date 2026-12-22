@@ -109,7 +109,7 @@ while t<1500 and time.time()-T0<100:
     th=-1 if v>lim else (1 if (abs(e)<.5 or v<15) and v<lim-3 else 0)
     if v<2 and th<=0:th=0;waited+=STEP
     vx,vz,yaw=G.step(STEP,th,st);v=math.hypot(vx,vz);nx,nz=x+vx*STEP,z+vz*STEP
-    if len(T.query(Point(nx,nz).buffer(1.1),predicate='intersects')):hits+=1;where.append(round(rl.project(Point(nx,nz))*.28/1000,2))
+    if len(T.query(Point(nx,nz).buffer(1.1),predicate='intersects')):hits+=1;where.append((BN[T.query(Point(nx,nz).buffer(1.1),predicate='intersects')[0]],round(rl.project(Point(nx,nz))*.28/1000,2),round(rl.distance(Point(nx,nz))*.28,1)))
     x,z=nx,nz;G.moved(x,z,vx,vz,yaw);track.append((x,z));t+=STEP;n+=1
     cars=[tuple(c.values()) for c in G.snap().values()]
     touch+=any(math.hypot(c[3]-x,c[4]-z)<2.5 for c in cars)
