@@ -94,12 +94,12 @@ if 'ground' in what:
             if not any(not tar and -.6*M<v<.3*M for v,tar in h): hole.append(s)
             if not any(-.25*M<v<.3*M for v,tar in h if tar): bare.append(s)
         say(not hole,l.id,len(S),'spots along the way; stretches without solid ground (metre, length):',runs(hole)[:12]);say(not bare,l.id,'stretches without a drawn road:',len(runs(bare)),runs(bare)[:12])
-        # and the land beside the road, out to 60 m
+        # and the land beside the road, out to 60 m, closer together near the bus. The far ground lies 3 m down and would hide a hole
         q=[];e=[]
-        for s in np.arange(10*M,t.length-10*M,5*M):
+        for s in np.arange(10*M,t.length-10*M,2*M):
             a,b=xyz(A.at(t,float(s))),xyz(A.at(t,float(s)+2));d=(b-a)/np.linalg.norm((b-a)[[0,2]])
-            for x in range(-60,61,6): q.append((a[0]-d[2]*x*M,a[2]+d[0]*x*M));e.append((round(float(s)/M),x))
-        full=set(tree.query(shapely.points(q),predicate='dwithin',distance=.1)[0].tolist());bad=[e[i] for i in range(len(q)) if i not in full];say(not bad,l.id,len(q),'spots beside the road, without anything solid:',len(bad),bad[:8])
+            for x in(*range(-60,-20,6),*range(-20,21,2),*range(24,61,6)): q.append((a[0]-d[2]*x*M,a[2]+d[0]*x*M));e.append((round(float(s)/M),x))
+        I,J=tree.query(shapely.points(q),predicate='dwithin',distance=.1);full={int(i) for i,j in zip(I,J) if P[j][0]!='Far ground'};bad=[e[i] for i in range(len(q)) if i not in full];say(not bad,l.id,len(q),'spots beside the road, without anything solid:',len(bad),bad[:8])
     for i,p in B.Places.items():
         miss=0;X=np.arange(-10*M,10*M+1,3);q=[(p.x+a,p.z+b) for a in X for b in X];got=collections.defaultdict(list)
         for a,j in zip(*tree.query(shapely.points(q),predicate='dwithin',distance=.1)): got[a].append(levels(int(j),*q[a])[1]-p.y)
