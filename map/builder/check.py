@@ -1,9 +1,9 @@
 import sys,math,re,lxml.etree as ET
 import lupa.lua54 as lupa
-import shapely;from shapely.geometry import Polygon,Point,LineString
+import shapely,shapely.ops;from shapely.geometry import Polygon,Point,LineString
 import matplotlib;matplotlib.use('Agg');import matplotlib.pyplot as plt
-# usage: check.py FILE PNG [seed] [from_km] [to_km]   (a long map can be checked in parts, side by side)
-f,png=sys.argv[1:3];FROM=float(sys.argv[4])*1000/.28 if len(sys.argv)>4 else 0;TO=float(sys.argv[5])*1000/.28 if len(sys.argv)>5 else 1e9;root=ET.parse(f,ET.XMLParser(huge_tree=True)).getroot()
+# usage: check.py FILE PNG [seed] [from_km] [to_km]   or: check.py FILE PNG SEED shortcut   (a long map can be checked in parts, side by side)
+f,png=sys.argv[1:3];FROM=float(sys.argv[4])*1000/.28 if len(sys.argv)>5 else 0;TO=float(sys.argv[5])*1000/.28 if len(sys.argv)>5 else 1e9;root=ET.parse(f,ET.XMLParser(huge_tree=True)).getroot()
 refs=[i.get('referent') for i in root.iter('Item')];assert len(refs)==len(set(refs))
 def P(i,n): 
     for c in i.find('Properties'):
@@ -84,6 +84,9 @@ function step(dt,th,st) NOW=NOW+dt;SEAT.ThrottleFloat=th;SEAT.SteerFloat=st;S.Ru
 function moved(x,z,vx,vz,y) R.Position=Vector3.new(x,1.7,z);HRP.Position=R.Position;R.AssemblyLinearVelocity=Vector3.new(vx,0,vz) R.CFrame=CFrame.new(x,1.7,z)*CFrame.Angles(0,y,0) end
 function status() for _,c in ipairs(player.PlayerGui.RideHud._c) do if c.ClassName=="TextLabel" then return c.Text end end end''')
 G=L.globals();pt=[(p.x,p.z) for p in G.ROUTE.Points.values()];rl=LineString(pt)
+if 'shortcut' in sys.argv:  # ride from 200 m before the shortcut, through it, and on along the route
+    c=[(p.x,p.z) for p in G.ROUTE.Shortcuts[1].values()];a0,a1=rl.project(Point(c[0])),rl.project(Point(c[-1]));cut_=shapely.ops.substring
+    full=rl;rl=LineString(list(cut_(rl,a0-715,a0).coords)[:-1]+c+list(cut_(rl,a1,a1+1400).coords)[1:]);FROM=1;TO=rl.length-60
 x,z=G.R.Position.X,G.R.Position.Z
 if FROM:
     p0,p1=rl.interpolate(FROM),rl.interpolate(FROM+10);x,z=p0.x,p0.y;G.moved(x,z,0,0,math.atan2(-(p1.x-x),-(p1.y-z)));L.execute('S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode.R},false)')

@@ -137,10 +137,10 @@ roads=[(w,g,True) for w,_,g in fr_];fwd=rl.buffer(1)
 for w,two,g in br_:
     g=g.difference(fwd) if two else g
     roads+=[(w,q,True) for q in getattr(g,'geoms',[g]) if q.length>1]
-side=[]
+side=[];cutroads=set()
 for ps,l in cuts:
     for p,q,a_,b_ in zip(ps,ps[1:],l.coords,l.coords[1:]):
-        if a_!=b_: side.append((q[5],LineString([a_,b_]),False))
+        if a_!=b_: side.append((q[5],LineString([a_,b_]),False));cutroads.add(id(side[-1][1]))
 class Grid:
     # finds the shapes near another one without searching the whole map
     def __init__(s): s.c={}
@@ -284,7 +284,7 @@ def pts(g,tol): return [(x*SPM,-y*SPM) for x,y in g.simplify(tol).coords]
 folders={'Roads':[],'Side streets':[],'Sidewalks':[],'Markings':[],'Buildings':[],'Ground':[]}
 def road(w,g,main):
     P=[(x*SPM,-y*SPM) for x,y in g.simplify(.25).segmentize(400).coords];f=folders['Roads' if main else 'Side streets'];ws=w*SPM;top=.12 if main else .06
-    col=(62,63,68) if main else (84,84,88)
+    col=(62,63,68) if main or id(g) in cutroads else (84,84,88)
     for (x,z),(u,v) in zip(P,P[1:]):
         L=math.dist((x,z),(u,v))
         if L<.05: continue
@@ -338,6 +338,12 @@ gl=RP.offset_curve(-7)  # y is flipped (z = south), so the left of travel is neg
 for q in getattr(gl,'geoms',[gl]):
     c=list(q.simplify(.3).coords)
     for p,r in zip(c,c[1:]): strip(LineString([p,r]),0,1e9,.7,.17,(66,133,244),'Guide',288)
+# shortcuts (jalan tikus) get their own orange line, so they are easy to find and follow
+for _,l in cuts:
+    g=LineString([(x*SPM,-y*SPM) for x,y in l.coords]).simplify(.25*SPM).offset_curve(-1.2*SPM)
+    for q in getattr(g,'geoms',[g]):
+        c=list(q.simplify(.3).coords)
+        for p,r in zip(c,c[1:]): strip(LineString([p,r]),0,1e9,.7,.17,(255,150,30),'Shortcut guide',288)
 PAL=[(222,214,200),(205,196,180),(236,230,218),(190,198,200),(214,184,160),(180,160,145),(200,210,190),(226,200,150)]
 labels=[]
 for gx,gy,l1,l2,an,h,nm in placed:
@@ -467,7 +473,8 @@ small=[]
 for ps,l in cuts:
     sp=[(p[0]*SPM,-p[1]*SPM,k[5]/2,True,k[2]) for p,k in zip(l.coords,ps[1:]+ps[-1:])]
     sp=[p for i,p in enumerate(sp) if i==0 or p[:2]!=sp[i-1][:2]];small.append(sp)
-    last=None
+    last=None;k_=R['shortcuts'][len(small)-1]
+    labels.append((sp[0][0],20,sp[0][1],'Jalan tikus: '+k_['name'],False));labels.append((sp[-1][0],20,sp[-1][1],'Back to '+k_['joins']['road'],False))
     for x_,z_,_,_,nme in sp:
         if nme not in(last,'Unnamed road'): labels.append((x_,14,z_,nme,True));last=nme
 own=shapely.unary_union([rl.buffer(5),bl.buffer(5)])
