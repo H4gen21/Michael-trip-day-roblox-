@@ -53,7 +53,7 @@ class Path:
 
 class Builder:
     def __init__(s,cx,cy,avoid=None):
-        s.cx,s.cy=cx,cy;s.n=0;s.f={};s.labels=[];s.avoid=avoid;s.sun=True
+        s.cx,s.cy=cx,cy;s.n=0;s.prefix="L";s.f={};s.labels=[];s.avoid=avoid;s.sun=True;s.span=None  # span: draw only this stretch of the line, in metres along it
         s.R=json.load(open(HERE+'/data/rail.json',encoding='utf-8'));s.P={k:Path(v) for k,v in s.R['paths'].items()};s.E,s.W=s.P['east5'],s.P['west5']
         s.solid=[];s.gates=[];s.halls=[];s.stations();s.profile();s.shape_land()
     # ---- heights: the track bed follows the land, evened out to slopes a train can climb and level through stations
@@ -156,7 +156,7 @@ class Builder:
         for i,(p,q) in enumerate(zip(P,P[1:])): s.beam(f,name,(p[0],p[1],p[2]+up-thick/2),(q[0],q[1],q[2]+up-thick/2),wide,thick,extend=ex if len(P)==2 else ex/2+.1,**k)
     # ---- parts
     def item(s,cls,props,kids=''):
-        s.n+=1;return f'<Item class="{cls}" referent="L{s.n}"><Properties>{props}</Properties>{kids}</Item>'
+        s.n+=1;return f'<Item class="{cls}" referent="{s.prefix}{s.n}"><Properties>{props}</Properties>{kids}</Item>'
     def part(s,f,name,x,y,h,size,u=(1,0),pitch=0,col=(200,200,200),mat=PLASTIC,solid=False,clear=0,shape=1,kids='',roll=0):
         # u is the direction the length points in, pitch tips it up
         n=math.hypot(*u);dx,dz=u[0]/n,-u[1]/n;cp,sp=math.cos(pitch),math.sin(pitch);ex,ey,ez=(dx*cp,sp,dz*cp),(-dx*sp,cp,-dz*sp),(-dz,0,dx)
@@ -181,7 +181,9 @@ class Builder:
     # ---- tracks
     def tracks(s):
         drawn=None;lines=[]
+        if s.span: s.near_=shapely.ops.substring(s.E.line,*s.span).buffer(60,cap_style='flat')
         for l in [s.P[k].line for k in('east5','west5','east6','west6')]+[LineString(c) for c in s.R['sidings']]:
+            if s.span: l=l.intersection(s.near_)
             for q in parts_of(l.difference(drawn) if drawn is not None else l):
                 if q.length>8: lines.append(q)
             b=l.simplify(.05).buffer(.5,quad_segs=2);drawn=b if drawn is None else drawn.union(b)
@@ -198,8 +200,8 @@ class Builder:
         s.allrun=shapely.union_all([p.line.simplify(.1).buffer(1.7,quad_segs=2) for p in s.P.values()]+[LineString(c).buffer(1.7,quad_segs=2) for c in s.R['sidings']]);shapely.prepare(s.allrun)
     def wires(s):
         # portals every 50 m over both tracks, left out where a station hall or a road is in the way
-        E,W=s.E,s.W;d=20;last={};run={'e':[],'w':[]}
-        while d<E.length-5:
+        E,W=s.E,s.W;d=s.span[0] if s.span else 20;last={};run={'e':[],'w':[]}
+        while d<(s.span[1] if s.span else E.length-5):
             sp=(E.side(d,W.line) or 4);lo,hi=min(0,sp)-2.9,max(0,sp)+2.9;p=E.on(d);h=s.bed(*p);u=E.at(d)[2]
             inside=any(a-2<d<b+2 for a,b in s.platspan);road=any(Point(E.on(d,t)).distance(s.crossroads)<3 for t in(lo,hi)) if s.crossroads else False
             clash=inside or any(s.allrun.intersects(Point(E.on(d,t))) for t in(lo,hi))
