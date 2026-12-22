@@ -104,7 +104,7 @@ class Builder:
     def bed(s,x,y): return s.bed_at(s.E.line.project(Point(x,y)))  # height of the track bed beside the nearest point of the line
     def shape_land(s):
         """The land beside the line: the real ground, joined to a level strip under the tracks and a level yard at each station."""
-        C=hills.Corners();s.strip=[];level=set();prev=None;yards=[(a+5,b-5) for a,b,*_ in s.flat];R_=[(d,h,0) for d,h in zip(s.rows,s.rowh)]
+        C=hills.Corners();wide=-999;s.strip=[];level=set();prev=None;yards=[(a+5,b-5) for a,b,*_ in s.flat];R_=[(d,h,0) for d,h in zip(s.rows,s.rowh)]
         for a,b in s.over: R_+=[(a+2.5,None,1),((a+b)/2,None,1),(b-2.5,None,1)]
         # wide rivers first: a bed below the water, and banks above it
         s.lakes=[];band=s.E.line.simplify(3).buffer(150,quad_segs=2)
@@ -128,9 +128,10 @@ class Builder:
             else:
                 if prev and not any(a+1<(prev[0]+d)/2<b-1 for a,b in s.over): s.strip.append((*prev,d,h,lo,hi))
                 prev=(d,h,lo,hi)
-            odd=(round(d/50)%2==1) and not yard and not bridge  # the land further out needs fewer rows
-            if not odd and not yard and not bridge and round(d/100)%2==1:  # nor do they need this one where the land is even
+            odd=d-wide<99 and not yard and not bridge  # the land further out needs fewer rows
+            if not odd and not yard and not bridge and d-wide<150:  # nor do they need this one where the land is even
                 g=lambda e,o:float(terrain.ground(*s.E.on(min(max(e,0),s.E.length),o)));odd=all(abs(g(d,o)-(g(d-100,o)+g(d+100,o))/2)<.7 for o in(lo-28,hi+28,lo-130,hi+130))
+            if not odd and not bridge: wide=d
             if not odd: tt+=[(lo-(45 if yard else 28),None),(hi+(45 if yard else 28),None),(lo-130,None),(hi+130,None)]
             if yard: tt.append((sp/2,h))
             for t,v in tt:
@@ -148,11 +149,11 @@ class Builder:
                 for y in np.arange(y0,y1+1,60):
                     if line.distance(Point(x,y))>115 and g.contains(Point(x,y)) and not lake.contains(Point(x,y)): C.add(x,y,float(terrain.ground(x,y)),30)
         s.corners=C.p;s.zone=shapely.union_all([line.buffer(125,quad_segs=2)]+hubs);s.land=hills.Net(C.p,s.zone);s.memo={}
-        n=s.land;e=np.linalg.norm(n.co-np.roll(n.co,1,axis=1),axis=2).max(axis=1);ok=(e<330)&(shapely.area(n.tri)/e>.4);n.tri,n.co,n.h=n.tri[ok],n.co[ok],n.h[ok];n.tree=STRtree(n.tri)
+        n=s.land;e=np.linalg.norm(n.co-np.roll(n.co,1,axis=1),axis=2).max(axis=1);ok=((e<330)|(shapely.area(shapely.intersection(n.tri,s.zone))>.5*shapely.area(n.tri)))&(shapely.area(n.tri)/e>.04);n.tri,n.co,n.h=n.tri[ok],n.co[ok],n.h[ok];n.tree=STRtree(n.tri)
         # the level strip itself is drawn as long slabs instead of triangles
         s.slabs=[]
         for a,ha,l0,h0,d,hb,l1,h1 in s.strip: s.slabs.append((a,ha,d,hb,min(l0,l1) if abs(l0-l1)<9 else max(l0,l1),max(h0,h1) if abs(h0-h1)<9 else min(h0,h1)))
-        s.flatland=[Polygon([s.E.on(a,lo),s.E.on(a,hi),s.E.on(d,hi),s.E.on(d,lo)]).buffer(1.2) for a,_,d,_,lo,hi in s.slabs];tr=STRtree(s.flatland);i,_=tr.query(n.tri,predicate='within');lv=np.array([all((round(x,2),round(y,2)) in level for x,y in t) for t in n.co]);s.drawn=np.ones(len(n.tri),bool);s.drawn[i]=False;s.drawn|=~lv
+        s.flatland=[LineString([s.E.on(a,(lo+hi)/2),s.E.on(d,(lo+hi)/2)]).buffer((hi-lo)/2+.1,cap_style='flat').buffer(.5) for a,_,d,_,lo,hi in s.slabs];tr=STRtree(s.flatland);i,_=tr.query(n.tri,predicate='within');lv=np.array([all((round(x,2),round(y,2)) in level for x,y in t) for t in n.co]);s.drawn=np.ones(len(n.tri),bool);s.drawn[i]=False;s.drawn|=~lv
     def underpasses(s,C):
         """Streets dip under the railway bridges, so that a truck (or a motorbike, on small streets) fits below the deck."""
         def longer(l,x):
@@ -230,6 +231,8 @@ class Builder:
     def beam(s,f,name,p,q,wide,high,**k):  # a bar from p to q; h is the height of its middle
         L=math.hypot(q[0]-p[0],q[1]-p[1]);T=math.sqrt(L*L+(q[2]-p[2])**2);ex=k.pop('extend',0)
         if T<.05: return
+        if (T+ex)*SPM>2000:  # Studio cuts parts at 2,048 studs
+            m=tuple((v+w)/2 for v,w in zip(p,q));s.beam(f,name,p,m,wide,high,extend=ex,**k);s.beam(f,name,m,q,wide,high,extend=ex,**k);return
         u=((q[0]-p[0])/L,(q[1]-p[1])/L) if L>1e-6 else (1,0)
         s.part(f,name,(p[0]+q[0])/2,(p[1]+q[1])/2,(p[2]+q[2])/2,(T+ex,high,wide),u,math.atan2(q[2]-p[2],L),**k)
     def text(s,words,face,col=(255,255,255),back=None):
