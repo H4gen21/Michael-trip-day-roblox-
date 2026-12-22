@@ -34,7 +34,7 @@ A Roblox game about riding a motorbike from Gading Serpong to BINUS Anggrek befo
 ## Every time you work
 
 1. In the repository folder, run `rojo serve` and leave the window open.
-2. In Roblox Studio, open `places/pos-pengumben-to-binus.rbxlx`.
+2. In Roblox Studio, open `places/full-route.rbxlx` (Mall SMS to BINUS Anggrek), or `places/pos-pengumben-to-binus.rbxlx` for only the last section.
 3. On the **Plugins** tab, open **Rojo** and press **Connect**.
 4. Press Play to ride: W and S to go and brake, A and D to steer, R to get back on the road.
 
@@ -46,6 +46,7 @@ Only needed to change the map or build another section. It needs Python 3. Skip 
 
 ```powershell
 py -m pip install -r requirements.txt
+py map/builder/build_section.py --section all --out places/full-route.rbxlx
 py map/builder/build_section.py --section 5 --out places/pos-pengumben-to-binus.rbxlx
 py map/builder/check.py places/pos-pengumben-to-binus.rbxlx build/check.png
 ```
@@ -60,7 +61,7 @@ Building over a place file replaces it, including anything added by hand in Stud
 | 4 | Joglo | Pos Pengumben |
 | 5 | Pos Pengumben | BINUS Anggrek |
 
-`--length-scale 0.25` shortens distances to a quarter; the default is real length. The Jalan Basoka Raya shortcut is in `route.json`, but the builder does not build shortcuts yet.
+`--length-scale 0.25` shortens distances to a quarter; the default is real length. The Jalan Basoka Raya shortcut is only in the full route. The full route keeps side streets and buildings to a narrower strip so it stays light. To check it faster, give `check.py` a part of the route, such as `check.py FILE PNG 1 5 9.5` for kilometres 5 to 9.5.
 
 The scripts in `map/builder/sources/` made the route and data files. They are kept for reference, use scratch folders under `/tmp`, and need extra packages (`pyproj`, `rasterio`).
 

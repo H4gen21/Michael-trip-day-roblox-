@@ -161,18 +161,22 @@ local function sideFor(v, hw, two)
 end
 
 local function spawnVehicle(v, here, filling)
+	-- The route, the opposite direction, or a crossing road or shortcut close to the player
+	local close = {}
+	for i = 3, #paths do
+		if here[i].away < 700 and (v.kind == "Motorbike" or not paths[i].small) then table.insert(close, i) end
+	end
 	local r = math.random()
-	local index = r < 0.45 and 1 or r < 0.85 and 2 or (#paths > 2 and math.random(3, #paths) or 1)
+	local index = r < 0.45 and 1 or r < 0.85 and 2 or (#close > 0 and close[math.random(#close)] or math.random(2))
 	local path, me = paths[index], here[index]
 	local s
 	v.manner, v.dir = "normal", 1
 	if path.cross then
-		if me.away > 700 then return end
 		s = 0
 	else
 		local gap = (filling and 70 or NEAR) + math.random() * (FAR - (filling and 70 or NEAR))
 		s = me.s + (math.random() < 0.65 and gap or -gap)
-		if v.kind == "Motorbike" then
+		if v.kind == "Motorbike" and not path.small then
 			local m = math.random()
 			if m < LAWAN_ARAH then v.manner, v.dir = "lawan arah", -1
 			elseif m < LAWAN_ARAH + ON_SIDEWALK then v.manner = "sidewalk" end
@@ -188,7 +192,7 @@ local function spawnVehicle(v, here, filling)
 	end
 	v.path, v.index, v.s = path, index, s
 	v.want = between(v.kind == "Car" and CAR_KMH or MOTORBIKE_KMH) * KMH
-	if v.manner == "sidewalk" or v.manner == "lawan arah" then v.want = v.want * 0.6 end
+	if v.manner == "sidewalk" or v.manner == "lawan arah" or path.small then v.want = v.want * 0.6 end
 	v.speed, v.stuck, v.active = v.want * 0.7, 0, true
 end
 

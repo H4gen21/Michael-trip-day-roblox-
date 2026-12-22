@@ -2,7 +2,8 @@ import sys,math,re,lxml.etree as ET
 import lupa.lua54 as lupa
 import shapely;from shapely.geometry import Polygon,Point,LineString
 import matplotlib;matplotlib.use('Agg');import matplotlib.pyplot as plt
-f,png=sys.argv[1:3];root=ET.parse(f,ET.XMLParser(huge_tree=True)).getroot()
+# usage: check.py FILE PNG [seed] [from_km] [to_km]   (a long map can be checked in parts, side by side)
+f,png=sys.argv[1:3];FROM=float(sys.argv[4])*1000/.28 if len(sys.argv)>4 else 0;TO=float(sys.argv[5])*1000/.28 if len(sys.argv)>5 else 1e9;root=ET.parse(f,ET.XMLParser(huge_tree=True)).getroot()
 refs=[i.get('referent') for i in root.iter('Item')];assert len(refs)==len(set(refs))
 def P(i,n): 
     for c in i.find('Properties'):
@@ -62,7 +63,9 @@ Obj("RouteData").Parent=game:GetService("ReplicatedStorage")
 player=Obj("ran","Player",{UserId=5});Obj("PlayerGui").Parent=player;char=Obj("ran","Model");hum=Obj("Humanoid");hum.Parent=char;HRP=Obj("HumanoidRootPart");HRP.Parent=char;char.Parent=workspace;player.Character=char;player.Parent=game:GetService("Players");S.Players._p.LocalPlayer=player
 ''')
 L.globals().SRC=L.table_from(src);L.globals().SEED=int(sys.argv[3]) if len(sys.argv)>3 else 1
-L.execute('''local D=assert(load(SRC.RouteData,"RouteData"))();require=function() return D end;ROUTE=D
+L.execute('''script=setmetatable({},{__index=function(_,k) return k end})
+require=function(m) return assert(load(assert(SRC[m],"no module"),m))() end
+local D=require("RouteData");require=function() return D end;ROUTE=D
 assert(load(SRC.BikeServer,"server"))();assert(load(SRC.BikeClient,"client"))()
 math.randomseed(SEED)
 do local src=SRC.Traffic:gsub("local vehicles = {}","vehicles = {}",1) assert(load(src,"traffic"))() end
@@ -72,12 +75,16 @@ function step(dt,th,st) NOW=NOW+dt;SEAT.ThrottleFloat=th;SEAT.SteerFloat=st;S.Ru
 function moved(x,z,vx,vz,y) R.Position=Vector3.new(x,1.7,z);HRP.Position=R.Position;R.AssemblyLinearVelocity=Vector3.new(vx,0,vz) R.CFrame=CFrame.new(x,1.7,z)*CFrame.Angles(0,y,0) end
 function status() for _,c in ipairs(player.PlayerGui.RideHud._c) do if c.ClassName=="TextLabel" then return c.Text end end end''')
 G=L.globals();pt=[(p.x,p.z) for p in G.ROUTE.Points.values()];rl=LineString(pt)
-x,z=G.R.Position.X,G.R.Position.Z;track=[(x,z)];yaw=G.R.CFrame.yaw;v=0;t=0;hits=touch=0
+x,z=G.R.Position.X,G.R.Position.Z
+if FROM:
+    p0,p1=rl.interpolate(FROM),rl.interpolate(FROM+10);x,z=p0.x,p0.y;G.moved(x,z,0,0,math.atan2(-(p1.x-x),-(p1.y-z)));L.execute('S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode.R},false)')
+    x,z=G.R.CFrame.p.X,G.R.CFrame.p.Z;G.moved(x,z,0,0,G.R.CFrame.yaw)
+track=[(x,z)];yaw=G.R.CFrame.yaw;v=0;t=0;hits=touch=0
 from collections import Counter,defaultdict
 snaps=0;kinds=Counter();sp=defaultdict(list);inb=over=0;maxstuck=0;prev={};red=Counter();cars=[];waited=0
 LG=[(i,st.s,st.phase) for i,p in G.ROUTE.Paths.items() for st in p.stops.values()];STEP=1/20;n=0
 import time;T0=time.time()
-while t<900 and time.time()-T0<75:
+while t<1500 and time.time()-T0<100:
     # rides 1.9 m left of the middle and only brakes for what is in front
     s=rl.project(Point(x,z));a=rl.interpolate(s+8+v*.35);b0=rl.interpolate(s+12+v*.35);h=math.hypot(b0.x-a.x,b0.y-a.y) or 1
     ax_,az_=a.x+(b0.y-a.y)/h*7,a.y-(b0.x-a.x)/h*7
@@ -110,8 +117,9 @@ while t<900 and time.time()-T0<75:
             for j in range(i):
                 p,q=cars[i],cars[j]
                 if p[8]==q[8] and p[7]==q[7] and abs(p[9]-q[9])<.6 and abs(p[6]-q[6])<(13 if 'Car' in(p[1],q[1]) else 6):over+=1
-    if 'reached' in G.status():break
-print(f'ride {t:.0f}s (standing {waited:.0f}s), building/gate hits {hits}, frames touching traffic {touch}, HUD:',G.status().replace(chr(10),' '))
+    if 'reached' in G.status() or rl.project(Point(x,z))>TO:break
+reachedkm=rl.project(Point(x,z))*.28/1000
+print(f'at {reachedkm:.2f} km, ride {t:.0f}s (standing {waited:.0f}s), building/gate hits {hits}, frames touching traffic {touch}, HUD:',G.status().replace(chr(10),' '))
 print('per second on the road:',{' '.join(k):round(v/snaps,1) for k,v in kinds.items()},'avg km/h',{k:round(sum(v)/len(v)) for k,v in sp.items()})
 print('crossing a stop line:',dict(red),'| vehicles inside buildings',inb,'| same-lane overlaps',over,'| longest stuck',round(maxstuck),'s')
 ax.scatter([c[3] for c in cars],[c[4] for c in cars],s=3,color='yellow',zorder=9)
@@ -119,4 +127,11 @@ ax.scatter([c[3] for c in cars],[c[4] for c in cars],s=3,color='yellow',zorder=9
 G.moved(x,z,0,0,yaw);vx,vz,_=G.step(1/30,0,0);print('after dead stop speed',round(math.hypot(vx,vz),1))
 G.moved(x+60,z+60,0,0,yaw);L.execute('S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode.R},false)');p=G.R.CFrame.p;print('reset distance from road',round(rl.distance(Point(p.X,p.Z)),2))
 bl=[b for b in B if b.buffer(-.2).intersects(rl.buffer(10))];print('solids inside route road',len(bl))
+cuts=[LineString([(p.x,p.z) for p in c.values()]) for c in (G.ROUTE.Shortcuts.values() if G.ROUTE.Shortcuts else [])]
+for c in cuts:
+    print('shortcut',round(c.length*.28),'m, solids in the way',sum(b.intersects(c.buffer(3)) for b in B))
+    q=c.interpolate(c.length*.4);G.moved(q.x+6,q.y,0,0,0);L.execute('S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode.R},false)');p=G.R.CFrame.p;print('reset on the shortcut lands',round(c.distance(Point(p.X,p.Z)),1),'studs from it')
+if G.ROUTE.Sections:
+    for k,sc in G.ROUTE.Sections.items(): print('section',sc.name,'starts at km',round(rl.project(Point(*pt[sc.point-1]))*.28/1000,2))
+rep=[i for i in range(len(pt)) if pt[i] in pt[:i]];print('route points visited twice',len(rep))
 ax.set_facecolor('#768c62');ax.plot(*zip(*track),color='red',lw=1);mx,mz,Mx,Mz=rl.bounds;ax.set_xlim(mx-250,Mx+250);ax.set_ylim(Mz+250,mz-250);ax.set_aspect('equal');fig.tight_layout();fig.savefig(png,dpi=110)

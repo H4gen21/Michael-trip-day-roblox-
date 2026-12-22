@@ -24,21 +24,43 @@ for i = 2, #points do
 end
 local total = along[#points]
 
--- Closest spot on the route: distance ridden, sideways distance, segment, x, z
-local function locate(pos)
-	local best, bs, bi, bx, bz = math.huge, 0, 1, points[1].x, points[1].z
-	for i = 1, #points - 1 do
-		local a, b = points[i], points[i + 1]
+-- Closest spot on a line of points: distance along it, sideways distance, segment, x, z
+local function closest(line, pos, from, to)
+	local best, bs, bi, bx, bz = math.huge, 0, 1, line[1].x, line[1].z
+	for i = from or 1, to or #line - 1 do
+		local a, b = line[i], line[i + 1]
 		local dx, dz = b.x - a.x, b.z - a.z
 		local len2 = dx * dx + dz * dz
 		if len2 > 0 then
 			local t = math.clamp(((pos.X - a.x) * dx + (pos.Z - a.z) * dz) / len2, 0, 1)
 			local x, z = a.x + dx * t, a.z + dz * t
 			local d = math.sqrt((pos.X - x) ^ 2 + (pos.Z - z) ^ 2)
-			if d < best then best, bs, bi, bx, bz = d, along[i] + math.sqrt(len2) * t, i, x, z end
+			if d < best then best, bs, bi, bx, bz = d, math.sqrt(len2) * t, i, x, z end
 		end
 	end
 	return bs, best, bi, bx, bz
+end
+
+-- Closest spot on the route. Looks near the last spot first, so a place where the
+-- route passes close to itself does not make the distance jump.
+local lastSegment = 1
+local function locate(pos)
+	local from, to = lastSegment, lastSegment
+	while from > 1 and along[lastSegment] - along[from] < 1200 do from = from - 1 end
+	while to < #points - 1 and along[to] - along[lastSegment] < 1200 do to = to + 1 end
+	local s, away, i, x, z = closest(points, pos, from, to)
+	if away > 150 then s, away, i, x, z = closest(points, pos) end
+	lastSegment = i
+	return along[i] + s, away, i, x, z
+end
+
+-- The shortcut the bike is on, if that is closer than the route
+local function onShortcut(pos, away)
+	for _, line in ipairs(Route.Shortcuts or {}) do
+		local _, d, i, x, z = closest(line, pos)
+		if d < away - 5 then return line, i, x, z end
+	end
+	return nil
 end
 
 local gui = Instance.new("ScreenGui")
@@ -63,19 +85,24 @@ local restart = make("TextButton", UDim2.new(0.5, -65, 0, 68), UDim2.new(0, 120,
 restart.Text = "Restart ride"
 local unstick = make("TextButton", UDim2.new(0.5, 65, 0, 68), UDim2.new(0, 120, 0, 30), 14)
 unstick.Text = "Back to road (R)"
+local sections = Route.Sections or {}
+local skip = make("TextButton", UDim2.new(0.5, 0, 0, 104), UDim2.new(0, 250, 0, 30), 14)
+skip.Visible = #sections > 1
 
 local seat, root, lv, ao
 local speed, yaw, lean = 0, 0, 0
 local startedAt, finishedIn
+local skipped = false
 
 local function yawOf(cf)
 	local look = cf.LookVector
 	return math.atan2(-look.X, -look.Z)
 end
 
-local function place(x, z, i)
+local function place(x, z, i, line)
 	if not root then return end
-	local a, b = points[i], points[i + 1]
+	line = line or points
+	local a, b = line[i], line[i + 1]
 	yaw = math.atan2(-(b.x - a.x), -(b.z - a.z))
 	speed, lean = 0, 0
 	root.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
@@ -84,14 +111,29 @@ local function place(x, z, i)
 end
 local function backToRoad()
 	if not root then return end
-	local _, _, i, x, z = locate(root.Position)
-	place(x, z, i)
+	local _, away, i, x, z = locate(root.Position)
+	local line, li, lx, lz = onShortcut(root.Position, away)
+	if line then place(lx, lz, li, line) else place(x, z, i) end
 end
 restart.Activated:Connect(function()
-	startedAt, finishedIn = nil, nil
+	startedAt, finishedIn, skipped, lastSegment = nil, nil, false, 1
 	place(points[1].x, points[1].z, 1)
 end)
 unstick.Activated:Connect(backToRoad)
+
+-- Jump to the start of the next section, for testing one part without riding there
+local function nextSection()
+	for _, section in ipairs(sections) do
+		if section.point > lastSegment + 1 then return section end
+	end
+	return sections[1]
+end
+skip.Activated:Connect(function()
+	local section = nextSection()
+	if not root or not section then return end
+	lastSegment, skipped, finishedIn = section.point, true, nil
+	place(points[section.point].x, points[section.point].z, section.point)
+end)
 UserInputService.InputBegan:Connect(function(input, typing)
 	if not typing and input.KeyCode == Enum.KeyCode.R then backToRoad() end
 end)
@@ -109,7 +151,7 @@ local function onSeated(active, seatPart)
 end
 local function onCharacter(character)
 	local humanoid = character:WaitForChild("Humanoid")
-	startedAt, finishedIn = nil, nil
+	startedAt, finishedIn, skipped, lastSegment = nil, nil, false, 1
 	humanoid.Seated:Connect(onSeated)
 	if humanoid.SeatPart then onSeated(true, humanoid.SeatPart) end
 end
@@ -152,10 +194,14 @@ RunService.Heartbeat:Connect(function(dt)
 	if startedAt and not finishedIn and left < 25 and side < 40 then finishedIn = os.clock() - startedAt end
 	local t = finishedIn or (startedAt and os.clock() - startedAt) or 0
 	local clock = string.format("%d:%04.1f", math.floor(t / 60), t % 60)
+	local line, li = onShortcut(root.Position, side)
+	local road = line and line[li].name or points[i].name
+	local following = nextSection()
+	if following then skip.Text = "Skip to " .. following.name end
 	if finishedIn then
-		status.Text = "You reached " .. Route.Finish .. " in " .. clock
+		status.Text = "You reached " .. Route.Finish .. " in " .. clock .. (skipped and " (skipped ahead)" or "")
 	else
-		status.Text = string.format("%s\n%d km/h   %s   %d m left", points[i].name, math.floor(math.abs(speed) / KMH + 0.5), clock, math.floor(left / Route.StudsPerMetre))
+		status.Text = string.format("%s\n%d km/h   %s   %.1f km left", road, math.floor(math.abs(speed) / KMH + 0.5), clock, left / Route.StudsPerMetre / 1000)
 	end
 end)
 
