@@ -5,6 +5,8 @@ These credits must also appear in the published game.
 - **Roads, road widths, traffic lights, rivers, bridges, places, railway tracks, stations, platforms and building outlines:** © OpenStreetMap contributors, available under the [Open Database License (ODbL)](https://www.openstreetmap.org/copyright), via [Overture Maps Foundation](https://overturemaps.org), release 2026-12-16.0. Overture's building outlines combine OpenStreetMap with other open datasets, listed on its [attribution page](https://docs.overturemaps.org/attribution/).
 - **Building heights:** Google Open Buildings 2.5D Temporal Dataset (2023), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Heights were measured for each building outline near the route.
 - **Land heights:** Copernicus GLO-30 elevation model, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved. Buildings and trees were filtered out of it, so heights are approximate.
+- **Names of small shops around the stations:** Overture Maps places, which combine data from Meta, Microsoft, Foursquare and others; sources and licences are on the same [attribution page](https://docs.overturemaps.org/attribution/).
+- **Street photos used as reference:** KartaView contributors, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), [kartaview.org](https://kartaview.org). They were looked at for colours and shapes; no photo is in the game or in this repository.
 
 Files that contain this data: everything in `map/builder/data/`, `map/route.json`, `map/commute-route.png` and the maps in `places/`. If this repository is made public, the ODbL applies to the map databases in it.
 

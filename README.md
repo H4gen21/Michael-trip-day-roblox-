@@ -74,7 +74,7 @@ py map/builder/rail.py --out places/commuter-line.rbxlx
 py map/builder/check_rail.py places/commuter-line.rbxlx
 ```
 
-`rail.py` lays the line, `rail_stations.py` holds the layout of each station, and `Trains.client.lua` runs the timetable. Timetable, train length and platform height are at the top of `rail.py`. The check rides the line, measures the space around the tracks and walks from the street to every platform.
+`rail.py` lays the line, `rail_stations.py` holds the layout of each station, `rail_areas.py` holds landmarks, trees, parking and people around them, and `Trains.client.lua` runs the timetable. Timetable, train length and platform height are at the top of `rail.py`. The check rides the line, measures the space around the tracks and walks from the street to every platform.
 
 ## Credits
 

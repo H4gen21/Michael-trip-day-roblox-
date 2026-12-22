@@ -14,7 +14,7 @@ R1=lambda c:[[round(x,2),round(y,2)] for x,y in c]
 STATIONS=['Jatake','Cicayur','Cisauk','Serpong','Rawa Buntu','Sudimara','Jurangmangu','Pondok Ranji','Kebayoran','Palmerah','Tanah Abang']
 seg=pq.read_table(D+'/segment.parquet',columns=['subtype','class','names','road_flags','rail_flags','access_restrictions','geometry'])
 rail=[(s,xy(shapely.from_wkb(s['geometry']))) for s in seg.filter(pc.equal(seg['subtype'],'rail')).to_pylist() if s['class']=='standard_gauge']
-infra=[(x,xy(shapely.from_wkb(x['geometry']))) for x in pq.read_table(D+'/infrastructure.parquet').filter(pc.field('class').isin(['platform','railway_station','bridge'])).to_pylist()]
+infra=[(x,xy(shapely.from_wkb(x['geometry']))) for x in pq.read_table(D+'/infrastructure.parquet').filter(pc.field('class').isin(['platform','railway_station','bridge','parking','motorcycle_parking','bus_stop','power_tower'])).to_pylist()]
 box=shapely.box(-6300,-12000,20700,6800)
 # ---- the running lines. OpenStreetMap draws double track in the direction trains run (on the right in Indonesia)
 G=nx.DiGraph()
@@ -115,7 +115,13 @@ for s in pq.read_table(D+'/c_water.parquet').to_pylist():
     g=shapely.make_valid(g).intersection(wet)
     for q in parts(g): water.append(dict(kind=s['subtype'],name=name(s),line=R1(q.simplify(.5).coords)))
     for q in parts(g,'Polygon'): water.append(dict(kind=s['subtype'],name=name(s),area=R1(q.simplify(.7).exterior.coords)))
-json.dump(dict(attribution='© OpenStreetMap contributors, ODbL, via Overture Maps 2026-12-16.0',paths={k:R1(v.coords) for k,v in paths.items()},stations=st,sidings=side,bridges=bridges,footbridges=foot,roads=roads,water=water),open(OUT+'rail.json','w',encoding='utf-8',newline='\n'),ensure_ascii=False,separators=(',',':'))
+# parking, bus stops and pylons near the stations
+spots=[]
+for x,g in infra:
+    if x['class'] not in('parking','motorcycle_parking','bus_stop','power_tower') or g.distance(run)>450 or min(g.distance(Point(s['at'])) for s in st)>420: continue
+    if g.geom_type=='Polygon': spots.append(dict(kind=x['class'],name=name(x),area=R1(g.simplify(.5).exterior.coords)))
+    elif g.geom_type=='Point': spots.append(dict(kind=x['class'],name=name(x),at=R1([(g.x,g.y)])[0]))
+json.dump(dict(spots=spots,attribution='© OpenStreetMap contributors, ODbL, via Overture Maps 2026-12-16.0',paths={k:R1(v.coords) for k,v in paths.items()},stations=st,sidings=side,bridges=bridges,footbridges=foot,roads=roads,water=water),open(OUT+'rail.json','w',encoding='utf-8',newline='\n'),ensure_ascii=False,separators=(',',':'))
 t=pq.read_table(D+'/c_building.parquet',columns=['height','num_floors','names','class','bbox','geometry']);g=xy(shapely.from_wkb(t['geometry'].to_numpy(zero_copy_only=False)))
 t=t.filter(pa.array(shapely.intersects(zone,g)));pq.write_table(t,OUT+'rail_buildings.parquet',compression='zstd')
 print('sidings',len(side),'bridges',[round(LineString(b).length) for b in bridges],'roads',len(roads),'crossing',sum(LineString(r['points']).intersects(run) for r in roads),'foot',len(foot),'water',len(water),'buildings',t.num_rows)

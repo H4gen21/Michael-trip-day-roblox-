@@ -2,6 +2,7 @@
 Positions are metres along the track from the station's point (a, b) and metres to the left of the eastbound track (t),
 taken from the building outlines, platforms and footbridges in the map data. pl holds the platforms from right to left."""
 import math
+from shapely.geometry import Polygon
 def inner(cs,side): v=sorted(c[1] if side==0 else c[2] for c in cs);return v[len(v)//2]   # usual place of a platform's right (0) or left (1) edge
 def beside(b,st,look,d,a,c,out,side='t1',which=-1,floors=1,cross=True,**k):
     # station building directly beside a platform, and a walkway over the rails at the platform end to reach the other side
@@ -38,11 +39,21 @@ def jurangmangu(b,st,look,d):
 def pondok_ranji(b,st,look,d): return beside(b,st,look,d,-66,55,27)
 def kebayoran(b,st,look,d):
     pl=st['pl'];n=b.street_tower(st,look,d+10,26,1,-1);z=b.street_tower(st,look,d-20,-12,-1,-1)
-    b.concourse(st,look,d-46,d+53,-12,26,pl,gaps_t0=[z],gaps_t1=[n]);b.gateline('Station Kebayoran',d+24,-11.6,25.6,7.2)
+    b.concourse(st,look,d-46,d+53,-12,26,pl,gaps_t0=[z],gaps_t1=[n],gaps_s0=[(-11.9,-9)]);b.gateline('Station Kebayoran',d+24,-11.6,25.6,7.2)
+    # the long footbridge from the hall to the busway stop
+    f=max((x for x in b.R['footbridges'] if math.dist(st['at'],x['points'][0])<90),key=lambda x:len(x['points']))['points'];i=min(range(len(f)),key=lambda i:math.dist(f[i],(st['at'][0]+74,st['at'][1]-178)))
+    b.skywalk(st,look,[b.E.on(d-46,-10.45),b.E.on(d-57,-12.2)]+[tuple(p) for p in f[2:i+1] if math.dist(p,b.E.on(d-57,-12.2))>4],w=2.8)
 def palmerah(b,st,look,d):
-    pl=st['pl'];n=b.street_tower(st,look,d+0,20,1,-1);z=b.street_tower(st,look,d+30,-7,-1,1)
-    b.concourse(st,look,d-13,d+111,-7,20,pl,gaps_t0=[z],gaps_t1=[n]);b.gateline('Station Palmerah',d+36,-6.6,19.6,7.2);b.gateline('Station Palmerah',d+8,-6.6,19.6,7.2)
+    pl=st['pl'];n=b.street_tower(st,look,d+12,20,1,-1);z=b.street_tower(st,look,d+34,-7,-1,1)
+    b.concourse(st,look,d+7,d+111,-7,20,pl,gaps_t0=[z],gaps_t1=[n],gaps_s0=[(.5,3.5)]);b.gateline('Station Palmerah',d+36,-6.6,19.6,7.2);b.gateline('Station Palmerah',d+24,-6.6,19.6,7.2)
+    for t,sg in((-7,-1),(20,1)):  # blue braces that hold the big silver roof
+        for k in range(12):
+            q=d+10+k*8.9;a=lambda e,o,h:(*b.E.on(q+e,t+sg*o),b.hb+h)
+            for e in(-2.6,2.6): b.beam('Station Palmerah','Roof brace',a(0,.35,7.4),a(e,1.7,10.9),.22,.22,col=look['accent'],mat=1088)
+    # the footbridge at the south end, over the tracks and both streets
+    f=max((x for x in b.R['footbridges'] if math.dist(st['at'],x['points'][0])<60),key=lambda x:len(x['points']));b.skywalk(st,dict(look,accent=(226,230,232),roof=(236,238,240)),[tuple(p) for p in f['points']],w=2.6,start=True,gaps=[Polygon([b.E.on(d+a,t) for a,t in((-15,.4),(0,.4),(0,3.6),(-15,3.6))])] )
+    b.box('Station Palmerah','Skywalk',d-11.8,d+7,.3,3.7,6.8,7.2,col=(196,196,194),mat=816,solid=True);b.box('Station Palmerah','Skywalk roof',d-11.8,d+7,0,4,10.2,10.35,col=(236,238,240),mat=1088)
+    for t in(.35,3.65): b.wall('Station Palmerah','Skywalk rail','s',t,d-11.6,d+7,7.2,8.3,(),.1,col=(226,230,232),mat=1088,solid=True)
 def tanah_abang(b,st,look,d):
     pl=[c for c in st['pl'] if c[0][0]<d-110];z=b.street_tower(st,look,d-90,-37,-1,1);b.concourse(st,look,d-112,d-68,-37,3,pl,gaps_t0=[z]);b.gateline('Station Tanah Abang',-33,d-111.6,d-68.4,7.2,along=True)
 PLANS={'Jatake':jatake,'Cicayur':cicayur,'Cisauk':cisauk,'Serpong':serpong,'Rawa Buntu':rawa_buntu,'Sudimara':sudimara,'Jurangmangu':jurangmangu,'Pondok Ranji':pondok_ranji,'Kebayoran':kebayoran,'Palmerah':palmerah,'Tanah Abang':tanah_abang}
-LANDMARKS={}
