@@ -214,7 +214,8 @@ class Yard:
         for i in range(n):
             a=(i-(n-1)/2)*.9;X,Y=x+u[0]*a,y+u[1]*a
             if not s.spot(X,Y,v,1.9,.6): continue
-            h=s.b.high(X,Y)+.1;k+=1;c=s.rnd.choice(s.BIKES);s.p('Parked bike',X,Y,h+.32,(1.75,.55,.12),v,col=(34,34,36));s.p('Parked bike',X,Y,h+.75,(1.2,.38,.34),v,col=c)
+            h=s.b.high(X,Y)+.1;k+=1;c=s.rnd.choice(s.BIKES);s.p('Parked bike',X,Y,h+.75,(1.2,.38,.34),v,col=c)
+            if k%2: s.p('Parked bike',X,Y,h+.32,(1.75,.55,.12),v,col=(34,34,36))
             if i<riders: s.p('Ojol jacket',X-v[0]*.15,Y-v[1]*.15,h+1.25,(.35,.7,.5),v,col=(34,150,70));s.p('Ojol helmet',X-v[0]*.12,Y-v[1]*.12,h+1.75,(.32,)*3,col=(34,150,70),shape=BALL)
         return k
     def van(s,x,y,u,col,roads=False,tall=1.9,length=4.1,name='Angkot'):
@@ -355,8 +356,10 @@ def fittings(b,y,st,look):
         for face_,on,sg in((1,mid[3],1),(2,mid[4],-1)):
             if not on: continue
             J+=1;t=mid[face_]-sg*1.6;east=abs(t)<abs(t-W) if abs(t)<9 or abs(t-W)<9 else st['name']!='Tanah Abang' and t<W;to='Tanah Abang' if east else 'Rangkasbitung'
-            for d in(span[0]+(span[1]-span[0])*k for k in(.22,.78)):
-                if clear(d): c=row(d);x,z=b.E.on(d,c[face_]+sg*1.9);u=b.E.at(d)[2];b.part(f,'Train board',x,z,b.hb+P+2.75,(3.4,.75,.16),(-u[1],u[0]),col=(20,22,26),kids=b.both(f'Jalur {J}   {to}',col=(255,176,40)))
+            if st['name']=='Tanah Abang': J={0:5,1:6,2:3,3:4}[min(range(4),key=lambda i:abs(t+(0,9,17,27)[i]))]
+            spots=[span[0]+(span[1]-span[0])*k for k in(.22,.78,.1,.9,.04,.96,.35,.65)];good=[d for d in spots if clear(d)]
+            for d in(good or spots)[:2]:
+                c=row(d);x,z=b.E.on(d,c[face_]+sg*1.9);u=b.E.at(d)[2];b.part(f,'Train board',x,z,b.hb+P+2.75,(3.4,.75,.16),(-u[1],u[0]),col=(20,22,26),kids=b.both(f'Jalur {J}   {to if J not in(3,4) or st['name']!='Tanah Abang' else 'Lin Cikarang'}',col=(255,176,40)))
         n=0
         for i,c in enumerate(cs[1:-1]):
             d=c[0]+4;wide=c[2]-c[1]

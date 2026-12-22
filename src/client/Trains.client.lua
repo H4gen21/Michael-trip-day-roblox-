@@ -1,8 +1,8 @@
 -- Runs the commuter trains between Jatake and Tanah Abang on each player's own screen.
 -- Every train follows the published timetable, so only the cars near the camera need to exist.
 local BRING_SECONDS = 8 -- "Bring the next train" lets it arrive this many seconds from now
-local DETAIL_METRES, SIMPLE_METRES = 130, 1100 -- how far away cars are drawn with doors and seats, and as plain boxes
-local DETAIL_CARS, SIMPLE_CARS = 12, 40
+local DETAIL_METRES, SIMPLE_METRES = 90, 800 -- how far away cars are drawn with doors and seats, and as plain boxes
+local DETAIL_CARS, SIMPLE_CARS = 9, 30
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -173,14 +173,14 @@ local function carFrame(o, c)
 	local p = (a + b) / 2
 	return CFrame.lookAt(p, p + (a - b))
 end
--- The next train to stop at a station, for one direction: seconds until it arrives, and its trip
-local function nextArrival(east, station, now)
+-- The next train to stop at a station, for one direction (and one track): seconds until it arrives, and its trip
+local function nextArrival(east, station, now, track)
 	local best, trip, leaves
 	local today = math.floor(now / DAY)
 	for day = math.max(0, today - 1), today + 1 do
 		for _, service in ipairs(services) do
 			local p = service[east and "east" or "west"]
-			if p then
+			if p and (not track or p.line.name == track) then
 				for i, arrive in pairs(p.arrive) do
 					local wait = arrive + day * DAY - now
 					if p.stops[i].name == station and p.leave[i] + day * DAY - 4 > now and (i ~= p.last or p.legs[#p.legs].leaves) and (not best or wait < best) then best, trip, leaves = wait, p, p.leave[i] end
@@ -439,6 +439,7 @@ local function showBoards(station, east, west)
 					end
 					local track, to = first:match("^(Jalur %d+)%s+(.+)$")
 					local text = to == "Tanah Abang" and east or west
+					if station == "Tanah Abang" then text = west[track] end
 					if track and text then label.Text = track .. "   " .. text end
 				end
 			end
@@ -479,12 +480,21 @@ local function showStatus(now, position)
 			if math.min(e, w) < 1.7 * M and position.Y < station.py + 0.4 * M and position.Y > station.py - 3 * M then fallen = station.name end
 			local text = "Stasiun " .. station.name .. "   " .. timeOfDay(now)
 			local boards = {}
+			local ends = station.name == "Tanah Abang"
 			for _, east in ipairs({ true, false }) do
 				local wait, trip, leaves = nextArrival(east, station.name, now)
 				if trip then
 					boards[east] = trip.to .. "   " .. timeOfDay(leaves)
 					-- trains west of Jatake leave the map, so they are not offered there
-					if east or station.name ~= "Jatake" then text = text .. string.format("\n%s at %s, %s", trip.to, timeOfDay(leaves), wait <= 0 and "at the platform" or "in " .. minutes(wait)) end
+					if east or station.name ~= "Jatake" then text = text .. string.format("\n%s at %s, train %s, %s", trip.to, timeOfDay(leaves), trip.number, wait <= 0 and "at the platform" or "in " .. minutes(wait)) end
+				end
+			end
+			if ends then
+				-- trains go back from two tracks here, each with its own next departure
+				boards[false] = {}
+				for _, track in ipairs({ "5", "6" }) do
+					local _, trip, leaves = nextArrival(false, station.name, now, "west" .. track)
+					if trip then boards[false]["Jalur " .. track] = trip.to .. "   " .. timeOfDay(leaves) end
 				end
 			end
 			showBoards(station.name, boards[true], boards[false])
@@ -499,7 +509,7 @@ end
 
 -- Every frame ------------------------------------------------------------------------------------
 local poses, sinceStatus, leaving = {}, 1, false
-local usual -- the camera settings outside the train
+local usual -- how far the camera may zoom out outside the train
 local function inside(cf, p)
 	local l = cf:PointToObjectSpace(p)
 	return math.abs(l.X) < 1.5 * M and math.abs(l.Z) <= CAR / 2 and l.Y > FLOOR and l.Y < FLOOR + 2.6 * M
@@ -522,12 +532,12 @@ RunService.PreSimulation:Connect(function(dt)
 	end
 	if (riding ~= nil) ~= (was ~= nil) then
 		player:SetAttribute("OnTrain", riding ~= nil)
-		-- inside a car the camera looks through the walls instead of being pushed into them
+		-- The place file lets the camera look through walls (scripts may not change that); keep it close inside a car
 		if riding then
-			usual = { player.DevCameraOcclusionMode, player.CameraMaxZoomDistance }
-			player.DevCameraOcclusionMode, player.CameraMaxZoomDistance = Enum.DevCameraOcclusionMode.Invisicam, 14
+			usual = player.CameraMaxZoomDistance
+			player.CameraMaxZoomDistance = 14
 		elseif usual then
-			player.DevCameraOcclusionMode, player.CameraMaxZoomDistance = usual[1], usual[2]
+			player.CameraMaxZoomDistance = usual
 		end
 	end
 
