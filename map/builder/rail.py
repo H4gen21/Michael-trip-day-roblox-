@@ -8,7 +8,7 @@ from shapely.geometry import LineString,Point,Polygon
 from shapely.strtree import STRtree
 from xml.sax.saxutils import escape
 HERE=os.path.dirname(os.path.abspath(__file__));sys.path.insert(0,HERE)
-import rail_stations,rail_areas,terrain,hills
+import rail_stations,rail_areas,timetable,terrain,hills
 import numpy as np
 SPM=1/0.28;K=111320;CX=math.cos(math.radians(6.22))
 PLASTIC,CONCRETE,PEBBLE,GLASS,METAL,NEON,BRICK,GRASS=272,816,864,1568,1088,288,848,1280
@@ -17,7 +17,8 @@ PLAT=1.45    # platform height
 DECK=7.2     # floor of the halls that stand over the tracks: the overhead wire and its supports pass below
 WIRE=5.35
 CAR=20;CARS=10   # length of a car with its coupling, and cars in a train
-HUB=430;HEADWAY=300;DWELL=30;TURN=240;VMAX=80/3.6;ACC=.8  # seconds, metres per second
+HUB=430;DWELL=40;ACC=.8  # seconds at a stop, metres per second squared. The times come from data/timetable.csv
+CLOCK='06:30'     # time of day in the game when a server starts
 LOOK={  # colours and roof shapes. Layout comes from the map data; these looks are guesses until there are photos.
  'Jatake':dict(wall=(236,234,228),roof=(96,104,108),accent=(60,130,90),canopy='wing',top='wing',floors=3),
  'Cicayur':dict(wall=(238,234,220),roof=(150,78,58),accent=(230,120,40),canopy='gable',top='gable',floors=1),
@@ -52,7 +53,7 @@ class Path:
 
 class Builder:
     def __init__(s,cx,cy,avoid=None):
-        s.cx,s.cy=cx,cy;s.n=0;s.f={};s.labels=[];s.avoid=avoid
+        s.cx,s.cy=cx,cy;s.n=0;s.f={};s.labels=[];s.avoid=avoid;s.sun=True
         s.R=json.load(open(HERE+'/data/rail.json',encoding='utf-8'));s.P={k:Path(v) for k,v in s.R['paths'].items()};s.E,s.W=s.P['east5'],s.P['west5']
         s.solid=[];s.gates=[];s.halls=[];s.stations();s.profile();s.shape_land()
     # ---- heights: the track bed follows the land, evened out to slopes a train can climb and level through stations
@@ -573,8 +574,8 @@ class Builder:
             cs=st['pl'][-1];c=cs[len(cs)//2+2];sta.append('\t{ name = %s, x = %g, y = %g, z = %g, px = %g, py = %g, pz = %g },\n'%(q(st['name']),*X(*s.E.on(st['d']),s.bed(*st['at'])),*X(*s.E.on(c[0],(c[1]+c[2])/2),s.bed(*st['at'])+PLAT+1)))
         gt=''.join('\t{ x = %g, y = %g, z = %g, tx = %g, tz = %g, length = %g, s = %.1f },\n'%(*X(*a,h+1.05),X(*b,0)[0],X(*b,0)[2],w*SPM,d*SPM) for a,b,h,d,w in s.gates)
         lab=''.join('\t{ x = %g, y = %g, z = %g, text = %s },\n'%(*X(x,y,h),q(t)) for x,y,h,t in s.labels)
-        mods['Gates']='return {\n'+gt+'}\n';mods['Labels']='return {\n'+lab+'}\n'
-        main=f'-- {s.R["attribution"]}\nreturn {{\n\tStudsPerMetre = {SPM:.4f}, CarLength = {CAR*SPM:.3f}, Cars = {CARS}, Headway = {HEADWAY}, Dwell = {DWELL}, Turnaround = {TURN}, TopSpeed = {VMAX*SPM:.3f}, Acceleration = {ACC*SPM:.3f},\n\tPlatformHeight = {(PLAT-RAIL)*SPM:.3f},\n\tLines = {{\n'+''.join('\t'+l for l in lines)+'\t},\n\tStations = {\n'+''.join('\t'+l for l in sta)+'\t},\n\tGates = require(script:WaitForChild("Gates")),\n\tLabels = require(script:WaitForChild("Labels")),\n}\n'
+        mods['Timetable']=timetable.lua([st['d'] for st in s.R['stations']],DWELL,ACC);mods['Gates']='return {\n'+gt+'}\n';mods['Labels']='return {\n'+lab+'}\n'
+        main=f'-- {s.R["attribution"]}\nreturn {{\n\tStudsPerMetre = {SPM:.4f}, CarLength = {CAR*SPM:.3f}, Cars = {CARS}, ClockStart = {(int(CLOCK[:2])*60+int(CLOCK[3:]))*60}, MoveSun = {str(s.sun).lower()}, Acceleration = {ACC*SPM:.3f},\n\tPlatformHeight = {(PLAT-RAIL)*SPM:.3f},\n\tLines = {{\n'+''.join('\t'+l for l in lines)+'\t},\n\tStations = {\n'+''.join('\t'+l for l in sta)+'\t},\n\tTimetable = require(script:WaitForChild("Timetable")),\n\tGates = require(script:WaitForChild("Gates")),\n\tLabels = require(script:WaitForChild("Labels")),\n}\n'
         assert max(map(len,mods.values()))<190000
         return main,mods
     def build(s):
