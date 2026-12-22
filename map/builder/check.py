@@ -1,6 +1,6 @@
 import sys,math,re,lxml.etree as ET
 import lupa.lua54 as lupa
-import shapely,shapely.ops;from shapely.geometry import Polygon,Point,LineString
+import numpy as np;import shapely,shapely.ops;from shapely.geometry import Polygon,Point,LineString
 import matplotlib;matplotlib.use('Agg');import matplotlib.pyplot as plt
 # usage: check.py FILE PNG [seed] [from_km] [to_km]   or: check.py FILE PNG SEED shortcut   (a long map can be checked in parts, side by side)
 f,png=sys.argv[1:3];FROM=float(sys.argv[4])*1000/.28 if len(sys.argv)>5 else 0;TO=float(sys.argv[5])*1000/.28 if len(sys.argv)>5 else 1e9;root=ET.parse(f,ET.XMLParser(huge_tree=True)).getroot()
@@ -8,6 +8,28 @@ refs=[i.get('referent') for i in root.iter('Item')];assert len(refs)==len(set(re
 def P(i,n): 
     for c in i.find('Properties'):
         if c.get('name')==n:return c
+# the land first: top faces of the ground wedges and bridge decks
+TP=[];TT=[];RD=[];thin=0
+for i in root.iter('Item'):
+    if i.get('class') not in('Part','WedgePart'):continue
+    nm=P(i,'Name').text
+    if nm not in('Ground','Bridge','Road'):continue
+    cf=P(i,'CFrame');g=lambda k:float(cf.find(k).text);c=np.array([g('X'),g('Y'),g('Z')]);r=np.array([[g(f'R{a}{b}') for b in range(3)] for a in range(3)]);z=[float(q.text)/2 for q in P(i,'size')]
+    if nm=='Road': RD.append((c,r,z));continue
+    if i.get('class')=='WedgePart':  # upright side at +Z, slope faces -Z
+        sx=1 if r[1][0]>0 else -1;q=[(sx*z[0],-z[1],-z[2]),(sx*z[0],-z[1],z[2]),(sx*z[0],z[1],z[2])]
+    else: q=[(a*z[0],z[1],b*z[2]) for a,b in((1,1),(1,-1),(-1,-1),(-1,1))]
+    q=np.array([c+r@np.array(v) for v in q]);n=np.cross(q[1]-q[0],q[2]-q[0]);n=n/np.linalg.norm(n);n=n if n[1]>0 else -n
+    if n[1]<.05: continue
+    TP.append((q[0],n,nm));TT.append(Polygon(q[:,[0,2]]))
+LT=shapely.STRtree(TT)
+def surface(x,z,top=1e9):
+    # highest ground or deck below top: (height, normal, name)
+    o=None
+    for k in LT.query(Point(x,z),predicate='intersects'):
+        p,n,nm=TP[k];y=p[1]-(n[0]*(x-p[0])+n[2]*(z-p[2]))/n[1]
+        if y<=top and (o is None or y>o[0]): o=(y,n,nm)
+    return o
 fig,ax=plt.subplots(figsize=(15,9));B=[];BN=[];DV=[];bad=0;spawn=None
 from matplotlib.patches import Polygon as MP
 for i in root.iter('Item'):
@@ -20,12 +42,15 @@ for i in root.iter('Item'):
     q=[(g('X')+r[0][0]*a*sz[0]/2+r[0][2]*b*sz[2]/2,g('Z')+r[2][0]*a*sz[0]/2+r[2][2]*b*sz[2]/2) for a,b in((1,1),(1,-1),(-1,-1),(-1,1))]
     up=abs(r[1][0])>.9;tall=sz[0] if up else sz[1]
     if up: q=list(Point(g('X'),g('Z')).buffer(sz[1]/2,quad_segs=4).exterior.coords)
-    if nm!='Ground':ax.add_patch(MP(q,color=col,lw=0))
-    if P(i,'CanCollide').text=='true' and nm not in('Ground','Start') and g('Y')-tall/2<12:  # higher things pass over the rider
+    if nm not in('Ground','Bridge'):ax.add_patch(MP(q,color=col,lw=0))
+    if P(i,'CanCollide').text=='true' and nm not in('Ground','Start','Bridge') and g('Y')-tall/2<12+(surface(g('X'),g('Z')) or (0,))[0]:  # higher things pass over the rider
         B.append(Polygon(q));BN.append(nm);DV+=[Polygon(q)] if nm=='Divider' else []
 print('bad parts',bad,'solid',len(B));T=shapely.STRtree(B)
 src={P(i,'Name').text:P(i,'Source').text for i in root.iter('Item') if i.get('class').endswith('Script')}
-L=lupa.LuaRuntime();L.execute(r'''
+L=lupa.LuaRuntime(unpack_returned_tuples=True)
+def ray(x,z,top):
+    q=surface(x,z,top) or surface(x+.05,z+.03,top) or surface(x-.05,z-.03,top);return (float(q[0]),*map(float,q[1])) if q else None
+L.globals().RAY=ray;L.execute(r'''
 math.clamp=function(x,a,b) return math.max(a,math.min(b,x)) end; unpack=table.unpack
 local V={};V.__index=function(v,k) if k=="Unit" then local m=math.sqrt(v.X^2+v.Y^2+v.Z^2);return v/m end return V[k] end
 Vector3={new=function(x,y,z) return setmetatable({X=x or 0,Y=y or 0,Z=z or 0},V) end}
@@ -59,9 +84,9 @@ function M:GetPlayers() return self._c end
 function M:GetPlayerFromCharacter(c) return player end
 function M:Destroy() local p=self.Parent; if p then for i,c in ipairs(p._c) do if c==self then table.remove(p._c,i) break end end end self._p.Parent=nil end
 function M:FireServer(...) self.OnServerEvent:fire(player,...) end
-function M:Raycast(from,dir) return GROUND and from.Y+dir.Y<0 and {} or nil end
+function M:Raycast(from,dir) if not GROUND then return nil end local y,nx,ny,nz=RAY(from.X,from.Z,from.Y) if not y or y<from.Y+dir.Y then return nil end return {Position=Vector3.new(from.X,y,from.Z),Normal=Vector3.new(nx,ny,nz)} end
 RaycastParams={new=function() return {} end}
-function M:Sit(h) self.Occupant=h; h.SeatPart=self; self:GetPropertyChangedSignal("Occupant"):fire(); h.Seated:fire(true,self) end
+function M:Sit(h) self.Occupant=h; self:GetPropertyChangedSignal("Occupant"):fire(); h.Seated:fire(true,nil); h.SeatPart=self; h:GetPropertyChangedSignal("SeatPart"):fire() end -- as when the bike loads late: seated first, seat after
 function M:BulkMoveTo(ps,cs) for i,p in ipairs(ps) do p.CFrame=cs[i] end end
 os.clock=function() return NOW end; NOW=0
 WAITS=0;GROUND=nil;task={wait=function() WAITS=WAITS+1; if WAITS==50 then anchoredWithoutGround=workspace["ran_Motor"].Root.Anchored; GROUND=Obj("Ground");GROUND.Parent=workspace end end,spawn=function(f,...) f(...) end}
@@ -81,17 +106,18 @@ assert(anchoredWithoutGround,"bike let go before the ground was there")
 function grab() B=workspace["ran_Motor"];R=B.Root;SEAT=hum.SeatPart;assert(owner==player and not R.Anchored and SEAT.Parent==B) end
 grab();R.Position=R.CFrame.p;HRP.Position=R.Position;R.AssemblyMass=20;R.AssemblyLinearVelocity=Vector3.new()
 function step(dt,th,st) NOW=NOW+dt;SEAT.ThrottleFloat=th;SEAT.SteerFloat=st;S.RunService.Heartbeat:fire(dt) local v=R.Velocity.VectorVelocity; return v.X,v.Z,R.Upright.CFrame.yaw end
-function moved(x,z,vx,vz,y) R.Position=Vector3.new(x,1.7,z);HRP.Position=R.Position;R.AssemblyLinearVelocity=Vector3.new(vx,0,vz) R.CFrame=CFrame.new(x,1.7,z)*CFrame.Angles(0,y,0) end
+function moved(x,z,vx,vz,y,h) h=(h or RAY(x,z,R.Position.Y+7))+1.7 R.Position=Vector3.new(x,h,z);HRP.Position=R.Position;R.AssemblyLinearVelocity=Vector3.new(vx,0,vz) R.CFrame=CFrame.new(x,h,z)*CFrame.Angles(0,y,0) end
 function status() for _,c in ipairs(player.PlayerGui.RideHud._c) do if c.ClassName=="TextLabel" then return c.Text end end end''')
-G=L.globals();pt=[(p.x,p.z) for p in G.ROUTE.Points.values()];rl=LineString(pt)
+G=L.globals();pt=[(p.x,p.z) for p in G.ROUTE.Points.values()];ry=[p.y for p in G.ROUTE.Points.values()];al=np.r_[0,np.cumsum([math.dist(a,b) for a,b in zip(pt,pt[1:])])];road_y=lambda s:float(np.interp(s,al,ry));rl=LineString(pt)
+FULL=rl
 if 'shortcut' in sys.argv:  # ride from 200 m before the shortcut, through it, and on along the route
     c=[(p.x,p.z) for p in G.ROUTE.Shortcuts[1].values()];a0,a1=rl.project(Point(c[0])),rl.project(Point(c[-1]));cut_=shapely.ops.substring
     full=rl;rl=LineString(list(cut_(rl,a0-715,a0).coords)[:-1]+c+list(cut_(rl,a1,a1+1400).coords)[1:]);FROM=1;TO=rl.length-60
 x,z=G.R.Position.X,G.R.Position.Z
 if FROM:
-    p0,p1=rl.interpolate(FROM),rl.interpolate(FROM+10);x,z=p0.x,p0.y;G.moved(x,z,0,0,math.atan2(-(p1.x-x),-(p1.y-z)));L.execute('S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode.R},false)')
+    p0,p1=rl.interpolate(FROM),rl.interpolate(FROM+10);x,z=p0.x,p0.y;G.moved(x,z,0,0,math.atan2(-(p1.x-x),-(p1.y-z)),road_y(FULL.project(p0)));L.execute('S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode.R},false)')
     x,z=G.R.CFrame.p.X,G.R.CFrame.p.Z;G.moved(x,z,0,0,G.R.CFrame.yaw)
-track=[(x,z)];yaw=G.R.CFrame.yaw;v=0;t=0;hits=touch=0
+track=[(x,z)];yaw=G.R.CFrame.yaw;v=0;t=0;hits=touch=0;ys=[];offroad=0
 from collections import Counter,defaultdict
 snaps=0;where=[];inwhere=Counter();kinds=Counter();sp=defaultdict(list);inb=over=0;maxstuck=0;prev={};red=Counter();cars=[];waited=0
 LG=[(i,st.s,st.phase) for i,p in G.ROUTE.Paths.items() for st in p.stops.values()];STEP=1/20;n=0
@@ -109,8 +135,8 @@ while t<1500 and time.time()-T0<100:
     th=-1 if v>lim else (1 if (abs(e)<.5 or v<15) and v<lim-3 else 0)
     if v<2 and th<=0:th=0;waited+=STEP
     vx,vz,yaw=G.step(STEP,th,st);v=math.hypot(vx,vz);nx,nz=x+vx*STEP,z+vz*STEP
-    if len(T.query(Point(nx,nz).buffer(1.1),predicate='intersects')):hits+=1;where.append(round(rl.project(Point(nx,nz))*.28/1000,2))
-    x,z=nx,nz;G.moved(x,z,vx,vz,yaw);track.append((x,z));t+=STEP;n+=1
+    if len(T.query(Point(nx,nz).buffer(1.1),predicate='intersects')):hits+=1;where.append((BN[T.query(Point(nx,nz).buffer(1.1),predicate='intersects')[0]],round(rl.project(Point(nx,nz))*.28/1000,2),round(rl.distance(Point(nx,nz))*.28,1)))
+    x,z=nx,nz;G.moved(x,z,vx,vz,yaw);ys.append(G.R.Position.Y-1.7);track.append((x,z));t+=STEP;n+=1
     cars=[tuple(c.values()) for c in G.snap().values()]
     touch+=any(math.hypot(c[3]-x,c[4]-z)<2.5 for c in cars)
     for c in cars:
@@ -133,16 +159,26 @@ while t<1500 and time.time()-T0<100:
 if waited>300 or any(c[10]>60 for c in cars): print('jam near the rider (kind, manner, m ahead, m right, dir, path, side, stuck s):',sorted([(c[1],c[2],round(((c[3]-x)*lx+(c[4]-z)*lz)*.28,1),round(((c[4]-z)*lx-(c[3]-x)*lz)*.28,1),c[7],c[8],round(c[9],1),round(c[10])) for c in cars],key=lambda c:abs(c[2]))[:4])
 reachedkm=rl.project(Point(x,z))*.28/1000
 print(f'at {reachedkm:.2f} km, ride {t:.0f}s (standing {waited:.0f}s), building/gate hits {hits} {where[:3] or ""}, frames touching traffic {touch}, HUD:',G.status().replace(chr(10),' '))
+d_=np.diff(ys);st_=np.hypot(*np.diff(np.array(track),axis=0).T)[-len(d_):];m_=st_>1;gr=d_[m_]/st_[m_]
+print('bike height',round(min(ys)),'to',round(max(ys)),'studs, steepest',round(float(abs(gr).max()*100),1),'%, biggest step',round(float(abs(d_).max()),2),'jumps at (x, z, studs):',[(round(track[k+1][0]),round(track[k+1][1]),round(float(d_[k]),1)) for k in np.flatnonzero(abs(d_)>.6)[:8]])
 print('per second on the road:',{' '.join(k):round(v/snaps,1) for k,v in kinds.items()},'avg km/h',{k:round(sum(v)/len(v)) for k,v in sp.items()})
 print('crossing a stop line:',dict(red),'| vehicles inside solids',inb,dict(inwhere.most_common(5)),'at km | same-lane overlaps',over,'| longest stuck',round(maxstuck),'s')
 ax.scatter([c[3] for c in cars],[c[4] for c in cars],s=3,color='yellow',zorder=9)
 # speed is dropped on a crash, R puts the bike back on the road
 G.moved(x,z,0,0,yaw);vx,vz,_=G.step(1/30,0,0);print('after dead stop speed',round(math.hypot(vx,vz),1))
 G.moved(x+60,z+60,0,0,yaw);L.execute('S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode.R},false)');p=G.R.CFrame.p;print('reset distance from road',round(rl.distance(Point(p.X,p.Z)),2))
-L.execute('''local p=R.CFrame.p;R.AssemblyMass=20;R.Position=Vector3.new(p.X,-0.4,p.Z);R.CFrame=CFrame.new(p.X,-0.4,p.Z);S.RunService.Heartbeat:fire(1/60);lifted=R.CFrame.p.Y
+L.execute('''local p=R.CFrame.p;R.AssemblyMass=20;local gy=RAY(p.X,p.Z,p.Y+7);R.Position=Vector3.new(p.X,gy-0.4,p.Z);R.CFrame=CFrame.new(p.X,gy-0.4,p.Z);S.RunService.Heartbeat:fire(1/60);lifted=R.CFrame.p.Y-gy
 local old=B;B:Destroy();hum.SeatPart=nil;hum.Seated:fire(false,nil);HRP.Position=p;S.RunService.Heartbeat:fire(1/60);owner=nil;NOW=NOW+5
 S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode.R},false);grab();assert(B~=old);R.Position=R.CFrame.p;R.AssemblyMass=20;R.AssemblyLinearVelocity=Vector3.new();step(1/20,1,0);newspeed=R.Velocity.VectorVelocity''')
 p=G.R.CFrame.p;print('sunk bike lifted to height',round(G.lifted,1),'| R after losing the bike gives a new one',round(rl.distance(Point(p.X,p.Z)),2),'studs from the road, moves on W:',math.hypot(G.newspeed.X,G.newspeed.Z)>0)
+# is any road buried in the land, or floating above it?
+gap=[]
+for c,r,z in RD:
+    for a in(-.9,-.3,.3,.9):
+        for b in(-.9,0,.9):
+            p=c+r@np.array([a*z[0],z[1],b*z[2]]);q=surface(p[0],p[2],p[1]+8);gap.append((p[1]-q[0],p[0],p[2]) if q else (99,p[0],p[2]))
+gp=np.array(gap);print('road above land, studs: 1%% %.2f, half %.2f, 99%% %.2f | buried %d, floating over 1.5 %d of %d spots'%(*np.percentile(gp[:,0],[1,50,99]),(gp[:,0]<0).sum(),(gp[:,0]>1.5).sum(),len(gp)));w_=np.argsort(gp[:,0]);print('worst (gap, x, z):',gp[w_[:5]].round(1).tolist(),gp[w_[-5:]].round(1).tolist())
+py=[(p.y-(surface(p.x,p.z,p.y+3) or (-99,))[0],round(p.x),round(p.z)) for q in G.ROUTE.Paths.values() for p in q.points.values()];print('traffic paths against the land',round(min(py)[0],2),'to',round(max(py)[0],2),min(py)[1:],max(py)[1:],'labels',len(list(G.ROUTE.Labels.values())))
 bl=[b for b in B if b.buffer(-.2).intersects(rl.buffer(10))];print('solids inside route road',len(bl),Counter(BN[i] for i,b in enumerate(B) if b.buffer(-.2).intersects(rl.buffer(6))))
 cuts=[LineString([(p.x,p.z) for p in c.values()]) for c in (G.ROUTE.Shortcuts.values() if G.ROUTE.Shortcuts else [])]
 for c in cuts:
