@@ -435,12 +435,15 @@ def item(cls,props,kids=''):
 st=lambda k,v,t='string':f'<{t} name="{k}">{escape(str(v))}</{t}>'
 AT=None  # set while drawing something made of several parts, so that all of it is lifted by the same height
 def part(*t): return (*t,*(1,'Part','')[len(t)-11:],AT)
+SHADE={'Bridge','Toll road','Platform','Footbridge','Canopy','Station canopy'}  # flat things high up that still give shade
+# shadows cost memory and drawing time, so the land and small things cast none
+def shades(name,sx,sy,sz): return name in SHADE or name not in('Ground','Divider') and min(sx,sz)>=9 and sy>=9
 def part_xml(name,X,Y,Z,sx,sy,sz,r,col,mat,collide,shape=1,cls='Part',extra=''):
     assert max(sx,sy,sz)<=2048,('Studio cuts parts to 2048 studs',name,sx,sy,sz)
     m=''.join(f'<R{i}{j}>{r[i][j]:.5g}</R{i}{j}>' for i in range(3) for j in range(3))
     c=0xFF000000|col[0]<<16|col[1]<<8|col[2];b=lambda v:'true' if v else 'false'
     return item(cls,st('Name',name)+f'<CoordinateFrame name="CFrame"><X>{X:.3f}</X><Y>{Y:.3f}</Y><Z>{Z:.3f}</Z>{m}</CoordinateFrame><Vector3 name="size"><X>{sx:.3f}</X><Y>{sy:.3f}</Y><Z>{sz:.3f}</Z></Vector3><Color3uint8 name="Color3uint8">{c}</Color3uint8>'
-     +st('Anchored','true','bool')+st('CanCollide',b(collide),'bool')+st('CanQuery',b(collide),'bool')+st('CastShadow',b(collide),'bool')+st('Material',mat,'token')+(st('shape',shape,'token') if cls!='WedgePart' else '')+st('TopSurface',0,'token')+st('BottomSurface',0,'token')+extra)
+     +st('Anchored','true','bool')+st('CanCollide',b(collide),'bool')+st('CanQuery',b(collide),'bool')+st('CastShadow',b(collide and shades(name,sx,sy,sz)),'bool')+st('Material',mat,'token')+(st('shape',shape,'token') if cls!='WedgePart' else '')+st('TopSurface',0,'token')+st('BottomSurface',0,'token')+extra)
 def yaw(dx,dz):  # rotation whose +X axis points along (dx,dz)
     n=math.hypot(dx,dz);c,s=dx/n,dz/n
     return ((c,0,-s),(0,1,0),(s,0,c))
@@ -863,7 +866,7 @@ for k,v in folders.items():
 sp_=P[0][0]-d[1]/n*24,P[0][1]+d[0]/n*24;spawn=list(spawn[:-1]);spawn[2]+=float(high(sp_[0]/SPM,-sp_[1]/SPM)[0])*SPM;spawn=part_xml(*spawn)
 # everything loads around the player and unloads again behind them, to spare memory; the bike waits for its ground
 kids=''.join(item('Folder',st('Name',k),''.join(v)) for k,v in folders.items())+(item('Folder',st('Name','Station'),''.join(item('Folder',st('Name',k),''.join(v)) for k,v in STOP['folders'].items())) if STOP else '')+spawn
-xml='<roblox version="4">'+item('Workspace',st('Name','Workspace')+st('StreamingEnabled','true','bool')+st('StreamingMinRadius',400,'int')+st('StreamingTargetRadius',900,'int')+st('StreamOutBehavior',2,'token')+st('FallenPartsDestroyHeight',-200,'float'),kids)\
+xml='<roblox version="4">'+item('Workspace',st('Name','Workspace')+st('StreamingEnabled','true','bool')+st('StreamingMinRadius',250,'int')+st('StreamingTargetRadius',700,'int')+st('StreamOutBehavior',2,'token')+st('FallenPartsDestroyHeight',-200,'float'),kids)\
  +item('Lighting',st('Name','Lighting')+st('TimeOfDay','07:00:00')+st('Brightness',2,'float'),item('Atmosphere',st('Name','Haze')+st('Density',.36,'float')+st('Offset',.1,'float')+st('Haze',1.8,'float')+st('Glare',.1,'float')+'<Color3 name="Color"><R>0.78</R><G>0.8</G><B>0.82</B></Color3><Color3 name="Decay"><R>0.55</R><G>0.57</G><B>0.6</B></Color3>'))\
  +item('ReplicatedStorage',st('Name','ReplicatedStorage'),script('ModuleScript','RouteData',data,''.join(script('ModuleScript',k,v) for k,v in mods.items())))\
  +item('ServerScriptService',st('Name','ServerScriptService'),script('Script','BikeServer',rd('server/BikeServer.server.lua')))\

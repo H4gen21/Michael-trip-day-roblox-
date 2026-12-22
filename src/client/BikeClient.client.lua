@@ -77,9 +77,10 @@ local gui = Instance.new("ScreenGui")
 gui.Name = "RideHud"
 gui.ResetOnSpawn = false
 gui.Parent = player:WaitForChild("PlayerGui")
+-- Everything sits in the top right corner, away from the road ahead and from Roblox's touch controls below
 local function make(class, position, size, textSize)
 	local l = Instance.new(class)
-	l.AnchorPoint = Vector2.new(0.5, 0)
+	l.AnchorPoint = Vector2.new(1, 0)
 	l.Position = position
 	l.Size = size
 	l.BackgroundColor3 = Color3.fromRGB(20, 24, 30)
@@ -87,23 +88,36 @@ local function make(class, position, size, textSize)
 	l.TextColor3 = Color3.fromRGB(255, 255, 255)
 	l.Font = Enum.Font.GothamBold
 	l.TextSize = textSize
+	l.TextWrapped = true
 	l.Parent = gui
 	return l
 end
-local status = make("TextLabel", UDim2.new(0.5, 0, 0, 8), UDim2.new(0, 360, 0, 54), 18)
-local restart = make("TextButton", UDim2.new(0.5, -65, 0, 68), UDim2.new(0, 120, 0, 30), 14)
-restart.Text = "Restart ride"
-local unstick = make("TextButton", UDim2.new(0.5, 65, 0, 68), UDim2.new(0, 120, 0, 30), 14)
+local status = make("TextLabel", UDim2.new(1, -8, 0, 6), UDim2.new(0, 230, 0, 42), 13)
+local unstick = make("TextButton", UDim2.new(1, -84, 0, 52), UDim2.new(0, 154, 0, 34), 13)
 unstick.Text = "Back to road (R)"
-local change = make("TextButton", UDim2.new(0.5, 0, 0, 104), UDim2.new(0, 360, 0, 30), 14)
-change.Visible = #rides > 1
-change.TextTruncate = Enum.TextTruncate.AtEnd
-local skip = make("TextButton", UDim2.new(0.5, 0, 0, #rides > 1 and 140 or 104), UDim2.new(0, 250, 0, 30), 14)
+local menu = make("TextButton", UDim2.new(1, -8, 0, 52), UDim2.new(0, 72, 0, 34), 13)
+local restart = make("TextButton", UDim2.new(1, -8, 0, 90), UDim2.new(0, 230, 0, 34), 13)
+restart.Text = "Restart ride"
+local change = make("TextButton", UDim2.new(1, -8, 0, 128), UDim2.new(0, 230, 0, 46), 13)
+local skip = make("TextButton", UDim2.new(1, -8, 0, #rides > 1 and 178 or 128), UDim2.new(0, 230, 0, 34), 13)
+local open = false
 local function showButtons()
+	menu.Text = open and "Close" or "Menu"
 	change.Text = "Ride: " .. rides[chosen].name .. "  (tap to change)"
-	change.Size = UDim2.new(0, math.clamp(#change.Text * 8 + 24, 360, 640), 0, 30)
-	skip.Visible = #sections > 1
+	restart.Visible = open
+	change.Visible = open and #rides > 1
+	skip.Visible = open and #sections > 1
 end
+menu.Activated:Connect(function()
+	open = not open
+	showButtons()
+end)
+-- The player list would cover the same corner
+task.spawn(function()
+	pcall(function()
+		game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false)
+	end)
+end)
 showButtons()
 
 local seat, root, lv, ao

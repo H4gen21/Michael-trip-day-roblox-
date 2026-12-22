@@ -51,15 +51,48 @@ class World:
     def board(w,x,y,name,ink,back,back_by=30,wide=11,high=2.4,left=True):
         """A large name board beside the road, turned to the riders who come closer. Not in the photos: it is there so the place can be read."""
         r=min(w.rides,key=lambda q:q.distance(Point(x,y)));s=max(r.project(Point(x,y))-back_by,12);tr=shapely.STRtree([g for g,_ in w.boxes])
-        for d in(0,6,-6,12,-12,18,24,30):
+        best=None
+        for d in(0,6,-6,12,-12,18,24,30,-24,-36):
             a,b=r.interpolate(max(s+d-3,0)),r.interpolate(min(s+d+3,r.length));L=a.distance(b);ux,uy=(b.x-a.x)/L,(b.y-a.y)/L
             for o in range(8,64):
                 for sd in((1,-1) if left else (-1,1)):
                     c=r.interpolate(s+d);k=Kit(w,c.x-uy*sd*o*.5,c.y+ux*sd*o*.5,-ux-uy*sd*-.45,-uy+ux*sd*-.45);site=Polygon([k.at(p,q) for p,q in((-wide/2,-.6),(wide/2,-.6),(wide/2,.6),(-wide/2,.6))])
                     if w.paved.intersects(site) or len(tr.query(site.buffer(.5),predicate='intersects')) or any(q.intersects(site) for q in w.keepout): continue
+                    n=min(len(v) for v in w.sights([(*k.at(e*wide*.45,.5),k.n,high/2+.8,None) for e in(-1,1)],90))
+                    if best is None or n>best[0]: best=(n,k,site)
+                    break
+                if best and best[0]>=5: break
+            if best and best[0]>=5: break
+        if best:
+                    _,k,site=best
                     k.box('Name board',0,-.4,0,wide+.8,high+1.9,.7,back,CONC);k.box('Name board foot',0,-.4,0,wide+1.6,.9,1.4,(120,118,112),CONC);k.sign(0,.75+high/2,.45,wide,high,name,ink);k.turned(180).sign(0,.75+high/2,.45,wide,high,name,ink)
                     w.keepout.append(site.buffer(2));w.view(k.x,k.y,(80,55,30));return k
         w.notes.append('no room for a name board: '+name)
+    _tree=None
+    def sights(w,spots,far=170,eye=2.4):
+        """For every spot (x, y, normal, height, own block): which points of the rides see it, and how large it looks there."""
+        if w._tree is None:
+            w._tree=shapely.STRtree([g for g,_ in w.boxes]);w._eyes=[]
+            for r in w.rides:
+                for s in range(20,int(r.length),12): a,b=r.interpolate(s),r.interpolate(s+6);L=a.distance(b) or 1;w._eyes.append((a.x,a.y,(b.x-a.x)/L,(b.y-a.y)/L))
+            w._eyetree=shapely.STRtree([Point(e[:2]) for e in w._eyes])
+        rays=[];keys=[]
+        for i,(x,y,n,h,own) in enumerate(spots):
+            for j in w._eyetree.query(Point(x,y),predicate='dwithin',distance=far):
+                ex,ey,ux,uy=w._eyes[j];dx,dy=x-ex,y-ey;D=math.hypot(dx,dy)
+                if D<14 or (dx*ux+dy*uy)/D<.6 or -(dx*n[0]+dy*n[1])/D<.3: continue
+                rays.append(LineString([(ex,ey),(x,y)]));keys.append((i,int(j),D,-(dx*n[0]+dy*n[1])/D))
+        hidden=set()
+        if rays:
+            for a,b in zip(*w._tree.query(rays,predicate='intersects')):
+                g,p=w.boxes[b];i,j,D,_=keys[a];h,own=spots[i][3:]
+                if g is own or a in hidden: continue
+                t=g.distance(Point(w._eyes[j][:2]))/D  # the nearest point of the block on this line of sight
+                if p[5]>eye+(h-eye)*t+.3: hidden.add(a)
+        out=[{} for _ in spots]
+        for a,(i,j,D,c) in enumerate(keys):
+            if a not in hidden: out[i][j]=c/D
+        return out
     def near(w,x,y,d=120): return any(l.distance(Point(x,y))<d for l in w.rides)
     def front(w,blocks,view):
         # the long side of the nearest block that looks at the viewer: a kit on its middle, its length and the height of the block
@@ -164,15 +197,30 @@ def dress(w,x,y,name,wall,glass=None,ink=(255,255,255),view=None,extra=None,mat=
     v=view or (lambda q:(q.x,q.y))(w.road(x,y));f=w.front(B,v)
     if not f: w.notes.append(name+' has no side towards the road');return
     k,L,h=f;W_=min(L*.85,size,h*2.6);tall=min(6.5,max(1.5,W_/6.5))
-    if text is not False:
-        W_=min(W_,max(6,len(text or name)*tall*.72));r=0
-        if end: r=max((L-W_)/2-.5,0);r*=1 if min(q.distance(Point(k.at(r,0))) for q in w.rides)<min(q.distance(Point(k.at(-r,0))) for q in w.rides) else -1  # at the end nearest the road, where no neighbour hides it
-        k.sign(r,(top or h-.6-tall/2),.7,W_,tall,text or name,ink,back);w.view(*k.at(r,1))
+    if text is not False and view: k.sign(0,(top or h-.6-tall/2),.7,min(W_,max(6,len(text or name)*tall*.72)),tall,text or name,ink,back);w.view(*k.at(0,1))
+    elif text is not False:
+        # on the walls where riders can really read it: the best one, and a second one for the stretch that cannot see the first
+        S=[]
+        for g,p in sorted(B,key=lambda t:min(r.distance(t[0]) for r in w.rides)-t[1][5])[:10]:
+            for i in range(4):
+                a=p[4]+i*math.pi/2;l,d=(p[3],p[2]) if i%2==0 else (p[2],p[3]);H=p[5];wide=min(l*.85,size,H*2.6);high=min(6.5,max(1.5,wide/6.5));wide=min(wide,max(6,len(text or name)*high*.72))
+                if l<4: continue
+                q=Kit(w,p[0]+math.cos(a)*d/2,p[1]+math.sin(a)*d/2,math.cos(a),math.sin(a));q.base=(p[0],p[1]);o=max((l-wide)/2-.4,0)
+                for r in({0,o,-o} if o>3 else {0}): S.append((q,r,wide,high,H,g))
+        V=[w.sights([(*s[0].at(s[1]+e*s[2]*.45,1),s[0].n,s[4]-.6-s[3]/2,s[5]) for s in S]) for e in(-1,0,1)]  # both ends and the middle
+        seen=[{j:c*s[2]*(1 if j in l and j in r else .25) for j,c in m.items()} for s,l,m,r in zip(S,*V)];got={}
+        for _ in(0,1):
+            i=max(range(len(S)),key=lambda i:sum(max(c-got.get(j,0),0) for j,c in seen[i].items()));gain=sum(max(c-got.get(j,0),0) for j,c in seen[i].items())
+            if gain<max(.12,.3*sum(got.values())): break
+            q,r,wide,high,H,_g=S[i];q.sign(r,(top or H-.6-high/2),.7,wide,high,text or name,ink,back)
+            for j in sorted(seen[i],key=lambda j:-seen[i][j])[:6:2]: w.views.append(LineString([w._eyes[j][:2],q.at(r,1)]).buffer(6))
+            for j,c in seen[i].items(): got[j]=max(got.get(j,0),c)
+        if not got: w.notes.append('no ride sees the name '+(text or name))
     if extra: extra(k,L,h)
-    if view: return
-    # once more on a side that riders see from further back
-    r=min(w.rides,key=lambda q:q.distance(Point(v)));p=r.interpolate(max(r.project(Point(v))-90,0));also=ALSO.get(name);p=also and Point(w.wanted(*also[0])) or p;f=w.front(B,(p.x,p.y))
-    if text is not False and f and math.hypot(f[0].x-k.x,f[0].y-k.y)>12: r=0;W_=min(f[1]*.85,size,h*2.6);tall=min(6.5,max(1.5,W_/6.5));W_=min(W_,max(6,len(text or name)*tall*.72));f[0].sign(0,(top or f[2]-.6-tall/2),.7,W_,tall,text or name,ink,back);w.views.append(shapely.LineString([(p.x,p.y),f[0].at(0,1)]).buffer(6));also and also[1](*f)
+    also=ALSO.get(name)
+    if view or not also: return
+    p=Point(w.wanted(*also[0]));f=w.front(B,(p.x,p.y))
+    if text is not False and f and math.hypot(f[0].x-k.x,f[0].y-k.y)>12: r=0;W_=min(f[1]*.85,size,h*2.6);tall=min(6.5,max(1.5,W_/6.5));W_=min(W_,max(6,len(text or name)*tall*.72));f[0].sign(0,(top or f[2]-.6-tall/2),.7,W_,tall,text or name,ink,back);w.views.append(shapely.LineString([(p.x,p.y),f[0].at(0,1)]).buffer(6));also[1](*f)
 def mall_sms(k,L,h):
     # the side along the ride is the white car park with louvres and a ramp
     W_=min(L,150);n=int(W_//9);rows=max(2,int((h-9)//4.4))
@@ -265,19 +313,19 @@ CHAINS=re.compile("mcdonald|pizza hut|permata hijau suites|atria|super ?indo|bca
 def known(name): return bool(CHAINS.search(name))
 def name_buildings(w,named):
     """Large letters on every larger building with a name in the open map data, on the side the rider sees."""
-    n=0
+    n=0  # the names say where they stand, so a building behind others gets none
     for name,g,blocks,kind in sorted(named,key=lambda t:-t[1].area):
         blocks=[p for p in blocks if (p[0],p[1]) not in w.colour]
         if not blocks or name.lower() in('ruko','rusun') or len(name)>60 or 'pertamina' in name.lower() or min(r.distance(g) for r in w.rides)>130: continue
         wall,glass,ink=next(((a,b,c) for t,a,b,c in STYLES if re.search(r'(?:^|\b)(?:%s)'%t,name,re.I)),(PALE,None,NAVY))
-        text=re.split(r' - | \(',name)[-1 if name.startswith('Yayasan') else 0].strip(' )');c=g.representative_point();dress(w,c.x,c.y,name,wall,glass,WHITE if sum(ink)<560 else ink,size=max(26,min(60,g.area**.5*.35)),back=ink if sum(ink)<560 else wall,text=text.upper() if len(text)<4 else text,blocks=blocks);n+=1
+        text=re.split(r' - | \(',re.sub(r'(\w)\s*-\s+(?=\w{2,3}\b)',r'\1 ',name))[-1 if name.startswith('Yayasan') else 0].strip(' )');c=g.representative_point();dress(w,c.x,c.y,name,wall,glass,WHITE if sum(ink)<560 else ink,size=max(26,min(60,g.area**.5*.35)),back=ink if sum(ink)<560 else wall,text=text.upper() if len(text)<4 else text,blocks=blocks);n+=1
     print('buildings with large names',n)
 BUILDINGS=[('SUMMARECON MALL SERPONG',99,-71,WHITE,None,(200,30,36),mall_sms),('Mall @ Alam Sutera',2882,1987,(196,192,184),None,(255,255,255),mall_alsut),('BINUS UNIVERSITY',2406,1796,(232,234,236),(44,92,140),(0,110,180),binus_alsut),
  ('BINUS UNIVERSITY',17137,4286,(224,226,226),(54,104,150),(0,110,180),binus_anggrek),('BINUS UNIVERSITY',17044,4238,(214,208,192),(54,104,150),(0,110,180),None),('RS EMC ALAM SUTERA',2626,-555,WHITE,(86,132,150),(0,120,110),hospital),
  ('LIVING WORLD',2890,-508,(222,222,218),None,(24,92,168),living_world),('BETHSAIDA HOSPITAL',-547,-1644,(226,232,238),(36,104,176),(255,255,255),None),('CBD CILEDUG',8947,1798,(222,196,150),None,(200,30,36),None),
  ('RAMAYANA',9997,1449,(226,214,190),None,(200,30,36),None),('RS SARI ASIH',10096,1291,WHITE,(70,130,110),(0,130,80),None)]
 BOARDS=[('SUMMARECON MALL SERPONG',14,62,0,WHITE,(176,28,36)),('BINUS UNIVERSITY',17172,4215,22,WHITE,(0,96,170)),('BINUS UNIVERSITY',2478,1800,25,WHITE,(0,96,170)),('Mall @ Alam Sutera',2700,1930,0,WHITE,(150,40,36)),('RS EMC ALAM SUTERA',2570,-492,20,WHITE,(0,120,110)),('LIVING WORLD',2800,-380,10,WHITE,(24,92,168)),
- ('TRANSMART GRAHA RAYA',5325,-46,25,WHITE,RED),('QBIG BSD CITY',1130,-4860,0,WHITE,(230,110,20)),('NATIONAL HIGH',15103,2516,15,WHITE,(20,60,120))]
+ ('TRANSMART GRAHA RAYA',5325,-46,25,WHITE,RED),('QBIG BSD CITY',1130,-4860,0,WHITE,(230,110,20)),('NATIONAL HIGH',15103,2516,15,WHITE,(20,60,120)),('PASAR MODERN INTERMODA',1690,-8925,-70,WHITE,(30,110,70))]
 ALSO={'SUMMARECON MALL SERPONG':((14,55),mall_sms_entrance)}  # a second spot from which the name must be readable: here the start of the ride
 # footbridges as the street photos show them: position, billboard, side panels, handrail. Billboards carry no real advert.
 BRIDGES=[(1438,1218,(214,212,206),(120,120,116),(150,152,154)),(1547,1051,(236,138,178),(60,130,130),(44,58,96)),(1680,771,(238,240,242),(226,228,230),(44,58,96)),(2006,348,(244,244,242),(96,160,72),(44,58,96)),
@@ -320,7 +368,7 @@ def paramount_gate(w,x,y):
     for a,b,n in((l-3.4,l,'Gate pier'),(m0,max(m1,m0+1.6),'Gate pier'),(rr,rr+3.4,'Gate pier')): k.box(n,(a+b)/2,0,0,b-a,top+.4,4,WALL,CONC)
     for a,b in((l,m0),(m1,rr)): k.arch('Gate arch',(a+b)/2,top-(b-a)/2-2.4,0,b-a,3.8,2.3,WALL,CONC,9)
     c=(l+rr)/2;W_=rr-l+6.8;k.box('Gate wall',c,top,0,W_,3.6,4,WALL,CONC);k.box('Gate cornice',c,top+3.6,0,W_+.8,.5,4.8,WHITE,CONC,False)
-    for i in range(8): k.box('Gate window',c+(i-3.5)*W_/8.6,top+1,2.02,1.1,1.6,.1,NIGHT,SMOOTH,False)
+    for i in(0,1,6,7): k.box('Gate window',c+(i-3.5)*W_/8.6,top+1,2.02,1.1,1.6,.1,NIGHT,SMOOTH,False)
     for i in(-3,-2,2,3): k.ball('Gate ball',c+i*W_/7,top+4.6,0,1.1,GOLD)
     k.pillar('Gate drum',c,top+4.1,0,2,7,WALL,CONC,False);k.ball('Gate dome',c,top+6,0,7,GOLD);k.pillar('Gate spire',c,top+9,0,4,.3,GOLD,SMOOTH,False)
     wings=[(g,p) for g,p in w.boxes if g.distance(LineString([k.at(l-22,0),k.at(rr+22,0)]))<3]  # the open data has the wings of the gate
@@ -332,7 +380,7 @@ def paramount_gate(w,x,y):
             k.box('Gate wing',e+sd*n/2,0,0,n,7,3.2,WALL,CONC);k.box('Gate wing top',e+sd*n/2,7,0,n+.4,.4,3.8,WHITE,CONC,False)
             for i in range(n//6):
                 for u,h in((.4,3),(4.4,1.6)): k.box('Gate window',e+sd*(3+i*6),u,1.62,2.6,h,.1,NIGHT,SMOOTH,False)
-    k.sign(c,top-.5,2.4,min(9,W_*.3),1.5,'PARAMOUNT LAND',(30,50,110));k.sign(c,top+1.6,2.4,7,2.2,'IL LAGO',(132,88,10))
+    n=min(16,W_*.48);k.box('Gate name wall',c,top-1.2,2.1,n,4.6,.3,(26,40,84),SMOOTH,False);k.sign(c,top,2.35,n-.8,2,'PARAMOUNT LAND',WHITE);k.sign(c,top+2.2,2.35,n*.55,2,'IL LAGO',(244,206,90))
     r=min(w.rides,key=lambda q:q.distance(Point(x,y)));s=r.project(Point(x,y));w.keepout.append(LineString([k.at(l-22,0),k.at(rr+22,0)]).buffer(4));w.views.append(shapely.ops.substring(r,max(s-120,0),s).buffer(9))
 def gantry(w,x,y):
     k,l,m0,m1,rr=spans(w,x,y);rr=rr if rr>m1 else m1
@@ -362,7 +410,7 @@ def build(w,places,roofs,landmarks,shape,roadway,wanted):
         x,y=wanted(x,y)
         if w.near(x,y,near): f(w,x,y)
     if w.near(*wanted(4312,-33),15):
-        x,y=w.spot(*wanted(4320,-44),6);k=Kit(w,x,y,-1,.35);k.box('Letter hedge',0,0,0,13,1,1.2,(66,100,48),GRASS);k.sign(0,1.9,.2,12,1.7,'GRAHA RAYA',WHITE);w.keepout.append(Point(x,y).buffer(8))
+        x,y=w.spot(*wanted(4320,-44),6);k=Kit(w,x,y,-1,.35);k.box('Letter hedge',0,0,0,13,1,1.2,(66,100,48),GRASS);k.box('Letter wall',0,.6,0,13,2.7,.3,(28,74,52),CONC);k.sign(0,1.95,.25,12,2.1,'GRAHA RAYA',WHITE);w.keepout.append(Point(x,y).buffer(8))
     for name,x,y,back_by,ink,col in BOARDS:
         left='MALL' not in name.upper() and x<17000;x,y=wanted(x,y)
         if w.near(x,y,60): w.board(x,y,name,ink,col,back_by,left=left)
