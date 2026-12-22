@@ -24,7 +24,7 @@ seconds=lambda t:sum(int(v)*k for v,k in zip((t+':00').split(':'),(3600,60,1)))
 
 class Bus(rail.Builder):
     def __init__(s,cx,cy):
-        s.cx,s.cy=cx,cy;s.n=0;s.f={};s.labels=[];s.avoid=None;s.solid=[];s.gates=[];s.halls=[]
+        s.cx,s.cy=cx,cy;s.prefix='L';s.span=None;s.n=0;s.f={};s.labels=[];s.avoid=None;s.solid=[];s.gates=[];s.halls=[]
         s.R=s.around_palmerah();s.P={k:rail.Path(v) for k,v in s.R['paths'].items()};s.E,s.W=s.P['east5'],s.P['west5'];s.stations();s.profile();s.shape_land()
         s.B=json.load(open(HERE+'/data/bus.json',encoding='utf-8'));s.hub=Point(s.R['stations'][0]['at']).buffer(415);shapely.prepare(s.hub)
         s.loop();s.network();s.join_land();s.lifts();s.courses()
@@ -256,7 +256,7 @@ class Bus(rail.Builder):
             c=max(1,round(e['len']/5));t=sg*(w/2+.12);run=None
             for j in range(c+1):
                 v=(j+.5)/c;p=(a[0]+(b[0]-a[0])*v+n[0]*(t+sg*.4),a[1]+(b[1]-a[1])*v+n[1]*(t+sg*.4));here=x+(y-x)*v
-                q=(a[0]+(b[0]-a[0])*v+n[0]*t,a[1]+(b[1]-a[1])*v+n[1]*t);free=j<c and not any(abs(h-here)<2.6 for _,h in s.surface(p,(i,),.2)) and not s.in_way(q,ga+x+(gb+y-ga-x)*v+UP+.45,1.2)
+                free=j<c and not any(abs(h-here)<2.6 for _,h in s.surface(p,(i,),.2)) and not any(s.in_way((a[0]+(b[0]-a[0])*g+n[0]*t,a[1]+(b[1]-a[1])*g+n[1]*t),ga+x+(gb+y-ga-x)*g+UP+.45,.35) for g in(j/c,v,(j+1)/c))
                 if free and run is None: run=j/c
                 if not free and run is not None:
                     P=lambda v:(a[0]+(b[0]-a[0])*v+n[0]*t,a[1]+(b[1]-a[1])*v+n[1]*t,ga+x+(gb+y-ga-x)*v+UP+.45);s.beam('Flyovers','Flyover wall',P(run),P(j/c),.24,.9,col=(186,186,180),mat=CONCRETE,solid=True,extend=.1);run=None

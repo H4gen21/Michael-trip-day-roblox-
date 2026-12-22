@@ -8,6 +8,7 @@ local CARS, CAR_GAP, CAR_METRES = 26, 75, 330 -- cars on the road: how many at m
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Lighting = game:GetService("Lighting")
 local Bus = require(ReplicatedStorage:WaitForChild("BusData"))
 local event = ReplicatedStorage:WaitForChild("BusEvent")
 local player = Players.LocalPlayer
@@ -551,6 +552,7 @@ RunService.PreSimulation:Connect(function(dt)
 	if sinceStatus > 0.25 then
 		sinceStatus = 0
 		showStatus(now, here)
+		Lighting.ClockTime = now / 3600 % 24 -- the sun follows the timetable
 	end
 end)
 

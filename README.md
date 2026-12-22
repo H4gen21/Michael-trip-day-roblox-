@@ -7,7 +7,7 @@ A Roblox game about riding a motorbike from Gading Serpong to BINUS Anggrek befo
 | Path | What it is |
 | --- | --- |
 | `src/server/` | Script that gives each player a motorbike |
-| `src/client/` | Bike controls and on-screen display (`BikeClient`), traffic and traffic lights (`Traffic`), commuter trains (`Trains`) |
+| `src/client/` | Bike controls and on-screen display (`BikeClient`), traffic and traffic lights (`Traffic`), commuter trains (`Trains`), Transjakarta buses (`Bus`) |
 | `places/` | Ready-made maps to open in Roblox Studio |
 | `map/route.json` | The whole route, in five sections |
 | `map/builder/` | Python code and map data that generate the maps |
@@ -77,6 +77,21 @@ py map/builder/check_rail.py places/commuter-line.rbxlx
 ```
 
 `rail.py` lays the line, `rail_stations.py` holds the layout of each station, `rail_areas.py` holds landmarks, trees, parking and people around them, and `timetable.py` turns the published minutes into seconds and gives each train a platform at Tanah Abang, and `Trains.client.lua` runs the trains. Train length, platform height and the time of day at the start (06:30) are at the top of `rail.py`. `rail_single.py` gives the road maps one station on its own. The check rides the line, measures the space around the tracks and walks from the street to every platform.
+
+## Transjakarta bus
+
+`places/transjakarta.rbxlx` is the bus trip from Flavor Bliss in Alam Sutera to Stasiun Palmerah on its own, at real length and over the toll road. No single route goes all the way: take the S61 to Petamburan and change there to the 9E, which stops at St. Palmerah 1. To go back, take the 9E from Ps. Palmerah and change to the S61 at Kemanggisan Arah Utara.
+
+Press Play at the Flavor Bliss stop and step in at the front door. **Bring the S61** and **Skip to** save waiting, and **Stops** takes you to any stop.
+
+```powershell
+py map/builder/bus.py --out places/transjakarta.rbxlx
+py map/builder/check_bus.py places/transjakarta.rbxlx
+```
+
+- **From the official Transjakarta feed:** the two routes, the stops and their names, the first and last bus, and the time between buses (S61 every 20 minutes, 9E about every 18, from 05:00 to 22:00).
+- **Worked out by us:** the time between two stops, from the speeds at the top of `bus.py`. The 9E's times are moved by up to a minute so that its buses do not drive into those of the S61.
+- **Guesses:** the look of the bus, stops and stations, lane positions, colours, heights of ramps and footbridges, names on the toll gates and overhead signs, and the ramp where the S61 leaves the toll road at Slipi.
 
 ## Credits
 
