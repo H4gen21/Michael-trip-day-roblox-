@@ -116,6 +116,8 @@ class Builder:
                 if prev and not any(a+1<(prev[0]+d)/2<b-1 for a,b in s.over): s.strip.append((*prev,d,h,lo,hi))
                 prev=(d,h,lo,hi)
             odd=(round(d/50)%2==1) and not yard and not bridge  # the land further out needs fewer rows
+            if not odd and not yard and not bridge and round(d/100)%2==1:  # nor do they need this one where the land is even
+                g=lambda e,o:float(terrain.ground(*s.E.on(min(max(e,0),s.E.length),o)));odd=all(abs(g(d,o)-(g(d-100,o)+g(d+100,o))/2)<.7 for o in(lo-28,hi+28,lo-130,hi+130))
             if not odd: tt+=[(lo-(45 if yard else 28),None),(hi+(45 if yard else 28),None),(lo-130,None),(hi+130,None)]
             if yard: tt.append((sp/2,h))
             for t,v in tt:
@@ -141,7 +143,7 @@ class Builder:
         k=(round(x,1),round(y,1))
         if k not in s.memo: s.memo[k]=float(s.land.height(x,y,lambda a,b:terrain.ground(a,b))[0])
         return s.memo[k]
-    def drape(s,a,b,tol=.1):
+    def drape(s,a,b,tol=.16):
         """Points of a line laid over the land from a to b, with a bend wherever it crosses into another triangle."""
         l=LineString([a,b]);t={0,l.length}
         for i in s.land.tree.query(l,predicate='intersects'):
@@ -184,7 +186,7 @@ class Builder:
             b=l.simplify(.05).buffer(.5,quad_segs=2);drawn=b if drawn is None else drawn.union(b)
         s.lines=lines
         for l in lines:
-            q=l.simplify(.13);cut_=sorted({q.project(Point(p)) for p in q.coords}|{q.project(Point(s.E.on(d))) for d,h0,h1,h2 in zip(s.rows[1:],s.rowh,s.rowh[1:],s.rowh[2:]) if abs(h0-2*h1+h2)>.04 and Point(s.E.on(d)).distance(q)<9})
+            q=l.simplify(.2);cut_=sorted({q.project(Point(p)) for p in q.coords}|{q.project(Point(s.E.on(d))) for d,h0,h1,h2 in zip(s.rows[1:],s.rowh,s.rowh[1:],s.rowh[2:]) if abs(h0-2*h1+h2)>.04 and Point(s.E.on(d)).distance(q)<9})
             c=[(p.x,p.y,s.bed(p.x,p.y)) for p in(q.interpolate(v) for v in cut_)]
             for a,b in zip(c,c[1:]):
                 up=lambda p,h,t=0:(p[0]-uy*t,p[1]+ux*t,p[2]+h);L=math.dist(a[:2],b[:2])
@@ -195,7 +197,7 @@ class Builder:
         s.allrun=shapely.union_all([p.line.simplify(.1).buffer(1.7,quad_segs=2) for p in s.P.values()]+[LineString(c).buffer(1.7,quad_segs=2) for c in s.R['sidings']]);shapely.prepare(s.allrun)
     def wires(s):
         # portals every 50 m over both tracks, left out where a station hall or a road is in the way
-        E,W=s.E,s.W;d=20;last={}
+        E,W=s.E,s.W;d=20;last={};run={'e':[],'w':[]}
         while d<E.length-5:
             sp=(E.side(d,W.line) or 4);lo,hi=min(0,sp)-2.9,max(0,sp)+2.9;p=E.on(d);h=s.bed(*p);u=E.at(d)[2]
             inside=any(a-2<d<b+2 for a,b in s.platspan);road=any(Point(E.on(d,t)).distance(s.crossroads)<3 for t in(lo,hi)) if s.crossroads else False
@@ -205,10 +207,15 @@ class Builder:
                 s.beam('Wires','Portal',(*E.on(d,lo),h+6.15),(*E.on(d,hi),h+6.15),.25,.3,col=(142,146,150),mat=METAL)
             for k,t in(('e',0),('w',sp)):
                 q=(*E.on(d,t),h+WIRE)
-                if k in last and math.dist(last[k][:2],q[:2])<60: s.beam('Wires','Overhead wire',last[k],q,.03,.03,col=(60,56,52))
-                last[k]=q
+                run[k].append(q)
             # shorter spans in bends, so the wire stays over the track
             d+=50 if abs(angle(math.atan2(u[1],u[0]),math.atan2(*E.at(min(d+50,E.length))[2][::-1])))<.03 else 25
+        for c in run.values():
+            i=0  # one piece of wire for as long as it hangs straight
+            while i<len(c)-1:
+                j=i+1
+                while j+1<len(c) and j-i<6 and all(math.dist(c[k],[a+(b-a)*math.dist(c[i],c[k])/math.dist(c[i],c[j+1]) for a,b in zip(c[i],c[j+1])])<.12 for k in range(i+1,j+1)): j+=1
+                s.beam('Wires','Overhead wire',c[i],c[j],.03,.03,col=(60,56,52));i=j
 
     # ---- roads, crossings, flyovers and water
     def roads(s):
@@ -225,7 +232,7 @@ class Builder:
                 if not level: q=q.difference(s.allrun)
                 for z in parts_of(q):
                     if z.length<1: continue
-                    c=list(z.simplify(.4).coords);main=WAY[r['kind']]>=6
+                    c=list(z.simplify(.7).coords);main=WAY[r['kind']]>=6
                     for a,b in zip(c,c[1:]):
                         s.lay('Rail roads','Road',a,b,w,.5,.13 if main else .1,col=(62,63,68) if main else (84,84,88),extend=min(w*.35,2))
             if level:
@@ -256,7 +263,7 @@ class Builder:
         T=7.9;span=[(l.project(Point(b.coords[0])),l.project(Point(b.coords[-1]))) for b in up];x=l.project(shapely.ops.nearest_points(l,s.E.line)[0])
         a,b=min(min(p) for p in span),max(max(p) for p in span);a,b=max(a,x-60),min(b,x+60);base=s.bed(*l.interpolate(x).coords[0])
         def H(d): p=l.interpolate(min(max(d,0),l.length));return max(0,base+T-.07*max(a-d,d-b,0)-s.high(p.x,p.y))+s.high(p.x,p.y)-base
-        c=list(l.simplify(.5).segmentize(38).coords);d=0
+        c=list(l.simplify(.5).segmentize(58).coords);d=0
         for p,q in zip(c,c[1:]):
             L=math.dist(p,q);h1,h2=H(d),H(d+L);d+=L
             g1,g2=s.high(*p)-base,s.high(*q)-base
@@ -316,7 +323,7 @@ class Builder:
         # a walkable slope from a to b, both (s, t, h), with step edges drawn on it
         p,q=((*s.E.on(e[0],e[1]),s.hb+e[2]) for e in(a,b));L=math.hypot(q[0]-p[0],q[1]-p[1]);rise=q[2]-p[2];T=.3;c=T/2*math.sqrt(1+(rise/L)**2)
         s.beam(f,'Escalator' if moving else 'Stairs',(p[0],p[1],p[2]-c),(q[0],q[1],q[2]-c),w,T,col=(70,72,76) if moving else (176,174,168),mat=METAL if moving else CONCRETE,solid=True,extend=.12)
-        n=max(3,round(abs(rise)/.45));u=((q[0]-p[0])/L,(q[1]-p[1])/L)
+        n=max(3,round(abs(rise)/.8));u=((q[0]-p[0])/L,(q[1]-p[1])/L)
         for i in range(n): w_=(i+.5)/n;s.part(f,'Step edge',p[0]+(q[0]-p[0])*w_,p[1]+(q[1]-p[1])*w_,p[2]+rise*w_+.02,(.12,.06,w-.1),u,col=(230,190,40) if moving else (120,118,112))
         for e in(-1,1): s.beam(f,'Handrail',(p[0]-u[1]*e*w/2,p[1]+u[0]*e*w/2,p[2]+.5),(q[0]-u[1]*e*w/2,q[1]+u[0]*e*w/2,q[2]+.5),.08,1,col=(40,42,46) if moving else (170,176,182),mat=METAL,solid=True)
     def roof(s,f,kind,s0,s1,t0,t1,h,col,rise=None):
@@ -466,7 +473,7 @@ class Builder:
         for q,o in P:
             u=((q[0]-o[0])/math.dist(q,o),(q[1]-o[1])/math.dist(q,o));run=h/math.tan(math.radians(33));r=(q[0]+u[0]*run,q[1]+u[1]*run)
             a=(*r,s.hb+.05);b=(*q,s.hb+h);c_=.15*math.sqrt(1+(h/run)**2);s.beam(f,'Stairs',(a[0],a[1],a[2]-c_),(b[0],b[1],b[2]-c_),w-.2,.3,col=(176,174,168),mat=CONCRETE,solid=True,extend=.12)
-            n=16
+            n=9
             for i in range(n): v=(i+.5)/n;s.part(f,'Step edge',a[0]+(b[0]-a[0])*v,a[1]+(b[1]-a[1])*v,a[2]+h*v+.02,(.12,.06,w-.3),u,col=(120,118,112))
             for e in(-1,1): s.beam(f,'Handrail',(a[0]-u[1]*e*w/2,a[1]+u[0]*e*w/2,a[2]+.5),(b[0]-u[1]*e*w/2,b[1]+u[0]*e*w/2,b[2]+.5),.08,1,col=(170,176,182),mat=METAL,solid=True)
             s.halls.append(LineString([q,(q[0]+u[0]*(run+2),q[1]+u[1]*(run+2))]).buffer(w/2,cap_style='flat'))
@@ -611,7 +618,7 @@ if __name__=='__main__':
     st=b.R['stations'][0];cs=st['pl'][-1];x,y=b.E.on(cs[4][0],(cs[4][1]+cs[4][2])/2);s_h=b.bed(x,y);b.f={}
     b.part('S','Start',x,y,s_h+PLAT+.15,(3,.3,3),col=(66,133,244),solid=True);sp=b.f['S'][0].replace('class="Part"','class="SpawnLocation"').replace('</Properties>','<bool name="Neutral">true</bool><int name="Duration">0</int></Properties>',1)
     P=lambda n,*k:f'<string name="Name">{n}</string>'+''.join(k)
-    xml='<roblox version="4">'+b.item('Workspace',P('Workspace','<bool name="StreamingEnabled">true</bool><float name="FallenPartsDestroyHeight">-200</float>'),w+sp)\
+    xml='<roblox version="4">'+b.item('Workspace',P('Workspace','<bool name="StreamingEnabled">true</bool><int name="StreamingMinRadius">128</int><int name="StreamingTargetRadius">800</int><float name="FallenPartsDestroyHeight">-200</float>'),w+sp)\
      +b.item('Lighting',P('Lighting','<string name="TimeOfDay">07:00:00</string><float name="Brightness">2</float>'),b.item('Atmosphere',P('Haze','<float name="Density">0.36</float><float name="Offset">0.1</float><float name="Haze">1.8</float><Color3 name="Color"><R>0.78</R><G>0.8</G><B>0.82</B></Color3><Color3 name="Decay"><R>0.55</R><G>0.57</G><B>0.6</B></Color3>')))+b.item('ReplicatedStorage',P('ReplicatedStorage'),d)\
      +b.item('ServerScriptService',P('ServerScriptService'),script(b,'Script','RailServer',rd('server/RailServer.server.lua')))\
      +b.item('StarterPlayer',P('StarterPlayer'),b.item('StarterPlayerScripts',P('StarterPlayerScripts'),script(b,'LocalScript','Trains',rd('client/Trains.client.lua'))))+'</roblox>'
