@@ -4,6 +4,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Route = require(ReplicatedStorage:WaitForChild("RouteData"))
 local bikes = {}
 
+-- The bike's script on the player's side uses this to say "the ground is here" and to ask for a new bike.
+local event = Instance.new("RemoteEvent")
+event.Name = "BikeEvent"
+event.Parent = ReplicatedStorage
+
 local function part(model, root, props, offset)
 	local p = Instance.new(props.ClassName or "Part")
 	p.Name = props.Name
@@ -28,6 +33,7 @@ end
 local function buildBike(player, cf)
 	local model = Instance.new("Model")
 	model.Name = player.Name .. "_Motor"
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
 	local root = Instance.new("Part")
 	root.Name = "Root"
 	root.Size = Vector3.new(1, 1, 4)
@@ -78,7 +84,7 @@ local function buildBike(player, cf)
 	seat:GetPropertyChangedSignal("Occupant"):Connect(function()
 		local rider = seat.Occupant and Players:GetPlayerFromCharacter(seat.Occupant.Parent)
 		if rider then
-			root:SetNetworkOwner(rider)
+			if not root.Anchored then root:SetNetworkOwner(rider) end
 		else
 			-- Stay facing the way it was left.
 			local look = root.CFrame.LookVector
@@ -86,8 +92,8 @@ local function buildBike(player, cf)
 		end
 	end)
 
+	-- Stays anchored until the player's side has the ground, or it would fall through.
 	model.Parent = workspace
-	root.Anchored = false
 	return model, seat
 end
 
@@ -98,19 +104,46 @@ local function startCFrame(slot)
 	return CFrame.lookAt(pos, pos + dir)
 end
 
+local function giveBike(player, cf)
+	local character = player.Character
+	local humanoid = character and character:FindFirstChild("Humanoid")
+	if not humanoid or humanoid.Health <= 0 then return end
+	if bikes[player] then bikes[player]:Destroy() end
+	local model, seat = buildBike(player, cf)
+	bikes[player] = model
+	character:PivotTo(seat.CFrame * CFrame.new(0, 3, 0))
+	for _ = 1, 20 do
+		task.wait(0.1)
+		if bikes[player] ~= model or not model.Parent or seat.Occupant then break end
+		seat:Sit(humanoid)
+	end
+end
+
 local function onCharacter(player, character)
 	local humanoid = character:WaitForChild("Humanoid", 10)
 	local hrp = character:WaitForChild("HumanoidRootPart", 10)
 	if not humanoid or not hrp then return end
 	task.wait(0.5)
-	if bikes[player] then bikes[player]:Destroy() end
-	local slot = (player.UserId % 4)
-	local model, seat = buildBike(player, startCFrame(slot))
-	bikes[player] = model
-	character:PivotTo(seat.CFrame * CFrame.new(0, 3, 0))
-	task.wait(0.1)
-	seat:Sit(humanoid)
+	if player.Character == character then giveBike(player, startCFrame(player.UserId % 4)) end
 end
+
+local lastAsked = {}
+event.OnServerEvent:Connect(function(player, what, x, z, yaw)
+	local model = bikes[player]
+	if what == "ground ready" then
+		local root = model and model:FindFirstChild("Root")
+		if root and root.Anchored then
+			root.Anchored = false
+			root:SetNetworkOwner(player)
+		end
+	elseif what == "new bike" then
+		if type(x) ~= "number" or type(z) ~= "number" or type(yaw) ~= "number" then return end
+		if x ~= x or z ~= z or yaw ~= yaw or math.abs(x) > 100000 or math.abs(z) > 100000 or math.abs(yaw) > 100 then return end
+		if lastAsked[player] and os.clock() - lastAsked[player] < 1 then return end
+		lastAsked[player] = os.clock()
+		giveBike(player, CFrame.new(x, 2.2, z) * CFrame.Angles(0, yaw, 0))
+	end
+end)
 
 local function onPlayer(player)
 	player.CharacterAdded:Connect(function(character) onCharacter(player, character) end)
@@ -121,5 +154,5 @@ Players.PlayerAdded:Connect(onPlayer)
 for _, player in ipairs(Players:GetPlayers()) do task.spawn(onPlayer, player) end
 Players.PlayerRemoving:Connect(function(player)
 	if bikes[player] then bikes[player]:Destroy() end
-	bikes[player] = nil
+	bikes[player], lastAsked[player] = nil, nil
 end)

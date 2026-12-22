@@ -8,7 +8,7 @@ refs=[i.get('referent') for i in root.iter('Item')];assert len(refs)==len(set(re
 def P(i,n): 
     for c in i.find('Properties'):
         if c.get('name')==n:return c
-fig,ax=plt.subplots(figsize=(15,9));B=[];bad=0;spawn=None
+fig,ax=plt.subplots(figsize=(15,9));B=[];BN=[];DV=[];bad=0;spawn=None
 from matplotlib.patches import Polygon as MP
 for i in root.iter('Item'):
     if i.get('class') not in('Part','SpawnLocation'):continue
@@ -19,7 +19,7 @@ for i in root.iter('Item'):
     if nm=='Joint':ax.add_patch(plt.Circle((g('X'),g('Z')),sz[1]/2,color=col,lw=0));continue
     q=[(g('X')+r[0][0]*a*sz[0]/2+r[0][2]*b*sz[2]/2,g('Z')+r[2][0]*a*sz[0]/2+r[2][2]*b*sz[2]/2) for a,b in((1,1),(1,-1),(-1,-1),(-1,1))]
     if nm!='Ground':ax.add_patch(MP(q,color=col,lw=0))
-    if P(i,'CanCollide').text=='true' and nm not in('Ground','Start','Gate beam'):B.append(Polygon(q))
+    if P(i,'CanCollide').text=='true' and nm not in('Ground','Start','Gate beam'):B.append(Polygon(q));BN.append(nm);DV+=[Polygon(q)] if nm=='Divider' else []
 print('bad parts',bad,'solid',len(B));T=shapely.STRtree(B)
 src={P(i,'Name').text:P(i,'Source').text for i in root.iter('Item') if i.get('class').endswith('Script')}
 L=lupa.LuaRuntime();L.execute(r'''
@@ -39,8 +39,9 @@ Enum=setmetatable({},{__index=function(_,k)return setmetatable({},{__index=funct
 function signal() local s={h={}} function s:Connect(f) s.h[#s.h+1]=f end function s:fire(...) for _,f in ipairs(s.h) do f(...) end end return s end
 local M={};local I={};I.__index=function(o,k)
  if M[k] then return M[k] end
- local s=rawget(o,"_s"); if k=="Activated" or k=="Seated" or k=="InputBegan" or k=="Heartbeat" or k=="PlayerAdded" or k=="PlayerRemoving" or k=="CharacterAdded" then s[k]=s[k] or signal() return s[k] end
+ local s=rawget(o,"_s"); if k=="Activated" or k=="Seated" or k=="InputBegan" or k=="Heartbeat" or k=="PlayerAdded" or k=="PlayerRemoving" or k=="CharacterAdded" or k=="OnServerEvent" then s[k]=s[k] or signal() return s[k] end
  if o._p[k]~=nil then return o._p[k] end
+ if k=="Position" and o._p.CFrame then return o._p.CFrame.p end
  for _,c in ipairs(o._c) do if c._p.Name==k then return c end end end
 I.__newindex=function(o,k,v) o._p[k]=v; if k=="Parent" and v then table.insert(v._c,o) end end
 function Obj(n,cls,p) local o=setmetatable({_p=p or {},_c={},_s={}},I);o._p.Name=n;o._p.ClassName=cls return o end
@@ -53,24 +54,29 @@ function M:PivotTo(cf) if self.PrimaryPart then self.PrimaryPart.CFrame=cf self.
 function M:SetNetworkOwner(p) owner=p end
 function M:GetPlayers() return self._c end
 function M:GetPlayerFromCharacter(c) return player end
-function M:Destroy() end
+function M:Destroy() local p=self.Parent; if p then for i,c in ipairs(p._c) do if c==self then table.remove(p._c,i) break end end end self._p.Parent=nil end
+function M:FireServer(...) self.OnServerEvent:fire(player,...) end
+function M:Raycast(from,dir) return GROUND and from.Y+dir.Y<0 and {} or nil end
+RaycastParams={new=function() return {} end}
 function M:Sit(h) self.Occupant=h; h.SeatPart=self; self:GetPropertyChangedSignal("Occupant"):fire(); h.Seated:fire(true,self) end
 function M:BulkMoveTo(ps,cs) for i,p in ipairs(ps) do p.CFrame=cs[i] end end
 os.clock=function() return NOW end; NOW=0
-task={wait=function()end,spawn=function(f,...) f(...) end}
+WAITS=0;GROUND=nil;task={wait=function() WAITS=WAITS+1; if WAITS==50 then anchoredWithoutGround=workspace["ran_Motor"].Root.Anchored; GROUND=Obj("Ground");GROUND.Parent=workspace end end,spawn=function(f,...) f(...) end}
 S={};game={GetService=function(_,n) S[n]=S[n] or Obj(n,n) return S[n] end};workspace=Obj("workspace")
 Obj("RouteData").Parent=game:GetService("ReplicatedStorage")
-player=Obj("ran","Player",{UserId=5});Obj("PlayerGui").Parent=player;char=Obj("ran","Model");hum=Obj("Humanoid");hum.Parent=char;HRP=Obj("HumanoidRootPart");HRP.Parent=char;char.Parent=workspace;player.Character=char;player.Parent=game:GetService("Players");S.Players._p.LocalPlayer=player
+player=Obj("ran","Player",{UserId=5});Obj("PlayerGui").Parent=player;char=Obj("ran","Model");hum=Obj("Humanoid","Humanoid",{Health=100});hum.Parent=char;HRP=Obj("HumanoidRootPart");HRP.Parent=char;char.Parent=workspace;player.Character=char;player.Parent=game:GetService("Players");S.Players._p.LocalPlayer=player
 ''')
 L.globals().SRC=L.table_from(src);L.globals().SEED=int(sys.argv[3]) if len(sys.argv)>3 else 1
-L.execute('''script=setmetatable({},{__index=function(_,k) return k end})
+L.execute('''script={WaitForChild=function(_,k) return k end}
 require=function(m) return assert(load(assert(SRC[m],"no module"),m))() end
 local D=require("RouteData");require=function() return D end;ROUTE=D
 assert(load(SRC.BikeServer,"server"))();assert(load(SRC.BikeClient,"client"))()
 math.randomseed(SEED)
 do local src=SRC.Traffic:gsub("local vehicles = {}","vehicles = {}",1) assert(load(src,"traffic"))() end
 function snap() local o={} for i,v in ipairs(vehicles) do if v.active and v.x then o[#o+1]={i,v.kind,v.manner,v.x,v.z,v.speed,v.s,v.dir,v.index,v.side,v.stuck,v.runsRed and 1 or 0} end end return o end
-B=workspace["ran_Motor"];R=B.Root;SEAT=hum.SeatPart;assert(owner==player);R.Position=R.CFrame.p;HRP.Position=R.Position;R.AssemblyMass=20;R.AssemblyLinearVelocity=Vector3.new()
+assert(anchoredWithoutGround,"bike let go before the ground was there")
+function grab() B=workspace["ran_Motor"];R=B.Root;SEAT=hum.SeatPart;assert(owner==player and not R.Anchored and SEAT.Parent==B) end
+grab();R.Position=R.CFrame.p;HRP.Position=R.Position;R.AssemblyMass=20;R.AssemblyLinearVelocity=Vector3.new()
 function step(dt,th,st) NOW=NOW+dt;SEAT.ThrottleFloat=th;SEAT.SteerFloat=st;S.RunService.Heartbeat:fire(dt) local v=R.Velocity.VectorVelocity; return v.X,v.Z,R.Upright.CFrame.yaw end
 function moved(x,z,vx,vz,y) R.Position=Vector3.new(x,1.7,z);HRP.Position=R.Position;R.AssemblyLinearVelocity=Vector3.new(vx,0,vz) R.CFrame=CFrame.new(x,1.7,z)*CFrame.Angles(0,y,0) end
 function status() for _,c in ipairs(player.PlayerGui.RideHud._c) do if c.ClassName=="TextLabel" then return c.Text end end end''')
@@ -81,7 +87,7 @@ if FROM:
     x,z=G.R.CFrame.p.X,G.R.CFrame.p.Z;G.moved(x,z,0,0,G.R.CFrame.yaw)
 track=[(x,z)];yaw=G.R.CFrame.yaw;v=0;t=0;hits=touch=0
 from collections import Counter,defaultdict
-snaps=0;kinds=Counter();sp=defaultdict(list);inb=over=0;maxstuck=0;prev={};red=Counter();cars=[];waited=0
+snaps=0;where=[];inwhere=Counter();kinds=Counter();sp=defaultdict(list);inb=over=0;maxstuck=0;prev={};red=Counter();cars=[];waited=0
 LG=[(i,st.s,st.phase) for i,p in G.ROUTE.Paths.items() for st in p.stops.values()];STEP=1/20;n=0
 import time;T0=time.time()
 while t<1500 and time.time()-T0<100:
@@ -97,7 +103,7 @@ while t<1500 and time.time()-T0<100:
     th=-1 if v>lim else (1 if (abs(e)<.5 or v<15) and v<lim-3 else 0)
     if v<2 and th<=0:th=0;waited+=STEP
     vx,vz,yaw=G.step(STEP,th,st);v=math.hypot(vx,vz);nx,nz=x+vx*STEP,z+vz*STEP
-    if len(T.query(Point(nx,nz).buffer(1.1),predicate='intersects')):hits+=1
+    if len(T.query(Point(nx,nz).buffer(1.1),predicate='intersects')):hits+=1;where.append(round(rl.project(Point(nx,nz))*.28/1000,2))
     x,z=nx,nz;G.moved(x,z,vx,vz,yaw);track.append((x,z));t+=STEP;n+=1
     cars=[tuple(c.values()) for c in G.snap().values()]
     touch+=any(math.hypot(c[3]-x,c[4]-z)<2.5 for c in cars)
@@ -112,25 +118,34 @@ while t<1500 and time.time()-T0<100:
         snaps+=1
         for c in cars:
             kinds[c[1],c[2]]+=1;sp[c[1]].append(c[5]*3.6*.28);maxstuck=max(maxstuck,c[10])
-            inb+=len(T.query(Point(c[3],c[4]).buffer(1),predicate='intersects'))>0
+            for b in T.query(Point(c[3],c[4]).buffer(1),predicate='intersects')[:1]: inb+=1;inwhere[BN[b],c[2],round(rl.project(Point(c[3],c[4]))*.28/1000,1)]+=1
         for i in range(len(cars)):
             for j in range(i):
                 p,q=cars[i],cars[j]
                 if p[8]==q[8] and p[7]==q[7] and abs(p[9]-q[9])<.6 and abs(p[6]-q[6])<(13 if 'Car' in(p[1],q[1]) else 6):over+=1
     if 'reached' in G.status() or rl.project(Point(x,z))>TO:break
+if waited>300 or any(c[10]>60 for c in cars): print('jam near the rider (kind, manner, m ahead, m right, dir, path, side, stuck s):',sorted([(c[1],c[2],round(((c[3]-x)*lx+(c[4]-z)*lz)*.28,1),round(((c[4]-z)*lx-(c[3]-x)*lz)*.28,1),c[7],c[8],round(c[9],1),round(c[10])) for c in cars],key=lambda c:abs(c[2]))[:4])
 reachedkm=rl.project(Point(x,z))*.28/1000
-print(f'at {reachedkm:.2f} km, ride {t:.0f}s (standing {waited:.0f}s), building/gate hits {hits}, frames touching traffic {touch}, HUD:',G.status().replace(chr(10),' '))
+print(f'at {reachedkm:.2f} km, ride {t:.0f}s (standing {waited:.0f}s), building/gate hits {hits} {where[:3] or ""}, frames touching traffic {touch}, HUD:',G.status().replace(chr(10),' '))
 print('per second on the road:',{' '.join(k):round(v/snaps,1) for k,v in kinds.items()},'avg km/h',{k:round(sum(v)/len(v)) for k,v in sp.items()})
-print('crossing a stop line:',dict(red),'| vehicles inside buildings',inb,'| same-lane overlaps',over,'| longest stuck',round(maxstuck),'s')
+print('crossing a stop line:',dict(red),'| vehicles inside solids',inb,dict(inwhere.most_common(5)),'at km | same-lane overlaps',over,'| longest stuck',round(maxstuck),'s')
 ax.scatter([c[3] for c in cars],[c[4] for c in cars],s=3,color='yellow',zorder=9)
 # speed is dropped on a crash, R puts the bike back on the road
 G.moved(x,z,0,0,yaw);vx,vz,_=G.step(1/30,0,0);print('after dead stop speed',round(math.hypot(vx,vz),1))
 G.moved(x+60,z+60,0,0,yaw);L.execute('S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode.R},false)');p=G.R.CFrame.p;print('reset distance from road',round(rl.distance(Point(p.X,p.Z)),2))
-bl=[b for b in B if b.buffer(-.2).intersects(rl.buffer(10))];print('solids inside route road',len(bl))
+L.execute('''local p=R.CFrame.p;R.AssemblyMass=20;R.Position=Vector3.new(p.X,-0.4,p.Z);R.CFrame=CFrame.new(p.X,-0.4,p.Z);S.RunService.Heartbeat:fire(1/60);lifted=R.CFrame.p.Y
+local old=B;B:Destroy();hum.SeatPart=nil;hum.Seated:fire(false,nil);HRP.Position=p;S.RunService.Heartbeat:fire(1/60);owner=nil;NOW=NOW+5
+S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode.R},false);grab();assert(B~=old);R.Position=R.CFrame.p;R.AssemblyMass=20;R.AssemblyLinearVelocity=Vector3.new();step(1/20,1,0);newspeed=R.Velocity.VectorVelocity''')
+p=G.R.CFrame.p;print('sunk bike lifted to height',round(G.lifted,1),'| R after losing the bike gives a new one',round(rl.distance(Point(p.X,p.Z)),2),'studs from the road, moves on W:',math.hypot(G.newspeed.X,G.newspeed.Z)>0)
+bl=[b for b in B if b.buffer(-.2).intersects(rl.buffer(10))];print('solids inside route road',len(bl),Counter(BN[i] for i,b in enumerate(B) if b.buffer(-.2).intersects(rl.buffer(6))))
 cuts=[LineString([(p.x,p.z) for p in c.values()]) for c in (G.ROUTE.Shortcuts.values() if G.ROUTE.Shortcuts else [])]
 for c in cuts:
     print('shortcut',round(c.length*.28),'m, solids in the way',sum(b.intersects(c.buffer(3)) for b in B))
     q=c.interpolate(c.length*.4);G.moved(q.x+6,q.y,0,0,0);L.execute('S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode.R},false)');p=G.R.CFrame.p;print('reset on the shortcut lands',round(c.distance(Point(p.X,p.Z)),1),'studs from it')
+if DV:
+    # every lane the traffic uses, crossing streets included, must get through the dividers
+    D=shapely.unary_union(DV);blocked=[i for i,p in G.ROUTE.Paths.items() if LineString([(q.x,q.z) for q in p.points.values()]).intersects(D)]
+    print('dividers',len(DV),round(sum(max(math.dist(*q) for q in zip(b.exterior.coords,b.exterior.coords[1:])) for b in DV)*.28),'m, closest to the middle of the route',round(D.distance(rl)*.28,1),'m, paths blocked',blocked)
 if G.ROUTE.Sections:
     for k,sc in G.ROUTE.Sections.items(): print('section',sc.name,'starts at km',round(rl.project(Point(*pt[sc.point-1]))*.28/1000,2))
 rep=[i for i in range(len(pt)) if pt[i] in pt[:i]];print('route points visited twice',len(rep))

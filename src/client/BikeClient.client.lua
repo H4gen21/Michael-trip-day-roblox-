@@ -12,6 +12,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Route = require(ReplicatedStorage:WaitForChild("RouteData"))
+local event = ReplicatedStorage:WaitForChild("BikeEvent")
 local player = Players.LocalPlayer
 
 local KMH = Route.StudsPerMetre / 3.6
@@ -100,19 +101,24 @@ local function yawOf(cf)
 end
 
 local function place(x, z, i, line)
-	if not root then return end
 	line = line or points
 	local a, b = line[i], line[i + 1]
 	yaw = math.atan2(-(b.x - a.x), -(b.z - a.z))
 	speed, lean = 0, 0
+	if not root or not root.Parent then
+		-- Off the bike, or it is gone: ask for a new one here.
+		event:FireServer("new bike", x, z, yaw)
+		return
+	end
 	root.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
 	root.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
 	root.Parent:PivotTo(CFrame.new(x, 2.4, z) * CFrame.Angles(0, yaw, 0))
 end
 local function backToRoad()
-	if not root then return end
-	local _, away, i, x, z = locate(root.Position)
-	local line, li, lx, lz = onShortcut(root.Position, away)
+	local body = root and root.Parent and root or (player.Character and player.Character:FindFirstChild("HumanoidRootPart"))
+	if not body then return end
+	local _, away, i, x, z = locate(body.Position)
+	local line, li, lx, lz = onShortcut(body.Position, away)
 	if line then place(lx, lz, li, line) else place(x, z, i) end
 end
 restart.Activated:Connect(function()
@@ -130,7 +136,7 @@ local function nextSection()
 end
 skip.Activated:Connect(function()
 	local section = nextSection()
-	if not root or not section then return end
+	if not section then return end
 	lastSegment, skipped, finishedIn = section.point, true, nil
 	place(points[section.point].x, points[section.point].z, section.point)
 end)
@@ -138,13 +144,28 @@ UserInputService.InputBegan:Connect(function(input, typing)
 	if not typing and input.KeyCode == Enum.KeyCode.R then backToRoad() end
 end)
 
-local function onSeated(active, seatPart)
-	if active and seatPart and seatPart:IsA("VehicleSeat") and seatPart.Parent:FindFirstChild("Root") then
-		local r = seatPart.Parent.Root
-		lv, ao = r:WaitForChild("Velocity"), r:WaitForChild("Upright")
-		seat, root = seatPart, r
+-- True once the ground under the bike has loaded here
+local function groundUnder(pos)
+	local ground = workspace:FindFirstChild("Ground")
+	if not ground then return false end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { ground }
+	return workspace:Raycast(pos + Vector3.new(0, 20, 0), Vector3.new(0, -60, 0), params) ~= nil
+end
+
+local function onSeated(humanoid, active, seatPart)
+	if active and seatPart and seatPart:IsA("VehicleSeat") then
+		local r = seatPart.Parent:WaitForChild("Root", 10)
+		local v, u = r and r:WaitForChild("Velocity", 10), r and r:WaitForChild("Upright", 10)
+		if not v or not u or humanoid.SeatPart ~= seatPart or root == r then return end
+		seat, root, lv, ao = seatPart, r, v, u
 		speed, lean, yaw = 0, 0, yawOf(r.CFrame)
-	else
+		while r.Parent and r.Anchored do
+			if groundUnder(r.Position) then event:FireServer("ground ready") end
+			task.wait(0.25)
+		end
+	elseif not active then
 		if lv then lv.VectorVelocity = Vector3.new(0, 0, 0) end
 		seat, root, lv, ao = nil, nil, nil, nil
 	end
@@ -152,14 +173,28 @@ end
 local function onCharacter(character)
 	local humanoid = character:WaitForChild("Humanoid")
 	startedAt, finishedIn, skipped, lastSegment = nil, nil, false, 1
-	humanoid.Seated:Connect(onSeated)
-	if humanoid.SeatPart then onSeated(true, humanoid.SeatPart) end
+	seat, root, lv, ao = nil, nil, nil, nil
+	humanoid.Seated:Connect(function(active, seatPart) onSeated(humanoid, active, seatPart) end)
+	if humanoid.SeatPart then onSeated(humanoid, true, humanoid.SeatPart) end
 end
 player.CharacterAdded:Connect(onCharacter)
 if player.Character then task.spawn(onCharacter, player.Character) end
 
 RunService.Heartbeat:Connect(function(dt)
-	if not root or not root.Parent then return end
+	if not root or not root.Parent then
+		status.Text = "Press R to get your motorbike back"
+		return
+	end
+	if root.Anchored then
+		status.Text = "Loading the road..."
+		return
+	end
+	-- The road is flat, so a bike this low has sunk into the ground: lift it back out.
+	if root.Position.Y < 1 and groundUnder(root.Position) then
+		local v, p = root.AssemblyLinearVelocity, root.Position
+		root.Parent:PivotTo(CFrame.new(p.X, 2.4, p.Z) * CFrame.Angles(0, yaw, 0))
+		root.AssemblyLinearVelocity = Vector3.new(v.X, 0, v.Z)
+	end
 	local throttle, steer = seat.ThrottleFloat, seat.SteerFloat
 	local look = Vector3.new(-math.sin(yaw), 0, -math.cos(yaw))
 

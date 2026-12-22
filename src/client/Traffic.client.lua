@@ -151,10 +151,11 @@ for _ = 1, MOTORBIKES do newVehicle("Motorbike") end
 -- Sideways position in metres from the middle of the path; negative is left, the side Indonesia rides on
 local function sideFor(v, hw, two)
 	if v.manner == "sidewalk" then return -(hw + 1.1) end
-	if v.manner == "lawan arah" then return -(hw + 0.35) end
+	-- Hugs the kerb, and on a narrow road climbs onto the sidewalk to get past you
+	if v.manner == "lawan arah" then return -math.max(hw + 0.35, 3.6) end
 	if v.kind == "Car" then
 		if two then return -(hw / 2 + 0.2) end
-		return v.lane * hw / 2
+		return hw < 2.9 and 0 or v.lane * hw / 2 -- too narrow for two cars side by side
 	end
 	if two then return v.lane < 0 and -(hw - 0.45) or -0.45 end
 	return v.lane < 0 and -(hw - 0.45) or 0
@@ -187,6 +188,7 @@ local function spawnVehicle(v, here, filling)
 	v.runsRed = v.manner == "sidewalk" or (v.kind == "Motorbike" and math.random() < RUNS_RED_LIGHT)
 	local _, _, hw, two = pointAt(path, s)
 	v.side = sideFor(v, hw, two)
+	v.goal = v.side
 	for _, o in ipairs(vehicles) do
 		if o.active and o.path == path and math.abs(o.s - s) < 9 * M and math.abs(o.side - v.side) < (o.width + v.width) / 2 + 0.1 then return end
 	end
@@ -235,7 +237,8 @@ RunService.Heartbeat:Connect(function(dt)
 			-- Free road ahead, in studs
 			local free = math.huge
 			for _, o in ipairs(vehicles) do
-				if o ~= v and o.active and o.path == path and o.dir == v.dir and math.abs(o.side - v.side) < (o.width + v.width) / 2 then
+				-- Also gives way to whoever is ahead where the road narrows and both lanes become one
+				if o ~= v and o.active and o.path == path and o.dir == v.dir and math.min(math.abs(o.side - v.side), math.abs(o.goal - v.goal)) < (o.width + v.width) / 2 then
 					local gap = (o.s - v.s) * v.dir
 					if gap > 0 then free = math.min(free, gap - (o.long + v.long) / 2 * M - 1.2 * M) end
 				end
@@ -266,10 +269,13 @@ RunService.Heartbeat:Connect(function(dt)
 			v.stuck = (v.speed < 1 and not waiting) and v.stuck + dt or 0
 
 			local _, _, hw, two = pointAt(path, v.s)
+			local _, _, nextHw, nextTwo = pointAt(path, v.s + 15 * M * v.dir)
+			v.goal = sideFor(v, nextHw, nextTwo)
 			v.side = v.side + (sideFor(v, hw, two) - v.side) * math.min(dt * 2, 1)
 			local gone = v.s < 0 or v.s > path.length
 			local far = math.abs(v.s - here[v.index].s)
-			if not path.cross and (far > GONE or (v.stuck > 45 and far > 250)) then gone = true end
+			-- a vehicle that cannot get past you gives up after a while, so a queue never locks up
+			if not path.cross and (far > GONE or v.stuck > (far > 250 and 45 or 20)) then gone = true end
 			if gone then
 				v.active = false
 			else
