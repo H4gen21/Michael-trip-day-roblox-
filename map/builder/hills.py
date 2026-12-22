@@ -39,6 +39,9 @@ def wedges(A,B,C,thick):
     """A triangle in Roblox space as two wedges: (centre, rotation rows, size) for each. The top face is the triangle."""
     A,B,C=(np.array(v,float) for v in (A,B,C))
     if np.cross(B-A,C-A)[1]<0: B,C=C,B
+    # Studio silently cuts parts to 2048 studs, which leaves holes: split long triangles until they fit
+    e,a,b,c=max(((np.linalg.norm(q-p),p,q,r) for p,q,r in((A,B,C),(B,C,A),(C,A,B))),key=lambda t:t[0])
+    if e>2000: return wedges(a,(a+b)/2,c,thick)+wedges((a+b)/2,b,c,thick)
     d=[((B-C)@(B-C),A,B,C),((A-C)@(A-C),B,C,A),((A-B)@(A-B),C,A,B)];_,a,b,c=max(d,key=lambda q:q[0])
     ab,ac,bc=b-a,c-a,c-b;right=np.cross(ac,ab);right/=np.linalg.norm(right);up=np.cross(bc,right);up/=np.linalg.norm(up);back=bc/np.linalg.norm(bc)
     down=right if right[1]<0 else -right;high=abs(ab@up);o=[]

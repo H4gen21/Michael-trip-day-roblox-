@@ -14,7 +14,7 @@ for i in root.iter('Item'):
     if i.get('class') not in('Part','WedgePart'):continue
     nm=P(i,'Name').text
     if nm not in('Ground','Bridge','Road'):continue
-    cf=P(i,'CFrame');g=lambda k:float(cf.find(k).text);c=np.array([g('X'),g('Y'),g('Z')]);r=np.array([[g(f'R{a}{b}') for b in range(3)] for a in range(3)]);z=[float(q.text)/2 for q in P(i,'size')]
+    cf=P(i,'CFrame');g=lambda k:float(cf.find(k).text);c=np.array([g('X'),g('Y'),g('Z')]);r=np.array([[g(f'R{a}{b}') for b in range(3)] for a in range(3)]);z=[min(float(q.text),2048)/2 for q in P(i,'size')]  # Studio cuts parts to 2048 studs
     if nm=='Road': RD.append((c,r,z));continue
     if i.get('class')=='WedgePart':  # upright side at +Z, slope faces -Z
         sx=1 if r[1][0]>0 else -1;q=[(sx*z[0],-z[1],-z[2]),(sx*z[0],-z[1],z[2]),(sx*z[0],z[1],z[2])]
@@ -45,7 +45,7 @@ for i in root.iter('Item'):
     if nm not in('Ground','Bridge'):ax.add_patch(MP(q,color=col,lw=0))
     if P(i,'CanCollide').text=='true' and nm not in('Ground','Start','Bridge') and g('Y')-tall/2<12+(surface(g('X'),g('Z')) or (0,))[0]:  # higher things pass over the rider
         B.append(Polygon(q));BN.append(nm);DV+=[Polygon(q)] if nm=='Divider' else []
-print('bad parts',bad,'solid',len(B));T=shapely.STRtree(B)
+print('bad parts',bad,'solid',len(B));assert not bad,'parts of a size or rotation that Studio changes';T=shapely.STRtree(B)
 src={P(i,'Name').text:P(i,'Source').text for i in root.iter('Item') if i.get('class').endswith('Script')}
 L=lupa.LuaRuntime(unpack_returned_tuples=True)
 def ray(x,z,top):
@@ -196,6 +196,8 @@ cuts=[LineString([(p.x,p.z) for p in c.values()]) for c in (G.ROUTE.Shortcuts.va
 for c in cuts:
     print('shortcut',round(c.length*.28),'m, solids in the way',sum(b.intersects(c.buffer(3)) for b in B))
     q=c.interpolate(c.length*.4);G.moved(q.x+6,q.y,0,0,0);L.execute('S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode.R},false)');p=G.R.CFrame.p;print('reset on the shortcut lands',round(c.distance(Point(p.X,p.Z)),1),'studs from it')
+# falling out of the map puts the rider back on the road at the same place
+q=rl.interpolate(rl.length*.3);y_=road_y(rl.length*.3);G.moved(q.x,q.y,0,0,0,y_-120);L.execute('NOW=NOW+5');G.step(1/60,0,0);p=G.R.CFrame.p;print('rescued from a fall:',round(math.dist((p.X,p.Z),(q.x,q.y)),1),'studs away,',round(p.Y-y_,1),'above the road');assert abs(p.Y-y_)<8
 if DV:
     # every lane the traffic uses, crossing streets included, must get through the dividers
     D=shapely.unary_union(DV);blocked=[i for i,p in G.ROUTE.Paths.items() if LineString([(q.x,q.z) for q in p.points.values()]).intersects(D)]
