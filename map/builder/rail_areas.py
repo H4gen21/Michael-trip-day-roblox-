@@ -199,7 +199,7 @@ class Yard:
         h=s.b.high(x,y);k=size*s.rnd.uniform(.85,1.2)
         if palm:
             s.p('Palm trunk',x,y,h+3.4*k,(.35,6.8*k,.35),col=(140,124,100),mat=WOOD,solid=True)
-            for i in range(3): a=i*math.pi/3+k;s.p('Palm leaves',x,y,h+6.8*k,(5.4*k,.12,1),(math.cos(a),math.sin(a)),col=(70,120,60),mat=GRASS)
+            for i in range(2): a=i*math.pi/2+k;s.p('Palm leaves',x,y,h+6.8*k,(5.4*k,.12,1),(math.cos(a),math.sin(a)),col=(70,120,60),mat=GRASS)
             return True
         s.p('Tree trunk',x,y,h+1.6*k,(.45,3.4*k,.45),col=(104,84,66),mat=WOOD,solid=True);s.p('Tree crown',x,y,h+4.9*k,(4.8*k,)*3,col=s.rnd.choice([(62,104,50),(72,116,56),(54,94,48)]),mat=GRASS,shape=BALL)
         if size>=1.2: a=s.rnd.uniform(0,6.28);s.p('Tree crown',x+1.7*math.cos(a),y+1.7*math.sin(a),h+6.1*k,(3.8*k,)*3,col=(66,110,52),mat=GRASS,shape=BALL)
@@ -224,7 +224,7 @@ class Yard:
         return True
     def cart(s,x,y,u,col=None):
         if not s.spot(x,y,u,2,1.2): return False
-        h=s.b.high(x,y)+.1;c=col or s.rnd.choice([(200,60,50),(60,120,190),(230,180,60),(70,150,90)]);s.p('Food cart',x,y,h+.75,(1.7,.9,.8),u,col=c,mat=WOOD,solid=True);s.p('Food cart glass',x,y,h+1.5,(1.6,.6,.7),u,col=(200,220,226),mat=GLASS,clear=.4)
+        h=s.b.high(x,y)+.1;c=col or s.rnd.choice([(200,60,50),(60,120,190),(230,180,60),(70,150,90)]);s.p('Food cart',x,y,h+.75,(1.7,.9,.8),u,col=c,mat=WOOD,solid=True);s.p('Umbrella pole',x,y,h+1.7,(.07,1.3,.07),u,col=(220,220,220),mat=METAL)
         s.p('Umbrella',x,y,h+2.35,(2.3,.14,2.3),u,col=s.rnd.choice([(210,50,50),(60,110,190),(240,200,70),(230,120,50)]));return True
     def tent(s,x,y,u):
         if not s.spot(x,y,u,3,2): return False
