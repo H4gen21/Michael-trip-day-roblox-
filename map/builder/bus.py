@@ -36,7 +36,18 @@ class Bus(rail.Builder):
         o['spots']=[q for q in R['spots'] if p.distance(Point(q['at']) if 'at' in q else Polygon(q['area']))<470];return o
     def part(s,f,name,x,y,h,size,u=(1,0),*a,**k):
         if k.get('solid') and size[0]<4 and getattr(s,'buses',None) and s.in_way((x,y),h,min(size[0],size[2])/2,size[1]/2): return  # posts, benches and the like
+        if s.spare(name,x,y,size,k.get('col')): return
+        if name in('Window band','Hall window') and k.get('mat')==GLASS: k['mat']=PLASTIC  # glass is slow to draw, and there is much of it at Slipi
         super().part(f,name,x,y,h,size,u,*a,**k)
+        if k.get('solid') and name not in('Flyover','Skybridge deck') and (min(size[0],size[2])<3 or size[1]<2.5): s.f[f][-1]=s.f[f][-1].replace('"CastShadow">true','"CastShadow">false',1)
+    def spare(s,name,x,y,size,col):
+        # small things of the rail map around Stasiun Palmerah that a bus passenger does not miss
+        if name=='Roof brace' or name=='Step edge' and col==(120,118,112) or name=='Tree crown' and col==(66,110,52) or name=='Parliament fence' and size[0]<1: return True
+        if name in('Parked bike','Lane mark') and (int(x*10)+int(y*10))%2: return True
+        far={'Shutter':45,'Awning':45,'Guide line':40,'Wheels':40,'Gable':60,'Tiled roof':70}.get(name)
+        if far is None or name=='Tiled roof' and size[0]>14: return False
+        if not hasattr(s,'way_all'): s.way_all=shapely.union_all([LineString(q['P']) for q in s.buses]);shapely.prepare(s.way_all)
+        return s.way_all.distance(Point(x,y))>far
     def in_way(s,p,h,r=.3,half=.5):
         # whether something at p, h would be hit by a bus
         if not hasattr(s,'way'): s.way=STRtree([LineString(c) for q in s.buses for c in zip(q['P'],q['P'][1:])]);s.way_h=[c for q in s.buses for c in zip(q['H'],q['H'][1:])]
@@ -347,8 +358,19 @@ class Bus(rail.Builder):
                 s.part('Buildings',nm or 'Building',q_.x,q_.y,(low+base+H)/2,(L,base+H-low,W),u,col=col,mat=CONCRETE,solid=True)
                 if H<9.5 and s.axis.distance(q_)<62: s.part('Buildings','Tiled roof',q_.x,q_.y,base+H+.2,(L+.8,.45,W+.8),u,col=rnd.choice(ROOF),mat=rail.BRICK)
             if nm:
-                if ok and big: Z=A.boxes(s,g);A.words(s,Z[0],nm.upper(),base+(min(H-1.6,16) if H<24 else 12),1.8 if area<4000 else 3,back,ink)
+                if ok and big: s.name_board(A.boxes(s,g),nm.upper(),base,H,area if cl!='hospital' else 9999,back,ink)
                 if ok or big: s.labels.append((c.x,c.y,base+H+4,nm))
+    def name_board(s,Z,text,base,H,area,back,ink):
+        # on the wall that faces the road of the bus, where no other part of the building covers it
+        best=None
+        for z in Z:
+            for i in range(4):
+                m,u,L,n=rail_areas.face(z,i);p=Point(m[0]+n[0]*.5,m[1]+n[1]*.5);q=Point(m[0]+n[0]*6,m[1]+n[1]*6);d=s.axis.distance(p)
+                if L<6 or s.axis.distance(q)>d or any(o is not z and (o.intersects(p) or o.intersects(q)) for o in Z): continue
+                w=d-min(L,30)*.7
+                if best is None or w<best[0]: best=(w,m,u,L,n)
+        if not best: best=(0,*rail_areas.face(Z[0],0))
+        _,m,u,L,n=best;hi=1.8 if area<4000 else 3;hi=min(hi,L*.9/(len(text)*.62)*1.6);s.part('Buildings','Sign',m[0]+n[0]*.3,m[1]+n[1]*.3,base+(max(2.2,min(H-hi/2-.4,16)) if H<24 else 12),(min(L*.9,hi*len(text)*.62),hi,.25),u,col=back,kids=s.both(text,col=ink))
     def tower_clock(s):
         for q in json.load(open(HERE+'/../route.json',encoding='utf-8'))['landmarks']:
             if q['kind']!='clock_tower': continue
@@ -432,7 +454,7 @@ class Bus(rail.Builder):
     def kerb_stop(s,me,P,u,n,st):
         f='Bus stops';t=1.62  # the pavement begins where the bus's side ends
         s.part(f,'Stop pavement',*P(0,t+1.7,.0),(15,.4,3.4),u,col=(178,174,166),mat=CONCRETE,solid=True);s.part(f,'Kerb line',*P(0,t+.15,.2),(15,.03,.3),u,col=(244,196,40))
-        names=' / '.join(dict.fromkeys(r for r,_ in me['routes']));bx,by,bh=P(6.4,t+.7,1.7);s.part(f,'Stop pole',bx,by,bh,(.12,3.4,.12),u,col=(120,124,128),mat=METAL,solid=True);s.part(f,'Stop sign',*P(6.4,t+.7,3.1),(1.1,.8,.08),n,col=BLUE,kids=s.both('BUS\n'+names));s.part(f,'Stop name',*P(6.4,t+.7,2.45),(1.7,.42,.08),n,col=(245,245,245),kids=s.both(me['name'],col=(20,40,90)))
+        names=' / '.join(dict.fromkeys(r for r,_ in me['routes']));bx,by,bh=P(6.4,t+.7,1.12);s.part(f,'Stop pole',bx,by,bh,(.12,2.24,.12),u,col=(120,124,128),mat=METAL,solid=True);s.part(f,'Stop sign',*P(6.4,t+.7,3.08),(1.1,.8,.08),n,col=BLUE,kids=s.both('BUS\n'+names));s.part(f,'Stop name',*P(6.4,t+.7,2.45),(1.7,.42,.08),n,col=(245,245,245),kids=s.both(me['name'],col=(20,40,90)))
         if not st['shelter']: s.part(f,'Bench',*P(-1,t+2.6,.62),(2.6,.1,.45),u,col=(150,110,70),mat=METAL,solid=True);s.part(f,'Bench leg',*P(-1,t+2.6,.4),(2.2,.4,.12),u,col=(80,82,86),mat=METAL);return
         s.part(f,'Shelter roof',*P(-1.5,t+2,2.95),(7,.14,2.4),u,col=(44,96,160),mat=METAL,solid=True);s.part(f,'Shelter name',*P(-1.5,t+.85,2.72),(6.4,.5,.1),u,col=BLUE,kids=s.both(me['name'].upper()))
         for a in(-4.6,1.6): s.part(f,'Shelter post',*P(a,t+2.9,1.55),(.14,2.7,.14),u,col=(150,154,158),mat=METAL,solid=True)
@@ -497,7 +519,8 @@ class Bus(rail.Builder):
             m=t.mean(axis=0);tone=0xFF848672 if m[0]>18450 or pal.contains(Point(m)) else 0xFF7E8E6A if m[0]>15900 else 0xFF6F9457 if m[0]<4400 else 0xFF768C62
             for c,r,z in hills.wedges(*[((x-s.cx)*SPM,v*SPM,-(y-s.cy)*SPM) for (x,y),v in zip(t,h)],4):
                 r=np.asarray(r);R=''.join(f'<R{i}{j}>{r[i][j]:.5g}</R{i}{j}>' for i in range(3) for j in range(3))
-                s.f.setdefault('Land',[]).append(s.item('WedgePart',f'<string name="Name">Ground</string><CoordinateFrame name="CFrame"><X>{c[0]:.2f}</X><Y>{c[1]:.3f}</Y><Z>{c[2]:.2f}</Z>{R}</CoordinateFrame><Vector3 name="size"><X>{z[0]:.2f}</X><Y>{z[1]:.2f}</Y><Z>{z[2]:.2f}</Z></Vector3><Color3uint8 name="Color3uint8">{tone}</Color3uint8><bool name="Anchored">true</bool><bool name="CanTouch">false</bool><bool name="CastShadow">false</bool><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token>'))
+                s.f.setdefault('Land',[]).append(s.item('WedgePart',f'<string name="Name">Ground</string><CoordinateFrame name="CFrame"><X>{c[0]:.2f}</X><Y>{c[1]:.3f}</Y><Z>{c[2]:.2f}</Z>{R}</CoordinateFrame><Vector3 name="size"><X>{z[0]:.2f}</X><Y>{z[1]+.08:.2f}</Y><Z>{z[2]+.08:.2f}</Z></Vector3><Color3uint8 name="Color3uint8">{tone}</Color3uint8><bool name="Anchored">true</bool><bool name="CanTouch">false</bool><bool name="CastShadow">false</bool><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token>'))
+        # (each piece of land is a little larger than its triangle, so that no hair-wide seam stays open)
         # flat land out to the haze, a little below the real surface
         c=n.co.mean(axis=1);done=set();l=shapely.union_all([LineString(q['path']) for q in s.B['lines']])
         for q in s.B['lines']:
@@ -527,7 +550,7 @@ if __name__=='__main__':
     w=''.join(b.item('Folder',f'<string name="Name">{k}</string>',''.join(v)) for k,v in b.f.items());b.f={};x,y,h=b.places[0]['stand'];b.part('S','Start',x,y,h+.08,(2,.2,2),col=(66,133,244),solid=True)
     sp=b.f['S'][0].replace('class="Part"','class="SpawnLocation"').replace('</Properties>','<bool name="Neutral">true</bool><int name="Duration">0</int></Properties>',1);P=lambda n,*k:f'<string name="Name">{n}</string>'+''.join(k)
     data=script(b,'ModuleScript','BusData',main,''.join(script(b,'ModuleScript',k,v) for k,v in mods.items()))
-    xml='<roblox version="4">'+b.item('Workspace',P('Workspace','<bool name="StreamingEnabled">true</bool><int name="StreamingMinRadius">160</int><int name="StreamingTargetRadius">900</int><float name="FallenPartsDestroyHeight">-200</float>'),w+sp)\
+    xml='<roblox version="4">'+b.item('Workspace',P('Workspace','<bool name="StreamingEnabled">true</bool><int name="StreamingMinRadius">160</int><int name="StreamingTargetRadius">750</int><float name="FallenPartsDestroyHeight">-200</float>'),w+sp)\
      +b.item('Lighting',P('Lighting','<string name="TimeOfDay">07:00:00</string><float name="Brightness">2</float>'),b.item('Atmosphere',P('Haze','<float name="Density">0.36</float><float name="Offset">0.1</float><float name="Haze">1.8</float><Color3 name="Color"><R>0.78</R><G>0.8</G><B>0.82</B></Color3><Color3 name="Decay"><R>0.55</R><G>0.57</G><B>0.6</B></Color3>')))+b.item('ReplicatedStorage',P('ReplicatedStorage'),data)\
      +b.item('ServerScriptService',P('ServerScriptService'),script(b,'Script','BusServer',rd('server/BusServer.server.lua')))\
      +b.item('StarterPlayer',P('StarterPlayer'),b.item('StarterPlayerScripts',P('StarterPlayerScripts'),script(b,'LocalScript','Bus',rd('client/Bus.client.lua'))))+'</roblox>'

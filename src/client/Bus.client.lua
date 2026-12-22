@@ -2,7 +2,7 @@
 -- Every bus follows the timetable in BusData, so where it is depends only on the time of day.
 local BRING_SECONDS = 10 -- "Bring" and "Skip to" let the bus arrive this many seconds from now
 local TERMINAL_WAIT = 60 -- seconds a bus stands at Flavor Bliss with open doors, before it leaves and after it arrives
-local DETAIL_METRES, SIMPLE_METRES = 220, 1000 -- how far away a bus is drawn with doors and seats, and as plain boxes
+local DETAIL_METRES, SIMPLE_METRES = 90, 700 -- how far away a bus is drawn with doors and seats, and as plain boxes
 local CARS, CAR_GAP, CAR_METRES = 26, 75, 330 -- cars on the road: how many at most, metres between them, how far they are drawn
 
 local Players = game:GetService("Players")
@@ -218,7 +218,7 @@ for _, z in ipairs({ -2.9, -2, -1.1, -0.2, 0.7, 1.6, 2.5, 3.4, 4.3 }) do
 	end
 end
 add(2.3, 0.45, 0.6, 0, F + 0.225, 5.55, SEAT, SOLID)
-for _, p in ipairs({ { 0.35, -3.3 }, { -0.35, -3.3 }, { 0.35, -0.7 }, { 0.35, 1.5 } }) do add(0.05, 2.1, 0.05, p[1], F + 1.05, p[2], RAIL) end
+for _, p in ipairs({ { 0.35, -3.3 }, { -1.12, -3.35 }, { 0.35, -0.7 }, { 0.35, 1.5 } }) do add(0.05, 2.1, 0.05, p[1], F + 1.05, p[2], RAIL) end
 
 local simple = {
 	{ size = Vector3.new(2.5, TOP - 0.3, 12) * M, offset = Vector3.new(0, TOP / 2 + 0.2, 0) * M, color = WHITE },
@@ -415,6 +415,19 @@ local function show(text, ...)
 	end
 end
 local function skip(seconds) offset = offset + math.max(0, seconds) end
+-- Has the server send the ground at a spot first, then runs the skip. Goes on after 3 seconds if no answer comes.
+local waiting
+local function skipTo(spot, go)
+	if waiting then return end
+	local mine = function()
+		waiting = nil
+		go()
+	end
+	waiting = mine
+	event:FireServer(spot)
+	task.delay(3, function() if waiting == mine then mine() end end)
+end
+event.OnClientEvent:Connect(function() if waiting then waiting() end end)
 local function showStatus(now, position)
 	if riding then
 		local o = state(riding.o.line, riding.o.due, now)
@@ -432,9 +445,14 @@ local function showStatus(now, position)
 				if q and q.at == o.at then skip(q.closes - 1) end
 			end } or nil)
 		elseif stop then
-			show(text .. string.format("Next: %s in %s   %d km/h", stop.name, minutes(line.arrive[o.next] - o.t), math.floor(o.speed / M * 3.6 + 0.5)) .. (hint and "\n" .. hint or ""), { "Skip to " .. stop.name, function()
-				local q = state(line, o.due, clock())
-				if q and not q.at and q.next == o.next then skip(line.arrive[q.next] - q.t - BRING_SECONDS) end
+			show(text .. string.format("Next: %s in %s   %d km/h", stop.name, minutes(line.arrive[o.next] - o.t), math.floor(o.speed / M * 3.6 + 0.5)) .. (hint and "\n" .. hint or ""), { waiting and "Loading the road ahead" or "Skip to the next stop", function()
+				-- the bus turns up where it is some seconds before the stop
+				local before = state(line, 0, line.arrive[o.next] - BRING_SECONDS)
+				if not before then return end
+				skipTo(at(line.track, before.s), function()
+					local q = state(line, o.due, clock())
+					if q and not q.at and q.next == o.next then skip(line.arrive[q.next] - q.t - BRING_SECONDS) end
+				end)
 			end })
 		else
 			show(text .. "The bus leaves the map here")
@@ -504,7 +522,13 @@ RunService.PreSimulation:Connect(function(dt)
 			if mine then
 				-- carry the player along
 				found = true
-				if (n.frame.Position - riding.frame.Position).Magnitude > 0.0005 then body.CFrame = n.frame * riding.frame:Inverse() * body.CFrame end
+				if (n.frame.Position - riding.frame.Position).Magnitude > 0.0005 then
+					-- same place in the bus and turned with it, but always upright: tipping with the slope makes people hop
+					local spot = (n.frame * CFrame.new(riding.frame:PointToObjectSpace(body.Position))).Position
+					local a, b = riding.frame.LookVector, n.frame.LookVector
+					local turn = math.atan2(-b.X, -b.Z) - math.atan2(-a.X, -a.Z)
+					body.CFrame = CFrame.new(spot) * CFrame.Angles(0, turn, 0) * CFrame.new(body.Position):Inverse() * body.CFrame
+				end
 			end
 		end
 	end

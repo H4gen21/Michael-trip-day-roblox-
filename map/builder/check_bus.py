@@ -32,7 +32,9 @@ def levels(j,x,z):
 mock=re.search(r"L\.execute\(r'''(.*?)'''\)",open(os.path.dirname(os.path.abspath(__file__))+'/check_rail.py',encoding='utf-8').read(),re.S)[1]
 L=lupa.LuaRuntime();L.execute(mock);G=L.globals();G.SRC=L.table_from(src)
 L.execute(r'''
-do local I=getmetatable(player);local old=I.__index;I.__index=function(o,k) if k=="GetAttribute" then return function(self,n) return self._p["attr_"..n] end end return old(o,k) end end
+do local I=getmetatable(player);local old=I.__index;I.__index=function(o,k) if k=="OnClientEvent" then o._s[k]=o._s[k] or signal() return o._s[k] end if k=="FireClient" then return function(self) self.OnClientEvent:fire() end end if k=="GetAttribute" then return function(self,n) return self._p["attr_"..n] end end return old(o,k) end end
+math.atan2=math.atan2 or math.atan
+typeof=function(v) return type(v)=='table' and rawget(v,'X') and 'Vector3' or type(v) end
 script={WaitForChild=function(_,k) return k end}
 local loaded={};require=function(m) if type(m)~="string" then m="BusData" end if not loaded[m] then loaded[m]=assert(load(assert(SRC[m],"no module "..tostring(m)),m))() end return loaded[m] end
 Obj("BusData").Parent=game:GetService("ReplicatedStorage");BUS=require("BusData")
@@ -135,18 +137,19 @@ if 'ride' in what:
         for _ in range(60*20*20):
             G.frame(1/20);b=next((o for o in A.buses(A.clock()).values() if o.line.id==line and o.at and o.doors==1 and o.line.stops[o.at].name==start),None)
             if b: break
-        cf=A.busFrame(b);G.HRP.CFrame=put(cf,.05,F/M+.85,2);due=b.due;off=0;seen=[];texts=[];boxes=0
+        cf=A.busFrame(b);q=xyz(put(cf,.05,F/M+.85,2).Position);G.HRP.CFrame=G.CFrame.new(*map(float,q));due=b.due;off=0;tip=0;seen=[];texts=[]
         for i in range(90000):
             G.frame(1/20);r=A.riding()
             if not r: break
             o=A.state(l,due,A.clock())
             if not o: break
             p=A.busFrame(o);q=xyz(p.PointToObjectSpace(p,G.HRP.CFrame.Position))/M;off=max(off,abs(q[0]-.05),abs(q[2]-2),abs(q[1]-F/M-.85))
+            tip=max(tip,abs(1-G.HRP.CFrame[8]))
             if o.at and (not seen or seen[-1]!=l.stops[o.at].name): seen.append(l.stops[o.at].name)
             if i%6==0 and (not texts or texts[-1]!=A.status()): texts.append(A.status())
             if o.at and seen[-1]==end and o.doors==1: break
             if (o.at and o.doors==1 or not o.at and o.speed>9*M) and i%10==9 and A.button(1): A.press(1)
-        [G.frame(1/20) for _ in range(8)];say(seen and seen[0]==start and seen[-1]==end and off<.15,f'{route}: rode {len(seen)} stops from {start} to {seen and seen[-1]}, drifted {off:.2f} m inside the bus; at the stop it said',first.replace('\n',' | '));print('     then:',A.status().replace('\n',' | '),'  on the way:',texts[len(texts)//2].replace('\n',' | '))
+        [G.frame(1/20) for _ in range(8)];say(seen and seen[0]==start and seen[-1]==end and off<.15 and tip<1e-3,f'{route}: rode {len(seen)} stops from {start} to {seen and seen[-1]}, drifted {off:.2f} m inside the bus; at the stop it said',first.replace('\n',' | '));print('     then:',A.status().replace('\n',' | '),'  on the way:',texts[len(texts)//2].replace('\n',' | '))
     leg('s61e','Flavor Bliss','Petamburan','S61');say(G.player._p['attr_OnBus'],'other scripts can tell that the player is on a bus')
     for _ in range(200*20):
         G.frame(1/20)
