@@ -7,12 +7,14 @@ def say(good,*a):
     global ok
     ok&=bool(good);print('OK  ' if good else 'FAIL',*a)
 P=[];src={};refs=set();n=0
+long_=[]
 for _,i in ET.iterparse(f,tag='Item',huge_tree=True):
     n+=1;refs.add(i.get('referent'));p={c.get('name'):c for c in i.find('Properties')}
+    if 'size' in p and max(float(c.text) for c in p['size'])>2048: long_.append(p['Name'].text)
     if i.get('class').endswith('Script'): src[p['Name'].text]=p['Source'].text or ''
     if i.get('class') in('Part','SpawnLocation','WedgePart') and ('CanCollide' not in p or p['CanCollide'].text=='true'):
         cf=[float(c.text) for c in p['CFrame']];P.append((p['Name'].text,cf[:3],np.array(cf[3:]).reshape(3,3),[float(c.text) for c in p['size']],i.get('class')=='WedgePart'))
-say(n==len(refs),n,'items, no repeated ids')
+say(n==len(refs),n,'items, no repeated ids');say(not long_,'no part is longer than the 2,048 studs that Studio allows',long_[:9])
 odd=[(q[0],q[3]) for q in P if abs(np.linalg.det(q[2])-1)>2e-3 or max(q[3])>2048];say(not odd,len(P),'solid parts have valid shapes',odd[:4])
 # outline from above, and lowest and highest point
 SH=[];LO=[];HI=[]

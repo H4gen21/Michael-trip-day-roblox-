@@ -22,6 +22,10 @@ def cicayur(b,st,look,d): return beside(b,st,look,d,-6,10,24)
 def cisauk(b,st,look,d):
     pl=st['pl'];n=b.street_tower(st,look,d-6,30,1,-1);z=b.street_tower(st,look,d-4,-24,-1,-1)
     b.concourse(st,look,d-12,d+12,-24,30,pl,gaps_t0=[z],gaps_t1=[n],gaps_s1=[(19.4,22.6)]);b.gateline('Station Cisauk',d+0,14.6,29.8,7.2)
+    # the leaning zinc pillars at the exits; that they lean is from a newspaper report, their places are a guess
+    for t,sg in((-24,-1),(30,1)):
+        for k in(-10,-5,5,10):
+            for e in(-1.3,1.3): p,q=b.E.on(d+k,t+sg*.5),b.E.on(d+k+e,t+sg*2.6);b.beam('Station Cisauk','Leaning pillar',(*p,b.hb+.1),(*q,b.hb+10.4),.3,.3,col=(176,182,188),mat=1088)
     # the skywalk to the BSD Intermoda terminal, along its line on the map
     w=max((x['points'] for x in b.R['footbridges'] if x['kind']=='footway' and math.dist(st['at'],x['points'][0])<500 and math.dist(st['at'],x['points'][-1])<500),key=len);w=w if math.dist(w[0],st['at'])<math.dist(w[-1],st['at']) else w[::-1]
     b.skywalk(st,look,[b.E.on(d+12,21)]+[tuple(p) for p in w[1:]],w=3.2)
