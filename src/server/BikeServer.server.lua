@@ -112,6 +112,8 @@ local function giveBike(player, cf)
 	local humanoid = character and character:FindFirstChild("Humanoid")
 	if not humanoid or humanoid.Health <= 0 then return end
 	if bikes[player] then bikes[player]:Destroy() end
+	pcall(player.RequestStreamAroundAsync, player, cf.Position, 5) -- load the road there first
+	if player.Character ~= character or humanoid.Health <= 0 then return end
 	local model, seat = buildBike(player, cf)
 	bikes[player] = model
 	character:PivotTo(seat.CFrame * CFrame.new(0, 3, 0))

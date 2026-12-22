@@ -1,7 +1,7 @@
 import sys,time,pyarrow.parquet as pq,pyarrow.dataset as ds,pyarrow.fs as fs,pyarrow.compute as pc,pyarrow as pa
 from concurrent.futures import ThreadPoolExecutor
 import os
-W,S,E,N=106.60,-6.33,106.82,-6.16
+W,S,E,N=106.60,-6.335,106.82,-6.16
 def mk():
     p=os.environ.get('HTTPS_PROXY')
     return fs.S3FileSystem(anonymous=True,region='us-west-2',**({'proxy_options':p} if p else {}))

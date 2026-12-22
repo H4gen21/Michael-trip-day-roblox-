@@ -12,9 +12,9 @@ from shapely.affinity import translate
 import shapely.ops,shapely.affinity
 import numpy as np
 from xml.sax.saxutils import escape
-A=argparse.ArgumentParser();A.add_argument('--section',default='5',help='1 to 5, or all');A.add_argument('--length-scale',type=float,default=1)
+A=argparse.ArgumentParser();A.add_argument('--section',default='5',help='1 to 5, all, or the id of an extra ride that gets its own map, such as cisauk');A.add_argument('--length-scale',type=float,default=1)
 HERE=os.path.dirname(os.path.abspath(__file__));A.add_argument('--data',default=HERE+'/data');A.add_argument('--out',required=True);a=A.parse_args()
-LS=a.length_scale;ALL=a.section=='all'
+LS=a.length_scale;WHOLE=a.section=='all';ALL=not a.section.isdigit();APART={'cisauk'}  # APART: rides with a map of their own
 sys.path.insert(0,HERE);import terrain,hills
 SPM=1/0.28;ROAD_REACH=45 if ALL else 60;BUILD_REACH=38 if ALL else 55
 random.seed(7)
@@ -35,7 +35,9 @@ def join(parts):
             if i is not None and (best is None or j-i>best[1]-best[0]): best=(i,j)
         if best: o=o[:best[0]]+o[best[1]:]
     return o
-if ALL:
+if ALL and not WHOLE:
+    sec=next(r for r in R['rides'] if r['id']==a.section);SS=[sec];raw=unpack(sec['roads']);back=unpack(sec['oncoming'])
+elif ALL:
     SS=R['sections'];raw=join([unpack(s['roads']) for s in SS]);back=join([unpack(s['oncoming']) for s in SS[::-1]]);sec=dict(start=SS[0]['start'],end=SS[-1]['end'])
 else:
     sec=next(s for s in R['sections'] if s['id']==int(a.section));SS=[sec];raw=unpack(sec['roads']);back=unpack(sec['oncoming'])
@@ -54,13 +56,31 @@ for i in range(1,len(raw)-1):
     t=abs((math.atan2(raw[i+1][1]-raw[i][1],raw[i+1][0]-raw[i][0])-math.atan2(raw[i][1]-raw[i-1][1],raw[i][0]-raw[i-1][0])+math.pi)%(2*math.pi)-math.pi)
     if t>1: raw=raw[i:];break
 xs=[p[0] for p in raw];ys=[p[1] for p in raw];cx,cy=(min(xs)+max(xs))/2,(min(ys)+max(ys))/2
+if WHOLE: more=[p for k in R.get('rides',[]) if k['id'] not in APART for d in k['roads'] for p in d['points']];xs+=[p[0] for p in more];ys+=[p[1] for p in more]  # the middle of the map stays where it was
 def loc(lo,la): return (((lo-ORG[0])*K*CX-cx)*LS,((la-ORG[1])*K-cy)*LS)
 rl=LineString([((p[0]-cx)*LS,(p[1]-cy)*LS) for p in raw]);bl=LineString([((p[0]-cx)*LS,(p[1]-cy)*LS) for p in back])
 # shortcuts (jalan tikus) that lie fully inside this map
 cuts=[]
 for k in R.get('shortcuts',[]):
-    if ALL: cuts.append((unpack(k['roads']),LineString([((x-cx)*LS,(y-cy)*LS) for d in k['roads'] for x,y in d['points']])))
-near_route=shapely.union_all([rl]+[l for _,l in cuts])
+    if WHOLE: cuts.append((unpack(k['roads']),LineString([((x-cx)*LS,(y-cy)*LS) for d in k['roads'] for x,y in d['points']])))
+# the other rides a player can pick; only what the commute does not already cover is drawn for them
+def trim(ps,l,near_):
+    # the longest stretch of a way back that stays beside its ride
+    best=(0,0,0);i=0;on=[near_.distance(Point(c))<45 for c in l.coords]
+    while i<len(on):
+        j=i
+        while j+1<len(on) and on[j+1]: j+=1
+        if on[i] and j>i: best=max(best,(LineString(l.coords[i:j+1]).length,i,j))
+        i=j+1
+    n,i,j=best;return (ps[i:j+1],LineString(l.coords[i:j+1])) if n>150 else None
+rides=[]
+for k in R.get('rides',[]) if WHOLE else []:
+    if k['id'] in APART: continue
+    ln=lambda ps:LineString([((p[0]-cx)*LS,(p[1]-cy)*LS) for p in ps])
+    once=lambda ps:[p for i,p in enumerate(ps) if i==0 or p[:2]!=ps[i-1][:2]];p_,b_=once(unpack(k['roads'])),once(unpack(k['oncoming']))
+    rides.append(dict(k,raw=p_,rl=ln(p_),back=trim(b_,ln(b_),ln(p_))))
+all_rl=shapely.union_all([rl]+[r['rl'] for r in rides]);lines_=[rl,bl]+[r['rl'] for r in rides]+[r['back'][1] for r in rides if r['back']]
+near_route=shapely.union_all([rl]+[l for _,l in cuts]+[r['rl'] for r in rides])
 X_=json.load(open(HERE+'/data/extras.json',encoding='utf-8'));mv=lambda p:((p[0]-cx)*LS,(p[1]-cy)*LS)
 # underpasses on the ride: (from, to) in metres along it, the covered part; the ramps are RAMP long on both sides
 RAMP=115;DEEP=6;under=[]
@@ -92,10 +112,11 @@ CV=shapely.union_all([shapely.convex_hull(shapely.MultiPoint([(r[1]-r[4]*e,r[2]+
 sig=[]
 for lo,la in json.load(open(HERE+'/data/signals.json')):
     q=Point(*loc(lo,la))
-    if rl.distance(q)<30*max(LS,.4): sig.append(q)
+    if all_rl.distance(q)<30*max(LS,.4): sig.append(q)
 junc=[]
 for q in sorted(sig,key=lambda q:rl.project(q)):
-    if junc and abs(rl.project(q)-rl.project(junc[-1][-1]))<60*LS: junc[-1].append(q)
+    j=next((j for j in junc if any(q.distance(o)<60*LS for o in j)),None)
+    if j: j.append(q)
     else: junc.append([q])
 pad=(ROAD_REACH+80)/LS;W,S,E,N=ORG[0]+(min(xs)-pad)/(K*CX),ORG[1]+(min(ys)-pad)/K,ORG[0]+(max(xs)+pad)/(K*CX),ORG[1]+(max(ys)+pad)/K
 def load(n,cols):
@@ -110,7 +131,7 @@ for s in SEG:
     s['coords']=shapely.from_wkb(s['geometry']).coords;s['width']=REALW.get(wkey(s['coords']))
     if s['width'] and s['class'] in WIDTH: wl.append(LineString([loc(*p) for p in s['coords']]));wv.append(s['width'])
 wtree=STRtree(wl)
-facing=[LineString([u,v]) for l in (rl,bl) for u,v in zip(l.coords,l.coords[1:]) if u!=v]
+facing=[LineString([u,v]) for l in lines_ for u,v in zip(l.coords,l.coords[1:]) if u!=v]
 for s in SEG:
     if s['class'] in RANK[:4] and any(r['access_type']=='denied' and (r['when'] or {}).get('heading') and not (r['when'] or {}).get('mode') for r in s['access_restrictions'] or []):
         l=LineString([loc(*p) for p in s['coords']])
@@ -138,11 +159,25 @@ def with_width(ps,line,cut=False):
         if lone and not cut and not q[4]: w=max(4.5,min(w,room(lone)-.5))
         o.append((q,math.floor(2*w)/2))
     out_=[ps[0]+(o[0][1],)];out_+=[q+(w,) for q,w in o];return out_
-raw=with_width(raw,rl);back=with_width(back,bl);cuts=[(with_width(ps,l,True),l) for ps,l in cuts]
-corr=shapely.unary_union([near_route.buffer(ROAD_REACH),bl.buffer(15)]+[q.buffer(170) for j in junc for q in j[:1]]);shapely.prepare(corr);cand=[];big1=[];big2=[]
+# a road tagged far narrower than its kind is a mistake in the map data: use the width of the rest of that road
+byname={}
+for s in SEG:
+    s['nm']=(s['names'] or {}).get('primary');low_=WIDTH.get(s['class'],0)*.6
+    if s['width'] and s['class'] in RANK[:4] and s['width']>=low_ and s['nm']: byname.setdefault(s['nm'],[]).append(s['width'])
+FIX={}
+for s in SEG:
+    if s['width'] and s['class'] in RANK[:3] and s['width']<3.2: FIX[wkey(s['coords'])]=s['width']=sorted(byname.get(s['nm'],[WIDTH[s['class']]]))[len(byname.get(s['nm'],[0]))//2]
+wl=[];wv=[]
+for s in SEG:
+    if s['width'] and s['class'] in WIDTH: wl.append(LineString([loc(*p) for p in s['coords']]));wv.append(s['width'])
+wtree=STRtree(wl)
+raw=with_width(raw,rl);back=with_width(back,bl)
+for r in rides: r['raw']=with_width(r['raw'],r['rl']);r['back']=r['back'] and (with_width(*r['back']),r['back'][1])
+cuts=[(with_width(ps,l,True),l) for ps,l in cuts]
+corr=shapely.unary_union([near_route.buffer(ROAD_REACH)]+[l.buffer(15) for l in lines_]+[q.buffer(170) for j in junc for q in j[:1]]);shapely.prepare(corr);cand=[];big1=[];big2=[]
 # follow every road that meets the ride for a good distance, so a junction looks like one and the road carries on
-FOLLOW={'trunk':330,'primary':330,'secondary':330,'tertiary':330,'unclassified':180,'residential':180,'living_street':130,'service':60}
-knot=lambda p:(round(p[0]*10),round(p[1]*10));adj={};onride=near_route.buffer(.4).union(bl.buffer(.4));shapely.prepare(onride)
+FOLLOW={'trunk':330,'primary':330,'secondary':330,'tertiary':330,'unclassified':170,'residential':120,'living_street':80,'service':40}
+knot=lambda p:(round(p[0]*10),round(p[1]*10));adj={};onride=shapely.union_all([near_route.buffer(.4)]+[l.buffer(.4) for l in lines_]);shapely.prepare(onride)
 for k,s in enumerate(SEG):
     if s['class'] not in WIDTH: continue
     c=[loc(*p) for p in s['coords']]
@@ -196,8 +231,32 @@ def runs(pts_,line):
         if out and out[-1][0]==k: out[-1][1].append(b_)
         else: out.append((k,[a_,b_]))
     return [(w,two,LineString(ps)) for (w,two),ps in out]
-fr_,br_=runs(raw,rl),runs(back,bl)
-roads=[(w,g,True) for w,_,g in fr_];fwd=rl.buffer(1)
+fr_,br_=runs(raw,rl),runs(back,bl);fr0,br0=list(fr_),list(br_);drawn=shapely.union_all([rl.buffer(1.5),bl.buffer(1.5)]);xpaths=[]
+def fresh(rs):
+    # what is not drawn yet, as unbroken stretches
+    o=[[]]
+    for w,two,g in rs:
+        q=g.difference(drawn)
+        for h in sorted((h for h in getattr(q,'geoms',[q]) if h.geom_type=='LineString' and h.length>.3),key=lambda h:g.project(Point(h.coords[0]))):
+            if o[-1] and math.dist(o[-1][-1][2].coords[-1],h.coords[0])>.5: o.append([])
+            o[-1].append((w,two,h))
+    return [c for c in o if sum(g.length for *_,g in c)>12]
+for r in rides:
+    new=fresh(runs(r['raw'],r['rl']));r['new']=new;drawn=drawn.union(shapely.union_all([g for c in new for *_,g in c]).buffer(1.5))
+    for c in new: fr_+=c
+    xpaths+=[c for c in new if sum(g.length for *_,g in c)>200]
+    if r['back']:
+        rs=runs(*r['back']);one_=[[t for t in c if not t[1]] for c in fresh(rs)]
+        for c in one_: br_+=c;drawn=drawn.union(shapely.union_all([g for *_,g in c]).buffer(1.5)) if c else drawn
+        # traffic the other way also uses the two-way stretches
+        keep_=shapely.union_all([g for c in new for *_,g in c]+[g for c in one_ for *_,g in c]).buffer(2);cur_=[]
+        for t in rs+[(0,0,LineString([(9e9,0),(9e9,1)]))]:
+            if t[2].length>0 and t[2].intersection(keep_).length>.6*t[2].length: cur_.append(t)
+            else:
+                if sum(g.length for *_,g in cur_)>200: xpaths.append(cur_)
+                cur_=[]
+fw_one=[t for t in fr_[len(fr0):]]
+roads=[(w,g,True) for w,_,g in fr_];fwd=shapely.union_all([g for *_,g in fr_]).buffer(1)
 for w,two,g in br_:
     g=g.difference(fwd) if two else g
     roads+=[(w,q,True) for q in getattr(g,'geoms',[g]) if q.length>1]
@@ -227,7 +286,7 @@ for _c,_,w,g,one in sorted(cand,key=lambda t:t[:2]):
     if g.intersection(solid.near(g)).length>.5*g.length and (g.length>w or LS<1): continue
     if _c<4: bigside.add(id(g))
     if one and _c<4: oneway.add(id(g))
-    side.append((w,g,False));cover(g.buffer(w/2+(4 if LS<1 else .5),quad_segs=2))
+    side.append((w,g,False));cover(g.buffer(w/2+(4 if LS<1 else .5),cap_style='flat'))
 # keep only side streets that connect back to the route
 net=shapely.unary_union([g.buffer(w/2+.3) for w,g,_ in roads]);left=side;sideok=[]
 while True:
@@ -264,13 +323,14 @@ opp=[];oppw=[];used=set();own_=[]
 for w,g in [(w,g) for w,two,g in fr_+br_ if not two]+[(w,g) for w,g,_ in sideok if id(g) in oneway]:
     for u,v in zip(g.coords,g.coords[1:]):
         if u!=v: opp.append(LineString([u,v]));oppw.append(w);own_.append(id(g))
-otree=STRtree(opp);med=[];cur=[];done=[]
+otree=STRtree(opp);med=[];cur=[];done=[];end_=None
 def close_run():
     global cur
     if len(cur)>1: med.append(cur);done.append(LineString([q[:2] for q in cur]))
     cur=[]
 for fw,two,line in fr_:
-    s=0
+    if end_ and math.dist(end_,line.coords[0])>1: close_run()
+    end_=line.coords[-1];s=0
     while not two and s<=line.length:
         p=line.interpolate(s);p1,p2=line.interpolate(max(s-1,0)),line.interpolate(min(s+1,line.length));tx,ty=p2.x-p1.x,p2.y-p1.y;tn=math.hypot(tx,ty) or 1;tx/=tn;ty/=tn
         rx,ry=ty,-tx  # to the right of travel, where the other direction runs in Indonesia
@@ -302,10 +362,10 @@ for sg in SEG if med else []:
         a1,a2=mline.interpolate(sm-1),mline.interpolate(sm+1);c1,c2=g.interpolate(max(sg_-1,0)),g.interpolate(min(sg_+1,g.length))
         cosang=abs((a2.x-a1.x)*(c2.x-c1.x)+(a2.y-a1.y)*(c2.y-c1.y))/((a1.distance(a2) or 1)*(c1.distance(c2) or 1))
         if cosang<.87: holes.append(x_.buffer((sg['width'] or WIDTH.get(sg['class'],4))/2+3))  # crosses at more than 30 degrees
-for l in [rl,bl]+[l for _,l in cuts]:  # the ride itself, its way back and the shortcuts always get through
+for l in lines_+[l for _,l in cuts]:  # the ride itself, its way back and the shortcuts always get through
     x_=l.intersection(mline);holes+=[q.buffer(7) for q in getattr(x_,'geoms',[x_]) if q.geom_type=='Point']
 if med: holes+=[g.buffer(w/2+.5,cap_style='flat') for w,g,_ in sideok if id(g) not in used and g.distance(mline)<w]  # nor on a U-turn link that bends round the end of a divider
-if med: holes+=[l.buffer(2.2) for l in (rl,bl)]  # nothing stands in a rider's lane where the two directions squeeze together
+if med: holes+=[l.buffer(2.2) for l in lines_]  # nothing stands in a rider's lane where the two directions squeeze together
 holes=shapely.unary_union(holes) if holes else Point(0,0).buffer(0)
 divider=mline.difference(holes) if med else LineString()
 mfill=shapely.unary_union([LineString([p[:2],q[:2]]).buffer(max(p[2],q[2],1)/2,cap_style='flat') for m in med for p,q in zip(m,m[1:])]) if med else Point(0,0).buffer(0)
@@ -332,7 +392,7 @@ for b in load('building',['height','num_floors','names','measured_height']):
     real=shapely.make_valid(shapely.transform(g,lambda q:(q-[c.x,c.y])*[K*CX,K]))
     # measured from the wall, so a mall counts as near even though its middle is far; big ones show from further away
     d=near_route.distance(translate(real,gx,gy))
-    if d>(BUILD_REACH+120 if real.area>800 else BUILD_REACH+(20 if ALL else 0) if real.area>60 else BUILD_REACH+(5 if ALL else -8)) and not along_branch(translate(real,gx,gy),real.area): continue
+    if d>(BUILD_REACH+120 if real.area>800 else (8 if real.area>120 else -12 if ALL else 0)+BUILD_REACH if real.area>60 else BUILD_REACH-(20 if ALL else 8)) and not along_branch(translate(real,gx,gy),real.area): continue
     if any(math.dist((gx,gy),m)<20 for m in monuments): continue
     ps=sorted((q for o in getattr(real,'geoms',[real]) if o.geom_type=='Polygon' for q in pieces(o)),key=lambda q:-q.area)
     hh=b['height'] or (b['num_floors'] and b['num_floors']*3.5) or b['measured_height'] or random.choice([4,4,7,7,10])
@@ -416,8 +476,7 @@ def strip(line,start,length,w,y,col,name,mat):
 DL,DS=(16,64) if ALL else (9,26)
 s=0
 while s<RP.length: strip(RP,s,DL,.5,.15,(235,235,235),'Dash',272);s+=DS
-for w,two,g in br_:
-    if two: continue
+for w,two,g in [t for t in br_ if not t[1]]+fw_one:
     q=LineString([(x*SPM,-y*SPM) for x,y in g.coords]);s=0
     while s<q.length: strip(q,s,DL,.5,.15,(235,235,235),'Dash',272);s+=DS
 for w,g,_ in sideok if ALL else []:
@@ -428,6 +487,13 @@ gl=RP.offset_curve(-7)  # y is flipped (z = south), so the left of travel is neg
 for q in getattr(gl,'geoms',[gl]):
     c=list(q.simplify(.3).coords)
     for p,r in zip(c,c[1:]): strip(LineString([p,r]),0,1e9,.7,.17,(66,133,244),'Guide',288)
+TINT={'cisauk':(150,90,220),'palmerah':(240,200,40),'alsut':(40,190,110),'alsut2':(30,200,210)}  # each ride has its own guide line
+for r in rides:
+    for c in r['new']:
+        g=LineString([(x*SPM,-y*SPM) for t in c for x,y in t[2].coords]).simplify(.25*SPM).offset_curve(-7)
+        for q in getattr(g,'geoms',[g]):
+            k_=list(q.simplify(.3).coords)
+            for p,o_ in zip(k_,k_[1:]): strip(LineString([p,o_]),0,1e9,.7,.17,TINT.get(r['id'],(66,133,244)),'Guide',288)
 # shortcuts (jalan tikus) get their own orange line, so they are easy to find and follow
 for _,l in cuts:
     g=LineString([(x*SPM,-y*SPM) for x,y in l.coords]).simplify(.25*SPM).offset_curve(-1.2*SPM)
@@ -443,7 +509,7 @@ for gx,gy,l1,l2,an,h,nm in placed:
 # ---- the land: a net of triangles through the roads, with river beds and underpasses cut into a copy of it
 far=lambda x,y:terrain.ground(np.asarray(x)/LS+cx,np.asarray(y)/LS+cy)
 zone=shapely.union_all([near_route.buffer(ROAD_REACH+85,quad_segs=4)]+[b.buffer(45,quad_segs=2) for b in branch]);C0=hills.Corners();rows=[]
-for l,o_ in [(rl,14),(bl,14)]+[(l,8) for _,l in cuts]:
+for l,o_ in [(l,14) for l in lines_]+[(l,8) for _,l in cuts]:
     n=int(l.length//65)+1
     for k in range(n+1):
         s=l.length*k/n;p1,p2=l.interpolate(max(s-6,0)),l.interpolate(min(s+6,l.length));L=p1.distance(p2)
@@ -478,11 +544,11 @@ for i,ch in enumerate(beds):
     lv=ker(np.array([np.min(wl_[max(0,j-2):j+3]) for j in k_]),2);lv=np.minimum(lv,top-np.where(w>=16,3.2,1.8));lv=np.maximum(lv,top-9)
     beds[i]=[(float(x[j]),float(y[j]),float(w[j]),float(lv[j])) for j in k_]
     for j in k_:
-        j0,j1=max(j-1,0),min(j+1,len(k_)-1);tx,ty=x[j1]-x[j0],y[j1]-y[j0];L=math.hypot(tx,ty) or 1;tx/=L;ty/=L;b_=6 if w[j]>=16 else 2
+        j0,j1=max(j-1,0),min(j+1,len(k_)-1);tx,ty=x[j1]-x[j0],y[j1]-y[j0];L=math.hypot(tx,ty) or 1;tx/=L;ty/=L;b_=10 if w[j]>=16 else 2
         for e in(1,-1):
             for off,hh in((w[j]/2+b_,None),(w[j]/2,lv[j]-.7)):
                 X,Y=x[j]-ty*e*off,y[j]+tx*e*off;C1.add(X,Y,float(high(X,Y)[0]) if hh is None else float(hh),1.2)
-    cut_+=[LineString([(x[j],y[j]),(x[j+1],y[j+1])]).buffer(max(w[j],w[j+1])/2+(6 if w[j]>=16 else 2),quad_segs=2) for j in k_[:-1]]
+    cut_+=[LineString([(x[j],y[j]),(x[j+1],y[j+1])]).buffer(max(w[j],w[j+1])/2+(10 if w[j]>=16 else 2),quad_segs=2) for j in k_[:-1]]
 wetz=shapely.union_all(cut_) if cut_ else Point(0,0).buffer(0);nogo=shapely.union_all([wetz.buffer(2),TRZ.buffer(1)]);shapely.prepare(nogo);shapely.prepare(wetz)
 for x,y,h in C0.p:
     if not nogo.intersects(Point(x,y)): C1.add(x,y,h,3)
@@ -505,8 +571,8 @@ def slab(name,p,q,wide_,thick,col,mat,solid_,over=0):
 def profile(x0,y0,x1,y1,hf,gap=4,tol=.03):
     L=math.dist((x0,y0),(x1,y1));n=max(1,math.ceil(L/gap));t=np.linspace(0,1,n+1);h=hf(x0+(x1-x0)*t,y0+(y1-y0)*t);return [(float(t[k]),float(h[k])) for k in hills.simplify(t*L,h,tol)]
 # bridge decks: solid road over a river bed or over an underpass
-CON=(150,150,146);decked=0
-over_=shapely.union_all([wetz.buffer(10)]);shapely.prepare(over_)
+CON=(120,120,118);decked=0
+over_=shapely.union_all([wetz.buffer(18)]);shapely.prepare(over_);deep_=wetz.buffer(14);shapely.prepare(deep_)
 for w,g,main in allr:
     if not g.intersects(over_): continue
     q=g.intersection(over_)
@@ -516,8 +582,11 @@ for w,g,main in allr:
         for a_,b_ in zip(c,c[1:]):
             if math.dist(a_,b_)<.05: continue
             pr=profile(*a_,*b_,high)
+            # the first and last bit of a deck comes down to the ground, so there is no edge to hit
+            for e_,p_ in((0,c[0]),(-1,c[-1])):
+                if math.dist(p_,(a_,b_)[e_])<.01 and not deep_.intersects(Point(p_)): d_=float(dirt(*p_)[0]);pr[e_]=(pr[e_][0],d_) if abs(d_-pr[e_][1])<.6 else pr[e_]
             for (t0,h0),(t1,h1) in zip(pr,pr[1:]):
-                f_=lambda t:(a_[0]+(b_[0]-a_[0])*t,a_[1]+(b_[1]-a_[1])*t);folders['Ground'].append(slab('Bridge',(*f_(t0),h0),(*f_(t1),h1),w+(4.4 if main else .8),.9,CON,816,True,1.5));decked+=1
+                f_=lambda t:(a_[0]+(b_[0]-a_[0])*t,a_[1]+(b_[1]-a_[1])*t);folders['Ground'].append(slab('Bridge',(*f_(t0),h0),(*f_(t1),h1),w+(4.4 if main else .8),.9,CON,816,True,4));decked+=1
 for m in med:  # the strip between two carriageways has to carry a bike as well
     for q,q2 in zip(m,m[1:]):
         if max(q[2],q2[2])<=PAVE+2 and over_.intersects(LineString([q[:2],q2[:2]])): folders['Ground'].append(slab('Bridge',(*q[:2],float(high(*q[:2])[0])),(*q2[:2],float(high(*q2[:2])[0])),max(q[2],q2[2],1),.9,CON,816,True,1))
@@ -538,7 +607,7 @@ for rv in X_['rivers']:
     for x0,y0,x1,y1,w in rv['pieces']:
         p,q=mv((x0,y0)),mv((x1,y1));l=LineString([p,q])
         if corr.distance(l)>250: continue
-        if rv['name'] and rl.distance(l)<1 and last!=rv['name']: m=l.centroid;labels.append((m.x*SPM,16,-m.y*SPM,rv['name'],True));last=rv['name']
+        if rv['name'] and all_rl.distance(l)<1 and last!=rv['name']: m=l.centroid;labels.append((m.x*SPM,16,-m.y*SPM,rv['name'],True));last=rv['name']
         if w>=WIDE: continue
         box('Water','River',p,q,w,.007,.014,BLUE,272,False)
         folders['Water'].append(part('River bend',q[0]*SPM,.007*SPM,-q[1]*SPM,.014*SPM,w*SPM,w*SPM,FLAT,BLUE,272,False,2))
@@ -555,7 +624,7 @@ for pd in X_['ponds']:
             if q.geom_type=='LineString' and q.length>1: c=q.coords;box('Water','Pond',c[0],c[-1],4,.007,.014,BLUE,272,False)
         y+=4
 bigwet=shapely.union_all([g.buffer(w/2+3,cap_style='flat') for w,g in wet if w>=8]) if wet else Point(0,0).buffer(0)
-open_=shapely.union_all([g.buffer(w/2+1) for w,g,_ in sideok if g.distance(bigwet)<5]+[l.buffer(3) for l in (rl,bl)]) if not bigwet.is_empty else bigwet
+open_=shapely.union_all([g.buffer(w/2+1) for w,g,_ in sideok if g.distance(bigwet)<5]+[l.buffer(3) for l in lines_]) if not bigwet.is_empty else bigwet
 for w,_,g in fr_+br_:
     if g.length<3 or g.distance(bigwet)>20: continue
     q=g.offset_curve(w/2+2.1).intersection(bigwet).difference(open_)
@@ -564,12 +633,13 @@ for w,_,g in fr_+br_:
         c=list(h.simplify(.3).coords)
         for a_,b_ in zip(c,c[1:]): box('Roads','Railing',a_,b_,.25,.5,1,(150,152,156),816,True,.2)
 # footbridges and toll roads that pass over the route
+mid_=lambda l:(lambda q:list(getattr(q,'geoms',[q]))[0].centroid)(all_rl.intersection(l))
 folders['Overhead']=[];overs=0;clear=shapely.union_all([g.buffer(w/2+.4) for w,g,_ in allr if g.distance(near_route)<60]);shapely.prepare(clear)
 for fb in X_['footbridges']:
     l=LineString([mv(p) for p in fb])
-    if rl.distance(l)>1: continue
+    if all_rl.distance(l)>1: continue
     c=[l.coords[0],l.coords[-1]];n=l.length;ux,uy=(c[1][0]-c[0][0])/n,(c[1][1]-c[0][1])/n
-    AT=(rl.intersection(l).centroid.x,rl.intersection(l).centroid.y)
+    AT=(mid_(l).x,mid_(l).y)
     c=[(c[0][0]-ux*3.5,c[0][1]-uy*3.5),(c[1][0]+ux*3.5,c[1][1]+uy*3.5)];overs+=1
     box('Overhead','Footbridge',*c,2.4,5.6,.4,(176,178,180),816,True)
     for sd in(-1.15,1.15): box('Overhead','Footbridge rail',(c[0][0]-uy*sd,c[0][1]+ux*sd),(c[1][0]-uy*sd,c[1][1]+ux*sd),.1,6.4,1.2,(66,120,170),272,False)
@@ -577,8 +647,8 @@ for fb in X_['footbridges']:
         if not clear.intersects(Point(e).buffer(.4)): folders['Overhead'].append(part('Footbridge post',e[0]*SPM,2.7*SPM,-e[1]*SPM,.6*SPM,5.4*SPM,.6*SPM,I3,(150,152,156),816,True))
 for ov in X_['overpasses']:
     l=LineString([mv(p) for p in ov['points']])
-    if rl.distance(l)>1: continue
-    c=list(l.coords);overs+=1;AT=(rl.intersection(l).centroid.x,rl.intersection(l).centroid.y)
+    if all_rl.distance(l)>1: continue
+    c=list(l.coords);overs+=1;AT=(mid_(l).x,mid_(l).y)
     for a_,b_ in zip(c,c[1:]):
         box('Overhead','Toll road',a_,b_,12,7.6,1.4,(158,158,154),816,True,.6)
     for k in range(int(l.length//30)+1):
@@ -648,12 +718,13 @@ def stops(line,phase):
     o=[]
     for j in junc:
         c=shapely.union_all(j).centroid
-        if line in(rl,bl) and TRZ.buffer(5).contains(c): continue  # the ride passes below these lights
+        if line in(rl,bl) and TR and TRZ.buffer(5).contains(c): continue  # the ride passes below these lights
         near=[line.project(q) for q in j if line.distance(q)<30]
         if near and min(near)>20 and line.length-max(near)>5: o.append((min(near)-7,phase))
     return o
 near=lambda line,c:line.distance(c)
-paths=[(lane(fr_),stops(rl,0),False),(lane(br_),stops(bl,0),False)]
+paths=[(lane(fr0),stops(rl,0),'ride'),(lane(br0),stops(bl,0),'ride')]
+for c in xpaths: l_=LineString([p for *_,g in c for p in g.coords]);paths.append((lane(c),stops(l_,0),'ride'))
 small=[]
 for ps,l in cuts:
     sp=[(p[0]*SPM,-p[1]*SPM,k[5]/2,True,k[2]) for p,k in zip(l.coords,ps[1:]+ps[-1:])]
@@ -662,7 +733,7 @@ for ps,l in cuts:
     labels.append((sp[0][0],20,sp[0][1],'Jalan tikus: '+k_['name'],False));labels.append((sp[-1][0],20,sp[-1][1],'Back to '+k_['joins']['road'],False))
     for x_,z_,_,_,nme in sp:
         if nme not in(last,'Unnamed road'): labels.append((x_,14,z_,nme,True));last=nme
-own=shapely.unary_union([rl.buffer(5),bl.buffer(5)])
+own=shapely.unary_union([l.buffer(5) for l in lines_])
 import networkx as nx
 NG=nx.DiGraph();key=lambda p:(round(p[0],1),round(p[1],1))
 for ls,two in((big1,False),(big2,True)):
@@ -683,7 +754,7 @@ for j in junc:
         for v in dst:
             if v not in PP or u==v: continue
             g=LineString(PP[v]);straight=math.dist(u,v)
-            if straight<130 or g.length>1.2*straight or g.distance(c)>35 or g.intersection(own).length>.45*g.length or not g.intersects(rl): continue
+            if straight<130 or g.length>1.2*straight or g.distance(c)>35 or g.intersection(own).length>.45*g.length or not g.intersects(all_rl): continue
             found.append((g.length,g,[NG[x][y]['two'] for x,y in zip(PP[v],PP[v][1:])]))
 kept_=[]
 for _,g,tw in sorted(found,key=lambda t:-t[0]):
@@ -692,7 +763,7 @@ for _,g,tw in sorted(found,key=lambda t:-t[0]):
 for sp in small:
     for q_ in(sp,sp[::-1]): paths.append(([p[:4] for p in q_],[],'small'))
 tf=lambda b:str(bool(b)).lower()
-def path_src(p,st_,c): return '{ cross = '+tf(c==True)+', small = '+tf(c=='small')+', stops = { '+' '.join(f'{{ s = {a_*SPM:.1f}, phase = {ph} }},' for a_,ph in st_)+' }, points = {\n'+''.join(f'\t{{ x = {x:.1f}, y = {y:.2f}, z = {z:.1f}, hw = {h}, two = {tf(t)} }},\n' for x,z,y,h,t in p)+'} }'
+def path_src(p,st_,c): return '{ cross = '+tf(c==True)+', small = '+tf(c=='small')+', ride = '+tf(c=='ride')+', stops = { '+' '.join(f'{{ s = {a_*SPM:.1f}, phase = {ph} }},' for a_,ph in st_)+' }, points = {\n'+''.join(f'\t{{ x = {x:.1f}, y = {y:.2f}, z = {z:.1f}, hw = {h}, two = {tf(t)} }},\n' for x,z,y,h,t in p)+'} }'
 print('paths',[(round(LineString([q[:2] for q in p]).length/SPM),len(p),[round(a_) for a_,_ in st_],c or '') for p,st_,c in paths],'junctions',len(junc),'walks',len(walks))
 # heights: extra points go in wherever the slope changes, so a straight line between points stays on the road
 def rise(ps,hf,xz=2):
@@ -701,6 +772,16 @@ def rise(ps,hf,xz=2):
         pr=profile(p[0]/SPM,-p[1]/SPM,q_[0]/SPM,-q_[1]/SPM,hf) if p[:2]!=q_[:2] else [(0,float(hf([p[0]/SPM],[-p[1]/SPM])[0]))]*2
         o+=[(p[0]+(q_[0]-p[0])*t,p[1]+(q_[1]-p[1])*t,h*SPM,*p[2:]) for t,h in pr[:-1]]
     p=ps[-1];return o+[(p[0],p[1],float(hf([p[0]/SPM],[-p[1]/SPM])[0])*SPM,*p[2:])]
+RD_=[]
+for r in rides:
+    c=[];l=None
+    for p,q_ in zip(r['raw'],r['raw'][1:]+r['raw'][-1:]): c.append(((p[0]-cx)*LS*SPM,-(p[1]-cy)*LS*SPM,q_[2]))
+    keep_=set(LineString([p[:2] for p in c]).simplify(.25*SPM).coords);c=[p for i,p in enumerate(c) if p[:2] in keep_ or i in(0,len(c)-1)]
+    RD_.append((r,rise(c,high)))
+    for x_,z_,nme in c:
+        if nme not in(l,'Unnamed road') and not any(t==nme and math.dist((x_,z_),(a_,b_))<250 for a_,_,b_,t,_ in labels): labels.append((x_,14,z_,nme,True))
+        l=nme
+    x_,z_=c[-1][:2];r['id']!='palmerah' and labels.append((x_,29,z_,r['end']+' (finish)',True))
 P3=rise([(*p,n) for p,n in zip(P,names)],Hlow);P=[p[:2] for p in P3]
 paths=[(rise(p,Hlow if i<2 else high),st_,c) for i,(p,st_,c) in enumerate(paths)];small=[rise(sp,high) for sp in small]
 lh=high([l[0]/SPM for l in labels],[-l[2]/SPM for l in labels]);labels=[(x,y+float(h)*SPM,z,t,b) for (x,y,z,t,b),h in zip(labels,lh)]
@@ -713,9 +794,10 @@ for s_ in SS:
 mods={'Points':'return {\n'+''.join(f'\t{{ x = {x:.2f}, y = {y:.2f}, z = {z:.2f}, name = {q(n)} }},\n' for x,z,y,n in P3)+'}\n',
  'Labels':'return {\n'+''.join(f'\t{{ x = {x:.1f}, y = {y:.1f}, z = {z:.1f}, text = {q(t)}, road = {tf(b)} }},\n' for x,y,z,t,b in labels)+'}\n',
  'Shortcuts':'return {\n'+''.join('{\n'+''.join(f'\t{{ x = {x:.1f}, y = {y:.2f}, z = {z:.1f}, name = {q(n)} }},\n' for x,z,y,_,_,n in sp)+'},\n' for sp in small)+'}\n'}
+for r,p3 in RD_: mods['Ride_'+r['id']]='return {\n'+''.join(f'\t{{ x = {x:.1f}, y = {y:.2f}, z = {z:.1f}, name = {q(n)} }},\n' for x,z,y,n in p3)+'}\n'
 for i,p in enumerate(paths): mods[f'Path{i+1}']='return '+path_src(*p)+'\n'
 assert max(map(len,mods.values()))<190000,{k:len(v) for k,v in mods.items()}
-data=f'-- {R["attribution"]}\nreturn {{\n\tStudsPerMetre = {SPM:.4f},\n\tLengthScale = {LS},\n\tFinish = {q(sec["end"])},\n\tPoints = require(script:WaitForChild("Points")),\n\tLabels = require(script:WaitForChild("Labels")),\n\tShortcuts = require(script:WaitForChild("Shortcuts")),\n\tSections = {{\n'+''.join(f'\t\t{{ name = {q(n)}, point = {i} }},\n' for n,i in starts)+'\t},\n\tPaths = {\n'+''.join(f'\t\trequire(script:WaitForChild("Path{i+1}")),\n' for i in range(len(paths)))+'\t},\n}\n'
+data=f'-- {R["attribution"]}\nreturn {{\n\tStudsPerMetre = {SPM:.4f},\n\tLengthScale = {LS},\n\tName = {q(sec["start"]+" to "+sec["end"])},\n\tFinish = {q(sec["end"])},\n\tPoints = require(script:WaitForChild("Points")),\n\tLabels = require(script:WaitForChild("Labels")),\n\tShortcuts = require(script:WaitForChild("Shortcuts")),\n\tSections = {{\n'+''.join(f'\t\t{{ name = {q(n)}, point = {i} }},\n' for n,i in starts)+'\t},\n\tRides = {\n'+''.join(f'\t\t{{ name = {q(r["start"]+" to "+r["end"])}, finish = {q(r["end"])}, points = require(script:WaitForChild("Ride_{r["id"]}")) }},\n' for r,_ in RD_)+'\t},\n\tPaths = {\n'+''.join(f'\t\trequire(script:WaitForChild("Path{i+1}")),\n' for i in range(len(paths)))+'\t},\n}\n'
 def script(cls,name,src,kids=''): return item(cls,st('Name',name)+st('Source',src,'ProtectedString'),kids)
 rd=lambda n:open(f'{HERE}/../../src/{n}',encoding='utf-8').read()
 P=[(x_,z_) for x_,z_,*_ in P3];d=(P[1][0]-P[0][0],P[1][1]-P[0][1]);n=math.hypot(*d)
@@ -752,9 +834,9 @@ for k,v in folders.items():
         elif t[0] in FLATS: o+=lay(t,bool(under) and k in('Roads','Markings') and t[0]!='Side dash' and TRZ.contains(Point(t[1]/SPM,-t[3]/SPM)))
     folders[k]=[part_xml(*t) for t in o]
 sp_=P[0][0]-d[1]/n*24,P[0][1]+d[0]/n*24;spawn=list(spawn[:-1]);spawn[2]+=float(high(sp_[0]/SPM,-sp_[1]/SPM)[0])*SPM;spawn=part_xml(*spawn)
-# the ground stays loaded everywhere, so a bike that jumps to another section has something to land on
-kids=''.join(item('Model',st('Name',k)+st('ModelStreamingMode',2,'token'),''.join(v)) if k=='Ground' else item('Folder',st('Name',k),''.join(v)) for k,v in folders.items())+spawn
-xml='<roblox version="4">'+item('Workspace',st('Name','Workspace')+st('StreamingEnabled','true','bool')+st('FallenPartsDestroyHeight',-200,'float'),kids)\
+# everything loads around the player and unloads again behind them, to spare memory; the bike waits for its ground
+kids=''.join(item('Folder',st('Name',k),''.join(v)) for k,v in folders.items())+spawn
+xml='<roblox version="4">'+item('Workspace',st('Name','Workspace')+st('StreamingEnabled','true','bool')+st('StreamingMinRadius',400,'int')+st('StreamingTargetRadius',900,'int')+st('StreamOutBehavior',2,'token')+st('FallenPartsDestroyHeight',-200,'float'),kids)\
  +item('Lighting',st('Name','Lighting')+st('TimeOfDay','07:00:00')+st('Brightness',2,'float'),item('Atmosphere',st('Name','Haze')+st('Density',.36,'float')+st('Offset',.1,'float')+st('Haze',1.8,'float')+st('Glare',.1,'float')+'<Color3 name="Color"><R>0.78</R><G>0.8</G><B>0.82</B></Color3><Color3 name="Decay"><R>0.55</R><G>0.57</G><B>0.6</B></Color3>'))\
  +item('ReplicatedStorage',st('Name','ReplicatedStorage'),script('ModuleScript','RouteData',data,''.join(script('ModuleScript',k,v) for k,v in mods.items())))\
  +item('ServerScriptService',st('Name','ServerScriptService'),script('Script','BikeServer',rd('server/BikeServer.server.lua')))\
