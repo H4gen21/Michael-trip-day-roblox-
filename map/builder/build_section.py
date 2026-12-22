@@ -15,7 +15,7 @@ from xml.sax.saxutils import escape
 A=argparse.ArgumentParser();A.add_argument('--section',default='5',help='1 to 5, all, or the id of an extra ride that gets its own map, such as cisauk');A.add_argument('--length-scale',type=float,default=1)
 HERE=os.path.dirname(os.path.abspath(__file__));A.add_argument('--data',default=HERE+'/data');A.add_argument('--out',required=True);a=A.parse_args()
 LS=a.length_scale;WHOLE=a.section=='all';ALL=not a.section.isdigit();APART={'cisauk'}  # APART: rides with a map of their own
-sys.path.insert(0,HERE);import terrain,hills,street
+sys.path.insert(0,HERE);import terrain,hills,street,landmarks
 SPM=1/0.28;ROAD_REACH=45 if ALL else 60;BUILD_REACH=38 if ALL else 55
 random.seed(7)
 R=json.load(open(HERE+'/../route.json',encoding='utf-8'))
@@ -385,8 +385,8 @@ def pieces(m,depth=0):
 def along_branch(g,area):  # buildings also line the roads that lead away from the ride
     return any(area>least and not b.is_empty and b.distance(g)<far_ for b,far_,least in zip(branch,(24,13),(50,50)))
 monuments=[((l['at'][0]-cx)*LS,(l['at'][1]-cy)*LS) for l in R.get('landmarks',[]) if l['kind']=='rotunda']
-bs=[]
-for b in load('building',['height','num_floors','names','measured_height']):
+bs=[];bigs=[];roofs=[];roofid=set()
+for b in load('building',['height','num_floors','names','measured_height','class']):
     g=shapely.from_wkb(b['geometry']);c=g.centroid;gx,gy=loc(c.x,c.y)
     if near_route.distance(Point(gx,gy))>BUILD_REACH+350 and not along_branch(Point(gx,gy).buffer(20),99): continue
     real=shapely.make_valid(shapely.transform(g,lambda q:(q-[c.x,c.y])*[K*CX,K]))
@@ -394,13 +394,17 @@ for b in load('building',['height','num_floors','names','measured_height']):
     d=near_route.distance(translate(real,gx,gy))
     if d>(BUILD_REACH+120 if real.area>800 else (8 if real.area>120 else -12 if ALL else 0)+BUILD_REACH if real.area>60 else BUILD_REACH-(20 if ALL else 8)) and not along_branch(translate(real,gx,gy),real.area): continue
     if any(math.dist((gx,gy),m)<20 for m in monuments): continue
+    if real.area>400: bigs.append((translate(real,gx,gy),id(b)))
+    if b['class']=='roof' and real.area>90:  # an open roof on columns, such as at a petrol station
+        c_=list(real.minimum_rotated_rectangle.exterior.coords);u_,v_=(c_[0],c_[1]),(c_[1],c_[2]);u_,v_=(u_,v_) if math.dist(*u_)>math.dist(*v_) else (v_,u_)
+        roofid.add(id(b));roofs.append((gx,gy,math.dist(*u_),math.dist(*v_),math.atan2(u_[1][1]-u_[0][1],u_[1][0]-u_[0][0])))
     ps=sorted((q for o in getattr(real,'geoms',[real]) if o.geom_type=='Polygon' for q in pieces(o)),key=lambda q:-q.area)
     hh=b['height'] or (b['num_floors'] and b['num_floors']*3.5) or b['measured_height'] or random.choice([4,4,7,7,10])
     for i,m in enumerate(ps):
         q=list(m.exterior.coords);l1,l2=math.dist(q[0],q[1]),math.dist(q[1],q[2])
         if min(l1,l2)<2 or max(l1,l2)>(35 if LS<1 else 500): continue
         o=m.centroid;bs.append((d,gx+o.x,gy+o.y,translate(m,-o.x,-o.y),l1,l2,math.atan2(q[1][1]-q[0][1],q[1][0]-q[0][0]),b if i==0 else {**b,'names':None},hh,id(b)))
-bs.sort(key=lambda t:t[0]);placed=[];grid={}
+bs.sort(key=lambda t:t[0]);placed=[];grid={};owner={}  # owner: which real building a block belongs to
 for d,gx,gy,m,l1,l2,an,b,h,bid in bs:
     for shrink in (1,.8,.6):
         mm=translate(shapely.affinity.scale(m,shrink,shrink,origin=(0,0)),gx,gy)
@@ -408,7 +412,18 @@ for d,gx,gy,m,l1,l2,an,b,h,bid in bs:
         k=(int(gx//40),int(gy//40));near=[o for i in range(-4,5) for j in range(-4,5) for o in grid.get((k[0]+i,k[1]+j),[])]
         if any(o[1]!=bid and mm.intersection(o[0]).area>.03*mm.area for o in near): continue
         grid.setdefault(k,[]).append((mm,bid))
-        placed.append((gx,gy,l1*shrink,l2*shrink,an,h,(b['names'] or {}).get('primary')));break
+        placed.append((gx,gy,l1*shrink,l2*shrink,an,h,(b['names'] or {}).get('primary')));owner[placed[-1][:2]]=bid;break
+    else:
+        if l1*l2<1500: continue
+        # a road runs through this large block: keep the parts of it that are clear, as smaller blocks
+        n1,n2=max(1,round(l1/30)),max(1,round(l2/30));w1,w2=l1/n1,l2/n2;first=True
+        for i in range(n1):
+            for j in range(n2):
+                u,v=(i+.5)*w1-l1/2,(j+.5)*w2-l2/2;x,y=gx+u*math.cos(an)-v*math.sin(an),gy+u*math.sin(an)+v*math.cos(an)
+                mm=translate(shapely.affinity.rotate(shapely.box(-w1/2,-w2/2,w1/2,w2/2),an,origin=(0,0),use_radians=True),x,y);k=(int(x//40),int(y//40))
+                if paved.intersects(mm) or any(o[1]!=bid and mm.intersects(o[0]) for di in range(-4,5) for dj in range(-4,5) for o in grid.get((k[0]+di,k[1]+dj),[])): continue
+                if mm.intersection(translate(m,gx,gy)).area<.35*mm.area: continue
+                grid.setdefault(k,[]).append((mm,bid));placed.append((x,y,w1,w2,an,h,(b['names'] or {}).get('primary') if first else None));owner[(x,y)]=bid;first=False
 # ---- XML
 out=[];ref=0
 def item(cls,props,kids=''):
@@ -502,10 +517,6 @@ for _,l in cuts:
         for p,r in zip(c,c[1:]): strip(LineString([p,r]),0,1e9,.7,.17,(255,150,30),'Shortcut guide',288)
 PAL=[(222,214,200),(205,196,180),(236,230,218),(190,198,200),(214,184,160),(180,160,145),(200,210,190),(226,200,150)]
 labels=[]
-for gx,gy,l1,l2,an,h,nm in placed:
-    X,Z=gx*SPM,-gy*SPM;H=h*SPM
-    folders['Buildings'].append(part(nm or 'Building',X,H/2,Z,l1*SPM,H,l2*SPM,yaw(math.cos(an),-math.sin(an)),random.choice(PAL),816,True))
-    if nm: labels.append((X,H+4,Z,nm,False))
 # ---- the land: a net of triangles through the roads, with river beds and underpasses cut into a copy of it
 far=lambda x,y:terrain.ground(np.asarray(x)/LS+cx,np.asarray(y)/LS+cy)
 zone=shapely.union_all([near_route.buffer(ROAD_REACH+85,quad_segs=4)]+[b.buffer(45,quad_segs=2) for b in branch]);C0=hills.Corners();rows=[]
@@ -665,37 +676,26 @@ for c_ in X_.get('crossings',[]):  # zebra crossings: white bars side by side ac
         for j_ in range(n_):
             o_=(j_-(n_-1)/2)*1.1;box('Markings','Zebra',(m0.x-uy*o_,m0.y+ux*o_),(m1.x-uy*o_,m1.y+ux*o_),.55,.045,.012,(235,235,235),272,False)
 print('overhead',overs,'river pieces',len(wet))
-# landmarks: simple stand-ins until they are modelled
-folders['Landmarks']=[];keepout=[]
+# landmarks and petrol stations
+STREET=street.Street();STREET.origin=(cx,cy);wanted=lambda x,y:((x-cx)*LS,(y-cy)*LS)
+def footprint(x,y):  # the blocks of the real building around this spot
+    g=min(((g,i) for g,i in bigs if g.distance(Point(x,y))<3),key=lambda t:(round(t[0].distance(Point(x,y))),-t[0].area),default=None)
+    return g and [p for p in placed if owner.get(p[:2])==g[1]]
+MARK=landmarks.World(STREET,street.turn,high,paved,placed,allr,lines_[:1]+[r['rl'] for r in rides])
+landmarks.build(MARK,json.load(open(HERE+'/data/places.json',encoding='utf-8')),roofs,[{**l,'x':wanted(*l['at'])[0],'y':wanted(*l['at'])[1]} for l in R.get('landmarks',[])],footprint,clear,wanted)
+folders['Landmarks']=MARK.parts;keepout=MARK.keepout;print('landmarks',len(MARK.parts),'parts',MARK.notes)
 for l in R.get('landmarks',[]):
-    lx,ly=(l['at'][0]-cx)*LS,(l['at'][1]-cy)*LS
-    if near_route.distance(Point(lx,ly))>60: continue
-    AT=(lx,ly)
-    if l['kind']=='rotunda':  # a round base, a ring of columns and a dome
-        X,Z=lx*SPM,-ly*SPM;f=folders['Landmarks'];STONE=(226,220,204)
-        f.append(part('Rotunda base',X,.5*SPM,Z,1*SPM,18*SPM,18*SPM,FLAT,STONE,816,True,2))
-        for k in range(8): f.append(part('Rotunda column',X+math.cos(k*math.pi/4)*6*SPM,5*SPM,Z+math.sin(k*math.pi/4)*6*SPM,8*SPM,1*SPM,1*SPM,FLAT,STONE,816,True,2))
-        f.append(part('Rotunda ring',X,9.5*SPM,Z,1*SPM,14.5*SPM,14.5*SPM,FLAT,STONE,816,True,2))
-        f.append(part('Rotunda dome',X,10*SPM,Z,12*SPM,12*SPM,12*SPM,I3,(150,170,160),816,True,0))
-        labels.append((X,18*SPM,Z,l['name'],False));continue
-    if l['kind']!='clock_tower': continue
-    X,Z=lx*SPM,-ly*SPM;I=((1,0,0),(0,1,0),(0,0,1));f=folders['Landmarks'];H=70
-    f.append(part('Clock tower base',X,2,Z,4,26,26,FLAT,(190,186,176),816,True,2))
-    f.append(part('Clock tower',X,H/2,Z,9,H,9,I,(232,224,206),816,True))
-    f.append(part('Clock tower head',X,H+6,Z,12,12,12,I,(214,200,170),816,True))
-    f.append(part('Clock tower roof',X,H+13.5,Z,8,3,8,I,(120,72,58),816,True))
-    for k in range(4):
-        dx,dz=((1,0),(0,1),(-1,0),(0,-1))[k]
-        f.append(part('Clock face',X+dx*6.1,H+6,Z+dz*6.1,.3,9,9,yaw(dx,dz),(250,250,245),272,False,2))
-        # hands stand at ten past seven
-        for ang,ln in((60,3.6),(215,2.4)):
-            t=math.radians(ang);u,v=math.sin(t)*ln/2,math.cos(t)*ln/2
-            right=(dz,0,-dx)
-            up=(right[0]*math.sin(t),math.cos(t),right[2]*math.sin(t));nx_=(dx,0,dz)
-            zz=(nx_[1]*up[2]-nx_[2]*up[1],nx_[2]*up[0]-nx_[0]*up[2],nx_[0]*up[1]-nx_[1]*up[0])
-            f.append(part('Clock hand',X+dx*6.35+right[0]*u,H+6+v,Z+dz*6.35+right[2]*u,.2,ln,.5,tuple((nx_[i],up[i],zz[i]) for i in range(3)),(30,30,34),272,False))
-    labels.append((X,H+20,Z,l['name'],False))
-AT=None
+    x,y=wanted(*l['at'])
+    if near_route.distance(Point(x,y))<60: labels.append((x*SPM,25*SPM,-y*SPM,l['name'],False))
+covered=shapely.union_all(keepout) if keepout else Point(0,0).buffer(0);shapely.prepare(covered)
+isroof=lambda p:owner.get(p[:2]) in roofid
+placed=[p for p in placed if id(p) not in MARK.gone and not (isroof(p) and covered.contains(Point(p[:2])))]
+for gx,gy,l1,l2,an,h,nm in placed:
+    X,Z=gx*SPM,-gy*SPM;H=h*SPM
+    wall_,mat_,_=MARK.colour.get((gx,gy),(random.choice(PAL),816,None))
+    if isroof((gx,gy)): folders['Buildings'].append(part('Open roof',X,4.6*SPM,Z,l1*SPM,.4*SPM,l2*SPM,yaw(math.cos(an),-math.sin(an)),(200,204,206),272,False));continue
+    folders['Buildings'].append(part(nm or 'Building',X,H/2,Z,l1*SPM,H,l2*SPM,yaw(math.cos(an),-math.sin(an)),wall_,mat_,True))
+    if nm and (gx,gy) not in MARK.colour: labels.append((X,H+4,Z,nm,False))
 # finish gate across the end of the route
 (e0,e1),(u,v)=P[-2],P[-1];fr=RP.interpolate(RP.length-20);n=math.hypot(u-e0,v-e1);dx,dz=(u-e0)/n,(v-e1)/n;hw=8*SPM;AT=(fr.x/SPM,-fr.y/SPM)
 for sgn in(-1,1): folders['Markings'].append(part('Gate post',fr.x-dz*sgn*hw,11,fr.y+dx*sgn*hw,2,22,2,yaw(dx,dz),(0,96,170),272,True))
@@ -793,11 +793,10 @@ for s_ in SS:
     p=s_['roads'][0]['points'][0];d_=rl.project(Point((p[0]-cx)*LS,(p[1]-cy)*LS))*SPM
     i=max(1,min(range(1,len(P)),key=lambda i:abs(RP.project(Point(P[i-1]))-d_)));starts.append((s_['start'],1 if s_ is SS[0] else i))
 # trees, poles, shop fronts and signs are drawn by the player's own computer, only near the rider
-STREET=street.Street();STREET.origin=(cx,cy)
 wetland=[g.buffer(w/2+6) for w,g in wet]+[TRZ.buffer(5)];overhead_=[LineString([mv(p) for p in q]) for q in X_['footbridges']]+[LineString([mv(p) for p in q['points']]).buffer(6) for q in X_['overpasses']]
 none_=Point(0,0).buffer(0);street.build(STREET,HERE,high,[('main' if WHOLE or a.section.isdigit() else a.section,rl)]+[(r['id'],r['rl']) for r in rides],[l for _,l in cuts],fr_,br_,walks,med,divider,paved,placed,allr,
- shapely.union_all(wetland),shapely.union_all([q.buffer(2) for q in overhead_]) if overhead_ else none_,shapely.union_all(keepout) if keepout else none_)
-print('street',STREET.n)
+ shapely.union_all(wetland),shapely.union_all([q.buffer(2) for q in overhead_]) if overhead_ else none_,covered,MARK.colour)
+print('street',STREET.n,'map centre',(round(cx,1),round(cy,1)))
 # Studio cannot edit scripts over 200,000 characters, so the data is split over child modules
 mods={'Points':'return {\n'+''.join(f'\t{{ x = {x:.2f}, y = {y:.2f}, z = {z:.2f}, name = {q(n)} }},\n' for x,z,y,n in P3)+'}\n',
  'Labels':'return {\n'+''.join(f'\t{{ x = {x:.1f}, y = {y:.1f}, z = {z:.1f}, text = {q(t)}, road = {tf(b)} }},\n' for x,y,z,t,b in labels)+'}\n',
@@ -835,7 +834,7 @@ for k,v in folders.items():
         gl_=dirt([c[0]/SPM for c in fl],[-c[1]/SPM for c in fl]).reshape(-1,4)
     for i,t in enumerate(own_):
         h=hs[id(t)]
-        if k=='Buildings':  # the walls reach down to the lowest corner
+        if k=='Buildings' and t[0]!='Open roof':  # the walls reach down to the lowest corner
             lo=min(gl_[i].min(),h)-.3;top=h*SPM+t[5];o.append((*t[:2],(lo*SPM+top)/2,t[3],t[4],top-lo*SPM,*t[6:-1]))
         else: o.append((*t[:2],t[2]+h*SPM,*t[3:-1]))
     for t in v:

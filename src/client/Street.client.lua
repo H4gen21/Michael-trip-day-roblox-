@@ -132,9 +132,9 @@ function draw.P(cf, a)
 	local s, seed = tonumber(a[1]), tonumber(a[2])
 	local h = 9 * s
 	part("Cylinder", off(cf, 0, h / 2, 0) * UP, h, 0.36, 0.36, PALM_BARK, CONCRETE)
-	for k = 1, 5 do
-		local leaf = off(cf, 0, h, 0) * CFrame.Angles(0, seed + k * math.pi * 0.4, 0) * CFrame.Angles(-0.45, 0, 0)
-		part("Block", off(leaf, 0, 0.1, -1.6), 0.75, 0.08, 3.4, pick(GREENS, seed + k), GRASS)
+	for k = 1, 7 do
+		local leaf = off(cf, 0, h, 0) * CFrame.Angles(0, seed + k * math.pi * 2 / 7, 0) * CFrame.Angles(k % 2 == 0 and -0.8 or -0.4, 0, 0)
+		part("Block", off(leaf, 0, 0.1, -1.4), 0.55, 0.07, 2.9, pick(GREENS, seed + k), GRASS)
 	end
 end
 
@@ -195,7 +195,7 @@ function draw.B(cf, a)
 	local tall = h / floors
 	if kind == "o" then -- rows of windows on every side
 		local step = floors > 24 and 2 or 1
-		local glass = pick(OFFICE, seed)
+		local glass = a[7] and hex(a[7]) or pick(OFFICE, seed)
 		for k = 1, floors - 1, step do
 			part("Block", off(cf, 0, (k + 0.55) * tall, 0), w + 0.12, tall * step * 0.55, d + 0.12, glass)
 		end

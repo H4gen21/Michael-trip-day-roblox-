@@ -42,7 +42,7 @@ class Street:
             cur+=t
         if cur: n+=1;o[f'Street{n}']='return {\n'+cur+'}\n'
         return o
-def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid,open_,keepout):
+def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid,open_,keepout,dressed={}):
     """rides: [(id,line)], the commute is called main; fr, br: (width, two_way, line); placed: buildings; avoid: water, bridges and
     underpasses; open_: things overhead; keepout: petrol stations and landmarks"""
     rnd=random.Random(11);H=lambda x,y:float(high(x,y)[0]) if np.ndim(high(x,y)) else float(high(x,y))
@@ -105,7 +105,7 @@ def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid
         n=int(m.length)
         for i in range(2,n-1):
             p=m.interpolate(i);t+=1;l_+=1
-            if avoid.intersects(p) or open_.intersects(p.buffer(4)): continue
+            if avoid.intersects(p) or keepout.intersects(p) or open_.intersects(p.buffer(4)): continue
             q=m.interpolate(i+1)
             if st['mid'] and t>=st['mevery'] and n>12 and not clash(p.x,p.y,4): t=0;stand(p.x,p.y);S.put(True,st['mid'],p.x,p.y,H(p.x,p.y),rnd.uniform(.75,1.05),rnd.randint(1,99))
             elif st['lamp'] and l_>=st['lamp'] and not clash(p.x,p.y,2): l_=0;S.put(True,'L',p.x,p.y,H(p.x,p.y),turn(-(q.y-p.y),q.x-p.x),2)
@@ -138,15 +138,16 @@ def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid
         w,d=(l2,l1) if best%2==0 else (l1,l2);gap=q.distance(Point(x+fx*d/2,y+fy*d/2))-allr[j][0]/2;near=min(l.distance(bp[i]) for _,l in lines)
         st=look(Point(x,y).buffer(0) if 0 else Point(q.x,q.y));area=l1*l2;mine=names.get(i,[])
         if keepout.contains(Point(x,y)): continue
-        big=area>800;kind='o' if h>=13 else 'm' if big else 's' if (mine or (gap<12 and near<45 and rnd.random()<(st or LOOK['main'][0])['shop'])) and w>2.5 else 'h'
-        S.put(True,'B',x,y,H(x,y),turn(fx,fy),w,d,h,kind,rnd.randint(1,999),1 if near<60 else 0)
+        big=area>800 or (x,y) in dressed;hall=area>5000 and h<30 or (x,y) in dressed and not dressed[(x,y)][2]  # malls and halls have few windows
+        kind='m' if hall else 'o' if h>=13 else 'm' if big else 's' if (mine or (gap<12 and near<45 and rnd.random()<(st or LOOK['main'][0])['shop'])) and w>2.5 else 'h'
+        S.put(True,'B',x,y,H(x,y),turn(fx,fy),w,d,h,kind,rnd.randint(1,999),1 if near<60 else 0,*([rgb(dressed[(x,y)][2])] if dressed.get((x,y),(0,0,None))[2] else []))
         # signs, side by side on the front
         room=max(1,int(w//4.5));mine=sorted({n:k for n,k in mine if n!=nm}.items(),key=lambda q:q[1]=='public')[:min(room,6)];top=3.35 if kind!='m' else min(h-1.2,6)
         if gap>40 or near>80: continue
         for c,(n_,k_) in enumerate(mine):
             ww=min(w/len(mine)-.3,8);o=(c+.5)/len(mine)*w-w/2;b,tc=colours(n_,k_,rnd);sx,sy=x+fx*(d/2+.22)-fy*o,y+fy*(d/2+.22)+fx*o
             if ww>1.2: S.put(False,'S',sx,sy,H(x,y)+top+.5,turn(fx,fy),ww,1.05,rgb(b),rgb(tc),text=n_)
-        if nm and (h>=13 or big): S.put(True,'S',x+fx*(d/2+.3),y+fy*(d/2+.3),H(x,y)+max(h-2.4,4.5),turn(fx,fy),min(w*.8,26),min(3.2,max(1.6,h/10)),'none','ffffff',text=nm)
+        if nm and (h>=13 or big) and (x,y) not in dressed: S.put(True,'S',x+fx*(d/2+.3),y+fy*(d/2+.3),H(x,y)+max(h-2.4,4.5),turn(fx,fy),min(w*.8,26),min(3.2,max(1.6,h/10)),'none','ffffff',text=nm)
     for nm,kind,p in loose:  # businesses without a building in the map data get a sign on a post
         j=lt.nearest(p);g=allr[j][1];q=g.interpolate(g.project(p));L=q.distance(p)
         if L>28 or L<1 or keepout.contains(p) or clash(p.x,p.y,6): continue
