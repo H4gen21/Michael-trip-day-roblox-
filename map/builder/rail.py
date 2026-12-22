@@ -8,7 +8,8 @@ from shapely.geometry import LineString,Point,Polygon
 from shapely.strtree import STRtree
 from xml.sax.saxutils import escape
 HERE=os.path.dirname(os.path.abspath(__file__));sys.path.insert(0,HERE)
-import rail_stations
+import rail_stations,terrain,hills
+import numpy as np
 SPM=1/0.28;K=111320;CX=math.cos(math.radians(6.22))
 PLASTIC,CONCRETE,PEBBLE,GLASS,METAL,NEON,BRICK,GRASS=272,816,864,1568,1088,288,848,1280
 RAIL=.4      # top of the rails above the track bed level
@@ -50,18 +51,90 @@ class Path:
         return min(o,key=abs) if o else None
 
 class Builder:
-    def __init__(s,cx,cy,terrain=None,avoid=None):
-        s.cx,s.cy=cx,cy;s.n=0;s.f={};s.labels=[];s.avoid=avoid;s.terrain=terrain or (lambda x,y:0)
+    def __init__(s,cx,cy,avoid=None):
+        s.cx,s.cy=cx,cy;s.n=0;s.f={};s.labels=[];s.avoid=avoid
         s.R=json.load(open(HERE+'/data/rail.json',encoding='utf-8'));s.P={k:Path(v) for k,v in s.R['paths'].items()};s.E,s.W=s.P['east5'],s.P['west5']
-        s.profile();s.solid=[];s.gates=[];s.halls=[];s.boards=[]
-    # ---- heights: the track bed follows the ground, evened out to slopes a train can climb
+        s.solid=[];s.gates=[];s.halls=[];s.stations();s.profile();s.shape_land()
+    # ---- heights: the track bed follows the land, evened out to slopes a train can climb and level through stations
     def profile(s):
-        n=int(s.E.length//25)+2;g=[s.terrain(*s.E.on(min(i*25,s.E.length))) for i in range(n)]
-        for _ in range(3): g=[sum(g[max(0,i-8):i+9])/len(g[max(0,i-8):i+9]) for i in range(n)]
-        s.prof=g
-    def bed(s,x,y):  # height of the track bed beside the point of the line nearest to x, y
-        if not any(s.prof): return 0
-        d=s.E.line.project(Point(x,y))/25;i=min(int(d),len(s.prof)-2);return s.prof[i]+(s.prof[i+1]-s.prof[i])*(d-i)
+        n=int(s.E.length//25)+2;at=[min(i*25,s.E.length) for i in range(n)];xy=np.array([s.E.on(d) for d in at]);g=terrain.ground(xy[:,0],xy[:,1])
+        s.over=[]  # where the line stands on a bridge
+        for b in s.R['bridges']:
+            d=sorted(s.E.line.project(Point(b[k])) for k in(0,-1))
+            if d[1]-d[0]>8 and not any(abs(d[0]-o[0])<25 for o in s.over): s.over.append(d)
+        s.over.sort()
+        # a bridge starts and ends at the height of its banks, so valleys do not pull the track down
+        for a,b in s.over:
+            i,j=max(0,int(a//25)-3),min(n-1,int(b//25)+4);g[i:j+1]=np.linspace(g[i],g[j],j-i+1)
+        for _ in range(3): g=np.array([g[max(0,i-8):i+9].mean() for i in range(n)])
+        look=lambda d:float(np.interp(d,at,g));flat=[]
+        for a,b in s.platspan: m=float(np.mean([look(d) for d in np.linspace(a,b,9)]));flat.append((a-30,b+30,m,m-look(a-30),m-look(b+30)))
+        def h(d):
+            v=look(d)
+            for a,b,m,ca,cb in flat:
+                if a<=d<=b: return m
+                if a-450<d<a: v+=ca*(1-(a-d)/450)
+                elif b<d<b+450: v+=cb*(1-(d-b)/450)
+            return v
+        rows=set(np.linspace(0,s.E.length,round(s.E.length/50)+1))
+        for a,b,*_ in flat: rows={d for d in rows if not a-20<d<b+20}|set(np.linspace(a,b,round((b-a)/100)+1))
+        for a,b in s.over: rows={d for d in rows if not a-25<d<b+25}|{a,b}
+        s.rows=sorted(d for d in rows if 0<=d<=s.E.length);s.rowh=[h(d) for d in s.rows];s.flat=flat
+        k=max(abs(q-p)/(y-x) for p,q,x,y in zip(s.rowh,s.rowh[1:],s.rows,s.rows[1:]) if y-x>20);print('steepest track %.1f per thousand'%(k*1000))
+    def bed_at(s,d): return float(np.interp(d,s.rows,s.rowh))
+    def bed(s,x,y): return s.bed_at(s.E.line.project(Point(x,y)))  # height of the track bed beside the nearest point of the line
+    def shape_land(s):
+        """The land beside the line: the real ground, joined to a level strip under the tracks and a level yard at each station."""
+        C=hills.Corners();s.strip=[];level=set();prev=None;yards=[(a+5,b-5) for a,b,*_ in s.flat];R_=[(d,h,0) for d,h in zip(s.rows,s.rowh)]
+        for a,b in s.over: R_+=[(a+2.5,None,1),((a+b)/2,None,1),(b-2.5,None,1)]
+        # wide rivers first: a bed below the water, and banks above it
+        s.lakes=[];band=s.E.line.simplify(3).buffer(150,quad_segs=2)
+        for r in s.R['water']:
+            if 'area' not in r or len(r['area'])<4 or r['kind'] not in('river','canal','stream'): continue
+            for g in parts_of(shapely.make_valid(Polygon(r['area'])).intersection(band),'Polygon'):
+                if g.area<800: continue
+                g=g.simplify(2);w=[g.exterior.interpolate(k) for k in np.arange(0,g.exterior.length,25)];lv=float(np.percentile([terrain.water_level(q.x,q.y) for q in w],20));s.lakes.append((g,lv))
+                for q in w:
+                    if s.E.line.distance(q)>7: C.add(q.x,q.y,max(lv+.8,terrain.ground(q.x,q.y)),12)
+                for e in(-5,-22):
+                    for z in parts_of(g.buffer(e),'Polygon'):
+                        for k in np.arange(0,z.exterior.length,30): q=z.exterior.interpolate(k);C.add(q.x,q.y,lv-1.8,4)
+        lake=shapely.union_all([g for g,_ in s.lakes]).buffer(4) if s.lakes else Point(0,0)
+        for d,h,bridge in sorted(R_,key=lambda r:r[0]):
+            sp=s.E.side(d,s.W.line) or 4;yard=any(a-6<=d<=b+6 for a,b in yards);lo,hi=min(0,sp)-6,max(0,sp)+6
+            if yard: lo,hi=-62,9 if d>s.E.length-600 else 74
+            tt=[(lo,h),(hi,h)] if not bridge else [(lo-4,None),(hi+4,None),((lo+hi)/2,None)]
+            if bridge: prev=None if d<(prev or (0,))[0]+3 else prev
+            else:
+                if prev and not any(a+1<(prev[0]+d)/2<b-1 for a,b in s.over): s.strip.append((*prev,d,h,lo,hi))
+                prev=(d,h,lo,hi)
+            odd=(round(d/50)%2==1) and not yard and not bridge  # the land further out needs fewer rows
+            if not odd: tt+=[(lo-(45 if yard else 28),None),(hi+(45 if yard else 28),None),(lo-130,None),(hi+130,None)]
+            if yard: tt.append((sp/2,h))
+            for t,v in tt:
+                x,y=s.E.on(d,t);far=v is None
+                if far and abs(t-sp/2)>20 and s.E.line.distance(Point(x,y))<abs(t)*.6: continue
+                if (far or abs(t)>12) and lake.contains(Point(x,y)): continue
+                if not far: level.add((round(x,2),round(y,2)))
+                C.add(x,y,float(terrain.ground(x,y)) if far else v,(1.5 if bridge and abs(t)<20 else 22 if abs(t)<100 else 60) if far else 1)
+        s.corners=C.p;line=s.E.line.simplify(3);s.zone=line.buffer(125,quad_segs=2);s.land=hills.Net(C.p,s.zone);s.memo={}
+        n=s.land;e=np.linalg.norm(n.co-np.roll(n.co,1,axis=1),axis=2).max(axis=1);ok=(e<330)&(shapely.area(n.tri)/e>.4);n.tri,n.co,n.h=n.tri[ok],n.co[ok],n.h[ok];n.tree=STRtree(n.tri)
+        # the level strip itself is drawn as long slabs instead of triangles
+        s.flatland=[Polygon([s.E.on(a,l0),s.E.on(a,h0),s.E.on(b,h1),s.E.on(b,l1)]) for a,_,l0,h0,b,_,l1,h1 in s.strip];tr=STRtree(s.flatland);c=shapely.centroid(n.tri);i,_=tr.query(c,predicate='within');lv=np.array([all((round(x,2),round(y,2)) in level for x,y in t) for t in n.co]);s.drawn=np.ones(len(n.tri),bool);s.drawn[i]=False;s.drawn|=~lv
+    def high(s,x,y):
+        k=(round(x,1),round(y,1))
+        if k not in s.memo: s.memo[k]=float(s.land.height(x,y,lambda a,b:terrain.ground(a,b))[0])
+        return s.memo[k]
+    def drape(s,a,b,tol=.1):
+        """Points of a line laid over the land from a to b, with a bend wherever it crosses into another triangle."""
+        l=LineString([a,b]);t={0,l.length}
+        for i in s.land.tree.query(l,predicate='intersects'):
+            z=l.intersection(s.land.tri[i])
+            if z.geom_type=='LineString': t|={l.project(Point(z.coords[k])) for k in(0,-1)}
+        t=sorted(t);t=np.array([v for i,v in enumerate(t) if i==0 or v-t[i-1]>.3 or v==t[-1]]);p=[l.interpolate(v) for v in t];h=np.array([s.high(q.x,q.y) for q in p]);return [(p[i].x,p[i].y,float(h[i])) for i in hills.simplify(t,h,tol)]
+    def lay(s,f,name,a,b,wide,thick,up,**k):
+        ex=k.pop('extend',0);P=s.drape(a,b)
+        for i,(p,q) in enumerate(zip(P,P[1:])): s.beam(f,name,(p[0],p[1],p[2]+up-thick/2),(q[0],q[1],q[2]+up-thick/2),wide,thick,extend=ex if len(P)==2 else ex/2+.1,**k)
     # ---- parts
     def item(s,cls,props,kids=''):
         s.n+=1;return f'<Item class="{cls}" referent="L{s.n}"><Properties>{props}</Properties>{kids}</Item>'
@@ -95,7 +168,8 @@ class Builder:
             b=l.simplify(.05).buffer(.5,quad_segs=2);drawn=b if drawn is None else drawn.union(b)
         s.lines=lines
         for l in lines:
-            c=[(x,y,s.bed(x,y)) for x,y in l.simplify(.07).segmentize(300).coords]
+            q=l.simplify(.13);cut_=sorted({q.project(Point(p)) for p in q.coords}|{q.project(Point(s.E.on(d))) for d,h0,h1,h2 in zip(s.rows[1:],s.rowh,s.rowh[1:],s.rowh[2:]) if abs(h0-2*h1+h2)>.04 and Point(s.E.on(d)).distance(q)<9})
+            c=[(p.x,p.y,s.bed(p.x,p.y)) for p in(q.interpolate(v) for v in cut_)]
             for a,b in zip(c,c[1:]):
                 up=lambda p,h,t=0:(p[0]-uy*t,p[1]+ux*t,p[2]+h);L=math.dist(a[:2],b[:2])
                 if L<.05: continue
@@ -129,14 +203,15 @@ class Builder:
             if up: s.flyover(l,up,w);continue
             if s.avoid is not None and not s.avoid.is_empty and l.intersection(s.avoid).length>.5*l.length: continue
             for b in low: l=l.difference(b.buffer(.5))
+            if r['kind'] in('service','living_street') and not l.crosses(s.E.line) and min(l.distance(Point(q['at'])) for q in s.R['stations'])>170: continue
             level=any(q.crosses(s.E.line) for q in parts_of(l)) and not any(LineString(b).distance(l)<6 for b in s.R['bridges'])
             for q in parts_of(l):
                 if not level: q=q.difference(s.allrun)
                 for z in parts_of(q):
                     if z.length<1: continue
-                    c=list(z.simplify(.25).coords);main=WAY[r['kind']]>=6
+                    c=list(z.simplify(.4).coords);main=WAY[r['kind']]>=6
                     for a,b in zip(c,c[1:]):
-                        H=lambda p:s.terrain(*p)+(.03 if main else .015);s.beam('Rail roads','Road',(*a,H(a)-.01),(*b,H(b)-.01),w,.02+(.01 if main else 0),col=(62,63,68) if main else (84,84,88),extend=min(w*.35,2))
+                        s.lay('Rail roads','Road',a,b,w,.5,.13 if main else .1,col=(62,63,68) if main else (84,84,88),extend=min(w*.35,2))
             if level:
                 x=l.intersection(s.E.line)
                 for q in getattr(x,'geoms',[x]):
@@ -164,25 +239,28 @@ class Builder:
         # level over the railway, then down to the ground at 7 percent
         T=7.9;span=[(l.project(Point(b.coords[0])),l.project(Point(b.coords[-1]))) for b in up];x=l.project(shapely.ops.nearest_points(l,s.E.line)[0])
         a,b=min(min(p) for p in span),max(max(p) for p in span);a,b=max(a,x-60),min(b,x+60);base=s.bed(*l.interpolate(x).coords[0])
-        def H(d): return max(0,T-.07*max(a-d,d-b,0))
-        c=list(l.simplify(.4).segmentize(25).coords);d=0
+        def H(d): p=l.interpolate(min(max(d,0),l.length));return max(0,base+T-.07*max(a-d,d-b,0)-s.high(p.x,p.y))+s.high(p.x,p.y)-base
+        c=list(l.simplify(.5).segmentize(38).coords);d=0
         for p,q in zip(c,c[1:]):
             L=math.dist(p,q);h1,h2=H(d),H(d+L);d+=L
-            if max(h1,h2)<=.05:
-                s.beam('Rail roads','Road',(*p,s.terrain(*p)+.02),(*q,s.terrain(*q)+.02),w,.03,col=(62,63,68),extend=1);continue
-            if h1<.05 or h2<.05: h1,h2=max(h1,.05),max(h2,.05)
-            t=min(1.1,max(h1,h2));s.beam('Flyovers','Flyover',(*p,base+h1-t/2),(*q,base+h2-t/2),w+.8,t,col=(150,150,146),mat=CONCRETE,solid=True,extend=.4)
+            g1,g2=s.high(*p)-base,s.high(*q)-base
+            if h1-g1<=.05 and h2-g2<=.05: s.lay('Rail roads','Road',p,q,w,.4,.09,col=(62,63,68),extend=1);continue
+            t=1.1;s.beam('Flyovers','Flyover',(*p,base+h1-t/2),(*q,base+h2-t/2),w+.8,t,col=(150,150,146),mat=CONCRETE,solid=True,extend=.4)
             s.beam('Flyovers','Flyover road',(*p,base+h1+.02),(*q,base+h2+.02),w-.4,.05,col=(62,63,68),extend=.3)
             ux,uy=(q[0]-p[0])/L,(q[1]-p[1])/L
             for e in(-1,1): s.beam('Flyovers','Flyover wall',(p[0]-uy*e*(w/2+.2),p[1]+ux*e*(w/2+.2),base+h1+.45),(q[0]-uy*e*(w/2+.2),q[1]+ux*e*(w/2+.2),base+h2+.45),.25,.9,col=(182,182,178),mat=CONCRETE,solid=True,extend=.2)
-            m=((p[0]+q[0])/2,(p[1]+q[1])/2);hm=(h1+h2)/2-1.1
-            if hm>1.5 and Point(m).distance(s.allrun)>2: s.part('Flyovers','Flyover pillar',*m,base+hm/2,(1.4,hm,min(w*.6,5)),(ux,uy),col=(158,158,154),mat=CONCRETE,solid=True)
+            m=((p[0]+q[0])/2,(p[1]+q[1])/2);low=(g1+g2)/2-.5;hm=(h1+h2)/2-1.1-low
+            if hm>1.5 and Point(m).distance(s.allrun)>2: s.part('Flyovers','Flyover pillar',*m,base+low+hm/2,(1.4,hm,min(w*.6,5)),(ux,uy),col=(158,158,154),mat=CONCRETE,solid=True)
         s.flyspans.append(l.buffer(w/2+1.5))
     def bridges(s):
         for b in s.R['bridges']:
             a,c=b[0],b[-1];L=math.dist(a,c)
             if L<8: continue
             u=((c[0]-a[0])/L,(c[1]-a[1])/L);h=s.bed(*a);h2=s.bed(*c)
+            s.beam('Track','Bridge deck',(*a,h-.35),(*c,h2-.35),4.6,.7,col=(150,150,146),mat=CONCRETE,solid=True,extend=1)
+            for k in range(1,round(L/30)):  # piers stand in the river or beside the road below
+                x,y=a[0]+u[0]*L*k/round(L/30),a[1]+u[1]*L*k/round(L/30);g=s.high(x,y)-1;top=h+(h2-h)*k/round(L/30)-.7
+                if top-g>1.5: s.part('Track','Bridge pier',x,y,(top+g)/2,(1.6,top-g,4),u,col=(158,158,154),mat=CONCRETE,solid=True)
             for t in(-2.05,2.05): s.beam('Track','Bridge girder',(a[0]-u[1]*t,a[1]+u[0]*t,h+.75),(c[0]-u[1]*t,c[1]+u[0]*t,h2+.75),.3,1.1,col=(92,104,100),mat=METAL,solid=False)
             if L>40:  # long spans over a river carry steel trusses
                 n=max(4,round(L/9))
@@ -195,15 +273,15 @@ class Builder:
         for r in s.R['water']:
             if 'line' in r:
                 c=list(LineString(r['line']).simplify(1.5).coords);w={'river':10,'canal':8}.get(r['kind'],3)
-                if any(LineString(r['line']).distance(Polygon(q['area']))<3 for q in s.R['water'] if 'area' in q and len(q['area'])>3 and q['kind'] in('river','canal')): continue
-                for a,b in zip(c,c[1:]): s.beam('Rail water','River',(*a,s.terrain(*a)+.004),(*b,s.terrain(*b)+.004),w,.008,col=BLUE,extend=w*.3)
-            elif len(r['area'])>3:
-                g=shapely.make_valid(Polygon(r['area']));x0,y0,x1,y1=g.bounds;y=y0
-                while y<y1:
-                    z=g.intersection(LineString([(x0-1,y+4),(x1+1,y+4)]))
-                    for q in parts_of(z):
-                        if q.length>1.5: a,b=q.coords[0],q.coords[-1];s.beam('Rail water','River',(*a,s.terrain(*a)+.004),(*b,s.terrain(*b)+.004),8.2,.008,col=BLUE)
-                    y+=8
+                if any(LineString(r['line']).distance(g)<3 for g,_ in s.lakes): continue
+                for a,b in zip(c,c[1:]): s.lay('Rail water','River',a,b,w,.3,.05,col=BLUE,extend=w*.3)
+        for g,lv in s.lakes:
+            g=g.buffer(3).intersection(s.zone);x0,y0,x1,y1=g.bounds;tall=y1-y0>x1-x0;y=y0 if not tall else x0
+            while y<(y1 if not tall else x1):
+                z=g.intersection(LineString([(x0-1,y+5),(x1+1,y+5)]) if not tall else LineString([(y+5,y0-1),(y+5,y1+1)]))
+                for q in parts_of(z):
+                    if q.length>1.5: a,b=q.coords[0],q.coords[-1];s.beam('Rail water','River',(*a,lv-.1),(*b,lv-.1),10,.2,col=BLUE,extend=2)
+                y+=10
 
     # ---- stations. s runs along the eastbound track, t is metres to the left of it
     def box(s,f,name,s0,s1,t0,t1,h0,h1,**k):
@@ -374,7 +452,7 @@ class Builder:
         t0,t1=min(c[-1][1] for c in plats) if t0 is None else t0,max(c[-1][2] for c in plats) if t1 is None else t1;s.box(f,'Walkway',far-1.5,far+1.5,t0,t1,.02,.42,col=(150,148,142),mat=CONCRETE,solid=True)
         for t in(t0+1,t1-1): s.box(f,'Walkway stripe',far-1.5,far+1.5,t-.2,t+.2,.42,.44,col=(244,196,40))
     def stations(s):
-        s.info=[];s.platspan=[];s.flyspans=[];s.taken=[]
+        s.platspan=[];s.flyspans=[];s.taken=[]
         for st in s.R['stations']:
             d=s.E.line.project(Point(st['at']));pl=s.platforms(st);st['d']=d;st['pl']=pl;s.platspan.append((min(c[0][0] for c in pl),max(c[-1][0] for c in pl)))
             for cs in pl: s.taken.append(Polygon([s.E.on(c[0],c[1]-.4) for c in cs]+[s.E.on(c[0],c[2]+.4) for c in cs[::-1]]))
@@ -406,13 +484,13 @@ class Builder:
                 q=q.difference(block);q=max(parts_of(q,'Polygon'),key=lambda z:z.area,default=None)
                 if q is None: continue
             if q.intersection(tar).area>.45*area or q.intersects(fly) and area<2000: continue
-            c=q.centroid;H=b['height'] or (b['num_floors'] or 0)*3.5 or b.get('measured_height') or rnd.choice([4,4,4,7,7,8] if area<400 else [8,10,12]);base=s.terrain(c.x,c.y)
+            c=q.centroid;H=b['height'] or (b['num_floors'] or 0)*3.5 or b.get('measured_height') or rnd.choice([4,4,4,7,7,8] if area<400 else [8,10,12]);base=s.high(c.x,c.y)
             if nm in rail_stations.LANDMARKS and rail_stations.LANDMARKS[nm](s,q,H,base,nm): s.labels.append((c.x,c.y,base+H+4,nm));s.count+=1;continue
             wall,roof=rnd.choice(WALL),rnd.choice(ROOF);s.count+=1
             for z in blocks(q) if hub or area>300 else [q.minimum_rotated_rectangle]:
                 r=list(z.exterior.coords);l1,l2=math.dist(r[0],r[1]),math.dist(r[1],r[2]);m=z.centroid
                 if min(l1,l2)<2 or z.intersects(s.allrun): continue
-                u=((r[1][0]-r[0][0])/l1,(r[1][1]-r[0][1])/l1);s.part('Rail buildings',nm or 'Building',m.x,m.y,base+H/2,(l1,H,l2),u,col=wall,mat=CONCRETE,solid=True)
+                u=((r[1][0]-r[0][0])/l1,(r[1][1]-r[0][1])/l1);low=min(s.high(*p) for p in r[:4])-.4;s.part('Rail buildings',nm or 'Building',m.x,m.y,(low+base+H)/2,(l1,base+H-low,l2),u,col=wall,mat=CONCRETE,solid=True)
                 if hub and H<9.5 and area<500: s.part('Rail buildings','Tiled roof',m.x,m.y,base+H+.2,(l1+.8,.45,l2+.8),u,col=roof,mat=BRICK)
                 if hub and H>30:  # floors of a tower
                     for k in range(1,int(H//10)): s.part('Rail buildings','Window band',m.x,m.y,base+k*10,(l1+.15,4.5,l2+.15),u,col=(96,122,138),mat=GLASS)
@@ -433,7 +511,10 @@ class Builder:
     def data(s):
         X=lambda x,y,h:(round((x-s.cx)*SPM,2),round(h*SPM,2),round(-(y-s.cy)*SPM,2));mods={}
         q=lambda t:json.dumps(t,ensure_ascii=False)
-        for k,p in s.P.items(): mods['Track_'+k]='return {'+','.join('%g,%g,%g'%X(x,y,s.bed(x,y)+RAIL) for x,y in p.c)+'}\n'
+        bends=[s.E.on(d) for d,h0,h1,h2 in zip(s.rows[1:],s.rowh,s.rowh[1:],s.rowh[2:]) if abs(h0-2*h1+h2)>.01]+[s.E.on(d) for f in s.flat for d in f[:2]]
+        for k,p in s.P.items():
+            at=sorted(p.d+[p.line.project(Point(q)) for q in bends]);at=[d for i,d in enumerate(at) if i==0 or d-at[i-1]>.5]
+            mods['Track_'+k]='return {'+','.join('%g,%g,%g'%X(x,y,s.bed(x,y)+RAIL) for x,y,_ in map(p.at,at))+'}\n'
         lines=[]
         for k,p in s.P.items():
             stops=[]
@@ -455,7 +536,7 @@ class Builder:
         assert max(map(len,mods.values()))<190000
         return main,mods
     def build(s):
-        s.stations();s.tracks();s.roads();s.bridges();s.water();s.wires()
+        s.tracks();s.roads();s.bridges();s.water();s.wires()
         for st in s.R['stations']: s.build_station(st)
         s.buildings();s.fences();return s
 
@@ -473,21 +554,22 @@ def script(b,cls,name,src,kids=''): return b.item(cls,f'<string name="Name">{nam
 def pack(b):
     """Folders for Workspace, and the RailData module, as file text."""
     main,mods=b.data();return ''.join(b.item('Folder',f'<string name="Name">{escape(k)}</string>',''.join(v)) for k,v in b.f.items()),script(b,'ModuleScript','RailData',main,''.join(script(b,'ModuleScript',k,v) for k,v in mods.items()))
-def ground(b,have=lambda x,z:False):
-    # flat ground under the line, in the same 1024-stud squares as the road map
-    z=b.E.line.simplify(5).buffer(420,quad_segs=2);g=shapely.transform(z,lambda q:(q-[b.cx,b.cy])*[SPM,-SPM]);shapely.prepare(g);T=1024;x0,z0,x1,z1=g.bounds;o=[]
-    for i in range(math.floor(x0/T),math.ceil(x1/T)):
-        for j in range(math.floor(z0/T),math.ceil(z1/T)):
-            if g.intersects(shapely.box(i*T,j*T,i*T+T,j*T+T)) and not have(i,j): b.part('Ground','Ground',(i+.5)*T/SPM+b.cx,-(j+.5)*T/SPM+b.cy,-10/SPM,(T/SPM,20/SPM,T/SPM),col=(118,140,98),solid=True)
-    return ''.join(b.f.pop('Ground'))
+def ground(b):
+    for a,ha,l0,h0,d,hb,l1,h1 in b.strip:
+        lo,hi=min(l0,l1) if abs(l0-l1)<9 else max(l0,l1),max(h0,h1) if abs(h0-h1)<9 else min(h0,h1);t=(lo+hi)/2;b.beam('Rail ground','Ground',(*b.E.on(a,t),ha-1),(*b.E.on(d,t),hb-1),hi-lo+.2,2,col=(118,140,98),solid=True,extend=.3)
+    for t,h in zip(b.land.co[b.drawn],b.land.h[b.drawn]):
+        r=[((x-b.cx)*SPM,z*SPM,-(y-b.cy)*SPM) for (x,y),z in zip(t,h)]
+        for c,m,z in hills.wedges(*r,4):
+            m=np.asarray(m);R=''.join(f'<R{i}{j}>{m[i][j]:.5g}</R{i}{j}>' for i in range(3) for j in range(3))
+            b.f.setdefault('Rail ground',[]).append(b.item('WedgePart',f'<string name="Name">Ground</string><CoordinateFrame name="CFrame"><X>{c[0]:.2f}</X><Y>{c[1]:.3f}</Y><Z>{c[2]:.2f}</Z>{R}</CoordinateFrame><Vector3 name="size"><X>{z[0]:.2f}</X><Y>{z[1]:.2f}</Y><Z>{z[2]:.2f}</Z></Vector3><Color3uint8 name="Color3uint8">{0xFF768C62}</Color3uint8><bool name="Anchored">true</bool><bool name="CanTouch">false</bool><bool name="CastShadow">false</bool><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token>'))
 if __name__=='__main__':
     A=argparse.ArgumentParser();A.add_argument('--out',required=True);a=A.parse_args()
-    b=Builder(8500,-2500).build();cnt={k:len(v) for k,v in b.f.items()};g=ground(b);w,d=pack(b);rd=lambda n:open(f'{HERE}/../../src/{n}',encoding='utf-8').read()
-    st=b.R['stations'][0];cs=st['pl'][-1];x,y=b.E.on(cs[4][0],(cs[4][1]+cs[4][2])/2);b.f={}
-    b.part('S','Start',x,y,PLAT+.15,(3,.3,3),col=(66,133,244),solid=True);sp=b.f['S'][0].replace('class="Part"','class="SpawnLocation"').replace('</Properties>','<bool name="Neutral">true</bool><int name="Duration">0</int></Properties>',1)
+    b=Builder(8500,-2500).build();ground(b);cnt={k:len(v) for k,v in b.f.items()};w,d=pack(b);rd=lambda n:open(f'{HERE}/../../src/{n}',encoding='utf-8').read()
+    st=b.R['stations'][0];cs=st['pl'][-1];x,y=b.E.on(cs[4][0],(cs[4][1]+cs[4][2])/2);s_h=b.bed(x,y);b.f={}
+    b.part('S','Start',x,y,s_h+PLAT+.15,(3,.3,3),col=(66,133,244),solid=True);sp=b.f['S'][0].replace('class="Part"','class="SpawnLocation"').replace('</Properties>','<bool name="Neutral">true</bool><int name="Duration">0</int></Properties>',1)
     P=lambda n,*k:f'<string name="Name">{n}</string>'+''.join(k)
-    xml='<roblox version="4">'+b.item('Workspace',P('Workspace','<bool name="StreamingEnabled">true</bool><float name="FallenPartsDestroyHeight">-200</float>'),b.item('Model',P('Ground','<token name="ModelStreamingMode">2</token>'),g)+w+sp)\
+    xml='<roblox version="4">'+b.item('Workspace',P('Workspace','<bool name="StreamingEnabled">true</bool><float name="FallenPartsDestroyHeight">-200</float>'),w+sp)\
      +b.item('Lighting',P('Lighting','<string name="TimeOfDay">07:00:00</string><float name="Brightness">2</float>'))+b.item('ReplicatedStorage',P('ReplicatedStorage'),d)\
      +b.item('ServerScriptService',P('ServerScriptService'),script(b,'Script','RailServer',rd('server/RailServer.server.lua')))\
      +b.item('StarterPlayer',P('StarterPlayer'),b.item('StarterPlayerScripts',P('StarterPlayerScripts'),script(b,'LocalScript','Trains',rd('client/Trains.client.lua'))))+'</roblox>'
-    open(a.out,'w',encoding='utf-8',newline='\n').write(xml);print('parts',sum(cnt.values()),cnt,'ground',g.count('<Item'),'crossings',len(b.cross),'buildings',b.count,f'{len(xml)/1e6:.1f} MB')
+    open(a.out,'w',encoding='utf-8',newline='\n').write(xml);print('parts',sum(cnt.values()),cnt,'crossings',len(b.cross),'buildings',b.count,f'{len(xml)/1e6:.1f} MB')

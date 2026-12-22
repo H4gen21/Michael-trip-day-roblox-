@@ -10,14 +10,14 @@ P=[];src={};refs=set();n=0
 for _,i in ET.iterparse(f,tag='Item',huge_tree=True):
     n+=1;refs.add(i.get('referent'));p={c.get('name'):c for c in i.find('Properties')}
     if i.get('class').endswith('Script'): src[p['Name'].text]=p['Source'].text or ''
-    if i.get('class') in('Part','SpawnLocation') and p['CanCollide'].text=='true':
-        cf=[float(c.text) for c in p['CFrame']];P.append((p['Name'].text,cf[:3],np.array(cf[3:]).reshape(3,3),[float(c.text) for c in p['size']]))
+    if i.get('class') in('Part','SpawnLocation','WedgePart') and ('CanCollide' not in p or p['CanCollide'].text=='true'):
+        cf=[float(c.text) for c in p['CFrame']];P.append((p['Name'].text,cf[:3],np.array(cf[3:]).reshape(3,3),[float(c.text) for c in p['size']],i.get('class')=='WedgePart'))
 say(n==len(refs),n,'items, no repeated ids')
-say(all(abs(np.linalg.det(r)-1)<2e-3 and max(s)<=2048 for _,_,r,s in P),len(P),'solid parts have valid shapes')
+odd=[(q[0],q[3]) for q in P if abs(np.linalg.det(q[2])-1)>2e-3 or max(q[3])>2048];say(not odd,len(P),'solid parts have valid shapes',odd[:4])
 # outline from above, and lowest and highest point
 SH=[];LO=[];HI=[]
-for nm,c,r,s in P:
-    k=np.array([[a,b,d] for a in(-.5,.5) for b in(-.5,.5) for d in(-.5,.5)])*s@r.T+c;SH.append(shapely.convex_hull(shapely.MultiPoint(k[:,[0,2]])));LO.append(k[:,1].min());HI.append(k[:,1].max())
+for nm,c,r,s,wedge in P:
+    k=np.array([[a,b,d] for a in(-.5,.5) for b in(-.5,.5) for d in(-.5,.5) if not wedge or b<0 or d>0])*s@r.T+c;SH.append(shapely.convex_hull(shapely.MultiPoint(k[:,[0,2]])));LO.append(k[:,1].min());HI.append(k[:,1].max())
 import lupa.lua54 as lupa
 L=lupa.LuaRuntime();L.execute(r'''
 math.clamp=function(x,a,b) return math.max(a,math.min(b,x)) end
@@ -64,6 +64,11 @@ assert(load(code,"trains"))()
 function frame(dt) NOW=NOW+dt;workspace.CurrentCamera.CFrame=HRP.CFrame*CFrame.new(0,3,0);S.RunService.PreSimulation:fire(dt) end
 function place(x,y,z) HRP.CFrame=CFrame.new(x,y,z) end''')
 A=G.API;R=G.RAIL;tree=STRtree(SH);FLOOR=R.PlatformHeight;names=[s.name for s in R.Stations.values()]
+def levels(j,x,z):
+    # lowest and highest height of a part at one spot
+    _,c,r,s,_=P[j];k=int(np.argmax(abs(r[1])));up=r[:,k]
+    if abs(up[1])<.5: return LO[j],HI[j]
+    y=c[1]+((c[0]-x)*up[0]+(c[2]-z)*up[2])/up[1];return max(LO[j],y-s[k]/2/abs(up[1])),min(HI[j],y+s[k]/2/abs(up[1]))
 if 'fit' in what:
     # the train's outline swept along every track must not touch anything solid, and platforms must be at its doors
     for k,l in A.lines.items():
@@ -73,7 +78,9 @@ if 'fit' in what:
             if seg is None or seg.length<1: continue
             z=seg.buffer(1.45*M,cap_style='flat');y=mean(i*200+100)
             for j in tree.query(z,predicate='intersects'):
-                if LO[j]<y+4.6*M and HI[j]>y+.15*M: hits[P[j][0]]+=1;where.append((P[j][0],min((round(math.dist((P[j][1][0],P[j][1][2]),(q.x,q.z))/M),q.name) for q in R.Stations.values()),round(SH[j].intersection(z).area/M/M,1)))
+                if LO[j]>y+8*M or HI[j]<y-8*M: continue
+                q_=SH[j].intersection(z).representative_point();yy=mean(line.project(q_));lo,hi=levels(j,q_.x,q_.y)
+                if lo<yy+4.6*M and hi>yy+.1*M: hits[P[j][0]]+=1;where.append((P[j][0],round(float(hi-yy)/M,2),min((round(math.dist((P[j][1][0],P[j][1][2]),(q.x,q.z))/M),q.name) for q in R.Stations.values()),round(SH[j].intersection(z).area/M/M,1)))
         say(not hits,k,f'{line.length/M/1000:.2f} km, trip {l.total/60:.0f} min, solid things in the way:',dict(hits),where[:8])
         for st in l.stops.values():
             bad=[]

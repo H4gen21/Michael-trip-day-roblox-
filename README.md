@@ -7,7 +7,7 @@ A Roblox game about riding a motorbike from Gading Serpong to BINUS Anggrek befo
 | Path | What it is |
 | --- | --- |
 | `src/server/` | Script that gives each player a motorbike |
-| `src/client/` | Bike controls and on-screen display (`BikeClient`), traffic and traffic lights (`Traffic`) |
+| `src/client/` | Bike controls and on-screen display (`BikeClient`), traffic and traffic lights (`Traffic`), commuter trains (`Trains`) |
 | `places/` | Ready-made maps to open in Roblox Studio |
 | `map/route.json` | The whole route, in five sections |
 | `map/builder/` | Python code and map data that generate the maps |
@@ -64,6 +64,17 @@ Building over a place file replaces it, including anything added by hand in Stud
 `--length-scale 0.25` shortens distances to a quarter; the default is real length. The Jalan Basoka Raya shortcut is only in the full route. The full route keeps side streets and buildings to a narrower strip so it stays light. To check it faster, give `check.py` a part of the route, such as `check.py FILE PNG 1 5 9.5` for kilometres 5 to 9.5.
 
 The scripts in `map/builder/sources/` made the route and data files. They are kept for reference, use scratch folders under `/tmp`, and need extra packages (`pyproj`, `rasterio`).
+
+## Commuter line
+
+`places/commuter-line.rbxlx` is the KRL line from Stasiun Jatake to Stasiun Tanah Abang on its own, at real length. Press Play, walk to a platform and step into a train. **Bring the next train** and **Skip to** save waiting, and **Stations** takes you to any station.
+
+```powershell
+py map/builder/rail.py --out places/commuter-line.rbxlx
+py map/builder/check_rail.py places/commuter-line.rbxlx
+```
+
+`rail.py` lays the line, `rail_stations.py` holds the layout of each station, and `Trains.client.lua` runs the timetable. Timetable, train length and platform height are at the top of `rail.py`. The check rides the line, measures the space around the tracks and walks from the street to every platform.
 
 ## Credits
 
