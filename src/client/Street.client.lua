@@ -179,6 +179,15 @@ function draw.K(cf, a)
 	for k = 0, 1 do part("Block", off(c, 0, 0.122, -long / 4 + k * long / 2), 0.24, 0.28, long / 4, rgb(34, 34, 36), CONCRETE) end
 end
 
+-- upright banner on a pole
+local FLAGS = { rgb(232, 112, 160), rgb(240, 240, 236), rgb(58, 120, 190) }
+function draw.F(cf, a)
+	local seed = tonumber(a[1])
+	part("Cylinder", off(cf, 0, 2.9, 0) * UP, 5.8, 0.1, 0.1, STEEL)
+	part("Block", off(cf, 0.55, 3.7, 0), 1, 3.8, 0.05, pick(FLAGS, seed), SMOOTH)
+	part("Block", off(cf, 0.55, 4.6, 0), 0.7, 0.7, 0.09, pick(FLAGS, seed + 1), SMOOTH)
+end
+
 -- food cart with a tarpaulin
 function draw.G(cf, a)
 	local seed = tonumber(a[1])

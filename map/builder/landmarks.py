@@ -3,7 +3,7 @@ Positions and outlines come from the open map data; shapes and colours follow op
 or are marked as a guess in the list at the bottom. Names are plain text signs, no logos are copied."""
 import json,math,os,re
 import shapely
-from shapely.geometry import Point,Polygon
+from shapely.geometry import LineString,Point,Polygon
 from shapely.ops import nearest_points
 SPM=1/.28
 SMOOTH,CONC,BRICK,GLASSM,GRASS,MARBLE,METAL=272,816,848,1568,1280,784,1088
@@ -279,6 +279,73 @@ BUILDINGS=[('SUMMARECON MALL SERPONG',99,-71,WHITE,None,(200,30,36),mall_sms),('
 BOARDS=[('SUMMARECON MALL SERPONG',14,62,0,WHITE,(176,28,36)),('BINUS UNIVERSITY',17172,4215,22,WHITE,(0,96,170)),('BINUS UNIVERSITY',2478,1800,25,WHITE,(0,96,170)),('Mall @ Alam Sutera',2700,1930,0,WHITE,(150,40,36)),('RS EMC ALAM SUTERA',2570,-492,20,WHITE,(0,120,110)),('LIVING WORLD',2800,-380,10,WHITE,(24,92,168)),
  ('TRANSMART GRAHA RAYA',5325,-46,25,WHITE,RED),('QBIG BSD CITY',1130,-4860,0,WHITE,(230,110,20)),('NATIONAL HIGH',15103,2516,15,WHITE,(20,60,120))]
 ALSO={'SUMMARECON MALL SERPONG':((14,55),mall_sms_entrance)}  # a second spot from which the name must be readable: here the start of the ride
+# footbridges as the street photos show them: position, billboard, side panels, handrail. Billboards carry no real advert.
+BRIDGES=[(1438,1218,(214,212,206),(120,120,116),(150,152,154)),(1547,1051,(236,138,178),(60,130,130),(44,58,96)),(1680,771,(238,240,242),(226,228,230),(44,58,96)),(2006,348,(244,244,242),(96,160,72),(44,58,96)),
+ (2200,-57,(250,212,40),(54,62,90),(44,58,96)),(2385,-447,(246,206,60),(104,176,66),(44,58,96)),(1149,1580,(150,196,232),(236,236,236),(58,56,92)),(15092,2546,None,(222,224,222),(222,224,222))]
+def bridge_style(fb): return min(BRIDGES,key=lambda b:math.dist(b[:2],fb[len(fb)//2]))
+def rail_colour(fb): return bridge_style(fb)[4]
+def footbridge(w,l,fb,at,clear):
+    _,_,board,side,rail=bridge_style(fb);mx,my=at;r=min(w.rides,key=lambda q:q.distance(Point(mx,my)));s=r.project(Point(mx,my));a,b=r.interpolate(max(s-4,0)),r.interpolate(s+4)
+    (x0,y0),(x1,y1)=l.coords[0],l.coords[-1];nx,ny=-(y1-y0),x1-x0
+    if nx*(b.x-a.x)+ny*(b.y-a.y)>0: nx,ny=-nx,-ny
+    k=Kit(w,mx,my,nx,ny);k.base=(mx,my);e=sorted((q[0]-mx)*k.t[0]+(q[1]-my)*k.t[1] for q in((x0,y0),(x1,y1)));lo,hi=e[0]-3.4,e[1]+3.4;m,L=(lo+hi)/2,hi-lo
+    if board:
+        W_=min(L*.62,17);k.box('Billboard',m,6.7,1.45,W_,4.7,.5,board,SMOOTH,False);k.box('Billboard frame',m,11.4,1.45,W_+.3,.25,.7,(70,72,76),SMOOTH,False)
+        for sd in(-1,1): k.box('Bridge panel',m+sd*(L+W_)/4,6.5,1.35,(L-W_)/2,2.3,.25,side,SMOOTH,False)
+        ink=(38,40,46);k.sign(m,9,1.75,W_*.7,2.2,'RUANG IKLAN',ink);k.turned(180,0,0).sign(-m,9,-1.15,W_*.7,2.2,'RUANG IKLAN',ink)
+    else:
+        k.box('Bridge roof',m,8.9,0,L+1,.25,3.2,(236,236,232),SMOOTH,False)
+        for i in range(4): k.box('Bridge roof post',lo+.5+(L-1)*i/3,6,1.1,.18,2.9,.18,rail,SMOOTH,False)
+    # stairs at both ends, along the road
+    solid=[g for g,p in w.boxes if g.distance(Point(mx,my))<L]
+    for q in(lo,hi):
+        for sd in(1,-1):
+            f=Kit(w,*k.at(q,0),*k.t);f.base=(mx,my);site=Polygon([f.at(u,v) for u,v in((sd*1.3,-1),(sd*10.4,-1),(sd*10.4,1),(sd*1.3,1))])
+            if clear.intersects(site) or w.paved.intersects(site) or any(g.intersects(site) for g in solid): continue
+            f.box('Bridge stairs',sd*5.8,2.6,0,10.6,.4,1.9,(150,152,156),CONC,False,-sd*32);f.box('Bridge stairs rail',sd*5.8,3.5,.95,10.6,.9,.1,rail,SMOOTH,False,-sd*32);w.keepout.append(site.buffer(1));break
+    free=[v*.5 for v in range(int(lo*2)+8,int(hi*2)-7) if not clear.intersects(Point(k.at(v*.5,0)).buffer(.75))]
+    if free: k.box('Bridge pillar',min(free,key=lambda v:abs(v-m)),0,0,1,5.6,1.1,(168,168,164),CONC)
+    for u in(lo+2,m,hi-2): w.view(*k.at(u,0),(110,80,50,20))
+def spans(w,x,y,far=34):
+    """Where the road runs at this spot, seen by the rider: a kit on the ride, and the free strips to the left, in the middle and to the right."""
+    r=min(w.rides,key=lambda q:q.distance(Point(x,y)));s=r.project(Point(x,y));a,b,p=r.interpolate(max(s-6,0)),r.interpolate(s+6),r.interpolate(s);k=Kit(w,p.x,p.y,a.x-b.x,a.y-b.y)
+    free=[o for o in[i*.5 for i in range(-far*2,far*2+1)] if not w.roadway.intersects(Point(k.at(o,0)).buffer(.6))];left=max(o for o in free if o<0);mid=min(o for o in free if o>1);end=mid
+    while end+.5 in free: end+=.5
+    return k,left,mid,end,min((o for o in free if o>end+4),default=end)
+def paramount_gate(w,x,y):
+    # the white gate with two arches and a golden dome over Boulevard Gading Serpong
+    k,l,m0,m1,rr=spans(w,x,y);WALL,GOLD,NIGHT=(238,234,222),(206,160,40),(70,80,96);l-=.3;print('paramount gate',l,m0,m1,rr)
+    if rr==m1: rr=m1+(m0-l)
+    top=max(m0-l,rr-m1)/2+3.2
+    for a,b,n in((l-3.4,l,'Gate pier'),(m0,max(m1,m0+1.6),'Gate pier'),(rr,rr+3.4,'Gate pier')): k.box(n,(a+b)/2,0,0,b-a,top+.4,4,WALL,CONC)
+    for a,b in((l,m0),(m1,rr)): k.arch('Gate arch',(a+b)/2,top-(b-a)/2-2.4,0,b-a,3.8,2.3,WALL,CONC,9)
+    c=(l+rr)/2;W_=rr-l+6.8;k.box('Gate wall',c,top,0,W_,3.6,4,WALL,CONC);k.box('Gate cornice',c,top+3.6,0,W_+.8,.5,4.8,WHITE,CONC,False)
+    for i in range(8): k.box('Gate window',c+(i-3.5)*W_/8.6,top+1,2.02,1.1,1.6,.1,NIGHT,SMOOTH,False)
+    for i in(-3,-2,2,3): k.ball('Gate ball',c+i*W_/7,top+4.6,0,1.1,GOLD)
+    k.pillar('Gate drum',c,top+4.1,0,2,7,WALL,CONC,False);k.ball('Gate dome',c,top+6,0,7,GOLD);k.pillar('Gate spire',c,top+9,0,4,.3,GOLD,SMOOTH,False)
+    wings=[(g,p) for g,p in w.boxes if g.distance(LineString([k.at(l-22,0),k.at(rr+22,0)]))<3]  # the open data has the wings of the gate
+    for g,p in wings: w.colour[(p[0],p[1])]=(WALL,CONC,None)
+    print('gate wings',len(wings))
+    for sd,e in((-1,l-3.4),(1,rr+3.4)):
+        n=next((n for n in(18,12,6) if not w.paved.intersects(Polygon([k.at(e+sd*u,v) for u,v in((.6,-1.6),(n,-1.6),(n,1.6),(.6,1.6))])) and not any(g.distance(Point(k.at(e+sd*n/2,0)))<n/2 for g,_ in wings)),0)
+        if n:
+            k.box('Gate wing',e+sd*n/2,0,0,n,7,3.2,WALL,CONC);k.box('Gate wing top',e+sd*n/2,7,0,n+.4,.4,3.8,WHITE,CONC,False)
+            for i in range(n//6):
+                for u,h in((.4,3),(4.4,1.6)): k.box('Gate window',e+sd*(3+i*6),u,1.62,2.6,h,.1,NIGHT,SMOOTH,False)
+    k.sign(c,top-.5,2.4,min(9,W_*.3),1.5,'PARAMOUNT LAND',(30,50,110));k.sign(c,top+1.6,2.4,7,2.2,'IL LAGO',(132,88,10))
+    r=min(w.rides,key=lambda q:q.distance(Point(x,y)));s=r.project(Point(x,y));w.keepout.append(LineString([k.at(l-22,0),k.at(rr+22,0)]).buffer(4));w.views.append(shapely.ops.substring(r,max(s-120,0),s).buffer(9))
+def gantry(w,x,y):
+    k,l,m0,m1,rr=spans(w,x,y);rr=rr if rr>m1 else m1
+    for u in(6.6,8): k.box('Gantry beam',(l+rr)/2,u,0,rr-l+1,.25,.9,(214,216,216),METAL,False)
+    for o in(l-.2,rr+.2): k.box('Gantry post',o,0,0,.45,8.2,.6,(200,202,204),METAL)
+def market_fence(w,x,y,length=110):
+    # the red, yellow and green railing on the median at Pasar Palmerah
+    r=min(w.rides,key=lambda q:q.distance(Point(x,y)));s=r.project(Point(x,y));C=[(204,40,40),(236,184,40),(40,140,70)]
+    for i in range(length//8):
+        a,b=r.interpolate(s+i*8),r.interpolate(s+i*8+8);p=r.interpolate(s+i*8+4);k=Kit(w,p.x,p.y,(b.y-a.y),-(b.x-a.x))  # faces across the road
+        o=next((v*.25 for sg in(1,) for v in range(6,60) if not w.roadway.intersects(Point(k.at(0,v*.25)).buffer(.05))),None)
+        if o is not None and o<8:
+            for j in(-1,1): k.box('Market fence',j*2,.95,o,3.7,1.1,.15,C[(i*2+(j>0))%3],METAL,False)
 def build(w,places,roofs,landmarks,shape,roadway,wanted):
     w.shape,w.roadway,w.wanted=shape,roadway,wanted
     for l in landmarks:
@@ -291,6 +358,11 @@ def build(w,places,roofs,landmarks,shape,roadway,wanted):
     for name,x,y,wall,glass,ink,extra in BUILDINGS:
         x,y=wanted(x,y)
         if w.near(x,y,200): dress(w,x,y,name,wall,glass,ink,extra=extra,back=WHITE if 'BINUS' in name else 'none',end=glass==(54,104,150))
+    for x,y,near,f in((-496,-1955,25,paramount_gate),(2625,1800,25,gantry),(18590,3599,25,market_fence)):
+        x,y=wanted(x,y)
+        if w.near(x,y,near): f(w,x,y)
+    if w.near(*wanted(4312,-33),15):
+        x,y=w.spot(*wanted(4320,-44),6);k=Kit(w,x,y,-1,.35);k.box('Letter hedge',0,0,0,13,1,1.2,(66,100,48),GRASS);k.sign(0,1.9,.2,12,1.7,'GRAHA RAYA',WHITE);w.keepout.append(Point(x,y).buffer(8))
     for name,x,y,back_by,ink,col in BOARDS:
         left='MALL' not in name.upper() and x<17000;x,y=wanted(x,y)
         if w.near(x,y,60): w.board(x,y,name,ink,col,back_by,left=left)

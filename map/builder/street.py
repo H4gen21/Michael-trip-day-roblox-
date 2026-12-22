@@ -7,11 +7,12 @@ import numpy as np,shapely
 from shapely.geometry import LineString,Point
 from shapely.strtree import STRtree
 SPM=1/.28;CELL=250
-# per stretch: up to which km, tree at the side and its spacing in metres, tree on the median, lamp posts, power poles, striped kerb, stalls
-S_=lambda to,tree=None,every=0,mid=None,mevery=0,lamp=0,pole=0,kerb=False,stall=0,shop=.45:dict(to=to,tree=tree,every=every,mid=mid,mevery=mevery,lamp=lamp,pole=pole,kerb=kerb,stall=stall,shop=shop)
-LOOK={'main':[S_(1.9,'T',15,'T',14,40),S_(3.9,'T',26,'T',22,40),S_(6.2,'T',30,'T',30,40,40),S_(9.3,'P',10,'P',11,36),S_(10.5,'T',20,'T',16,36),
-  S_(13.2,'T',24,'T',12,40,shop=.8),S_(15.3,'T',55,None,0,0,34,stall=70,shop=.8),S_(23.4,'T',70,None,0,0,30,True,60,.85),S_(99,'T',30,'T',30,0,36,True,90,.8)],
- 'cisauk':[S_(4.6,'T',15,'T',15,36),S_(5.2,'P',11,'P',11,36),S_(10.6,'T',16,'T',18,36),S_(99,'T',35,None,0,0,32,stall=60,shop=.8)],
+# per stretch: up to which km, tree at the side and its spacing in metres, tree on the median, lamp posts, power poles, striped kerb, stalls, share of shops, upright banners
+S_=lambda to,tree=None,every=0,mid=None,mevery=0,lamp=0,pole=0,kerb=False,stall=0,shop=.45,flag=0:dict(flag=flag,to=to,tree=tree,every=every,mid=mid,mevery=mevery,lamp=lamp,pole=pole,kerb=kerb,stall=stall,shop=shop)
+LOOK={'main':[S_(.3,'T',15,'T',14,40),S_(1.35,'P',12,'P',12,36,flag=22),S_(1.95,'T',22,'T',14,40,flag=30),S_(2.8,'T',13,'P',12,40),S_(3.9,'T',26,'T',22,40),S_(6.2,'T',30,'T',30,40,40),S_(8.55,'T',13,'T',14,36),
+  S_(10.35,'T',60,None,0,0,32,stall=60,shop=.8),S_(12.4,'T',14,'T',12,40,shop=.8),S_(15.3,'T',55,None,0,0,34,stall=70,shop=.8),S_(20.3,'T',70,None,0,0,30,True,60,.85),S_(21.65,'T',14,'T',13,36,shop=.8),
+  S_(22.95,'T',60,None,0,0,32,True,60,.85),S_(24.5,'T',14,None,0,0,36,True,120,.8),S_(99,'T',30,'T',30,0,36,True,90,.8)],
+ 'cisauk':[S_(1.2,'T',15,'T',15,36),S_(2,'T',24,None,0,30),S_(2.78,'T',16,'P',12,36),S_(3.35,'T',14,'T',15,36,flag=18),S_(4.55,'T',14,'T',14,36),S_(5.2,'T',12,'P',14,36,flag=30),S_(10.6,'T',16,'T',16,36),S_(99,'T',35,None,0,0,32,stall=60,shop=.8)],
  'palmerah':[S_(99,'T',17,'T',24,0,34,True,60,.85)],'alsut':[S_(99,'T',13,'T',14,40)],'alsut2':[S_(99,'T',16,'T',18,40)],'shortcut':[S_(99,'T',70,None,0,0,34,shop=.6)]}
 BRAND=[('indomaret',(0,84,166),(255,221,0)),('alfamart',(206,17,38),(255,240,240)),('alfamidi',(206,17,38),(255,221,0)),('kfc',(196,18,48),(255,255,255)),("mcdonald",(190,20,25),(255,199,44)),
  ('bca',(0,94,170),(255,255,255)),('mandiri',(0,48,107),(255,184,28)),('bri',(0,82,156),(255,255,255)),('bni',(0,106,113),(255,130,60)),('honda',(200,16,46),(255,255,255)),('ahass',(200,16,46),(255,255,255)),
@@ -72,7 +73,7 @@ def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid
                 p=g.interpolate(i);q=g.interpolate(min(i+1,g.length));L=p.distance(q) or 1;ux,uy=(q.x-p.x)/L,(q.y-p.y)/L
                 if i%10==0 or i==0: st=look(p)
                 if not st: continue
-                for k in('every','lamp','pole','stall'): last[k]=last.get(k,0)+1
+                for k in('every','lamp','pole','stall','flag'): last[k]=last.get(k,0)+1
                 for sd in((1,-1) if two else (1,)):
                     at=lambda o:(p.x-uy*sd*(w/2+o),p.y+ux*sd*(w/2+o));face=turn(uy*sd,-ux*sd)
                     if st['every'] and last['every']>=st['every']*rnd.uniform(.8,1.2):
@@ -95,6 +96,9 @@ def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid
                             if pole and math.dist(pole[:2],(x,y))<st['pole']*2.2 and not open_.intersects(LineString([pole[:2],(x,y)])): S.put(True,'U',x,y,h,pole[0]*SPM,pole[2]*SPM,-pole[1]*SPM,face)
                             else: S.put(True,'U',x,y,h,0,0,0,face)
                             pole=(x,y,h)
+                    if st['flag'] and last['flag']>=st['flag'] and sd==1:
+                        x,y=at(1.9)
+                        if free(x,y,.5) and not open_.intersects(Point(x,y).buffer(2)) and not clash(x,y,2): stand(x,y);S.put(False,'F',x,y,H(x,y),turn(-ux,-uy),rnd.randint(1,3));last['flag']=0
                     if st['stall'] and last['stall']>=st['stall']*rnd.uniform(.7,1.3):
                         x,y=at(3.3)
                         if free(x,y,1) and not clash(x,y,3) and not hidden(x,y,'T'): stand(x,y);S.put(False,'G',x,y,H(x,y),face,rnd.randint(1,99));last['stall']=0
@@ -102,12 +106,13 @@ def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid
     for m in getattr(divider,'geoms',[divider]) if not divider.is_empty else []:
         st=look(m.interpolate(.5,normalized=True));t=l_=0
         if not st: continue
-        n=int(m.length)
+        n=int(m.length);f_=0
         for i in range(2,n-1):
-            p=m.interpolate(i);t+=1;l_+=1
+            p=m.interpolate(i);t+=1;l_+=1;f_+=1
             if avoid.intersects(p) or keepout.intersects(p) or open_.intersects(p.buffer(4)): continue
             q=m.interpolate(i+1)
             if st['mid'] and t>=st['mevery'] and n>12 and not clash(p.x,p.y,4) and not hidden(p.x,p.y,'T'): t=0;stand(p.x,p.y);S.put(True,st['mid'],p.x,p.y,H(p.x,p.y),rnd.uniform(.75,1.05),rnd.randint(1,99))
+            elif st['flag'] and f_>=st['flag'] and not clash(p.x,p.y,2): f_=0;S.put(False,'F',p.x,p.y,H(p.x,p.y),turn(p.x-q.x,p.y-q.y),rnd.randint(1,3))
             elif st['lamp'] and l_>=st['lamp'] and not clash(p.x,p.y,2): l_=0;S.put(True,'L',p.x,p.y,H(p.x,p.y),turn(-(q.y-p.y),q.x-p.x),2)
         if st['mid'] and n>8:  # a low hedge along the middle
             for i in range(1,n-6,6):

@@ -668,7 +668,7 @@ for fb in X_['footbridges']:
     AT=(mid_(l).x,mid_(l).y)
     c=[(c[0][0]-ux*3.5,c[0][1]-uy*3.5),(c[1][0]+ux*3.5,c[1][1]+uy*3.5)];overs+=1
     box('Overhead','Footbridge',*c,2.4,5.6,.4,(176,178,180),816,True)
-    for sd in(-1.15,1.15): box('Overhead','Footbridge rail',(c[0][0]-uy*sd,c[0][1]+ux*sd),(c[1][0]-uy*sd,c[1][1]+ux*sd),.1,6.4,1.2,(66,120,170),272,False)
+    for sd in(-1.15,1.15): box('Overhead','Footbridge rail',(c[0][0]-uy*sd,c[0][1]+ux*sd),(c[1][0]-uy*sd,c[1][1]+ux*sd),.1,6.4,1.2,landmarks.rail_colour(fb),272,False)
     for e in c:
         if not clear.intersects(Point(e).buffer(.4)): folders['Overhead'].append(part('Footbridge post',e[0]*SPM,2.7*SPM,-e[1]*SPM,.6*SPM,5.4*SPM,.6*SPM,I3,(150,152,156),816,True))
 for ov in X_['overpasses']:
@@ -696,6 +696,9 @@ def footprint(x,y):  # the blocks of the real building around this spot
     return g and [p for p in placed if owner.get(p[:2])==g[1]]
 MARK=landmarks.World(STREET,street.turn,high,paved,placed,allr,lines_[:1]+[r['rl'] for r in rides])
 landmarks.build(MARK,json.load(open(HERE+'/data/places.json',encoding='utf-8')),roofs,[{**l,'x':wanted(*l['at'])[0],'y':wanted(*l['at'])[1]} for l in R.get('landmarks',[])],footprint,clear,wanted)
+for fb in X_['footbridges']:
+    l=LineString([mv(p) for p in fb])
+    if all_rl.distance(l)<1: landmarks.footbridge(MARK,l,fb,(mid_(l).x,mid_(l).y),clear)
 landmarks.name_buildings(MARK,[(nm,g,[p for p in placed if owner.get(p[:2])==i],c) for nm,g,i,c in named])
 for i in mosques: landmarks.mosque(MARK,[p for p in placed if owner.get(p[:2])==i])
 folders['Landmarks']=MARK.parts;keepout=MARK.keepout+([STOP['ground'].buffer(1.5)] if STOP else []);print('landmarks',len(MARK.parts),'parts',MARK.notes)
