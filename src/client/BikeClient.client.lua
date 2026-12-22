@@ -25,9 +25,9 @@ for i = 2, #points do
 end
 local total = along[#points]
 
--- Closest spot on a line of points: distance along it, sideways distance, segment, x, z
+-- Closest spot on a line of points: distance along it, sideways distance, segment, x, z, y
 local function closest(line, pos, from, to)
-	local best, bs, bi, bx, bz = math.huge, 0, 1, line[1].x, line[1].z
+	local best, bs, bi, bx, bz, by = math.huge, 0, 1, line[1].x, line[1].z, line[1].y
 	for i = from or 1, to or #line - 1 do
 		local a, b = line[i], line[i + 1]
 		local dx, dz = b.x - a.x, b.z - a.z
@@ -36,10 +36,10 @@ local function closest(line, pos, from, to)
 			local t = math.clamp(((pos.X - a.x) * dx + (pos.Z - a.z) * dz) / len2, 0, 1)
 			local x, z = a.x + dx * t, a.z + dz * t
 			local d = math.sqrt((pos.X - x) ^ 2 + (pos.Z - z) ^ 2)
-			if d < best then best, bs, bi, bx, bz = d, math.sqrt(len2) * t, i, x, z end
+			if d < best then best, bs, bi, bx, bz, by = d, math.sqrt(len2) * t, i, x, z, a.y + (b.y - a.y) * t end
 		end
 	end
-	return bs, best, bi, bx, bz
+	return bs, best, bi, bx, bz, by
 end
 
 -- Closest spot on the route. Looks near the last spot first, so a place where the
@@ -49,17 +49,17 @@ local function locate(pos)
 	local from, to = lastSegment, lastSegment
 	while from > 1 and along[lastSegment] - along[from] < 1200 do from = from - 1 end
 	while to < #points - 1 and along[to] - along[lastSegment] < 1200 do to = to + 1 end
-	local s, away, i, x, z = closest(points, pos, from, to)
-	if away > 150 then s, away, i, x, z = closest(points, pos) end
+	local s, away, i, x, z, y = closest(points, pos, from, to)
+	if away > 150 then s, away, i, x, z, y = closest(points, pos) end
 	lastSegment = i
-	return along[i] + s, away, i, x, z
+	return along[i] + s, away, i, x, z, y
 end
 
 -- The shortcut the bike is on, if that is closer than the route
 local function onShortcut(pos, away)
 	for _, line in ipairs(Route.Shortcuts or {}) do
-		local _, d, i, x, z = closest(line, pos)
-		if d < away - 5 then return line, i, x, z end
+		local _, d, i, x, z, y = closest(line, pos)
+		if d < away - 5 then return line, i, x, z, y end
 	end
 	return nil
 end
@@ -91,7 +91,7 @@ local skip = make("TextButton", UDim2.new(0.5, 0, 0, 104), UDim2.new(0, 250, 0, 
 skip.Visible = #sections > 1
 
 local seat, root, lv, ao
-local speed, yaw, lean = 0, 0, 0
+local speed, yaw, lean, pitch = 0, 0, 0, 0
 local startedAt, finishedIn
 local skipped = false
 
@@ -100,30 +100,30 @@ local function yawOf(cf)
 	return math.atan2(-look.X, -look.Z)
 end
 
-local function place(x, z, i, line)
+local function place(x, y, z, i, line)
 	line = line or points
 	local a, b = line[i], line[i + 1]
 	yaw = math.atan2(-(b.x - a.x), -(b.z - a.z))
-	speed, lean = 0, 0
+	speed, lean, pitch = 0, 0, 0
 	if not root or not root.Parent then
 		-- Off the bike, or it is gone: ask for a new one here.
-		event:FireServer("new bike", x, z, yaw)
+		event:FireServer("new bike", x, y, z, yaw)
 		return
 	end
 	root.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
 	root.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
-	root.Parent:PivotTo(CFrame.new(x, 2.4, z) * CFrame.Angles(0, yaw, 0))
+	root.Parent:PivotTo(CFrame.new(x, y + 2.4, z) * CFrame.Angles(0, yaw, 0))
 end
 local function backToRoad()
 	local body = root and root.Parent and root or (player.Character and player.Character:FindFirstChild("HumanoidRootPart"))
 	if not body then return end
-	local _, away, i, x, z = locate(body.Position)
-	local line, li, lx, lz = onShortcut(body.Position, away)
-	if line then place(lx, lz, li, line) else place(x, z, i) end
+	local _, away, i, x, z, y = locate(body.Position)
+	local line, li, lx, lz, ly = onShortcut(body.Position, away)
+	if line then place(lx, ly, lz, li, line) else place(x, y, z, i) end
 end
 restart.Activated:Connect(function()
 	startedAt, finishedIn, skipped, lastSegment = nil, nil, false, 1
-	place(points[1].x, points[1].z, 1)
+	place(points[1].x, points[1].y, points[1].z, 1)
 end)
 unstick.Activated:Connect(backToRoad)
 
@@ -138,20 +138,25 @@ skip.Activated:Connect(function()
 	local section = nextSection()
 	if not section then return end
 	lastSegment, skipped, finishedIn = section.point, true, nil
-	place(points[section.point].x, points[section.point].z, section.point)
+	local p = points[section.point]
+	place(p.x, p.y, p.z, section.point)
 end)
 UserInputService.InputBegan:Connect(function(input, typing)
 	if not typing and input.KeyCode == Enum.KeyCode.R then backToRoad() end
 end)
 
--- True once the ground under the bike has loaded here
+-- The ground or bridge under the bike: nil until it has loaded here. Looks from just above the bike,
+-- so the road over an underpass does not count.
+local params
 local function groundUnder(pos)
-	local ground = workspace:FindFirstChild("Ground")
-	if not ground then return false end
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Include
-	params.FilterDescendantsInstances = { ground }
-	return workspace:Raycast(pos + Vector3.new(0, 20, 0), Vector3.new(0, -60, 0), params) ~= nil
+	if not params then
+		local ground = workspace:FindFirstChild("Ground")
+		if not ground then return nil end
+		params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Include
+		params.FilterDescendantsInstances = { ground }
+	end
+	return workspace:Raycast(pos + Vector3.new(0, 7, 0), Vector3.new(0, -60, 0), params)
 end
 
 local function onSeated(humanoid, active, seatPart)
@@ -160,7 +165,7 @@ local function onSeated(humanoid, active, seatPart)
 		local v, u = r and r:WaitForChild("Velocity", 10), r and r:WaitForChild("Upright", 10)
 		if not v or not u or humanoid.SeatPart ~= seatPart or root == r then return end
 		seat, root, lv, ao = seatPart, r, v, u
-		speed, lean, yaw = 0, 0, yawOf(r.CFrame)
+		speed, lean, pitch, yaw = 0, 0, 0, yawOf(r.CFrame)
 		while r.Parent and r.Anchored do
 			if groundUnder(r.Position) then event:FireServer("ground ready") end
 			task.wait(0.25)
@@ -175,6 +180,10 @@ local function onCharacter(character)
 	startedAt, finishedIn, skipped, lastSegment = nil, nil, false, 1
 	seat, root, lv, ao = nil, nil, nil, nil
 	humanoid.Seated:Connect(function(active, seatPart) onSeated(humanoid, active, seatPart) end)
+	-- Seated can fire before the bike has loaded here, with no seat; try again once the seat arrives.
+	humanoid:GetPropertyChangedSignal("SeatPart"):Connect(function()
+		if humanoid.SeatPart then onSeated(humanoid, true, humanoid.SeatPart) end
+	end)
 	if humanoid.SeatPart then onSeated(humanoid, true, humanoid.SeatPart) end
 end
 player.CharacterAdded:Connect(onCharacter)
@@ -189,10 +198,11 @@ RunService.Heartbeat:Connect(function(dt)
 		status.Text = "Loading the road..."
 		return
 	end
-	-- The road is flat, so a bike this low has sunk into the ground: lift it back out.
-	if root.Position.Y < 1 and groundUnder(root.Position) then
+	-- A bike sitting this low has sunk into the ground: lift it back out.
+	local ground = groundUnder(root.Position)
+	if ground and root.Position.Y < ground.Position.Y + 0.9 then
 		local v, p = root.AssemblyLinearVelocity, root.Position
-		root.Parent:PivotTo(CFrame.new(p.X, 2.4, p.Z) * CFrame.Angles(0, yaw, 0))
+		root.Parent:PivotTo(CFrame.new(p.X, ground.Position.Y + 2.4, p.Z) * CFrame.Angles(0, yaw, 0))
 		root.AssemblyLinearVelocity = Vector3.new(v.X, 0, v.Z)
 	end
 	local throttle, steer = seat.ThrottleFloat, seat.SteerFloat
@@ -219,10 +229,13 @@ RunService.Heartbeat:Connect(function(dt)
 	lean = lean + (wantLean - lean) * math.min(dt * 8, 1)
 
 	look = Vector3.new(-math.sin(yaw), 0, -math.cos(yaw))
+	-- Nose up or down with the slope of the road
+	local wantPitch = ground and -math.asin(math.clamp(ground.Normal:Dot(look), -0.4, 0.4)) or 0
+	pitch = pitch + (wantPitch - pitch) * math.min(dt * 10, 1)
 	local force = root.AssemblyMass * 400
 	lv.MaxAxesForce = Vector3.new(force, 0, force)
 	lv.VectorVelocity = look * speed
-	ao.CFrame = CFrame.Angles(0, yaw, 0) * CFrame.Angles(0, 0, lean)
+	ao.CFrame = CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch, 0, lean)
 
 	local done, side, i = locate(root.Position)
 	local left = total - done

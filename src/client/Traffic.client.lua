@@ -43,18 +43,22 @@ local function pointAt(path, s)
 	local a, b = path.points[lo], path.points[lo + 1]
 	local len = path.along[lo + 1] - path.along[lo]
 	local t = len > 0 and (s - path.along[lo]) / len or 0
-	return a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, a.hw, a.two
+	return a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, a.hw, a.two, a.y + (b.y - a.y) * t
 end
 
 -- Position beside the path, with the direction smoothed so vehicles do not snap round bends
+-- Returns x, z, the direction (dx, dz), the height of the road and its slope
 local function pose(path, s, side)
-	local x, z = pointAt(path, s)
-	local x1, z1 = pointAt(path, s - 9)
-	local x2, z2 = pointAt(path, s + 9)
+	local x, z, _, _, y = pointAt(path, s)
+	local x1, z1, _, _, y1 = pointAt(path, s - 5)
+	local x2, z2, _, _, y2 = pointAt(path, s + 5)
+	local slope = (y2 - y1) / 10
+	x1, z1 = pointAt(path, s - 9)
+	x2, z2 = pointAt(path, s + 9)
 	local dx, dz = x2 - x1, z2 - z1
 	local n = math.max(math.sqrt(dx * dx + dz * dz), 0.001)
 	dx, dz = dx / n, dz / n
-	return x - dz * side, z + dx * side, dx, dz
+	return x - dz * side, z + dx * side, dx, dz, y, slope
 end
 
 local function project(path, x, z)
@@ -98,8 +102,8 @@ local lights = {}
 for _, path in ipairs(paths) do
 	for _, stop in ipairs(path.stops) do
 		local _, _, hw, two = pointAt(path, stop.s)
-		local x, z, dx, dz = pose(path, stop.s, -(hw + 1.7) * M)
-		local face = CFrame.new(x, 0, z) * CFrame.Angles(0, math.atan2(-dx, -dz), 0)
+		local x, z, dx, dz, y, slope = pose(path, stop.s, -(hw + 1.7) * M)
+		local face = CFrame.new(x, y, z) * CFrame.Angles(0, math.atan2(-dx, -dz), 0)
 		block("Pole", Vector3.new(0.6, 15, 0.6), Color3.fromRGB(70, 70, 74), folder).CFrame = face * CFrame.new(0, 7.5, 0)
 		block("Head", Vector3.new(2, 5.4, 1), Color3.fromRGB(25, 25, 28), folder).CFrame = face * CFrame.new(0, 17, 0)
 		local lamps = {}
@@ -110,7 +114,7 @@ for _, path in ipairs(paths) do
 		end
 		local lx, lz = pose(path, stop.s, 0)
 		block("Stop line", Vector3.new((two and hw or 2 * hw) * M, 0.05, 1.4), Color3.fromRGB(240, 240, 240), folder).CFrame =
-			CFrame.new(lx, 0.17, lz) * CFrame.Angles(0, math.atan2(-dx, -dz), 0) * CFrame.new(two and -hw * M / 2 or 0, 0, 0)
+			CFrame.new(lx, y + 0.37, lz) * CFrame.Angles(0, math.atan2(-dx, -dz), 0) * CFrame.Angles(math.atan(slope), 0, 0) * CFrame.new(two and -hw * M / 2 or 0, 0, 0)
 		table.insert(lights, { stop = stop, lamps = lamps })
 	end
 end
@@ -243,10 +247,10 @@ RunService.Heartbeat:Connect(function(dt)
 					if gap > 0 then free = math.min(free, gap - (o.long + v.long) / 2 * M - 1.2 * M) end
 				end
 			end
-			local x, z, dx, dz = pose(path, v.s, v.side * M)
+			local x, z, dx, dz, y, slope = pose(path, v.s, v.side * M)
 			local px, pz = pos.X - x, pos.Z - z
 			local ahead = (px * dx + pz * dz) * v.dir
-			if ahead > 0 and math.abs(pz * dx - px * dz) < (v.width / 2 + 0.6) * M then
+			if ahead > 0 and math.abs(pos.Y - y) < 4 * M and math.abs(pz * dx - px * dz) < (v.width / 2 + 0.6) * M then
 				free = math.min(free, ahead - (v.long / 2 + 1.5) * M)
 			end
 			local waiting = false
@@ -279,10 +283,10 @@ RunService.Heartbeat:Connect(function(dt)
 			if gone then
 				v.active = false
 			else
-				x, z, dx, dz = pose(path, v.s, v.side * M)
-				v.x, v.z = x, z
-				local lift = v.manner == "sidewalk" and 0.25 or 0
-				local cf = CFrame.new(x, lift, z) * CFrame.Angles(0, math.atan2(-dx * v.dir, -dz * v.dir), 0)
+				x, z, dx, dz, y, slope = pose(path, v.s, v.side * M)
+				v.x, v.y, v.z = x, y, z
+				local lift = v.manner == "sidewalk" and 0.45 or 0.3
+				local cf = CFrame.new(x, y + lift, z) * CFrame.Angles(0, math.atan2(-dx * v.dir, -dz * v.dir), 0) * CFrame.Angles(math.atan(slope) * v.dir, 0, 0)
 				for i, p in ipairs(v.parts) do
 					table.insert(parts, p)
 					table.insert(frames, cf * v.offsets[i])

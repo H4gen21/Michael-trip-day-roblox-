@@ -49,7 +49,7 @@ local function buildBike(player, cf)
 	for _, z in ipairs({ -2, 2 }) do
 		local ball = part(model, root, { Name = "Contact", Size = Vector3.new(2.2, 2.2, 2.2), Shape = Enum.PartType.Ball, Transparency = 1, CanCollide = true }, CFrame.new(0, -0.6, z))
 		ball.CustomPhysicalProperties = slick
-		part(model, root, { Name = "Wheel", Size = Vector3.new(0.5, 2.2, 2.2), Shape = Enum.PartType.Cylinder }, CFrame.new(0, -0.6, z))
+		part(model, root, { Name = "Wheel", Size = Vector3.new(0.5, 2.2, 2.2), Shape = Enum.PartType.Cylinder }, CFrame.new(0, -0.4, z))
 	end
 	local red = Color3.fromRGB(200, 40, 40)
 	part(model, root, { Name = "Body", Size = Vector3.new(0.9, 1, 2.6), Color = red }, CFrame.new(0, 0.1, 0.5))
@@ -99,8 +99,11 @@ end
 
 local function startCFrame(slot)
 	local a, b = Route.Points[1], Route.Points[2]
-	local dir = Vector3.new(b.x - a.x, 0, b.z - a.z).Unit
-	local pos = Vector3.new(a.x, 2.2, a.z) + dir * (6 + slot * 8)
+	local flat = Vector3.new(b.x - a.x, 0, b.z - a.z)
+	local dir = flat.Unit
+	local ahead = 6 + slot * 8
+	local rise = (b.y - a.y) * ahead / math.sqrt(flat.X ^ 2 + flat.Z ^ 2)
+	local pos = Vector3.new(a.x, a.y + rise + 2.4, a.z) + dir * ahead
 	return CFrame.lookAt(pos, pos + dir)
 end
 
@@ -128,7 +131,7 @@ local function onCharacter(player, character)
 end
 
 local lastAsked = {}
-event.OnServerEvent:Connect(function(player, what, x, z, yaw)
+event.OnServerEvent:Connect(function(player, what, x, y, z, yaw)
 	local model = bikes[player]
 	if what == "ground ready" then
 		local root = model and model:FindFirstChild("Root")
@@ -137,11 +140,12 @@ event.OnServerEvent:Connect(function(player, what, x, z, yaw)
 			root:SetNetworkOwner(player)
 		end
 	elseif what == "new bike" then
-		if type(x) ~= "number" or type(z) ~= "number" or type(yaw) ~= "number" then return end
-		if x ~= x or z ~= z or yaw ~= yaw or math.abs(x) > 100000 or math.abs(z) > 100000 or math.abs(yaw) > 100 then return end
+		for _, n in ipairs({ x or false, y or false, z or false, yaw or false }) do
+			if type(n) ~= "number" or n ~= n or math.abs(n) > 100000 then return end
+		end
 		if lastAsked[player] and os.clock() - lastAsked[player] < 1 then return end
 		lastAsked[player] = os.clock()
-		giveBike(player, CFrame.new(x, 2.2, z) * CFrame.Angles(0, yaw, 0))
+		giveBike(player, CFrame.new(x, y + 2.4, z) * CFrame.Angles(0, yaw, 0))
 	end
 end)
 
