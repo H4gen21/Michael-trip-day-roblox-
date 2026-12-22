@@ -1,0 +1,245 @@
+"""Landmarks along the rides: the clock tower, the monument, gates, malls, campuses, hospitals and petrol stations.
+Positions and outlines come from the open map data; shapes and colours follow open street photos (KartaView, mostly 2020)
+or are marked as a guess in the list at the bottom. Names are plain text signs, no logos are copied."""
+import json,math,os
+import shapely
+from shapely.geometry import Point,Polygon
+from shapely.ops import nearest_points
+SPM=1/.28
+SMOOTH,CONC,BRICK,GLASSM,GRASS,MARBLE,METAL=272,816,848,1568,1280,784,1088
+FLAT=((0,1,0),(-1,0,0),(0,0,1))
+WHITE,CREAM,DARK,GLASS=(238,238,234),(228,220,200),(52,50,50),(58,84,108)
+hexc=lambda c:c if isinstance(c,str) else '%02x%02x%02x'%c
+class Kit:
+    """Builds in metres in front of a facade or around a middle point: r to the right, u up from the ground, o towards the viewer."""
+    def __init__(s,W,x,y,nx,ny):
+        n=math.hypot(nx,ny);s.W,s.x,s.y,s.n=W,x,y,(nx/n,ny/n);s.t=(-ny/n,nx/n)
+    def at(s,r,o): return s.x+s.t[0]*r+s.n[0]*o,s.y+s.t[1]*r+s.n[1]*o
+    def turned(s,deg,r=0,o=0):
+        a=math.radians(deg);x,y=s.at(r,o);nx,ny=s.n;return Kit(s.W,x,y,nx*math.cos(a)-ny*math.sin(a),nx*math.sin(a)+ny*math.cos(a)).same(s)
+    def same(s,o): s.base=o.anchor();return s
+    base=None
+    def anchor(s): return s.base or (s.x,s.y)
+    def _p(s,name,x,y,u,a,b,c,rot,col,mat,solid,shape,cls='Part'):
+        s.W.parts.append((name,x*SPM,u*SPM,-y*SPM,a*SPM,b*SPM,c*SPM,rot,col,mat,solid,shape,cls,'',s.anchor()))
+    def rot(s): c,d=s.t[0],-s.t[1];return ((c,0,-d),(0,1,0),(d,0,c))
+    def box(s,name,r,u,o,w,h,d,col,mat=SMOOTH,solid=True,tilt=0):
+        # u is the underside; tilt turns the box in the plane of the facade, in degrees
+        x,y=s.at(r,o);R=s.rot()
+        if tilt: a=math.radians(tilt);c_,s_=math.cos(a),math.sin(a);R=tuple((q[0]*c_+q[1]*s_,-q[0]*s_+q[1]*c_,q[2]) for q in R)
+        s._p(name,x,y,u+h/2,w,h,d,R,col,mat,solid,1)
+    def pillar(s,name,r,u,o,h,dia,col,mat=SMOOTH,solid=True): x,y=s.at(r,o);s._p(name,x,y,u+h/2,h,dia,dia,FLAT,col,mat,solid,2)
+    def ball(s,name,r,u,o,dia,col,mat=SMOOTH): x,y=s.at(r,o);s._p(name,x,y,u,dia,dia,dia,((1,0,0),(0,1,0),(0,0,1)),col,mat,False,0)
+    def disc(s,name,r,u,o,dia,thick,col,mat=SMOOTH):  # a round plate that faces the viewer; u is its middle
+        x,y=s.at(r,o);nx,nz=s.n[0],-s.n[1];s._p(name,x,y,u,thick,dia,dia,((nx,0,-nz),(0,1,0),(nz,0,nx)),col,mat,False,2)
+    def sign(s,r,u,o,w,h,text,ink=(255,255,255),back='none',far=True):
+        x,y=s.at(r,o);s.W.street.put(far,'S',x,y,s.W.high(*s.anchor())+u,s.W.turn(*s.n),w,h,hexc(back),hexc(ink),text=text)
+    def arch(s,name,r,u,o,span,d,ring,col,mat,n=7):  # half ring of blocks over an opening of this span
+        R=span/2+ring/2
+        for k in range(n):
+            a=math.pi*(k+.5)/n;s.box(name,r+math.cos(a)*R,u+math.sin(a)*R-ring/2,o,math.pi*R/n*1.12,ring,d,col,mat,True,math.degrees(a)-90)
+class World:
+    def __init__(w,street,turn,high,paved,placed,roads,rides):
+        w.street,w.turn,w.paved,w.placed,w.roads,w.rides=street,turn,paved,placed,roads,rides;w.high=lambda x,y:float(high(x,y)[0])
+        w.parts=[];w.keepout=[];w.colour={};w.gone=[];w.notes=[]
+        w.boxes=[(shapely.affinity.translate(shapely.affinity.rotate(shapely.box(-p[2]/2,-p[3]/2,p[2]/2,p[3]/2),p[4],origin=(0,0),use_radians=True),p[0],p[1]),p) for p in placed]
+    def road(w,x,y): return min((nearest_points(l,Point(x,y))[0] for l in w.rides),key=lambda p:p.distance(Point(x,y)))
+    def near(w,x,y,d=120): return any(l.distance(Point(x,y))<d for l in w.rides)
+    def front(w,blocks,view):
+        # the long side of the nearest block that looks at the viewer: a kit on its middle, its length and the height of the block
+        best=None
+        for g,p in blocks:
+            for k in range(4):
+                a=p[4]+k*math.pi/2;l,d=(p[3],p[2]) if k%2==0 else (p[2],p[3]);n=(math.cos(a),math.sin(a));m=(p[0]+n[0]*d/2,p[1]+n[1]*d/2)
+                v=(view[0]-m[0],view[1]-m[1]);D=math.hypot(*v) or 1;c=(v[0]*n[0]+v[1]*n[1])/D
+                if c<.25 or l<4: continue
+                q=l**.7*c/(D+15)
+                if best is None or q>best[0]: best=(q,m,n,l,p[5],(p[0],p[1]))
+        if not best: return None
+        k=Kit(w,*best[1],*best[2]);k.base=best[5];return k,best[3],best[4]
+    def spot(w,x,y,r):  # the nearest place where something of this size stands clear of the roads
+        for d in range(0,30):
+            for a in range(0,360,20):
+                p=Point(x+d*math.cos(math.radians(a)),y+d*math.sin(math.radians(a)))
+                if not w.paved.intersects(p.buffer(r)): return p.x,p.y
+        return x,y
+def clock_tower(w,x,y):
+    v=w.road(x,y);k=Kit(w,x,y,v.x-x,v.y-y);RED,TRIM=(134,58,44),(226,214,192);B=9.4
+    k.pillar('Clock tower lawn',0,-.6,0,.9,24,(96,128,72),GRASS);k.box('Clock tower step',0,0,0,B+2.4,.7,B+2.4,TRIM,CONC)
+    for sr in(-1,1):
+        for so in(-1,1): k.box('Clock tower leg',sr*(B/2-1.2),.7,so*(B/2-1.2),2.4,8.3,2.4,RED,BRICK);k.box('Clock tower capital',sr*(B/2-1.2),6.1,so*(B/2-1.2),2.7,.45,2.7,TRIM,CONC,False)
+    k.box('Clock tower',0,9,0,B,8.6,B,RED,BRICK);k.box('Clock tower cornice',0,17.4,0,B+.9,.6,B+.9,TRIM,CONC);k.box('Clock tower top',0,18,0,B,2.9,B,RED,BRICK);k.box('Clock tower cap',0,20.9,0,B+.3,.25,B+.3,TRIM,CONC)
+    for q in range(4):
+        f=k.turned(90*q);o=B/2
+        f.box('Clock tower arch',0,8.6,o-1.2,4.7,.5,2.3,RED,BRICK)
+        f.arch('Clock tower arch trim',0,6.4,o+.02,4.2,.25,.4,TRIM,CONC)
+        f.box('Clock frame',0,12.1,o,3.9,4.4,.2,TRIM,CONC,False);f.box('Clock back',0,12.35,o+.05,3.4,3.9,.2,(40,38,38),SMOOTH,False)
+        f.disc('Clock face',0,14.3,o+.2,3,.12,(246,244,236))
+        for deg,l in((55,.85),(210,1.25)):  # ten past seven
+            a=math.radians(deg);f.box('Clock hand',math.sin(a)*l/2,14.3+math.cos(a)*l/2-l/2,o+.3,.12,l,.06,DARK,SMOOTH,False,-deg)
+        for sr in(-1,1):
+            for j in range(2): f.box('Clock tower panel',sr*(2.6+j*.95),12.2,o,.6,4.1,.16,TRIM,CONC,False);f.box('Clock tower panel',sr*(2.6+j*.95),12.45,o+.03,.3,3.6,.16,(120,50,40),SMOOTH,False)
+        f.sign(0,19.45,o+.1,8.4,2.2,'Alam Sutera',(240,232,214))
+    w.keepout.append(Point(x,y).buffer(13))
+def sutera_gate(w,x,y):
+    x,y=w.spot(x,y,2.6);v=(2466,-548) if False else None;k=Kit(w,x,y,w.tower[0]-x,w.tower[1]-y);W_=(240,240,236)
+    for sr in(-1,1):
+        k.box('Gate pillar',sr*4.2,0,0,2.3,10.2,2.3,W_,CONC);k.box('Gate pillar cap',sr*4.2,9.1,0,2.8,.4,2.8,W_,CONC);k.box('Gate pillar cap',sr*4.2,10.2,0,2.7,.5,2.7,W_,CONC);k.box('Gate side',sr*2.45,0,0,1.2,5.4,1.4,(226,226,220),CONC)
+    k.box('Gate beam',0,7.4,0,6.1,2,1.4,(226,226,220),CONC);k.arch('Gate arch',0,5.2,0,3.7,1.4,.8,W_,CONC)
+    for so in(1,-1): (k if so>0 else k.turned(180)).sign(0,8.9,.8,5.6,1.2,'Alam Sutera',(0,140,140))
+    w.keepout.append(Point(x,y).buffer(7))
+def monument(w,x,y):
+    k=Kit(w,x,y,1,0);SHAFT,BASE=(226,214,178),(96,84,74)
+    k.pillar('Monument lawn',0,-.6,0,.8,30,(104,138,74),GRASS)
+    for r,u,h in((13,.2,.6),(10,.8,.6),(7.4,1.4,.7)): k.pillar('Monument step',0,u,0,h,r,BASE,CONC)
+    k.pillar('Monument foot',0,2.1,0,2.6,4.6,SHAFT,CONC);k.pillar('Monument ring',0,4.7,0,.4,5,(206,190,150),CONC)
+    k.pillar('Monument',0,5.1,0,13.2,2.7,SHAFT,CONC)
+    for u in(7.5,14.8): k.pillar('Monument ring',0,u,0,.3,3,(206,190,150),CONC)
+    k.pillar('Monument band',0,18.3,0,.9,3.3,(150,44,36));k.pillar('Monument capital',0,19.2,0,.7,3.9,(206,190,150),CONC)
+    for q in range(8):  # leaves of the crown, leaning outwards
+        f=k.turned(45*q);f.box('Monument leaf',0,19.8,1.5,1.4,2,.7,(92,40,34) if q%2 else (84,84,46),SMOOTH,False)
+    k.ball('Monument top',0,21.2,0,2.6,(92,40,34));w.keepout.append(Point(x,y).buffer(15))
+BRANDS={'pertamina':((206,32,40),(0,92,170),'PERTAMINA',['Pertalite','Pertamax','Pertamax Turbo','Dexlite']),'shell':((250,205,20),(214,30,36),'Shell',['Super','V-Power','V-Power Diesel']),'bp':((0,130,62),(250,220,40),'bp',['BP 90','BP 92','BP Ultimate'])}
+def station(w,x,y,brand,name,roof=None):
+    """A petrol station: raised canopy on columns, pumps, a price board at the road and a small shop behind."""
+    col,col2,text,fuels=BRANDS[brand];v=w.road(x,y)
+    if roof:
+        x,y,l1,l2,a=roof;q=max(range(4),key=lambda q:math.cos(a+q*math.pi/2)*(v.x-x)+math.sin(a+q*math.pi/2)*(v.y-y));n=(math.cos(a+q*math.pi/2),math.sin(a+q*math.pi/2));L,D=(l1,l2) if q%2 else (l2,l1)
+    else:
+        L,D=17,10;d=math.hypot(v.x-x,v.y-y) or 1;n=((v.x-x)/d,(v.y-y)/d);x,y=w.spot(x,y,7)
+        site=Point(x,y).buffer(9)
+        for g,p in w.boxes:
+            if g.intersects(site) and p[2]*p[3]<220: w.gone.append(id(p))
+        if any(g.intersects(site) and p[2]*p[3]>=220 for g,p in w.boxes): return totem(w,x,y,n,brand,name)
+    k=Kit(w,x,y,*n);H=5.2;NAVY=(24,40,78)
+    k.box('Forecourt',0,-.4,0,L+7,.55,D+7,(176,176,172),CONC)
+    k.box('Canopy',0,H,0,L,.9,D,WHITE,SMOOTH,False)
+    for sr,so,W_,D_ in((0,D/2,L+.3,.3),(0,-D/2,L+.3,.3),(L/2,0,.3,D+.3),(-L/2,0,.3,D+.3)):
+        k.box('Canopy edge',sr,H-.05,so,W_,.75,D_,col,SMOOTH,False);k.box('Canopy edge',sr,H+.7,so,W_+.06,.28,D_+.06,col2 if brand!='pertamina' else WHITE,SMOOTH,False)
+    m=max(2,round(L/9))
+    for i in range(m):
+        r=(i-(m-1)/2)*L/m
+        rows=max(1,round(D/11))
+        for so in[(j-(rows-1)/2)*D/rows for j in range(rows)]:
+            k.box('Canopy column',r,.1,so,.5,H,.5,WHITE);k.box('Pump island',r,.1,so,3.6,.22,1.1,(236,200,60) if brand=='pertamina' else (210,210,206),CONC)
+            for sr in(-1.1,1.1): k.box('Fuel pump',r+sr,.3,so,.8,1.7,.55,col);k.box('Fuel pump screen',r+sr,1.35,so,.6,.4,.62,(226,232,236),SMOOTH,False)
+    k.sign(0,H+.33,D/2+.25,min(L*.5,7),.7,text,(255,255,255) if brand!='shell' else (214,30,36))
+    if not roof or D>13:
+        o=-D/2-4.2
+        if not w.paved.intersects(Point(k.at(0,o)).buffer(4)): k.box('Station shop',0,-.3,o,min(L*.6,14),3.9,4.5,WHITE);k.box('Station shop band',0,2.9,o,min(L*.6,14)+.2,.7,4.7,col2 if brand!='bp' else col,SMOOTH,False);k.box('Station shop window',0,.2,o+2.25,min(L*.6,14)*.8,2.4,.1,GLASS,SMOOTH,False)
+    w.keepout.append(Polygon([k.at(a,b) for a,b in((-L/2-4,-D/2-5),(L/2+4,-D/2-5),(L/2+4,D/2+5),(-L/2-4,D/2+5))]))
+    totem(w,*k.at(L/2+2.5,D/2+3),n,brand,name)
+def totem(w,x,y,n,brand,name):
+    x,y=w.spot(x,y,1);col,col2,text,fuels=BRANDS[brand];v=w.road(x,y);d=l=None
+    # across the road, so riders read it as they come
+    r=min(w.rides,key=lambda q:q.distance(Point(x,y)));s=r.project(Point(x,y));a,b=r.interpolate(max(s-5,0)),r.interpolate(s+5);k=Kit(w,x,y,a.x-b.x,a.y-b.y)
+    k.box('Price board',0,-.3,0,2.3,7.2,.5,col);k.box('Price board band',0,4.9,0,2.36,.35,.56,col2,SMOOTH,False);k.box('Price board panel',0,.9,0,2.1,3.8,.58,(24,30,52) if brand!='shell' else WHITE,SMOOTH,False)
+    for q in(0,180):
+        f=k.turned(q);f.sign(0,6,.3,2.1,1.1,text,(255,255,255) if brand!='shell' else (214,30,36))
+        for i,t in enumerate(fuels): f.sign(0,4.2-i*.9,.34,1.9,.6,t,(255,255,255) if brand!='shell' else (30,30,30),far=False)
+    w.keepout.append(Point(x,y).buffer(2.5))
+def dress(w,x,y,name,wall,glass=None,ink=(255,255,255),view=None,extra=None,mat=816,top=None,size=26,text=None,reach=3,least=0):
+    """Colours the real footprint around this point and puts the name on the side the rider sees."""
+    own=w.shape(x,y);B=[t for t in w.boxes if own and t[1] in own]
+    if not B: w.notes.append(name+' has no building in the map data');return
+    for g,p in B: w.colour[(p[0],p[1])]=(wall,mat,glass)
+    v=view or (lambda q:(q.x,q.y))(w.road(x,y));f=w.front(B,v)
+    if not f: w.notes.append(name+' has no side towards the road');return
+    k,L,h=f;W_=min(L*.7,size)
+    if text is not False: k.sign(0,(top or h-2.2),.6,W_,min(3.4,max(1.5,W_/7)),text or name,ink)
+    if extra: extra(k,L,h)
+    if view: return
+    # once more on a side that riders see from further back
+    r=min(w.rides,key=lambda q:q.distance(Point(v)));p=r.interpolate(max(r.project(Point(v))-90,0));p=ALSO.get(name) and Point(w.wanted(*ALSO[name])) or p;f=w.front(B,(p.x,p.y))
+    if text is not False and f and math.hypot(f[0].x-k.x,f[0].y-k.y)>12: f[0].sign(0,(top or f[2]-2.2),.6,min(f[1]*.7,size),min(3.4,max(1.5,min(f[1]*.7,size)/7)),text or name,ink)
+def mall_sms(k,L,h):
+    # the side along the ride is the white car park with louvres and a ramp
+    n=int(min(L,150)//9)
+    for i in range(n):
+        for u in range(3): k.box('Louvres',(i-(n-1)/2)*9,3.4+u*4.6,.05,5.4,2,.3,(104,84,70),SMOOTH,False)
+    k.box('Ramp',0,2.2,2.4,min(L,150)*.6,1.1,4,WHITE,CONC,True,5)
+def mall_alsut(k,L,h):
+    # red mosaic panels over a grey base
+    tones=[(150,52,44),(172,70,52),(128,44,44),(186,112,60),(160,60,48)];n=max(6,int(min(L,120)//4));w_=min(L,120)/n
+    k.box('Mall base',0,0,.2,min(L,120),4.6,.5,(120,122,124),CONC,False)
+    for i in range(n):
+        for u in range(4): k.box('Mosaic panel',(i-(n-1)/2)*w_,4.7+u*(h-5)/4,.2+.1*((i+u)%2),w_*.98,(h-5)/4*.97,.3,tones[(i*3+u*2+i*u)%5],SMOOTH,False)
+def binus_alsut(k,L,h):
+    for i in(-1,1): k.box('Campus fin',i*(L/2-.6),0,.3,1.2,h+1.5,1,(0,120,190),SMOOTH,False)
+    k.box('Campus entrance',0,0,3,min(L*.5,18),.35,6,WHITE,CONC);k.box('Campus entrance roof',0,5,3,min(L*.5,18),.5,6.5,(240,130,40),SMOOTH)
+    k.sign(0,6.3,6.4,12,1.4,'BINUS UNIVERSITY',(0,110,180))
+def binus_anggrek(k,L,h):
+    for i in(-1,1): k.box('Campus glass',i*L*.32,2,.1,L*.14,h-4,.3,(54,104,150),SMOOTH,False)
+def hospital(k,L,h):
+    k.box('Hospital entrance roof',0,4.2,3,min(L*.35,16),.6,7,WHITE,CONC);k.sign(0,4.5,6.6,9,1,'UGD  EMERGENCY',(255,255,255),(200,30,36))
+    c=min(L*.42,24);k.box('Cross',c,h-4.4,.4,3,.9,.3,(0,140,90),SMOOTH,False);k.box('Cross',c,h-5.45,.4,.9,3,.3,(0,140,90),SMOOTH,False)
+def living_world(k,L,h):
+    n=12;W_=min(L,110)
+    for i in range(n):  # the white roof that sweeps down over the entrance
+        t=(i-(n-1)/2)/n;k.box('Sweeping roof',t*W_,8.5+7*abs(math.cos(t*2.2))-1,5,W_/n*1.05,.7,12,WHITE,SMOOTH,False,-t*24)
+    k.box('Entrance glass',0,0,.3,W_*.5,9,.4,(92,130,160),SMOOTH,False);k.sign(-W_*.33,7,1,14,3.4,'LIVING WORLD',(255,255,255),(24,92,168))
+def tangsel_gate(w,x,y):
+    # stands across Jalan Raya Serpong
+    r=min(w.rides,key=lambda q:q.distance(Point(x,y)));s=r.project(Point(x,y));a,b=r.interpolate(s-6),r.interpolate(s+6);p=r.interpolate(s);k=Kit(w,p.x,p.y,a.x-b.x,a.y-b.y);TEAL,GREY=(64,160,170),(132,138,140)
+    free=[o for o in[i*.5 for i in range(-80,81)] if not w.roadway.intersects(Point(k.at(o,0)).buffer(1.5))]
+    left,right=max(o for o in free if o<0),min(o for o in free if o>4)
+    far=[o for o in free if o>right+7];right2=far[0] if far and far[0]<34 else right
+    for o in(left,right2):
+        k.box('Gate tower',o,0,0,2.6,6.6,2.6,(222,232,232),CONC)
+        for u in range(5): k.box('Gate tile',o,.4+u*1.25,0,2.7,.55,2.7,TEAL,SMOOTH,False)
+        k.box('Gate tower top',o,6.6,0,3,2.6,3,(96,140,150),CONC);k.box('Gate tower cap',o,9.2,0,3.4,.4,3.4,WHITE,CONC)
+    m=(left+right2)/2;k.box('Gate beam',m,6.9,0,right2-left,1.6,1.4,GREY,METAL);sm=min(right2-left-6,24)
+    k.box('Gate screen',m-sm*.27,5.9,.3,sm*.42,4,1.6,(20,20,24),SMOOTH);k.box('Gate name board',m+sm*.24,6,.3,sm*.5,3.4,1.5,(206,208,204),CONC);k.box('Gate roof',m+sm*.24,9.4,.3,sm*.54,.5,2,WHITE,CONC);k.box('Gate roof',m+sm*.24,9.9,.3,sm*.12,1.3,1.6,WHITE,CONC)
+    w.keepout.append(shapely.ops.substring(r,max(s-70,0),s+8).buffer(16))  # no trees in front of the name
+    k.sign(m+sm*.24,8.5,1.1,sm*.46,1.2,'SELAMAT DATANG',(40,60,66));k.sign(m+sm*.24,7.1,1.1,sm*.46,.9,'KOTA TANGERANG SELATAN',(0,120,130))
+def bronze_columns(w,x,y):
+    # rows of bronze columns that step down along an orange wall, and a billboard over the road (km 4.1)
+    r=min(w.rides,key=lambda q:q.distance(Point(x,y)));s0=r.project(Point(x,y));Z=[9,8,7,6,5.2,4.6,4.2,4,4.2,4.6,5.2,6,6.6,7]
+    for i,h in enumerate(Z):
+        for sd in(1,-1):
+            p,q=r.interpolate(s0+i*2.6),r.interpolate(s0+i*2.6+1);k=Kit(w,p.x,p.y,p.x-q.x,p.y-q.y)
+            o=next((v*.5*-sd for v in range(4,70) if not w.paved.intersects(Point(k.at(v*.5*-sd,0)).buffer(.8))),None)
+            if o is None or abs(o)>30: continue
+            k.box('Bronze column',o,0,0,1.1,h,1.1,(128,98,56),METAL);k.box('Orange wall',o+(.9 if o>0 else -.9)*0,0,0,1.5,1,2.7,(176,84,44),CONC)
+    w.keepout.append(shapely.ops.substring(r,s0-3,s0+38).buffer(26,cap_style='flat'))
+def anggrek_gate(w,x,y):
+    # the grey corrugated fence and guard post in front of the campus
+    r=min(w.rides,key=lambda q:q.distance(Point(x,y)));s=r.length;n=0
+    for d in range(12,64,4):
+        p,q=r.interpolate(s-d),r.interpolate(s-d+1);k=Kit(w,p.x,p.y,p.x-q.x,p.y-q.y)
+        for v in range(8,30):
+            c=Point(k.at(-v*.5,0))
+            if not w.paved.intersects(c.buffer(.3)):
+                k.box('Campus fence',-v*.5-.3,0,0,.25,2.6,4.05,(150,154,156),METAL)
+                if n%3==1: k.box('Campus mural',-v*.5-.16,.5,0,.1,1.7,3,[(196,40,44),(60,140,80),(240,150,40),(0,110,180)][n//3%4],SMOOTH,False)
+                n+=1;break
+    p=r.interpolate(s-10);q=r.interpolate(s-9);k=Kit(w,p.x,p.y,p.x-q.x,p.y-q.y);x_,y_=w.spot(*k.at(-7,0),1.8);g=Kit(w,x_,y_,p.x-x_,p.y-y_)
+    g.box('Guard post',0,0,0,2.6,2.8,2.4,WHITE,CONC);g.box('Guard post window',0,1,.05,2,1.1,2.5,GLASS,SMOOTH,False);g.box('Guard post roof',0,2.8,0,3.6,.35,3.4,(90,94,98),CONC);g.sign(0,3.75,1.6,6,1.1,'BINUS UNIVERSITY',(255,255,255),(0,110,180))
+    w.keepout.append(Point(x_,y_).buffer(4))
+# name, spot in the building, wall colour, glass colour, letters
+BUILDINGS=[('SUMMARECON MALL SERPONG',99,-71,WHITE,None,(200,30,36),mall_sms),('Mall @ Alam Sutera',2882,1987,(196,192,184),None,(255,255,255),mall_alsut),('BINUS UNIVERSITY',2406,1796,(232,234,236),(44,92,140),(0,110,180),binus_alsut),
+ ('BINUS UNIVERSITY',17137,4286,(224,226,226),(54,104,150),(0,110,180),binus_anggrek),('BINUS UNIVERSITY',17044,4238,(214,208,192),(54,104,150),(0,110,180),None),('RS EMC ALAM SUTERA',2626,-555,WHITE,(86,132,150),(0,120,110),hospital),
+ ('LIVING WORLD',2890,-508,(222,222,218),None,(24,92,168),living_world),('BETHSAIDA HOSPITAL',-547,-1644,(226,232,238),(36,104,176),(255,255,255),None),('CBD CILEDUG',8947,1798,(222,196,150),None,(200,30,36),None),
+ ('RAMAYANA',9997,1449,(226,214,190),None,(200,30,36),None),('RS SARI ASIH',10096,1291,WHITE,(70,130,110),(0,130,80),None)]
+ALSO={'SUMMARECON MALL SERPONG':(2,5)}  # a second spot from which the name must be readable: here the start of the ride
+def build(w,places,roofs,landmarks,shape,roadway,wanted):
+    w.shape,w.roadway,w.wanted=shape,roadway,wanted
+    for l in landmarks:
+        if not w.near(l['x'],l['y'],60): continue
+        if l['kind']=='clock_tower': w.tower=(l['x'],l['y']);clock_tower(w,l['x'],l['y']);sutera_gate(w,*wanted(2508,-553))
+        else: monument(w,l['x'],l['y'])
+    for x,y,f in((1486,1151,tangsel_gate),(1428,1246,bronze_columns)):
+        x,y=wanted(x,y)
+        if w.near(x,y,25): f(w,x,y)
+    for name,x,y,wall,glass,ink,extra in BUILDINGS:
+        x,y=wanted(x,y)
+        if w.near(x,y,200): dress(w,x,y,name,wall,glass,ink,extra=extra)
+    x,y=wanted(17178,4269)
+    if w.near(x,y,5): anggrek_gate(w,x,y)
+    done=[]
+    for nm,x,y,kind,cat in places:
+        x,y=wanted(x,y);t=nm.lower()
+        if kind!='fuel' or 'hotdog' in t or not w.near(x,y,60) or any(math.dist((x,y),q)<75 for q in done): continue
+        roof=min((q for q in roofs if math.dist(q[:2],(x,y))<48),key=lambda q:math.dist(q[:2],(x,y)),default=None);done.append((x,y))
+        brand='shell' if 'shell' in t else 'bp' if 'bp' in t.split() or 'bp-akr' in t else 'pertamina';station(w,x,y,brand,nm,roof)
+    return w
