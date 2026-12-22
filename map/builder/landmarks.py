@@ -1,7 +1,7 @@
 """Landmarks along the rides: the clock tower, the monument, gates, malls, campuses, hospitals and petrol stations.
 Positions and outlines come from the open map data; shapes and colours follow open street photos (KartaView, mostly 2020)
 or are marked as a guess in the list at the bottom. Names are plain text signs, no logos are copied."""
-import json,math,os
+import json,math,os,re
 import shapely
 from shapely.geometry import Point,Polygon
 from shapely.ops import nearest_points
@@ -47,7 +47,7 @@ class World:
     def view(w,x,y,back=(100,70,45,20)):
         # keeps trees out of the line between the riders who come closer and a name
         r=min(w.rides,key=lambda q:q.distance(Point(x,y)));s=r.project(Point(x,y));q=[(p.x,p.y) for p in(r.interpolate(max(s-b,0)) for b in back)]
-        w.views.append(shapely.convex_hull(shapely.multipoints(q+[(x,y)])).buffer(5))
+        w.views.append(shapely.convex_hull(shapely.multipoints(q+[(x,y)])).buffer(7))
     def board(w,x,y,name,ink,back,back_by=30,wide=11,high=2.4,left=True):
         """A large name board beside the road, turned to the riders who come closer. Not in the photos: it is there so the place can be read."""
         r=min(w.rides,key=lambda q:q.distance(Point(x,y)));s=max(r.project(Point(x,y))-back_by,12);tr=shapely.STRtree([g for g,_ in w.boxes])
@@ -138,7 +138,7 @@ def station(w,x,y,brand,name,roof=None):
         rows=max(1,round(D/11))
         for so in[(j-(rows-1)/2)*D/rows for j in range(rows)]:
             k.box('Canopy column',r,.1,so,.5,H,.5,WHITE);k.box('Pump island',r,.1,so,3.6,.22,1.1,(236,200,60) if brand=='pertamina' else (210,210,206),CONC)
-            for sr in(-1.1,1.1): k.box('Fuel pump',r+sr,.3,so,.8,1.7,.55,col);k.box('Fuel pump screen',r+sr,1.35,so,.6,.4,.62,(226,232,236),SMOOTH,False)
+            for sr in(-1.1,1.1): k.box('Fuel pump',r+sr,.3,so,.8,1.7,.55,col)
     inkc=(255,255,255) if brand!='shell' else (214,30,36)
     for f_,l_,o_ in((k,L,D/2),(k.turned(90),D,L/2),(k.turned(-90),D,L/2)): f_.box('Station name',0,H-.1,o_+.1,min(l_*.75,15),2.3,.35,col,SMOOTH,False);f_.sign(0,H+1.05,o_+.36,min(l_*.72,14.4),2.1,text,inkc)
     w.view(*k.at(0,D/2))
@@ -156,20 +156,23 @@ def totem(w,x,y,n,brand,name):
         f=k.turned(q);f.sign(0,6.8,.4,3.2,1.6,text,(255,255,255) if brand!='shell' else (214,30,36))
         for i,t in enumerate(fuels): f.sign(0,4.4-i*.92,.4,2.7,.7,t,(255,255,255) if brand!='shell' else (30,30,30),far=False)
     w.keepout.append(Point(x,y).buffer(2.5));w.view(x,y,(80,50,25))
-def dress(w,x,y,name,wall,glass=None,ink=(255,255,255),view=None,extra=None,mat=816,top=None,size=42,text=None,reach=3,least=0):
+def dress(w,x,y,name,wall,glass=None,ink=(255,255,255),view=None,extra=None,mat=816,top=None,size=42,text=None,back='none',end=False,reach=3,least=0,blocks=None):
     """Colours the real footprint around this point and puts the name on the side the rider sees."""
-    own=w.shape(x,y);B=[t for t in w.boxes if own and t[1] in own]
+    own=blocks or w.shape(x,y);B=[t for t in w.boxes if own and t[1] in own]
     if not B: w.notes.append(name+' has no building in the map data');return
     for g,p in B: w.colour[(p[0],p[1])]=(wall,mat,glass)
     v=view or (lambda q:(q.x,q.y))(w.road(x,y));f=w.front(B,v)
     if not f: w.notes.append(name+' has no side towards the road');return
     k,L,h=f;W_=min(L*.85,size,h*2.6);tall=min(6.5,max(1.5,W_/6.5))
-    if text is not False: k.sign(0,(top or h-.6-tall/2),.7,W_,tall,text or name,ink);w.view(*k.at(0,1))
+    if text is not False:
+        W_=min(W_,max(6,len(text or name)*tall*.72));r=0
+        if end: r=max((L-W_)/2-.5,0);r*=1 if min(q.distance(Point(k.at(r,0))) for q in w.rides)<min(q.distance(Point(k.at(-r,0))) for q in w.rides) else -1  # at the end nearest the road, where no neighbour hides it
+        k.sign(r,(top or h-.6-tall/2),.7,W_,tall,text or name,ink,back);w.view(*k.at(r,1))
     if extra: extra(k,L,h)
     if view: return
     # once more on a side that riders see from further back
     r=min(w.rides,key=lambda q:q.distance(Point(v)));p=r.interpolate(max(r.project(Point(v))-90,0));also=ALSO.get(name);p=also and Point(w.wanted(*also[0])) or p;f=w.front(B,(p.x,p.y))
-    if text is not False and f and math.hypot(f[0].x-k.x,f[0].y-k.y)>12: W_=min(f[1]*.85,size,h*2.6);tall=min(6.5,max(1.5,W_/6.5));f[0].sign(0,(top or f[2]-.6-tall/2),.7,W_,tall,text or name,ink);w.views.append(shapely.LineString([(p.x,p.y),f[0].at(0,1)]).buffer(6));also and also[1](*f)
+    if text is not False and f and math.hypot(f[0].x-k.x,f[0].y-k.y)>12: r=0;W_=min(f[1]*.85,size,h*2.6);tall=min(6.5,max(1.5,W_/6.5));W_=min(W_,max(6,len(text or name)*tall*.72));f[0].sign(0,(top or f[2]-.6-tall/2),.7,W_,tall,text or name,ink,back);w.views.append(shapely.LineString([(p.x,p.y),f[0].at(0,1)]).buffer(6));also and also[1](*f)
 def mall_sms(k,L,h):
     # the side along the ride is the white car park with louvres and a ramp
     W_=min(L,150);n=int(W_//9);rows=max(2,int((h-9)//4.4))
@@ -250,11 +253,31 @@ def mosque(w,blocks):
     if w.paved.intersects(Point(k.at(r,o)).buffer(1)): r,o=r*.8,o*.8
     t=h+7+d*.4;k.pillar('Minaret',r,0,o,t,1.7,WHITE,CONC);k.pillar('Minaret balcony',r,t-2.6,o,.4,2.6,tone);k.ball('Minaret dome',r,t+.3,o,2,tone)
 # name, spot in the building, wall colour, glass colour, letters
+# Colours by what people know the place for: words in the name, wall, glass, letters. The names come from the open map data.
+RED,BLUE,GREEN,NAVY=(206,28,36),(16,84,168),(0,122,72),(34,48,84);PALE=(230,230,226)
+STYLES=[('mcdonald',(150,32,30),None,(255,200,40)),('pizza hut',(198,40,36),None,WHITE),('aeon|æon',(236,232,234),None,(170,20,110)),('hypermart',PALE,None,RED),('lotte',PALE,None,RED),('super indo|superindo',PALE,None,RED),
+ ('farmers market',(232,236,226),None,GREEN),('transmart',PALE,None,RED),('ramayana|borobudur',(226,214,190),None,RED),('hari hari',PALE,None,RED),('giant',PALE,None,GREEN),('mitra ?10|depo bangunan|ace hardware|electronic city',PALE,None,RED),
+ ('bca|bank central asia',(224,232,240),(44,92,150),BLUE),('toyota|honda|nissan|suzuki',(238,238,238),(70,84,96),RED),('byd|denza|bmw|xpeng',(238,238,238),(60,72,84),NAVY),('gramedia|kompas',(226,230,234),(60,100,140),BLUE),
+ ('duta buah',(240,232,206),None,GREEN),('sinpasa|intermoda|pasar',(232,206,160),None,(150,60,20)),('atria',(214,200,180),(74,84,92),(120,70,30)),('mercure',(222,218,212),(70,70,96),(96,40,110)),('tentrem',(214,198,170),(76,72,66),(120,84,40)),
+ ('hotel|episode|solitaire',(222,212,196),(74,84,92),(130,84,36)),('rs |rsu|hospital|rumah sakit',WHITE,(86,132,150),GREEN),('living plaza|living world',PALE,None,BLUE),('manggala|museum',(206,184,152),None,(90,56,30)),
+ ('smp|sma|sd |tk|sekolah|school|universitas|gedung',(236,230,212),None,NAVY),('permata hijau|melrose|icon residences|apartemen|tower|residence|springwood|brooklyn',(226,220,208),(84,100,116),NAVY)]
+CHAINS=re.compile("mcdonald|pizza hut|permata hijau suites|atria|super ?indo|bca$|kompas|ace hardware",re.I)
+def known(name): return bool(CHAINS.search(name))
+def name_buildings(w,named):
+    """Large letters on every larger building with a name in the open map data, on the side the rider sees."""
+    n=0
+    for name,g,blocks,kind in sorted(named,key=lambda t:-t[1].area):
+        blocks=[p for p in blocks if (p[0],p[1]) not in w.colour]
+        if not blocks or name.lower() in('ruko','rusun') or len(name)>60 or 'pertamina' in name.lower() or min(r.distance(g) for r in w.rides)>130: continue
+        wall,glass,ink=next(((a,b,c) for t,a,b,c in STYLES if re.search(r'(?:^|\b)(?:%s)'%t,name,re.I)),(PALE,None,NAVY))
+        text=re.split(r' - | \(',name)[-1 if name.startswith('Yayasan') else 0].strip(' )');c=g.representative_point();dress(w,c.x,c.y,name,wall,glass,WHITE if sum(ink)<560 else ink,size=max(26,min(60,g.area**.5*.35)),back=ink if sum(ink)<560 else wall,text=text.upper() if len(text)<4 else text,blocks=blocks);n+=1
+    print('buildings with large names',n)
 BUILDINGS=[('SUMMARECON MALL SERPONG',99,-71,WHITE,None,(200,30,36),mall_sms),('Mall @ Alam Sutera',2882,1987,(196,192,184),None,(255,255,255),mall_alsut),('BINUS UNIVERSITY',2406,1796,(232,234,236),(44,92,140),(0,110,180),binus_alsut),
  ('BINUS UNIVERSITY',17137,4286,(224,226,226),(54,104,150),(0,110,180),binus_anggrek),('BINUS UNIVERSITY',17044,4238,(214,208,192),(54,104,150),(0,110,180),None),('RS EMC ALAM SUTERA',2626,-555,WHITE,(86,132,150),(0,120,110),hospital),
  ('LIVING WORLD',2890,-508,(222,222,218),None,(24,92,168),living_world),('BETHSAIDA HOSPITAL',-547,-1644,(226,232,238),(36,104,176),(255,255,255),None),('CBD CILEDUG',8947,1798,(222,196,150),None,(200,30,36),None),
  ('RAMAYANA',9997,1449,(226,214,190),None,(200,30,36),None),('RS SARI ASIH',10096,1291,WHITE,(70,130,110),(0,130,80),None)]
-BOARDS=[('SUMMARECON MALL SERPONG',14,62,0,WHITE,(176,28,36)),('BINUS UNIVERSITY',17172,4215,22,WHITE,(0,96,170)),('BINUS UNIVERSITY',2478,1800,25,WHITE,(0,96,170)),('Mall @ Alam Sutera',2700,1930,0,WHITE,(150,40,36)),('RS EMC ALAM SUTERA',2570,-492,20,WHITE,(0,120,110)),('LIVING WORLD',2800,-380,10,WHITE,(24,92,168))]
+BOARDS=[('SUMMARECON MALL SERPONG',14,62,0,WHITE,(176,28,36)),('BINUS UNIVERSITY',17172,4215,22,WHITE,(0,96,170)),('BINUS UNIVERSITY',2478,1800,25,WHITE,(0,96,170)),('Mall @ Alam Sutera',2700,1930,0,WHITE,(150,40,36)),('RS EMC ALAM SUTERA',2570,-492,20,WHITE,(0,120,110)),('LIVING WORLD',2800,-380,10,WHITE,(24,92,168)),
+ ('TRANSMART GRAHA RAYA',5325,-46,25,WHITE,RED),('QBIG BSD CITY',1130,-4860,0,WHITE,(230,110,20)),('NATIONAL HIGH',15103,2516,15,WHITE,(20,60,120))]
 ALSO={'SUMMARECON MALL SERPONG':((14,55),mall_sms_entrance)}  # a second spot from which the name must be readable: here the start of the ride
 def build(w,places,roofs,landmarks,shape,roadway,wanted):
     w.shape,w.roadway,w.wanted=shape,roadway,wanted
@@ -267,12 +290,15 @@ def build(w,places,roofs,landmarks,shape,roadway,wanted):
         if w.near(x,y,25): f(w,x,y)
     for name,x,y,wall,glass,ink,extra in BUILDINGS:
         x,y=wanted(x,y)
-        if w.near(x,y,200): dress(w,x,y,name,wall,glass,ink,extra=extra)
+        if w.near(x,y,200): dress(w,x,y,name,wall,glass,ink,extra=extra,back=WHITE if 'BINUS' in name else 'none',end=glass==(54,104,150))
     for name,x,y,back_by,ink,col in BOARDS:
-        x,y=wanted(x,y)
-        if w.near(x,y,60): w.board(x,y,name,ink,col,back_by,left='MALL' not in name.upper())
+        left='MALL' not in name.upper() and x<17000;x,y=wanted(x,y)
+        if w.near(x,y,60): w.board(x,y,name,ink,col,back_by,left=left)
+    x,y=wanted(18764,3616)  # across the junction in front of the start at Stasiun Palmerah
+    if w.near(x,y,20): k=Kit(w,x,y,.1,-1);k.box('Name board',0,-.4,0,11.8,4.3,.7,(200,40,36),CONC);k.sign(0,1.95,.45,11,2.4,'STASIUN PALMERAH',WHITE);k.turned(180).sign(0,1.95,.45,11,2.4,'STASIUN PALMERAH',WHITE);w.keepout.append(Point(x,y).buffer(8))
     x,y=wanted(17178,4269)
     if w.near(x,y,5): anggrek_gate(w,x,y)
+    for r in w.rides: w.views.append(shapely.ops.substring(r,max(r.length-110,0),r.length).buffer(9))  # the finish arch stays in sight
     done=[]
     for nm,x,y,kind,cat in places:
         x,y=wanted(x,y);t=nm.lower()

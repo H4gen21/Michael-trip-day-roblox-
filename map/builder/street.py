@@ -97,7 +97,7 @@ def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid
                             pole=(x,y,h)
                     if st['stall'] and last['stall']>=st['stall']*rnd.uniform(.7,1.3):
                         x,y=at(3.3)
-                        if free(x,y,1) and not clash(x,y,3): stand(x,y);S.put(False,'G',x,y,H(x,y),face,rnd.randint(1,99));last['stall']=0
+                        if free(x,y,1) and not clash(x,y,3) and not hidden(x,y,'T'): stand(x,y);S.put(False,'G',x,y,H(x,y),face,rnd.randint(1,99));last['stall']=0
     # on the median
     for m in getattr(divider,'geoms',[divider]) if not divider.is_empty else []:
         st=look(m.interpolate(.5,normalized=True));t=l_=0

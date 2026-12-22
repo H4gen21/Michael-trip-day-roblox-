@@ -385,7 +385,7 @@ def pieces(m,depth=0):
 def along_branch(g,area):  # buildings also line the roads that lead away from the ride
     return any(area>least and not b.is_empty and b.distance(g)<far_ for b,far_,least in zip(branch,(24,13),(50,50)))
 monuments=[((l['at'][0]-cx)*LS,(l['at'][1]-cy)*LS) for l in R.get('landmarks',[]) if l['kind']=='rotunda']
-bs=[];bigs=[];roofs=[];roofid=set();mosques=[]
+bs=[];bigs=[];named=[];roofs=[];roofid=set();mosques=[]
 for b in load('building',['height','num_floors','names','measured_height','class']):
     g=shapely.from_wkb(b['geometry']);c=g.centroid;gx,gy=loc(c.x,c.y)
     if near_route.distance(Point(gx,gy))>BUILD_REACH+350 and not along_branch(Point(gx,gy).buffer(20),99): continue
@@ -396,6 +396,8 @@ for b in load('building',['height','num_floors','names','measured_height','class
     if any(math.dist((gx,gy),m)<20 for m in monuments): continue
     if b['class']=='mosque': mosques.append(id(b))
     if real.area>400: bigs.append((translate(real,gx,gy),id(b)))
+    if b['names'] and b['names']['primary'] and b['class'] not in('roof','mosque','train_station') and (real.area>1000 or landmarks.known(b['names']['primary']) and real.area>150):
+        named.append((b['names']['primary'],translate(real,gx,gy),id(b),b['class'] or ''))
     if b['class']=='roof' and real.area>90:  # an open roof on columns, such as at a petrol station
         c_=list(real.minimum_rotated_rectangle.exterior.coords);u_,v_=(c_[0],c_[1]),(c_[1],c_[2]);u_,v_=(u_,v_) if math.dist(*u_)>math.dist(*v_) else (v_,u_)
         roofid.add(id(b));roofs.append((gx,gy,math.dist(*u_),math.dist(*v_),math.atan2(u_[1][1]-u_[0][1],u_[1][0]-u_[0][0])))
@@ -446,7 +448,7 @@ FLAT=((0,1,0),(-1,0,0),(0,0,1)) # cylinder axis (X) turned vertical
 def pts(g,tol): return [(x*SPM,-y*SPM) for x,y in g.simplify(tol).coords]
 folders={'Roads':[],'Side streets':[],'Sidewalks':[],'Markings':[],'Buildings':[],'Ground':[]}
 def road(w,g,main):
-    P=[(x*SPM,-y*SPM) for x,y in g.simplify(.25).segmentize(400).coords];f=folders['Roads' if main else 'Side streets'];ws=w*SPM;top=.12 if main else .06
+    P=[(x*SPM,-y*SPM) for x,y in g.simplify(.25 if main or id(g) in bigside else .7).segmentize(400).coords];f=folders['Roads' if main else 'Side streets'];ws=w*SPM;top=.12 if main else .06
     col=(62,63,68) if main or id(g) in cutroads or id(g) in bigside else (68,69,74)
     for (x,z),(u,v) in zip(P,P[1:]):
         L=math.dist((x,z),(u,v))
@@ -527,6 +529,8 @@ STOP=None;where_='Palmerah' if WHOLE else 'Cisauk' if a.section=='cisauk' else N
 if where_ and LS==1:
     import rail_single;STOP=rail_single.station(where_,cx,cy);STOP['ground']=translate(STOP['ground'],-cx,-cy);zone=zone.union(STOP['ground'].buffer(60))
     for x,y,h in STOP['corners']: C0.add(float(x)-cx,float(y)-cy,float(h))
+    # small parts that a rider on the street hardly sees, left out to save memory
+    STOP['folders']={k:[i for i in v if not any(f'>{n}</string>' in i for n in('Step edge','Ticket gate','Handrail','Platform fence','Yellow line'))] for k,v in STOP['folders'].items()}
     yard_=STOP['ground'];shapely.prepare(yard_)
     placed=[p for p in placed if not yard_.intersects(shapely.affinity.translate(shapely.affinity.rotate(shapely.box(-p[2]/2,-p[3]/2,p[2]/2,p[3]/2),p[4],origin=(0,0),use_radians=True),p[0],p[1]))]
 for l,o_ in [(l,14) for l in lines_]+[(l,8) for _,l in cuts]:
@@ -692,6 +696,7 @@ def footprint(x,y):  # the blocks of the real building around this spot
     return g and [p for p in placed if owner.get(p[:2])==g[1]]
 MARK=landmarks.World(STREET,street.turn,high,paved,placed,allr,lines_[:1]+[r['rl'] for r in rides])
 landmarks.build(MARK,json.load(open(HERE+'/data/places.json',encoding='utf-8')),roofs,[{**l,'x':wanted(*l['at'])[0],'y':wanted(*l['at'])[1]} for l in R.get('landmarks',[])],footprint,clear,wanted)
+landmarks.name_buildings(MARK,[(nm,g,[p for p in placed if owner.get(p[:2])==i],c) for nm,g,i,c in named])
 for i in mosques: landmarks.mosque(MARK,[p for p in placed if owner.get(p[:2])==i])
 folders['Landmarks']=MARK.parts;keepout=MARK.keepout+([STOP['ground'].buffer(1.5)] if STOP else []);print('landmarks',len(MARK.parts),'parts',MARK.notes)
 for l in R.get('landmarks',[]):
