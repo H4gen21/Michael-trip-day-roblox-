@@ -300,7 +300,7 @@ class Place:
             if s.rnd.random()<.2 or not s.spot(x,y,v,1.9,.7): continue
             h=s.b.high(x,y)+.06;c=s.rnd.choice([(180,36,40),(40,44,52),(230,230,228),(40,90,160),(90,94,100)]);s.p('Parked motorbike',x,y,.62,(1.1,.42,.32),v,h=h,col=c);s.p('Parked motorbike',x+v[0]*.55,y+v[1]*.55,.85,(.14,.5,.62),v,h=h,col=c);s.p('Parked motorbike wheels',x,y,.28,(1.75,.54,.12),v,h=h,col=(26,26,28));s.bikes+=1
     def entrance(s):
-        for x,y,u in((2646,-429,unit((2649,-432),(2643,-426))),(2653,-424,unit((2650,-421),(2655,-427))),(2542.5,-482.5,unit((2547,-489),(2541,-481))),(2557,-488.5,unit((2554,-485),(2559,-491)))): s.gate(x,y,u)
+        for x,y,u in((2642.5,-424,unit((2649,-432),(2643,-426))),(2649.5,-419,unit((2650,-421),(2655,-427))),(2542.5,-482.5,unit((2547,-489),(2541,-481))),(2555,-485.7,unit((2554,-485),(2559,-491)))): s.gate(x,y,u)
         # the grey tower beside the east gate, with a screen
         x,y=2660,-416;u=unit((2589,-447),(2638,-409));h=s.b.high(x,y);s.p('Sign tower',x,y,3.4,(4.2,6.8,1),u,h=h,col=(120,122,126),mat=CONCRETE,solid=True);s.p('Screen',x,y,5.1,(3.8,2.6,1.1),u,h=h,col=(70,150,210),mat=NEON);s.p('Ad strip',x,y,3.2,(3.8,.7,1.1),u,h=h,col=NAVY)
         s.p('Tower name',x,y,1.6,(3.9,1,1.12),u,h=h,col=(104,106,110),kids=s.b.both('The Flavor Bliss',col=(214,216,220)))
