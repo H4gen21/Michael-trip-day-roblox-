@@ -18,6 +18,8 @@ local GAIN = 3.3
 local LAYERS = {
 	Scoopy2017 = { { THIN, 1.05, 0.58 }, { THIN, 2.1, 0.58 * 1.4 }, { BASE, 1.212, 0.041 } },
 	Vario125 = { { THIN, 1.016, 0.64 }, { THIN, 2.032, 0.64 * 1.2 }, { BASE, 1.173, 0.039 } },
+	-- The bus: two deep tones, 398 and 475 Hz as measured on a city bus by Hino, and a little edge
+	Bus = { { BASE, 1.076, 0.3 }, { BASE, 1.284, 0.3 }, { THIN, 1.865, 0.12 } },
 }
 local OWN, OTHERS = 1.6, 1 -- loudness of your own horn, and of other players' horns close by. Traffic is at about 0.4.
 local SHORTEST = 0.09 -- seconds: even the quickest tap gives a beep you can hear

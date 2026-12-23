@@ -1,16 +1,40 @@
 -- The motorbikes a player can pick. Their looks come from VehicleModels; how they ride is the same for all.
-local VehicleModels = require(game:GetService("ReplicatedStorage"):WaitForChild("VehicleModels"))
+-- On maps with bus lines a player can also drive a Transjakarta bus: its id is "Bus/" and the id of the line in BusData.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local VehicleModels = require(ReplicatedStorage:WaitForChild("VehicleModels"))
 local Bikes = { Order = { "Scoopy2017", "Vario125" }, Default = "Scoopy2017" }
 
 function Bikes.valid(id)
 	for _, known in ipairs(Bikes.Order) do
 		if id == known then return true end
 	end
-	return false
+	return Bikes.bus(id) ~= nil
 end
-function Bikes.name(id) return VehicleModels[id].Name end
+-- The bus line of an id, or nil for a motorbike
+function Bikes.bus(id)
+	local wanted = type(id) == "string" and id:match("^Bus/(.+)$")
+	local data = wanted and ReplicatedStorage:FindFirstChild("BusData")
+	for _, line in ipairs(data and require(data).Lines or {}) do
+		if line.id == wanted then return line end
+	end
+	return nil
+end
+function Bikes.name(id)
+	local line = Bikes.bus(id)
+	return line and line.route .. " bus" or VehicleModels[id].Name
+end
+-- The names of its horn and its engine
+function Bikes.horn(id) return Bikes.bus(id) and "Bus" or id end
+function Bikes.engine(id)
+	local line = Bikes.bus(id)
+	return line and (line.route == "9E" and "BusElectric" or "Bus") or id
+end
 -- Top of the rider's seat, from the ground between the wheels
 function Bikes.seat(id)
+	if Bikes.bus(id) then
+		local data = require(ReplicatedStorage:FindFirstChild("BusData"))
+		return CFrame.new(Vector3.new(0.75, data.Floor + 0.46, -5.12) * data.StudsPerMetre) -- the driver's
+	end
 	local s = VehicleModels[id].Seat
 	return CFrame.new(s.x, s.y, s.z)
 end

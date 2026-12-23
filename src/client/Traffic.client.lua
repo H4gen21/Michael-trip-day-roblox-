@@ -848,7 +848,7 @@ local function roomAt(v, side, others, me, mySpeed)
 			if math.abs(o.goal - o.side) > 0.3 then see(o.s, o.goal, o.width, o.long, o.dir == v.dir and o.speed or 0) end
 		end
 	end
-	if me.side then see(me.s, me.side, 0.8, 2, mySpeed) end
+	if me.side then see(me.s, me.side, me.width, me.long, mySpeed) end
 	return room, theirs
 end
 
@@ -902,22 +902,24 @@ local function chooseGap(v, hw, two, others, me, mySpeed)
 	end
 end
 
+-- How large the player is, in metres: a motorbike with its rider, or the bus they drive
+local you = { width = 0.8, long = 2 }
 -- Seconds until v would meet someone who comes the other way at this sideways place, or anywhere on the road if side is nil
 local function oncoming(v, side, pos, velocity)
 	local soonest = math.huge
-	local function see(x, z, vx, vz, width)
+	local function see(x, z, vx, vz, width, long)
 		local f = (x - v.x) * v.dx + (z - v.z) * v.dz
 		if f < 0 or f > 90 * M then return end
 		local toward = -(vx * v.dx + vz * v.dz)
 		local at = ((z - v.z) * v.dx - (x - v.x) * v.dz) / M + v.side
 		if toward > -0.5 * M and math.abs(at - (side or at)) < (width + v.width) / 2 + 0.2 then
-			soonest = math.min(soonest, math.max(f - 3 * M, 0) / math.max(toward + v.speed, 4 * M))
+			soonest = math.min(soonest, math.max(f - (2 + (long or 2) / 2) * M, 0) / math.max(toward + v.speed, 4 * M))
 		end
 	end
 	for _, o in ipairs(vehicles) do
 		if o.active and o.x and o.path ~= v.path and (o.dx * v.dx + o.dz * v.dz) * o.dir < -0.5 then see(o.x, o.z, o.dx * o.dir * o.speed, o.dz * o.dir * o.speed, o.width) end
 	end
-	see(pos.X, pos.Z, velocity.X, velocity.Z, 0.8)
+	see(pos.X, pos.Z, velocity.X, velocity.Z, you.width, you.long)
 	return soonest
 end
 -- Lawan arah as most do it: stuck behind a queue, over the middle line, past a few, and back in
@@ -1140,7 +1142,7 @@ local function turnFree(v, way)
 		if o ~= v and o.active and inWay(o.s, o.side, o.speed, o.long) then return false end
 	end
 	local me = here[turn.into]
-	return not (me.side and inWay(me.s, me.side, me.speed or 0, 2))
+	return not (me.side and inWay(me.s, me.side, me.speed or 0, me.long))
 end
 
 -- In a bus or a train the traffic cannot push the player about, and it makes way for the bus.
@@ -1192,6 +1194,24 @@ RunService.Heartbeat:Connect(function(dt)
 	if not hrp then return end
 	local pos = hrp.Position
 	local velocity = hrp.AssemblyLinearVelocity or Vector3.new(0, 0, 0)
+	-- In the bus the player sits at the front: everyone looks at the whole bus instead
+	local seat = character:FindFirstChild("Humanoid") and character.Humanoid.SeatPart
+	local bus = seat and seat.Parent and seat.Parent:FindFirstChild("Body")
+	local busX, busZ = 0, 0 -- the way it faces
+	if bus then
+		pos = bus.Position
+		local look = bus.CFrame.LookVector
+		local flat = math.max(math.sqrt(look.X ^ 2 + look.Z ^ 2), 0.001)
+		busX, busZ = look.X / flat, look.Z / flat
+	end
+	you.width, you.long = bus and 2.6 or 0.8, bus and 12 or 2
+	-- Half its length and half its width as seen along a road in direction (dx, dz), in metres
+	local function extent(dx, dz)
+		if not bus then return 1, 0.5 end
+		local along = math.min(math.abs(busX * dx + busZ * dz), 1)
+		local crooked = math.sqrt(1 - along * along)
+		return 6.1 * along + 1.3 * crooked, 1.3 * along + 6.1 * crooked
+	end
 
 	if busy and here[1] and here[1].s then
 		for i, path in ipairs(paths) do
@@ -1238,11 +1258,16 @@ RunService.Heartbeat:Connect(function(dt)
 			here[i] = me or {}
 			here[i].s, here[i].away, here[i].at, here[i].side, here[i].speed = s, away, at, nil, nil
 			here[i].x, here[i].z = pos.X, pos.Z
+			here[i].width, here[i].long = you.width, you.long
 			if away < 12 * M then
 				local x, z, dx, dz, y = pose(path, s, 0)
 				if math.abs(pos.Y - y) < 4 * M then
 					here[i].side = ((pos.Z - z) * dx - (pos.X - x) * dz) / M
 					here[i].speed = velocity.X * dx + velocity.Z * dz
+					if bus then
+						local long, wide = extent(dx, dz)
+						here[i].width, here[i].long = 2 * wide, 2 * long
+					end
 				end
 			end
 		end
@@ -1406,16 +1431,17 @@ RunService.Heartbeat:Connect(function(dt)
 			v.away = away
 			-- You are right beside: never moves over into you
 			local yourLeft, yourRight = -math.huge, math.huge
-			local alongside = level and not riding and math.abs(forward) < (v.long / 2 + 1.2) * M
-			if alongside and across < (v.width / 2 + 3) * M then
+			local yourLong, yourWide = extent(v.dx, v.dz) -- half of each; 1 and 0.5 on a motorbike
+			local alongside = level and not riding and math.abs(forward) < (v.long / 2 + yourLong + 0.2) * M
+			if alongside and across < (v.width / 2 + yourWide + 2.5) * M then
 				local aside = (pz * v.dx - px * v.dz) / M
-				local apart = v.width / 2 + 0.6
+				local apart = v.width / 2 + yourWide + 0.1
 				if aside > 0 then yourRight = v.side + aside - apart else yourLeft = v.side + aside + apart end
 			end
 			if forward > 0 and level and not riding and v.rest <= 0 then
 				local aside, drift = pz * v.dx - px * v.dz, velocity.Z * v.dx - velocity.X * v.dz
 				local closing = v.speed - (velocity.X * v.dx + velocity.Z * v.dz) * v.dir
-				atPlayer = nearMiss(forward - (v.long / 2 + 1) * M, closing, aside, drift, (v.width / 2 + 0.7) * M)
+				atPlayer = nearMiss(forward - (v.long / 2 + yourLong) * M, closing, aside, drift, (v.width / 2 + yourWide + 0.2) * M)
 			end
 			if danger or atPlayer then honk(v, away, atPlayer) end
 			if nearBusy and away < Horns.Reach then
@@ -1435,19 +1461,19 @@ RunService.Heartbeat:Connect(function(dt)
 			local close = level and across < 2.4 * M and math.abs(forward) < 12 * M
 			-- slip: how fast v may go to be beside you by the time it gets to you. near: the room left before it would hit you
 			local yours = (velocity.X * v.dx + velocity.Z * v.dz) * v.dir -- your speed in their direction
-			local touch = (v.width / 2 + 0.5) * M -- closer than this sideways, v can't pass
+			local touch = (v.width / 2 + yourWide) * M -- closer than this sideways, v can't pass
 			local slip, near, calm = math.huge, nil, math.huge
-			if alongside and across < touch and forward < v.long * 0.35 * M then
+			if alongside and across < touch and forward < (v.long * 0.35 + yourLong - 1) * M then
 				slip = 5 * KMH -- against each other already: rolls on slowly, so neither gets stuck
 			elseif forward > 0 and level and across < touch then
-				local gap = forward - (v.long / 2 + 1.1) * M
+				local gap = forward - (v.long / 2 + yourLong + 0.1) * M
 				if v.swerve and v.hindered < 0.3 then
 					near = gap
 					slip = math.max(yours, 0) + math.max(gap, 0) / ((touch - across) / (v.slide * M) * 1.2 + 0.1)
 				elseif gap < free then
 					free, ahead, waiting = gap, math.max(yours, 0), false
 				end
-			elseif level and not riding and math.abs(forward) < (v.long / 2 + 2) * M and across < touch + 0.8 * M and yours < 5 * M then
+			elseif level and not riding and math.abs(forward) < (v.long / 2 + yourLong + 1) * M and across < touch + 0.8 * M and yours < 5 * M then
 				slip = (v.kind == "Car" and 20 or 32) * KMH -- squeezes past you
 			end
 			local past = false -- stands past the stop line
@@ -1502,7 +1528,7 @@ RunService.Heartbeat:Connect(function(dt)
 			-- You stand or crawl in front of someone who could go on, or come at them on their side: they honk and go round
 			-- you, over the middle if need be
 			local facing = yours < -1.5 * M
-			local blocking = level and not riding and forward > 0 and forward < v.long / 2 * M + math.max(ROUND.least * M, (v.speed - yours) * ROUND.seconds) and across < touch + 0.2 * M
+			local blocking = level and not riding and forward > 0 and forward < (v.long / 2 + yourLong - 1) * M + math.max(ROUND.least * M, (v.speed - yours) * ROUND.seconds) and across < touch + 0.2 * M
 				and yours < math.min(v.want * 0.5, 5 * M) and v.manner ~= "cutting" and v.manner ~= "sidewalk"
 			local you = v.side + (pz * v.dx - px * v.dz) / M
 			if blocking and not v.swerve then
@@ -1554,17 +1580,17 @@ RunService.Heartbeat:Connect(function(dt)
 					local edge = v.kind == "Motorbike" and 1.1 or 0.5
 					v.swerve = math.clamp(you + v.way * (touch / M + v.berth), v.width / 2 - hw - edge, math.max(two and v.kind == "Car" and -v.width / 2 or hw - v.width / 2 + (two and 0.4 or -0.2), v.width / 2 - hw))
 				end
-				if v.swerveLeft < 0 or v.hindered > 1.2 or forward < -(v.long / 2 + 1.5) * M or forward > 60 * M then v.swerve = nil end
+				if v.swerveLeft < 0 or v.hindered > 1.2 or forward < -(v.long / 2 + yourLong + 0.5) * M or forward > 60 * M then v.swerve = nil end
 			else
 				v.annoyed = 0
 			end
 			-- You push into the place this driver is signalling for, or right in front of them: they brake and honk
-			if level and not riding and forward > -v.long / 2 * M and forward < v.speed * 0.9 + 4 * M then
+			if level and not riding and forward > -(v.long / 2 + yourLong - 1) * M and forward < v.speed * 0.9 + (yourLong + 3) * M then
 				local aside = (pz * v.dx - px * v.dz) * v.dir / M
 				local toward = -(velocity.Z * v.dx - velocity.X * v.dz) * v.dir / M * (aside > 0 and 1 or -1)
-				local wanted = v.lane and math.abs(aside - (v.laneSide - v.side)) < v.width / 2 + 0.9
-				local beside = math.abs(aside) < v.width / 2 + 1.6
-				if wanted and v.speed > 2 * M or beside and toward > 0.8 and v.speed > 3 * M and forward > v.long / 2 * M then
+				local wanted = v.lane and math.abs(aside - (v.laneSide - v.side)) < v.width / 2 + yourWide + 0.4
+				local beside = math.abs(aside) < v.width / 2 + yourWide + 1.1
+				if wanted and v.speed > 2 * M or beside and toward > 0.8 and v.speed > 3 * M and forward > (v.long / 2 + yourLong - 1) * M then
 					if v.startled <= 0 then honk(v, away, true) end
 					v.startled = 0.9
 					if v.lane then v.laneIn = math.max(v.laneIn, 1.2) end -- lets you in first

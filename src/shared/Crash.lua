@@ -47,6 +47,8 @@ local KMH = M / 3.6
 -- the ambulance. Each has x, y, z (studs), dx, dz (the way it lies), long and width (metres). What still flies or slides
 -- fast is in `flying` instead.
 local Crash = { wrecks = {}, obstacles = {} }
+-- The bus the player can drive, for Crash.ride: half its length and width in studs, its weight in kg. Nobody flies out of it.
+Crash.BUS = { long = 6 * M, wide = 1.25 * M, mass = 12000 }
 local flying = {}
 local wrecks = Crash.wrecks
 local vehicles, honk = {}, function() end
@@ -557,7 +559,8 @@ local function slip(v, way, force)
 	v.crash.slipped = across and "across" or "roadside"
 end
 
-local function hit(v, root, going, nx, nz, closing, ox, oz)
+local function hit(v, root, going, nx, nz, closing, ox, oz, big)
+	local mass = big and big.mass or PLAYER_MASS
 	local kmh = closing / KMH
 	local rx, rz = going.X - ox, going.Z - oz
 	local tx, tz = rx - nx * closing, rz - nz * closing
@@ -571,14 +574,20 @@ local function hit(v, root, going, nx, nz, closing, ox, oz)
 
 	-- Action and reaction: the same push on both, shared out by weight
 	local other = massOf(v)
-	local push = (1 + BOUNCE) * closing * PLAYER_MASS * other / (PLAYER_MASS + other)
-	local grip = sliding > 0.1 and math.min(SLIDE * push, sliding * PLAYER_MASS * 0.5) / sliding or 0
+	local push = (1 + BOUNCE) * closing * mass * other / (mass + other)
+	local grip = sliding > 0.1 and math.min(SLIDE * push, sliding * math.min(mass, other) * 0.5) / sliding or 0
 	local px, pz = nx * push + tx * grip, nz * push + tz * grip
 	local pos = root.Position
 	-- Where on the vehicle: the spot on its outline closest to the front of the bike, seen from the vehicle
 	local look = root.CFrame.LookVector
 	local halfWide, halfLong = v.solid.Size.X / 2, v.solid.Size.Z / 2
-	local cx, cz, wx, wz, fx, fz = spotOn(v, pos.X + look.X * 2.5, pos.Z + look.Z * 2.5)
+	local fromX, fromZ = pos.X + look.X * 2.5, pos.Z + look.Z * 2.5
+	if big then -- the spot on the outline of the bus closest to the vehicle
+		local ahead = math.clamp((v.x - pos.X) * look.X + (v.z - pos.Z) * look.Z, -big.long, big.long)
+		local aside = math.clamp((v.z - pos.Z) * look.X - (v.x - pos.X) * look.Z, -big.wide, big.wide)
+		fromX, fromZ = pos.X + look.X * ahead - look.Z * aside, pos.Z + look.Z * ahead + look.X * aside
+	end
+	local cx, cz, wx, wz, fx, fz = spotOn(v, fromX, fromZ)
 	local inertia = other * (halfWide * halfWide + halfLong * halfLong) / 3
 	local spin = (wz * px - wx * pz) / inertia
 	impact(Vector3.new(v.x + wx, pos.Y, v.z + wz), force, sliding > closing * 3)
@@ -626,7 +635,8 @@ local function hit(v, root, going, nx, nz, closing, ox, oz)
 		end
 	end
 
-	local after = flat(going.X - px / PLAYER_MASS, going.Z - pz / PLAYER_MASS)
+	local after = flat(going.X - px / mass, going.Z - pz / mass)
+	if big then return math.max(after.X * look.X + after.Z * look.Z, 0) end
 	if force > THROWN then
 		-- The rider flies on where the bike stops
 		throwPlayer(root, after, flat(going.X * 0.7 - px / PLAYER_MASS * 0.15, going.Z * 0.7 - pz / PLAYER_MASS * 0.15), force, v)
@@ -640,17 +650,18 @@ local function hit(v, root, going, nx, nz, closing, ox, oz)
 end
 
 -- Every frame while the player rides. root: the bike's root, going: the velocity it is meant to have.
+-- big: Crash.BUS when they drive the bus.
 -- Returns nothing in normal riding. After a light hit: { speed = drop to this, push = sideways velocity, lean = wobble }.
-function Crash.ride(dt, root, going)
+function Crash.ride(dt, root, going, big)
 	if down then return nil end
 	if root ~= lastRoot then
 		lastRoot, shake, safeUntil = root, nil, clock + 2
 		for _, p in ipairs(root.Parent:GetChildren()) do
 			if p.Name == "Contact" then p.CollisionGroup = "Bike" end
 		end
-		if clearSpot then -- back after a crash: nobody stands where the bike comes down
+		if clearSpot or big then -- back after a crash: nobody stands where the bike comes down
 			for _, v in ipairs(vehicles) do
-				if v.active and v.x and (flat(v.x, v.z) - flat(root.Position.X, root.Position.Z)).Magnitude < 4.5 * M then
+				if v.active and v.x and (flat(v.x, v.z) - flat(root.Position.X, root.Position.Z)).Magnitude < (big and 10 or 4.5) * M then
 					if not v.crash then v.active = false elseif not v.crash.scene then clear(v.crash) end
 				end
 			end
@@ -662,19 +673,21 @@ function Crash.ride(dt, root, going)
 		local pos, look = root.Position, root.CFrame.LookVector
 		local flatLook = math.max(math.sqrt(look.X * look.X + look.Z * look.Z), 0.001)
 		local lx, lz = look.X / flatLook, look.Z / flatLook
+		local reach = 18 + (big and big.long or 0)
 		for _, v in ipairs(vehicles) do
-			local close = v.active and v.x and v.yaw and math.abs(v.x - pos.X) < 18 and math.abs(v.z - pos.Z) < 18 and math.abs(pos.Y - v.y) < 9
+			local close = v.active and v.x and v.yaw and math.abs(v.x - pos.X) < reach and math.abs(v.z - pos.Z) < reach and math.abs(pos.Y - v.y) < 9
 			if close and not (v.crash and v.kind == "Motorbike") and clock - (v.hitAt or -10) > 0.8 then
 				local ox, oz = velocityOf(v)
 				local nx, nz, closing = meet(pos.X, pos.Z, lx, lz, v.x, v.z, -math.sin(v.yaw), -math.cos(v.yaw),
-					v.solid.Size.Z / 2, v.solid.Size.X / 2, going.X - ox, going.Z - oz, math.max(dt * 1.5, 1 / 40))
+					v.solid.Size.Z / 2, v.solid.Size.X / 2, going.X - ox, going.Z - oz, math.max(dt * 1.5, 1 / 40), big and big.long, big and big.wide)
 				if nx and closing > 0 then
-					speed = hit(v, root, going, nx, nz, closing, ox, oz) or speed
+					speed = hit(v, root, going, nx, nz, closing, ox, oz, big) or speed
 					if down then return nil end
 				end
 			end
 		end
 	end
+	if big then return speed and { speed = speed, push = Vector3.new(0, 0, 0), lean = 0 } or nil end
 	if not shake then return nil end
 	shake.age = shake.age + dt
 	local left = 1 - shake.age / 1.1

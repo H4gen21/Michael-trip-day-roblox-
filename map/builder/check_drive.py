@@ -1,0 +1,144 @@
+"""Tests driving the Transjakarta bus, without Roblox: every line from stop to stop with its doors, the way back to a motorbike,
+cars on the toll road behind the bus, and what traffic does around it.
+usage: check_drive.py FILE   (a map with the commute and the bus lines: places/world.rbxlx; takes the scripts from src/)"""
+import sys,re,math,os,glob,lxml.etree as ET,numpy as np,lupa.lua54 as lupa
+HERE=os.path.dirname(os.path.abspath(__file__));M=1/.28;ok=True
+def say(good,*a):
+    global ok
+    ok&=bool(good);print('OK  ' if good else 'FAIL',*a,flush=True)
+src={}
+for _,i in ET.iterparse(sys.argv[1],tag='Item',huge_tree=True):
+    if i.get('class').endswith('Script'):
+        p={c.get('name'):c for c in i.find('Properties')};src[p['Name'].text]=p['Source'].text or ''
+    i.clear()
+for f in glob.glob(HERE+'/../../src/*/*.lua'): src[re.sub(r'(\.client|\.server)?\.lua$','',os.path.basename(f))]=open(f,encoding='utf-8').read()
+L=lupa.LuaRuntime(unpack_returned_tuples=True);G=L.globals()
+road=[]  # the height of the road: that of the closest point of a bus line or ride
+def ray(x,z,top):
+    i,j=int(x//60),int(z//60);k=[q for a in(-1,0,1) for b in(-1,0,1) for q in cells.get((i+a,j+b),())]
+    for p in sorted((road[q] for q in k),key=lambda p:(p[0]-x)**2+(p[2]-z)**2):
+        if p[1]<=top: return p[1],0.,1.,0.
+G.RAY=ray;G.ACROSS=lambda *a:False
+check=open(HERE+'/check.py',encoding='utf-8').read()
+L.execute(re.search(r"L\.execute\(r'''(.*?)'''\)",check,re.S)[1])  # the stand-in for the Roblox API of check.py
+G.SRC=L.table_from(src)
+L.execute(r'''
+table.clone=function(t) local c={} for k,v in pairs(t) do c[k]=v end return c end;table.clear=function(t) for k in pairs(t) do t[k]=nil end end
+script={WaitForChild=function(_,k) return k end}
+local ready={};require=function(m) local n=type(m)=="string" and m or m.Name if not ready[n] then ready[n]=assert(load(assert(SRC[n],"no module "..tostring(n)),n))() end return ready[n] end
+local I=getmetatable(player);local old=I.__index;I.__index=function(o,k) if k=="PreSimulation" then o._s[k]=o._s[k] or signal() return o._s[k] end if k=="GetServerTimeNow" then return function() return NOW end end return old(o,k) end
+typeof=function(v) return type(v)=="table" and rawget(v,"X") and "Vector3" or type(v) end
+for n in pairs(SRC) do if n~="RouteData" and n~="Bus" and n~="Hud" and n~="Scenery" then Obj(n).Parent=game:GetService("ReplicatedStorage") end end;Obj("Hud").Parent=S.ReplicatedStorage
+do local new=CFrame.new;CFrame.new=function(x,y,z) if type(x)=="table" then return new(x.X,x.Y,x.Z) end return new(x or 0,y or 0,z or 0) end end
+game:GetService("TextService").GetTextSize=function(_,t,size,_,room) return {Y=size*2} end
+player.CameraMinZoomDistance,player.CameraMaxZoomDistance=0.5,128
+LATER={};task.delay=function(t,f) LATER[#LATER+1]={NOW+t,f} end
+ROUTE=require("RouteData");BUS=require("BusData")''')
+road=np.array([(p.x,p.y,p.z) for r in [G.ROUTE.Points,*[q.points for q in G.ROUTE.Rides.values()]] for p in r.values()]+[tuple(v[k:k+3]) for l in G.BUS.Lines.values() for v in [list(l.track.values())] for k in range(0,len(v),6)])
+fine=[road[:1]]
+for a,b in zip(road,road[1:]):
+    d=math.dist(a,b)
+    if d<400: fine.append(a+(b-a)*np.linspace(0,1,int(d/8)+2)[1:,None])
+road=np.concatenate(fine).tolist();cells={}
+for k,q in enumerate(road): cells.setdefault((int(q[0]//60),int(q[2]//60)),[]).append(k)
+L.execute(r'''
+assert(load(SRC.BikeServer,"server"))()
+Obj("BusEvent").Parent=S.ReplicatedStorage;S.ReplicatedStorage.BusEvent.FireClient=function() end
+assert(load(SRC.BikeClient.."\nAPI={speed=function() return speed end,setSpeed=function(v) speed=v end,yaw=function() return yaw end,busRides=busRides,ride=function() return ride end,served=served,status=status,doors=useDoors,back=backToRoad,arrive=arrive,rides=rides}","client"))()
+math.randomseed(1)
+do local s=SRC.Traffic:gsub("local vehicles = {}","vehicles = {}",1) assert(load(s,"traffic"))() end
+assert(load(SRC.Bus.."\nTOLL={held=held,lanes=lanes,at=at,cars=carPool,folder=folder}","bus"))()
+function grab() B=workspace["ran_Motor"];R=B.Root;SEAT=hum.SeatPart;assert(SEAT and SEAT.Parent==B and not R.Anchored,"not seated") R.Position=R.CFrame.p;HRP.Position=R.Position;R.AssemblyMass=20;R.AssemblyLinearVelocity=Vector3.new();if B.Body then B.Body.Position=R.Position;B.Body.CFrame=R.CFrame end;workspace.CurrentCamera.CFrame=R.CFrame end
+grab()
+function step(dt,th,st,free) NOW=NOW+dt;SEAT.ThrottleFloat,SEAT.SteerFloat=th,st;S.RunService.PreSimulation:fire(dt);S.RunService.Heartbeat:fire(dt)
+ for i=#LATER,1,-1 do if LATER[i][1]<=NOW then table.remove(LATER,i)[2]() end end
+ local v=R.Velocity.VectorVelocity;local y=R.Upright.CFrame.yaw;local p=R.Position;local x,z=p.X+v.X*dt,p.Z+v.Z*dt;local h=(RAY(x,z,p.Y+7) or p.Y-1.7)+1.7
+ R.Position=Vector3.new(x,h,z);HRP.Position=R.Position;R.AssemblyLinearVelocity=Vector3.new(v.X,0,v.Z);R.CFrame=CFrame.new(x,h,z)*CFrame.Angles(0,y,0);HRP.AssemblyLinearVelocity=R.AssemblyLinearVelocity;if B.Body then B.Body.Position=R.Position;B.Body.CFrame=R.CFrame end;workspace.CurrentCamera.CFrame=R.CFrame
+ return x,z,y,API.speed() end
+function press(k) S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode[k]},false);S.UserInputService.InputEnded:fire({KeyCode=Enum.KeyCode[k]},false) end
+CARD=player.PlayerGui.BikePicker["Pick a bike"]
+function text() return player.PlayerGui.Hud.Status.Bike.TextLabel.Text end
+function buttons() local o={} for _,b in ipairs(API.status.buttons) do if b.Visible then o[#o+1]=b.Text end end return table.concat(o," | ") end
+function openLeaf() local n=0 for _,p in ipairs(B.Looks._c) do if p.Hold and p.Hold.C0 then n=n+1 end end return n end''')
+bikeparts=len(list(G.B.Looks._c.values()));say(True,'starts on the motorbike,',bikeparts,'parts; bus lines in the card:',[r.name for r in G.API.busRides.values()])
+P=lambda:(G.R.Position.X,G.R.Position.Z)
+def drive(ride,secs=2400,stops=True,dt=1/20):
+    """An ordinary driver: looks ahead along the line, slows for bends and stops at every stop."""
+    pts=np.array([(p.x,p.z) for p in ride.points.values()]);al=np.r_[0,np.cumsum(np.hypot(*np.diff(pts,axis=0).T))];st=[(s.name,al[s.point-1]) for s in ride.sections.values()]
+    t=0;k=0;off=0;i0=0;top=0;texts=[];per=0
+    at=lambda s:(np.interp(s,al,pts[:,0]),np.interp(s,al,pts[:,1]))
+    while t<secs and k<len(st):
+        x,z=P();a=max(0,i0-10);seg=slice(a,min(len(pts)-1,i0+40));A=pts[seg];D=pts[1:][seg]-A;w=np.clip(((x-A[:,0])*D[:,0]+(z-A[:,1])*D[:,1])/np.maximum((D**2).sum(1),1e-9),0,1);d=np.hypot(A[:,0]+D[:,0]*w-x,A[:,1]+D[:,1]*w-z);j=int(d.argmin());i0=a+j;s=al[i0]+w[j]*math.hypot(*D[j]);off=max(off,d[j])
+        yaw,v=G.API.yaw(),G.API.speed();back=(x+math.sin(yaw)*3.4*M,z+math.cos(yaw)*3.4*M);ahead=max(7*M,v*.9);q=at(s+ahead-3.4*M);want=math.atan2(-(q[0]-back[0]),-(q[1]-back[1]));e=(want-yaw+math.pi)%(2*math.pi)-math.pi
+        wheel=math.degrees(math.atan(2*6*M*math.sin(-e)/ahead));most=min(42,math.degrees(math.atan(11*6*M/max(v*v,1))));steer=max(-1,min(1,wheel/most))
+        lim=80/3.6*M
+        for f in(0,8,16,28,42,60):
+            p=[at(s+f*M+g) for g in(-5*M,0,5*M)];h=[math.atan2(p[1][0]-p[0][0],p[1][1]-p[0][1]),math.atan2(p[2][0]-p[1][0],p[2][1]-p[1][1])];c=abs((h[1]-h[0]+math.pi)%(2*math.pi)-math.pi)/(5*M)
+            if c>1e-5: lim=min(lim,math.sqrt(9/c+2*15*f*M))
+        left=st[k][1]-s;lim=min(lim,math.sqrt(2*12*max(left,0)))
+        if left<1.5*M and v<1*M and v>-.1:
+            while G.API.speed()>0: G.step(dt,-1,0) if G.API.speed()>1.2 else G.step(dt,0,0)
+            G.step(dt,0,0);was=(G.text(),G.buttons());G.press('F');G.step(dt,0,0);texts.append((st[k][0],was,G.text(),G.buttons()))
+            for _ in range(40): G.step(dt,0,0)
+            k+=1
+            if k==len(st): break
+            x0=P();G.step(dt,1,0)
+            for _ in range(int(.9/dt)): G.step(dt,1,0)
+            assert math.dist(x0,P())<.5,'drives off with open doors'
+            t+=3;continue
+        th=1 if v<lim-2 else -1 if v>lim+1 else 0
+        G.step(dt,th,steer);t+=dt;top=max(top,v)
+    return dict(minutes=round(t/60,1),stops=k,of=len(st),off=round(off/M,2),top=round(top/M*3.6),texts=texts)
+def pick(name):
+    L.execute('NOW=NOW+3');G.press('B')
+    for t in list(G.CARD._c.values()):
+        if t.ClassName=='TextButton' and t.TextLabel.Text==name: t.Activated.fire(t.Activated)
+def line(n): [b.Activated.fire(b.Activated) for b in list(G.CARD.Lines._c.values())[n-1:n]]
+for n,r in enumerate(list(G.API.busRides.values()),1):
+    pick('Drive the bus');assert G.CARD.Lines.Visible;line(n);G.grab();G.step(1/20,0,0)
+    p0=r.points[1];say(G.B.Body is not None and math.dist(P(),(p0.x,p0.z))<1 and not G.CARD.Visible,r.name,'- bus of',len(list(G.B.Looks._c.values())),'parts at the first stop;',repr(G.text()))
+    if n==1: say(True,'camera keeps',G.player.CameraMinZoomDistance,'studs back at first, V looks from the seat:',(G.press('V'),G.player.CameraMaxZoomDistance)[1],(G.press('V'),G.player.CameraMaxZoomDistance)[1])
+    d=drive(r);x=d.pop('texts');say(d['stops']==d['of'] and d['off']<1.6 and 'last stop' in G.text(),d,repr(G.text()),'|',G.buttons())
+    if n==1:
+        for q in x[:2]+x[-1:]: print('     ',q)
+    say(len(list(G.API.served.values()))==d['of'],'doors opened at every stop')
+# hits, off the road and back
+L.execute('NOW=NOW+3');G.press('R');G.step(1/20,0,0);say('Drive again' in G.buttons(),'after R at the last stop:',repr(G.text()),G.buttons())
+L.execute('H=S.UserInputService;H.InputBegan:fire({KeyCode=Enum.KeyCode.H},false);n=0;for _,s in ipairs(S.SoundService._c) do if s.IsPlaying then n=n+1 end end;H.InputEnded:fire({KeyCode=Enum.KeyCode.H})');say(G.n>=3,'horn: sounds at once',G.n)
+G.press('B');say(G.CARD.Visible,'card opens')
+pick('Skupi') if any(t.ClassName=='TextButton' and t.TextLabel.Text=='Skupi' for t in G.CARD._c.values()) else pick(G.require('Bikes').name('Scoopy2017'))
+G.grab();say(G.B.Body is None and G.API.ride().line is None and len(list(G.B.Looks._c.values()))==bikeparts,'back on a motorbike',repr((G.step(1/20,0,0),G.text())[1]))
+# through the traffic of the commute with the bus: everyone keeps off it
+pick('Drive the bus');line(1);G.grab();L.execute('NOW=NOW+3;for _,r in ipairs(require({Name="Hud"}).rows) do if r.button.Text==ROUTE.Name then r.button.Activated:fire() end end');G.grab()
+say(G.B.Body is not None and G.API.ride().line is None,'the bus on the commute:',repr((G.step(1/20,0,0),G.text())[1]))
+L.execute('''Crash=require({Name="Crash"});function near(M) -- vehicles inside the outline of the bus, a hand deep; and those close to it
+ local n,c=0,0 local y=R.CFrame.yaw;local fx,fz=-math.sin(y),-math.cos(y) for _,v in ipairs(vehicles) do if v.active and v.x and not v.crash and v.yaw then local x,z=v.x-R.Position.X,v.z-R.Position.Z;local f,a=math.abs(x*fx+z*fz),math.abs(z*fx-x*fz)
+ if f<30*M then c=c+1 end if f<(6+v.long/2-.4)*M and a<(1.25+v.width/2-.25)*M then n=n+1 end end end return n,c end
+HITS={};local ride=Crash.ride;Crash.ride=function(dt,r,g,b) local h=ride(dt,r,g,b) if h then HITS[#HITS+1]=h.speed or 0 end return h end''')
+r=list(G.API.rides.values())[0];pts=np.array([(p.x,p.z) for p in r.points.values()]);al=np.r_[0,np.cumsum(np.hypot(*np.diff(pts,axis=0).T))]
+def lane(s,side=1.9*M):  # left of the middle, as the bus is 2.5 m wide
+    a=np.array([np.interp(s,al,pts[:,k]) for k in(0,1)]);b=np.array([np.interp(s+4*M,al,pts[:,k]) for k in(0,1)]);d=(b-a)/max(math.dist(a,b),1e-6);return a+np.array([d[1],-d[0]])*side
+s=0;inside=0;frames=0;close=0;t=0;stand=0;behind=0
+def follow(kmh,secs):
+    global s,inside,frames,close,t,stand
+    for _ in range(int(secs*20)):
+        x,z=P();k=np.arange(max(0,s-5*M),s+25*M,M);k=k[np.argmin([math.dist(lane(q),(x,z)) for q in k])];s=k
+        yaw,v=G.API.yaw(),G.API.speed();ahead=max(8*M,v*.8);q=lane(s+ahead);e=(math.atan2(-(q[0]-x),-(q[1]-z))-yaw+math.pi)%(2*math.pi)-math.pi
+        fx,fz=-math.sin(yaw),-math.cos(yaw);gap=1e9
+        for c in [tuple(c.values()) for c in G.snap().values()]:
+            f,a=(c[3]-x)*fx+(c[4]-z)*fz,abs((c[4]-z)*fx-(c[3]-x)*fz)
+            if 0<f and a<(2.5 if c[1]=='Car' else 2)*M: gap=min(gap,f-(9 if c[1]=='Car' else 8)*M)
+        lim=min(kmh/3.6*M,math.sqrt(2*12*max(gap,0)));G.step(1/20,1 if v<lim-2 else -1 if v>lim+1 and v>0 else 0,max(-1,min(1,-math.degrees(math.atan(2*6*M*math.sin(e)/ahead))/min(42,math.degrees(math.atan(66*M/max(v*v,1)))))))
+        i,c=G.near(M);inside+=i;close+=c;frames+=1;t+=.05;stand+=v<1
+L.execute("snap=function() local o={} for i,v in ipairs(vehicles) do if v.active and v.x then o[#o+1]={i,v.kind,v.manner,v.x,v.z,v.speed} end end return o end")
+follow(35,150);say(inside/frames<.02,f'35 km/h for 150 s, {s/M/1000:.2f} km: {close/frames:.1f} vehicles within 30 m, {inside} of them inside the bus over {frames} frames, bumps {len(list(G.HITS.values()))}, standing {stand/20:.0f} s')
+inside=frames=close=0;L.execute('HITS={}')
+for _ in range(1200): G.step(1/20,-1 if G.API.speed()>1 else 0,0);i,c=G.near(M);inside+=i;close+=c;frames+=1
+say(inside/frames<.05,f'standing still for 60 s: {close/frames:.1f} vehicles within 30 m, {inside} inside the bus over {frames} frames, bumps {len(list(G.HITS.values()))}')
+# into a car and a motorbike at speed: they are wrecks, the driver stays in the seat and the bus goes on
+for kind in('Car','Motorbike'):
+    L.execute('''NOW=NOW+3;for i=1,20 do step(1/20,1,0) end;API.setSpeed(50/3.6/.28);local y=R.CFrame.yaw;V=nil;for _,v in ipairs(vehicles) do if v.active and v.x and v.yaw and not v.crash and v.kind=="'''+kind+'''" and not v.uturn then V=v break end end
+R.Position=Vector3.new(V.x+math.sin(V.yaw)*(6+V.long/2+3)/.28,V.y+1.7,V.z+math.cos(V.yaw)*(6+V.long/2+3)/.28);local g=Vector3.new(-math.sin(V.yaw),0,-math.cos(V.yaw))*(50/3.6/.28+V.speed);R.CFrame=CFrame.new(R.Position.X,R.Position.Y,R.Position.Z)*CFrame.Angles(0,V.yaw,0);B.Body.Position=R.Position;B.Body.CFrame=R.CFrame
+for i=1,60 do NOW=NOW+1/60;S.RunService.Heartbeat:fire(0);OUT=Crash.ride(1/60,R,g,Crash.BUS);if OUT then break end;R.Position=R.Position+(g-Vector3.new(V.dx*V.dir*V.speed,0,V.dz*V.dir*V.speed))*(1/60);R.CFrame=CFrame.new(R.Position.X,R.Position.Y,R.Position.Z)*CFrame.Angles(0,V.yaw,0) end''')
+    say(G.OUT and G.V.crash and not G.Crash.isDown() and G.hum.SeatPart is not None,'hits a',kind,'50 km/h faster: a wreck',G.V.crash is not None,', bus goes on at',round(G.OUT.speed*.28*3.6) if G.OUT else None,'km/h')
+print('ALL OK' if ok else 'SOMETHING FAILED');sys.exit(not ok)
