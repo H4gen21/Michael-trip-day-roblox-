@@ -128,6 +128,9 @@ sig=[]
 for lo,la in json.load(open(HERE+'/data/signals.json')):
     q=Point(*loc(lo,la))
     if min(l.distance(q) for l in lines_)<30*max(LS,.4): sig.append(q)
+# lights that the map data leaves out, as ran knows them: Jalan MH Thamrin at Jalan Gading Utara, right into Gading Serpong, straight on to the clock tower
+MORE=[(1528,1087)]
+if WHOLE and LS==1: sig+=[Point(x-cx,y-cy) for x,y in MORE]
 junc=[]
 for q in sorted(sig,key=lambda q:rl.project(q)):
     j=next((j for j in junc if any(q.distance(o)<60*LS for o in j)),None)
@@ -852,7 +855,7 @@ if WD: WD.more(C0)
 x0,y0,x1,y1=zone.bounds;STEP=150;hull=zone.buffer(170,quad_segs=2);shapely.prepare(hull);gx_,gy_=np.meshgrid(np.arange(x0-170,x1+170,STEP),np.arange(y0-170,y1+170,STEP));gx_,gy_=gx_.ravel(),gy_.ravel();m_=shapely.contains_xy(hull,gx_,gy_);gx_,gy_=gx_[m_],gy_[m_]
 for x,y,h in zip(gx_,gy_,far(gx_,gy_)): C0.add(x,y,h,45)
 if not AREA.is_empty:  # finer where every street can be ridden
-    for where_a,apart_ in((AREA_.difference(GS.town),75),(GS.town,100)):
+    for where_a,apart_ in((AREA_.difference(GS.town),75),):  # Gading Serpong keeps the wide grid, to save memory
         if where_a.is_empty: continue
         shapely.prepare(where_a);u0,v0,u1,v1=where_a.bounds;gx_,gy_=(q.ravel() for q in np.meshgrid(np.arange(u0,u1,apart_),np.arange(v0,v1,apart_)));m_=shapely.contains_xy(where_a,gx_,gy_)
         for x,y,h in zip(gx_[m_],gy_[m_],far(gx_[m_],gy_[m_])): C0.add(x,y,h,apart_*.55)
@@ -896,6 +899,14 @@ if not nogo.is_empty:
     for l in [g for q in getattr(rim,'geoms',[rim]) for g in [q.exterior,*q.interiors]]+[g for _,g,_ in allr if near_.intersects(g)]:
         ex+=[l.interpolate(k) for k in np.arange(0,l.length+20,20)]
     ex=[p for p in ex if near_.intersects(p) and not nogo.intersects(p)]
+    if not GS.town.is_empty:  # away from the rides only where the coarse net is off by more than a hand, in a few rounds
+        core=GS.town.difference(shapely.union_all([l.buffer(90,quad_segs=3) for l in lines_]));shapely.prepare(core);late=[p for p in ex if core.contains(p)];ex=[p for p in ex if not core.contains(p)];n_=len(C1.p),len(late)
+        for p,h in zip(ex,high([p.x for p in ex],[p.y for p in ex])): C1.add(p.x,p.y,h,14)
+        ex=[];xs,ys=np.array([(p.x,p.y) for p in late] or [(0,0)]).T;hs=high(xs,ys)
+        for limit in(.5,.2,.08,.05,.04):
+            off_=np.abs(hills.Net(C1.p).height(xs,ys,high)-hs)
+            for k in np.nonzero(off_>limit)[0]: C1.add(xs[k],ys[k],hs[k],14)
+        print('land by the lakes',n_,len(C1.p),'still off by',round(float(np.abs(hills.Net(C1.p).height(xs,ys,high)-hs).max()),2))
     for p,h in zip(ex,high([p.x for p in ex],[p.y for p in ex])): C1.add(p.x,p.y,h,14)
 soil=hills.Net(C1.p,zone);dirt=lambda x,y:soil.height(x,y,high)
 r3=lambda p:(p[0]*SPM,p[2]*SPM,-p[1]*SPM)
@@ -1047,7 +1058,7 @@ for c_ in X_.get('crossings',[]):  # zebra crossings: white bars side by side ac
         for j_ in range(n_):
             o_=(j_-(n_-1)/2)*1.1;box('Markings','Zebra',(m0.x-uy*o_,m0.y+ux*o_),(m1.x-uy*o_,m1.y+ux*o_),.55,.045,.012,(235,235,235),272,False)
 print('overhead',overs,'river pieces',len(wet))
-if WHOLE and LS==1: print('garden walls',GS.fences(allr,homes,box,paved))
+if WHOLE and LS==1: print('garden walls',GS.fences(allr,homes,box,tarmac))
 # landmarks and petrol stations
 STREET=street.Street();STREET.origin=(cx,cy);wanted=lambda x,y:((x-cx)*LS,(y-cy)*LS)
 def footprint(x,y):  # the blocks of the real building around this spot
