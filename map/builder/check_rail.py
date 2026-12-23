@@ -43,7 +43,7 @@ local MT={};local I={};local SIG={Activated=1,InputBegan=1,PreSimulation=1,OnSer
 I.__index=function(o,k) if MT[k] then return MT[k] end local s=rawget(o,"_s") if SIG[k] then s[k]=s[k] or signal() return s[k] end if o._p[k]~=nil then return o._p[k] end if k=="Position" and o._p.CFrame then return o._p.CFrame.Position end for _,c in ipairs(o._c) do if c._p.Name==k then return c end end end
 I.__newindex=function(o,k,v) o._p[k]=v if k=="Parent" and v then table.insert(v._c,o) end end
 function Obj(n,p) local o=setmetatable({_p=p or {},_c={},_s={}},I);o._p.Name=n return o end
-Instance={new=function(c) local o=Obj(c) o._p.AbsoluteSize={X=0,Y=0} return o end}
+Instance={new=function(c) local o=Obj(c) o._p.AbsoluteSize={X=0,Y=0} o._p.AbsolutePosition={X=0,Y=0} return o end}
 function MT:WaitForChild(n) return assert(self[n],"no child "..n) end
 function MT:FindFirstChild(n) return self[n] end
 function MT:GetServerTimeNow() return NOW end

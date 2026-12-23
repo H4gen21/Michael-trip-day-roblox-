@@ -74,7 +74,7 @@ local M={};local I={};I.__index=function(o,k) if (k=="AssemblyLinearVelocity" or
  for _,c in ipairs(o._c) do if c._p.Name==k then return c end end end
 I.__newindex=function(o,k,v) o._p[k]=v; if k=="Parent" and v then table.insert(v._c,o) end end
 function Obj(n,cls,p) local o=setmetatable({_p=p or {},_c={},_s={}},I);o._p.Name=n;o._p.ClassName=cls return o end
-Instance={new=function(c) local o=Obj(c,c) o._p.AbsoluteSize={X=0,Y=0} return o end}
+Instance={new=function(c) local o=Obj(c,c) o._p.AbsoluteSize={X=0,Y=0} o._p.AbsolutePosition={X=0,Y=0} return o end}
 function M:WaitForChild(n) return assert(self[n],"no child "..n) end
 function M:FindFirstChild(n) return self[n] end
 function M:IsA(c) return self.ClassName==c end
@@ -144,7 +144,13 @@ local held=S.SoundService.Horn
 S.UserInputService.InputBegan:fire(key,false);assert(player:GetAttribute("Horn")==true and held.IsPlaying and held.SoundId,"no horn")
 NOW=NOW+2;assert(held.IsPlaying,"a held horn goes quiet");S.UserInputService.InputEnded:fire(key);assert(player:GetAttribute("Horn")==false and not held.IsPlaying,"the horn stays on")
 local plays=0;for i=1,10 do S.UserInputService.InputBegan:fire(key,false);if held.IsPlaying then plays=plays+1 end;NOW=NOW+0.1;S.UserInputService.InputEnded:fire(key);assert(not held.IsPlaying) end;assert(plays==10,"taps get lost")
-S.ReplicatedStorage.BikeEvent:FireServer("choose bike","nonsense");assert(player:GetAttribute("Bike")==B2.Order[1])""");print('motorbikes:',G.BIKES)
+local U,gui=S.UserInputService,player.PlayerGui;U.TouchEnabled=true -- the open menu ends above the jump button, also after the screen changes
+local touch=Obj("TouchGui");touch.Parent=gui;local jump=Obj("JumpButton","ImageButton",{AbsoluteSize={X=70,Y=70}});jump.Parent=touch
+local M={KeyCode=Enum.KeyCode.M};gui.Hud.Menu.AbsolutePosition={X=0,Y=-50}
+for _,h in ipairs({{375,227},{338,190},{810,542}}) do gui.ScreenSize.Screen.AbsoluteSize={X=900,Y=h[1]-58};jump.AbsolutePosition={X=0,Y=h[2]}
+U.InputBegan:fire(M,false);local high=gui.Hud.Panel.Size[4];assert(-6+high<=h[2]-8 and high>=120,"the menu covers the jump button");MENU=(MENU or "")..h[1]..":"..high.." ";U.InputBegan:fire(M,false) end
+U.TouchEnabled=nil;touch:Destroy()
+S.ReplicatedStorage.BikeEvent:FireServer("choose bike","nonsense");assert(player:GetAttribute("Bike")==B2.Order[1])""");print('motorbikes:',G.BIKES,'| menu height by screen height:',G.MENU)
 L.execute('step(1/20,1,0)');L.execute("""for i=1,40 do step(1/20,1,0) end local b=CHIP.Frame.TextButton;assert(b.Visible,"no way back while stuck")
 S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode.R},false);step(1/20,0,0);assert(not b.Visible,"the button stays after R")""");print('status box height',L.eval('CHIP.TextLabel.Size[4]'),'for',repr(G.status()));assert L.eval('CHIP.TextLabel.Size[4]')>=12+13*len(G.status().split(chr(10)))
 if 'shortcut' in sys.argv:  # ride from 200 m before the shortcut, through it, and on along the route
