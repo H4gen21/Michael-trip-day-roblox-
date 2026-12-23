@@ -302,7 +302,7 @@ class Place:
     def entrance(s):
         for x,y,u in((2642.5,-424,unit((2649,-432),(2643,-426))),(2649.5,-419,unit((2650,-421),(2655,-427))),(2542.5,-482.5,unit((2547,-489),(2541,-481))),(2555,-485.7,unit((2554,-485),(2559,-491)))): s.gate(x,y,u)
         # the grey tower beside the east gate, with a screen
-        x,y=2660,-416;u=unit((2589,-447),(2638,-409));h=s.b.high(x,y);s.p('Sign tower',x,y,3.4,(4.2,6.8,1),u,h=h,col=(120,122,126),mat=CONCRETE,solid=True);s.p('Screen',x,y,5.1,(3.8,2.6,1.1),u,h=h,col=(70,150,210),mat=NEON);s.p('Ad strip',x,y,3.2,(3.8,.7,1.1),u,h=h,col=NAVY)
+        x,y=2657.6,-412.8;u=unit((2589,-447),(2638,-409));h=s.b.high(x,y);s.p('Sign tower',x,y,3.4,(4.2,6.8,1),u,h=h,col=(120,122,126),mat=CONCRETE,solid=True);s.p('Screen',x,y,5.1,(3.8,2.6,1.1),u,h=h,col=(70,150,210),mat=NEON);s.p('Ad strip',x,y,3.2,(3.8,.7,1.1),u,h=h,col=NAVY)
         s.p('Tower name',x,y,1.6,(3.9,1,1.12),u,h=h,col=(104,106,110),kids=s.b.both('The Flavor Bliss',col=(214,216,220)))
         # the zebra with its lights beside the stop
         a,c=(2601.5,-468.5),(2619,-484);v=unit((2583,-482),(2622,-453));w=unit(a,c);B=s.b
