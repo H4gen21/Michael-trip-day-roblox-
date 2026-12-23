@@ -10588,6 +10588,9 @@ local GREEN_BIG = 14 -- at the big crossing, where each side has its turn on its
 local LAST_U_TURN = 164 -- metres before the light of the big crossing: from here riders use the other side
 local QUEUE_CUT = 60 -- the same at the other lights in those areas, on roads without a divider
 local ONE_CAR = 2.8 -- metres they leave free for the cars that come the other way
+-- Nobody drives onto a crossing that is still full: metres behind the line that count, at the big crossing and elsewhere,
+-- and how many slow cars there are too many (a motorbike counts for 0.4 and squeezes on for longer)
+local BOX_BIG, BOX, FULL = 62, 28, 2
 local BLINKERS = 12 -- turn signals that can be seen at the same time
 -- Horns: how they sound is in ReplicatedStorage.Horns
 local WRONG_WAY = { 12, 40 } -- seconds a rider stays on the wrong side at most; sooner when it gets crowded there
@@ -10808,6 +10811,17 @@ local function markBusy()
 			end
 		end
 	end
+	-- The middle of the crossing: a bit ahead of each line, on average
+	local mx, mz = 0, 0
+	for _, path in ipairs(paths) do
+		for _, stop in ipairs(path.stops) do
+			if stop.busy then
+				local x, z = pointAt(path, stop.s + 22 * M)
+				mx, mz = mx + x / #arms, mz + z / #arms
+			end
+		end
+	end
+	for _, stop in ipairs(arms) do stop.x, stop.z = mx, mz end
 	-- One side after the other
 	local turn = GREEN_BIG + YELLOW + ALL_RED
 	for i, stop in ipairs(arms) do stop.start, stop.green, stop.cycle = (i - 1) * turn, GREEN_BIG, #arms * turn end
@@ -11348,6 +11362,30 @@ RunService.Heartbeat:Connect(function(dt)
 		if v.active then table.insert(onPath[v.index], v) end
 	end
 
+	for i, path in ipairs(paths) do
+		if here[i].away &lt; 700 then
+			for _, stop in ipairs(path.stops) do
+				-- how full the crossing behind this light is, with those on the same road and with those from the others
+				local inside, box = 0, (stop.busy and BOX_BIG or BOX) * M
+				if math.abs(stop.s - here[i].s) &lt; 900 or path.cross then
+					for _, o in ipairs(onPath[i]) do
+						if o.active and o.dir == 1 and o.s &gt; stop.s + 5 * M and o.s &lt; stop.s + box and o.speed &lt; 2.5 * M then
+							inside = inside + (o.kind == "Car" and 1 or 0.4)
+						end
+					end
+					if stop.x then
+						for _, o in ipairs(vehicles) do
+							if o.active and o.x and o.index ~= i and o.speed &lt; 1.5 * M and (o.x - stop.x) ^ 2 + (o.z - stop.z) ^ 2 &lt; (13 * M) ^ 2 then
+								inside = inside + (o.kind == "Car" and 1 or 0.4)
+							end
+						end
+					end
+				end
+				stop.inside = inside
+			end
+		end
+	end
+
 	quiet = quiet - dt
 	lastWay, wayCount = wayCount, 0
 	local blinking = 0
@@ -11483,14 +11521,16 @@ RunService.Heartbeat:Connect(function(dt)
 					local gap = line + (v.past + v.over) * M
 					if v.pushed and line &lt; 0 and gap &gt; -1 then v.through, v.pushed = stop, false end
 					if gap &gt; -1 and line &lt; 300 and v.through ~= stop and not (v.runsRed and stop.wild) then
-						if lightColor(stop, clock) == "Green" then
+						local green = lightColor(stop, clock) == "Green"
+						local full = (stop.inside or 0) &gt;= (v.kind == "Car" and FULL or 2 * FULL) and line &gt; -1 * M
+						if green and not full then
 							v.over = 0
 							if line &lt; 0 then v.through = stop end
 						elseif gap &gt;= v.speed * v.speed / (2 * BRAKE) - 4 then
 							if gap &lt; free then free, ahead, waiting = gap, 0, gap &lt; 60 end
 							past = line &lt; 0
 							-- Inches on, a bit every few seconds, and goes when nothing comes
-							if v.sneaks and stop.wild and gap &lt; 1.5 * M and v.speed &lt; 1 * M then
+							if v.sneaks and stop.wild and not green and gap &lt; 1.5 * M and v.speed &lt; 1 * M then
 								v.inch = v.inch - dt
 								if v.inch &lt; 0 then
 									v.inch = 1.2 + math.random() * 2.2
@@ -11665,7 +11705,7 @@ RunService.Heartbeat:Connect(function(dt)
 			local to = sideFor(v, hw, two) - v.side
 			if v.swerve then to = v.swerve - v.side end
 			if dodge and v.manner == "normal" then to = math.clamp(dodge, -(hw - v.width / 2), two and -v.width / 2 or hw - v.width / 2) - v.side end
-			local most = v.crossing and 3.2 or v.kind == "Car" and (v.swerve and math.max(math.min(v.speed / M * 0.35, 1.8), 0.7) or math.min(v.speed / M * 0.2, 1.2)) or v.swerve and math.max(1.2, math.min(v.speed / M * 0.4, 2.6)) or v.manner == "cutting" and math.min(v.speed / M * 0.6, 4) or math.min(0.35 + v.speed / M * 0.25, v.rider == "Reckless" and 2.6 or 1.6)
+			local most = v.crossing and 3.2 or v.kind == "Car" and ((v.swerve or dodge) and math.max(math.min(v.speed / M * 0.35, 1.8), 0.7) or math.min(v.speed / M * 0.2, 1.2)) or (v.swerve or dodge) and math.max(1.2, math.min(v.speed / M * 0.4, 2.6)) or v.manner == "cutting" and math.min(v.speed / M * 0.6, 4) or math.min(0.35 + v.speed / M * 0.25, v.rider == "Reckless" and 2.6 or 1.6)
 			local step = math.clamp(to * math.min(dt * 2.5, 1), -most * dt, most * dt)
 			if math.abs(v.side) &lt;= hw - v.width / 2 + 0.1 then v.back = false end
 			if v.manner == "normal" and not v.back and math.abs(v.side) &gt; hw - v.width / 2 + 0.1 then
