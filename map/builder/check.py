@@ -233,19 +233,20 @@ function OVER(seen) for _,q in ipairs(Crash.obstacles) do for _,o in ipairs(vehi
  local x,z=q.x-o.x,q.z-o.z;local f,a=math.abs(x*o.dx+z*o.dz)*.28,math.abs(z*o.dx-x*o.dz)*.28;local c=math.abs(q.dx*o.dx+q.dz*o.dz);local n=math.sqrt(math.max(1-c*c,0))
  if f<(o.long+q.long*c+q.width*n)/2-.1 and a<(o.width+q.width*c+q.long*n)/2-.1 then seen[o]=q.what..string.format(" %.1fx%.1f",q.width,q.long).." at "..math.floor(o.speed*.28*3.6).." by "..o.kind.." "..tostring(o.manner)..string.format(" f%.1f a%.1f",f,a) end end end end end
 -- pushes cars sideways until one loses control, then watches who crashes into it
+local rides,GO=Crash.ride,nil;Crash.ride=function(dt,root,going) return rides(dt,root,GO or going) end -- GO: the way the bike goes, whatever way the client steers
 do local tries,slid=0,nil;local yaw=R.CFrame.yaw
  local home=R.Position
- while tries<40 and not slid do tries=tries+1
+ while tries<40 and not slid do tries=tries+1;Crash.pileups=0
   if Crash.isDown() then for i=1,100 do step(1/20,0,0);if not Crash.isDown() then break end end end
   grab();R.Position=R.Position or R.CFrame.p;R.AssemblyMass=20
   for i=1,tries==1 and 100 or 30 do local vx,vz=step(1/20,1,0);moved(home.X+70*math.cos(yaw),home.Z-70*math.sin(yaw),vx,vz,yaw,home.Y+20) end -- gets up to speed out of reach
   local v,best=nil,0 for _,o in ipairs(vehicles) do if o.active and not o.crash and o.x and o.yaw and o.kind=="Car" and o.speed>best then v,best=o,o.speed end end
   local way=tries%2==0 and 1 or -1;local dx,dz=v.dx*v.dir,v.dz*v.dir;local sx,sz=-dz*way,dx*way;local push,off=20/3.6/.28,v.width/2/.28+5
   for i=1,14 do local fast=math.max(R.AssemblyLinearVelocity.Magnitude,push*1.2);local turn=v.yaw-way*math.asin(push/fast);off=off-push/20
-   moved(v.x-sx*off,v.z-sz*off,-math.sin(turn)*fast,-math.cos(turn)*fast,turn,v.y+.4);step(1/20,1,0);if v.crash or (v.hitAt or 0)>0 and off<v.width/2/.28 then break end end
+   moved(v.x-sx*off,v.z-sz*off,-math.sin(turn)*fast,-math.cos(turn)*fast,turn,v.y+.4);GO=Vector3.new(-math.sin(turn)*fast,0,-math.cos(turn)*fast);step(1/20,1,0);GO=nil;if v.crash or (v.hitAt or 0)>0 and off<v.width/2/.28 then break end end
   if v.crash and v.crash.slipped then slid=v end;moved(home.X+70*math.cos(yaw),home.Z-70*math.sin(yaw),0,0,yaw,home.Y+20) end
  if not slid then error("nobody loses control") end;WAY=slid.crash.slipped
-local seen,most,t0,slow={},0,NOW,0;Crash.pileups=0
+local seen,most,t0,slow={},0,NOW,0
  while NOW-t0<200 and (#Crash.wrecks>0 or require({Name="CrashScene"}).current()) do step(1/20,0,0);OVER(seen);most=math.max(most,#Crash.wrecks) end;local n,ex=0,"" for _,e in pairs(seen) do n=n+1;ex=e end
  CRASH=CRASH..string.format("lost control after %d pushes, slid %s, %d others hit something, %d wrecks, clear after %.0f s, %d drove over something %s; ",tries,WAY,Crash.pileups,most,NOW-t0,n,ex);assert(most<=4 and #Crash.wrecks==0) end
 for _,kind in ipairs({"Car","Motorbike"}) do

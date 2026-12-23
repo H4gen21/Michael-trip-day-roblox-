@@ -816,14 +816,15 @@ local SERIOUS = 50 -- from here people come over and an ambulance is called, see
 local STAYS = 12 -- how long a wreck stays
 local MOST = 4 -- wrecks at once
 -- A car or motorbike that is pushed sideways at speed can lose control: it slides to the roadside or across the road
-local SLIP_FROM = 20 -- slower than this a driver always keeps control
-local SLIP = 0.85 -- the chance at high speed and a hard push from the side; less speed or a softer push is less
-local STARTLED = 0.2 -- the chance that a fast driver loses control from fright when you cut in, without a touch
-local ACROSS = { 0.25, 0.65 } -- the chance to slide across the road instead of to the roadside: pushed left, pushed right
+local SLIP_FROM = 15 -- slower than this a driver always keeps control
+local SLIP = 1 -- the chance at high speed and a hard push from the side; less speed or a softer push is less
+local STARTLED = 0.5 -- the chance that a fast driver loses control from fright when you cut in, without a touch
+local ACROSS = { 0.45, 0.75 } -- the chance to slide across the road instead of to the roadside: pushed left, pushed right
 -- Whoever is right behind can be too late to brake and crash into it
-local LATE = 0.75 -- the chance that a driver who is too close to stop reacts late
-local REACTS = { 0.4, 0.9 } -- after how long they brake
+local LATE = 0.9 -- the chance that a driver who is too close to stop reacts late
+local REACTS = { 0.6, 1.2 } -- after how long they brake
 local DEBRIS = 0.3 -- metres: traffic goes round loose parts longer than this
+local DREAMS = 0.95 -- the chance that the next driver further back is not paying attention and crashes into it too
 local BRAKES = 7 -- how hard they brake then, m/s2
 local WRITTEN_OFF = 40 -- from here a car that another car crashes into is a wreck too; softer is a dent
 local ANGRY = 25 -- how long everyone in the jam keeps honking after a crash
@@ -1347,9 +1348,10 @@ local function slip(v, way, force)
 	local across = math.random() &lt; ACROSS[way &gt; 0 and 2 or 1]
 	local side = across and 1 or -1 -- they drive on the left, so the roadside is there
 	local angle = math.rad(across and between(12, 24) or between(8, 16))
-	local along, aside = math.cos(angle) * v.speed * 0.92, math.sin(angle) * v.speed * side
+	local speed = math.max(v.speed, (v.lately or 0) * 0.8)
+	local along, aside = math.cos(angle) * speed * 0.92, math.sin(angle) * speed * side
 	local velocity = flat(tx * along - tz * aside, tz * along + tx * aside)
-	local strength = math.clamp(math.max(force, v.speed / KMH * 0.7), FALL + 1, SERIOUS - 1)
+	local strength = math.clamp(math.max(force, speed / KMH * 0.7), FALL + 1, SERIOUS - 1)
 	sound("skid", Vector3.new(v.x, v.y + 2, v.z), 1)
 	startWreck(v, velocity, -side * between(2, 4.5), velocity * 0.9, strength)
 	v.crash.slipped = across and "across" or "roadside"
@@ -1385,10 +1387,12 @@ local function hit(v, root, going, nx, nz, closing, ox, oz)
 	local inX, inZ = nx * -fz + nz * fx, -(nx * fx + nz * fz)
 	if v.kind == "Car" or force &gt; FALL then dent(v, cx, cz, inX, inZ, force) end
 	-- Pushed sideways at speed: can lose control, more often the faster it goes and the harder the push
-	local ownKmh = v.speed / KMH
+	local ownKmh = (v.lately or v.speed) / KMH -- the brakes were slammed on just before, and that is when it skids
 	local aside = (nz * v.dx - nx * v.dz) * v.dir * kmh -- the push to its right, km/h
-	local slips = not v.crash and not standing and force &lt; WRECK and #wrecks &lt; MOST and ownKmh &gt; SLIP_FROM and math.abs(aside) &gt; 4
-		and math.random() &lt; SLIP * math.clamp((ownKmh - SLIP_FROM) / 30, 0.25, 1) * math.min(math.abs(aside) / 18, 1)
+	-- You cut in and it runs into you with its nose: that throws it off as well, only less
+	local unsettled = math.max(math.abs(aside), cz &lt; -halfLong * 0.7 and ownKmh &gt; going.Magnitude / KMH and kmh * 0.6 or 0)
+	local slips = not v.crash and not standing and force &lt; WRECK and #wrecks &lt; MOST and ownKmh &gt; SLIP_FROM and unsettled &gt; 4
+		and math.random() &lt; SLIP * math.clamp((ownKmh - SLIP_FROM) / 20, 0.3, 1) * math.min(unsettled / 12, 1)
 	local own = Vector3.new(ox, 0, oz)
 	local shove = flat(px / other, pz / other)
 	if v.crash then
@@ -1633,14 +1637,20 @@ local function clash(a, b, soon)
 	struck(a, x, z, -nx, -nz, push, force)
 end
 
+-- How far v is from o in studs, if it is about to drive into it
+local function wayTo(v, o)
+	local tx, tz = v.dx * v.dir, v.dz * v.dir
+	local x, z = o.x - v.x, o.z - v.z
+	local gap = x * tx + z * tz - (o.long + v.long) / 2 * M
+	if gap &lt; 0 or math.abs(z * tx - x * tz) &gt; (o.width + v.width) / 2 * M then return nil end
+	return gap, tx, tz
+end
 -- Is v too close to the wreck to stop in time? The wreck still slides on a little itself.
 local function tooClose(v, wreck)
 	local o = wreck.v
 	if math.abs(o.y - v.y) &gt; 4 * M then return false end
-	local tx, tz = v.dx * v.dir, v.dz * v.dir
-	local x, z = o.x - v.x, o.z - v.z
-	local gap = x * tx + z * tz - (o.long + v.long) / 2 * M
-	if gap &lt; 0 or math.abs(z * tx - x * tz) &gt; (o.width + v.width) / 2 * M then return false end
+	local gap, tx, tz = wayTo(v, o)
+	if not gap then return false end
 	local wx, wz = velocityOf(o)
 	local onward = wx * tx + wz * tz
 	if onward &gt; 0 then gap = gap + onward * onward / (2 * 6 * M) end
@@ -1680,6 +1690,24 @@ local function others(dt)
 				end
 			end
 			if choice then honk(choice) end
+			-- The next one who comes along looks at the phone: brakes only when it is too late
+			if wreck.slipped and not wreck.dreamer and age &gt; 0.6 and age &lt; 7 and #wrecks &lt; MOST then
+				local nearest, room = nil, 100 * M
+				for _, v in ipairs(vehicles) do
+					if v.active and v.x and not v.crash and not v.late and v.speed &gt; 20 * KMH and math.abs(v.y - o.y) &lt; 4 * M then
+						local gap = wayTo(v, o)
+						if gap and gap &lt; room then nearest, room = v, gap end
+					end
+				end
+				if nearest then
+					wreck.dreamer = true
+					if math.random() &lt; DREAMS then
+						local stop = nearest.speed * nearest.speed / (2 * BRAKES * M)
+						nearest.late = { speed = nearest.speed, wait = math.max((room - stop * 0.5) / nearest.speed, 0), age = 0 }
+						table.insert(lateOnes, nearest)
+					end
+				end
+			end
 		end
 	end
 	for i = #lateOnes, 1, -1 do
@@ -1697,7 +1725,7 @@ local function others(dt)
 			end
 			-- never over someone who lies there, or over a part: then even a late driver stops in time
 			late.speed = math.min(late.speed, math.sqrt(2 * 12 * M * math.max(Crash.clear(v), 0)))
-			if late.speed &lt; 1 * M or late.age &gt; 5 then
+			if late.speed &lt; 1 * M or late.age &gt; 9 then
 				v.late = nil
 			else
 				-- Traffic braked for it in time; this driver did not
@@ -1716,8 +1744,10 @@ local function others(dt)
 	-- You cut in so close that a fast driver gets a fright and loses control without a touch
 	if lastRoot and lastRoot.Parent and not down then
 		for _, v in ipairs(vehicles) do
+			-- the speed it had a moment ago: follows a rise at once, a fall slowly
+			v.lately = v.active and math.max(v.speed, (v.lately or 0) - 3 * M * dt) or nil
 			local startled = v.active and not v.crash and (v.startled or 0) &gt; 0
-			if startled and not v.frightened and v.speed &gt; 45 * KMH and #wrecks &lt; MOST and math.random() &lt; STARTLED then
+			if startled and not v.frightened and (v.lately or v.speed) &gt; 35 * KMH and #wrecks &lt; MOST and math.random() &lt; STARTLED then
 				local p = lastRoot.Position
 				slip(v, ((p.Z - v.z) * v.dx - (p.X - v.x) * v.dz) * v.dir &gt; 0 and -1 or 1, FALL)
 			end
