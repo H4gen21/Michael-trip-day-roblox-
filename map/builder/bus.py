@@ -6,7 +6,7 @@ import argparse,bisect,collections,heapq,json,math,random
 import numpy as np,networkx as nx,pyarrow.parquet as pq,shapely,shapely.ops
 from shapely.geometry import LineString,Point,Polygon
 from shapely.strtree import STRtree
-import rail,rail_areas,terrain,hills
+import rail,rail_areas,terrain,hills,refresh_scripts
 from rail import HERE,SPM,CONCRETE,GLASS,METAL,NEON,GRASS,PLASTIC,K,CX,parts_of,script
 sub=shapely.ops.substring
 WIDTH={'motorway':12,'trunk':8,'primary':8,'secondary':8,'tertiary':6.5,'unclassified':5,'residential':4.5,'living_street':3,'service':4}
@@ -472,9 +472,8 @@ class Bus(rail.Builder):
         # a busway station: a high platform beside the right-hand lane, with openings where the bus doors are
         f='Busway stations';t0,t1=1.45,5.1;m=(t0+t1)/2;W=t1-t0;G=lambda a,t:s.high(*P(a,t,0)[:2]);box=lambda nm,a0,a1,q0,q1,z0,z1,**k:s.part(f,nm,*P((a0+a1)/2,(q0+q1)/2,(z0+z1)/2),(a1-a0,z1-z0,q1-q0),u,**k)
         box('Platform',-13,13,t0,t1,-.6,FLOOR,col=(186,182,174),mat=CONCRETE,solid=True);box('Platform edge',-13,13,t0,t0+.35,FLOOR,FLOOR+.02,col=(244,196,40))
-        doors=[(-7.1,-4.1),(-2.1,1.3),(3.3,6.7)]
         x=-13
-        for a,b in doors[1:]+[(13,13)]:  # front wall, open at the two doors of the bus and a little to both sides
+        for a,b in((-6.3,-2.95),(-2.1,1.3),(13,13)):  # front wall, open at the two doors of the bus and a little to both sides
             if a-x>.3: box('Station wall',x,a,t0+.4,t0+.5,FLOOR,FLOOR+1,col=(222,226,228),mat=METAL,solid=True);box('Station window',x,a,t0+.42,t0+.48,FLOOR+1,FLOOR+2.3,col=(160,190,204),mat=GLASS,clear=.5,solid=True)
             x=b
         box('Station wall',-13,13,t1-.12,t1,FLOOR,FLOOR+1,col=(222,226,228),mat=METAL,solid=True);box('Station window',-13,13,t1-.1,t1-.04,FLOOR+1,FLOOR+2.3,col=(160,190,204),mat=GLASS,clear=.5,solid=True);box('Station wall',12.9,13,t0+.4,t1,FLOOR,FLOOR+2.3,col=(222,226,228),mat=METAL,solid=True)
@@ -559,7 +558,7 @@ if __name__=='__main__':
     sp=b.f['S'][0].replace('class="Part"','class="SpawnLocation"').replace('</Properties>','<bool name="Neutral">true</bool><int name="Duration">0</int></Properties>',1);P=lambda n,*k:f'<string name="Name">{n}</string>'+''.join(k)
     data=script(b,'ModuleScript','BusData',main,''.join(script(b,'ModuleScript',k,v) for k,v in mods.items()))
     xml='<roblox version="4">'+b.item('Workspace',P('Workspace','<bool name="StreamingEnabled">true</bool><int name="StreamingMinRadius">160</int><int name="StreamingTargetRadius">750</int><float name="FallenPartsDestroyHeight">-200</float>'),w+sp)\
-     +b.item('Lighting',P('Lighting','<string name="TimeOfDay">07:00:00</string><float name="Brightness">2</float>'),b.item('Atmosphere',P('Haze','<float name="Density">0.36</float><float name="Offset">0.1</float><float name="Haze">1.8</float><Color3 name="Color"><R>0.78</R><G>0.8</G><B>0.82</B></Color3><Color3 name="Decay"><R>0.55</R><G>0.57</G><B>0.6</B></Color3>')))+b.item('ReplicatedStorage',P('ReplicatedStorage'),data)\
+     +b.item('Lighting',P('Lighting','<string name="TimeOfDay">07:00:00</string><float name="Brightness">2</float>'),b.item('Atmosphere',P('Haze','<float name="Density">0.36</float><float name="Offset">0.1</float><float name="Haze">1.8</float><Color3 name="Color"><R>0.78</R><G>0.8</G><B>0.82</B></Color3><Color3 name="Decay"><R>0.55</R><G>0.57</G><B>0.6</B></Color3>')))+b.item('ReplicatedStorage',P('ReplicatedStorage'),data+''.join(script(b,'ModuleScript',n,rd(f'shared/{n}.lua')) for n in refresh_scripts.shared()))\
      +b.item('ServerScriptService',P('ServerScriptService'),script(b,'Script','BusServer',rd('server/BusServer.server.lua')))\
      +b.item('StarterPlayer',P('StarterPlayer'),b.item('StarterPlayerScripts',P('StarterPlayerScripts'),script(b,'LocalScript','Bus',rd('client/Bus.client.lua'))))+'</roblox>'
     open(a.out,'w',encoding='utf-8',newline='\n').write(xml);print('parts',sum(cnt.values()),cnt,'buildings',b.done2+b.count,'trees',b.trees,'gates',b.gates_made,'footbridges',b.over,'patches',b.patched,f'{len(xml)/1e6:.1f} MB')

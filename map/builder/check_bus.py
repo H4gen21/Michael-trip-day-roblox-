@@ -34,12 +34,13 @@ L=lupa.LuaRuntime();L.execute(mock);G=L.globals();G.SRC=L.table_from(src)
 L.execute(r'''
 do local I=getmetatable(player);local old=I.__index;I.__index=function(o,k) if k=="OnClientEvent" then o._s[k]=o._s[k] or signal() return o._s[k] end if k=="FireClient" then return function(self) self.OnClientEvent:fire() end end if k=="GetAttribute" then return function(self,n) return self._p["attr_"..n] end end return old(o,k) end end
 math.atan2=math.atan2 or math.atan
+table.clone=function(t) local c={} for k,v in pairs(t) do c[k]=v end return c end
 typeof=function(v) return type(v)=='table' and rawget(v,'X') and 'Vector3' or type(v) end
 script={WaitForChild=function(_,k) return k end}
-local loaded={};require=function(m) if type(m)~="string" then m="BusData" end if not loaded[m] then loaded[m]=assert(load(assert(SRC[m],"no module "..tostring(m)),m))() end return loaded[m] end
-Obj("BusData").Parent=game:GetService("ReplicatedStorage");BUS=require("BusData")
+local loaded={};require=function(m) if type(m)~="string" then m=m.Name end if not loaded[m] then loaded[m]=assert(load(assert(SRC[m],"no module "..tostring(m)),m))() end return loaded[m] end
+Obj("BusData").Parent=game:GetService("ReplicatedStorage");Obj("Hud").Parent=S.ReplicatedStorage;game:GetService("TextService").GetTextSize=function(_,t,size,_,room) local n=0 for l in (t.."\n"):gmatch("(.-)\n") do n=n+math.max(1,math.ceil(#l*7/room.X)) end return {Y=n*size} end;BUS=require("BusData")
 assert(load(SRC.BusServer,"server"))()
-assert(load(SRC.Bus.."\nAPI={state=state,buses=buses,busFrame=busFrame,lines=lines,nextArrival=nextArrival,clock=clock,skip=skip,riding=function() return riding end,status=function() return status.Text end,press=function(i) actions[i].Activated:fire() end,button=function(i) return actions[i].Visible and actions[i].Text end,at=at,places=calls,pools={detailPool,simplePool,carPool},shape=shape}","bus"))()
+assert(load(SRC.Bus.."\nAPI={state=state,buses=buses,busFrame=busFrame,lines=lines,nextArrival=nextArrival,clock=clock,skip=skip,riding=function() return riding end,status=function() return chip.label.Text end,press=function(i) chip.buttons[i].Activated:fire() end,button=function(i) return chip.buttons[i].Visible and chip.buttons[i].Text end,at=at,places=calls,pools={detailPool,simplePool,carPool},shape=shape}","bus"))()
 function frame(dt) NOW=NOW+dt;workspace.CurrentCamera.CFrame=HRP.CFrame*CFrame.new(0,3,0);S.RunService.PreSimulation:fire(dt) end
 function mul(a,b) return a*b end''')
 A=G.API;B=G.BUS;F=B.Floor;lines=list(A.lines.values())[:4];xyz=lambda v:np.array([v.X,v.Y,v.Z])
@@ -67,7 +68,7 @@ if 'fit' in what:
         say(len(bad)<3,l.id,'spots where the ground pokes through the road:',len(bad),bad[:6])
         for st in l.stops.values():
             cf=pose(l,st.s);y=xyz(cf.Position)[1];miss=[]
-            for x,z in(((1.75,-4.2),(1.75,.4)) if st.right else ((-1.95,-4.2),)):
+            for x,z in(((1.75,4.62),(1.75,.4)) if st.right else ((-1.95,-4.2),)):
                 q=xyz(put(cf,x,0,z).Position);top=[levels(j,q[0],q[2])[1]-y for j in tree.query(Point(q[0],q[2]),predicate='intersects')];want=F*M if st.right else .07*M;top=[h for h in top if h<want+1.5*M];h=max(top,default=-99)
                 if abs(h-want)>.2*M: miss.append((z,round(h/M,2)))
                 gate=[P[j][0] for j in tree.query(Point(q[0],q[2]).buffer(.35*M),predicate='intersects') if HI[j]>y+want+.3*M and LO[j]<y+want+1.8*M]

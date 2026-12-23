@@ -16,7 +16,7 @@ A=argparse.ArgumentParser();A.add_argument('--section',default='5',help='1 to 5,
 A.add_argument('--world',action='store_true',help='with --section all: also Stasiun Cisauk, the commuter line and the buses, see world.py');A.add_argument('--all-parts',action='store_true',help='with --world: small things as real parts too, for the checks')
 HERE=os.path.dirname(os.path.abspath(__file__));A.add_argument('--data',default=HERE+'/data');A.add_argument('--out',required=True);a=A.parse_args()
 LS=a.length_scale;WHOLE=a.section=='all';ALL=not a.section.isdigit();APART=set() if a.world else {'cisauk'};WD=None  # APART: rides with a map of their own
-sys.path.insert(0,HERE);import terrain,hills,street,landmarks
+sys.path.insert(0,HERE);import terrain,hills,street,landmarks,refresh_scripts
 SPM=1/0.28;ROAD_REACH=45 if ALL else 60;BUILD_REACH=38 if ALL else 55
 random.seed(7)
 R=json.load(open(HERE+'/../route.json',encoding='utf-8'))
@@ -1038,7 +1038,7 @@ wtree_=WD and WD.finish(folders,item,st,script,a.all_parts)  # folders with the 
 kids=''.join(item('Folder',st('Name',k),''.join(v)) for k,v in folders.items())+(item('Folder',st('Name','Station'),''.join(item('Folder',st('Name',k),''.join(v)) for k,v in STOP['folders'].items())) if STOP and not WD else '')+(wtree_[0] if WD else '')+spawn
 xml='<roblox version="4">'+item('Workspace',st('Name','Workspace')+st('StreamingEnabled','true','bool')+st('StreamingMinRadius',250,'int')+st('StreamingTargetRadius',700,'int')+st('StreamOutBehavior',2,'token')+st('FallenPartsDestroyHeight',-200,'float'),kids)\
  +item('Lighting',st('Name','Lighting')+st('TimeOfDay','07:00:00')+st('Brightness',2,'float'),item('Atmosphere',st('Name','Haze')+st('Density',.36,'float')+st('Offset',.1,'float')+st('Haze',1.8,'float')+st('Glare',.1,'float')+'<Color3 name="Color"><R>0.78</R><G>0.8</G><B>0.82</B></Color3><Color3 name="Decay"><R>0.55</R><G>0.57</G><B>0.6</B></Color3>'))\
- +item('ReplicatedStorage',st('Name','ReplicatedStorage'),script('ModuleScript','RouteData',data,''.join(script('ModuleScript',k,v) for k,v in mods.items()))+(wtree_[1] if WD else ''))\
+ +item('ReplicatedStorage',st('Name','ReplicatedStorage'),script('ModuleScript','RouteData',data,''.join(script('ModuleScript',k,v) for k,v in mods.items()))+(wtree_[1] if WD else '')+''.join(script('ModuleScript',n,rd(f'shared/{n}.lua')) for n in refresh_scripts.shared()))\
  +item('ServerScriptService',st('Name','ServerScriptService'),script('Script','BikeServer',rd('server/BikeServer.server.lua'))+(wtree_[2] if WD else ''))\
  +item('StarterPlayer',st('Name','StarterPlayer')+(st('DevCameraOcclusionMode',1,'token') if WD else ''),item('StarterPlayerScripts',st('Name','StarterPlayerScripts'),script('LocalScript','BikeClient',rd('client/BikeClient.client.lua'))+script('LocalScript','Traffic',rd('client/Traffic.client.lua'))+script('LocalScript','Street',rd('client/Street.client.lua'))+(wtree_[3] if WD else '')))+'</roblox>'
 open(a.out,'w',encoding='utf-8',newline='\n').write(xml)

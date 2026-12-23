@@ -8,6 +8,7 @@ A Roblox game about riding a motorbike from Gading Serpong to BINUS Anggrek befo
 | --- | --- |
 | `src/server/` | Script that gives each player a motorbike |
 | `src/client/` | Bike controls and on-screen display (`BikeClient`), traffic and traffic lights (`Traffic`), commuter trains (`Trains`), Transjakarta buses (`Bus`), small things of the merged map near the player (`Scenery`) |
+| `src/shared/` | Used by the other scripts: the strip at the top of the screen and its menu (`Hud`), the motorbikes to pick from (`Bikes`), what vehicles look like (`VehicleModels`) |
 | `places/` | Ready-made maps to open in Roblox Studio |
 | `map/route.json` | The whole route, in five sections |
 | `map/builder/` | Python code and map data that generate the maps |
@@ -36,7 +37,7 @@ A Roblox game about riding a motorbike from Gading Serpong to BINUS Anggrek befo
 1. In the repository folder, run `rojo serve` and leave the window open.
 2. In Roblox Studio, open `places/world.rbxlx` for everything in one map, or a smaller map if the PC runs short of memory: `places/full-route.rbxlx` (Sektor 1D Gading Serpong to BINUS Anggrek), `places/gading-serpong-to-cisauk.rbxlx` for the ride to Stasiun Cisauk, or `places/pos-pengumben-to-binus.rbxlx` for only the last section.
 3. On the **Plugins** tab, open **Rojo** and press **Connect**.
-4. Press Play to ride: W and S to go and brake, A and D to steer, R to get back on the road.
+4. Press Play to ride: W and S to go and brake, A and D to steer, R to get back on the road, B to pick the Scoopy or the Vario, M for the menu.
 
 While Rojo is connected, saving a file in `src/` updates the script in Studio. Edit scripts in the files, not in Studio: Rojo replaces a script changed only in Studio. The map is not managed by Rojo, so it stays as it is in the place file.
 
@@ -50,6 +51,8 @@ py map/builder/build_section.py --section all --out places/full-route.rbxlx
 py map/builder/build_section.py --section 5 --out places/pos-pengumben-to-binus.rbxlx
 py map/builder/check.py places/pos-pengumben-to-binus.rbxlx build/check.png
 ```
+
+After changing only scripts, `py map/builder/refresh_scripts.py FILE` puts them into a finished place file in seconds, without building the map again.
 
 Building over a place file replaces it, including anything added by hand in Studio. `check.py` simulates a ride and looks for crashes and blocked roads. It does not replace a real test in Studio. If `build/` does not exist yet, create it first.
 
@@ -69,9 +72,15 @@ Studio cuts parts longer than 2048 studs without a warning, which leaves holes. 
 
 The scripts in `map/builder/sources/` made the route and data files. They are kept for reference, use scratch folders under `/tmp`, and need extra packages (`pyproj`, `rasterio`).
 
+## Traffic
+
+The looks of all vehicles and riders are plain data in `src/shared/VehicleModels.lua`; how they behave is in `src/client/Traffic.client.lua`, with the numbers to tune at the top. There are three kinds of motorbike riders: normal, ojol (green jacket) and reckless (no helmet, fast, squeezes between lanes). Riding against traffic, on the sidewalk or through red lights only happens in the sections named in `WILD_SECTIONS` (Joglo, Pos Pengumben) and on the rides in `WILD_RIDES` (Palmerah). If the PC is slow, lower `CARS` and `MOTORBIKES` first.
+
+Vehicle names are the real model names and have no logos. They are only shown to players through `Name` in the data, so they can be changed there before publishing.
+
 ## Everything in one map
 
-`places/world.rbxlx` holds all motorbike rides, the commuter line and the Transjakarta buses at the same time, at real length. You start on the motorbike. **Stations** and **Stops** on the left take you to the trains and the buses, and the trains and buses share one clock.
+`places/world.rbxlx` holds all motorbike rides, the commuter line and the Transjakarta buses at the same time, at real length. You start on the motorbike. **Go to a train station** and **Go to a bus stop** in the menu take you to the trains and the buses, and the trains and buses share one clock.
 
 ```powershell
 py map/builder/build_section.py --section all --world --out places/world.rbxlx
@@ -106,7 +115,8 @@ py map/builder/check_bus.py places/transjakarta.rbxlx
 
 - **From the official Transjakarta feed:** the two routes, the stops and their names, the first and last bus, and the time between buses (S61 every 20 minutes, 9E about every 18, from 05:00 to 22:00).
 - **Worked out by us:** the time between two stops, from the speeds at the top of `bus.py`. The 9E's times are moved by up to a minute so that its buses do not drive into those of the S61.
-- **Guesses:** the look of the bus, stops and stations, lane positions, colours, heights of ramps and footbridges, names on the toll gates and overhead signs, and the ramp where the S61 leaves the toll road at Slipi.
+- **The bus:** a 12 m high-floor bus in Transjakarta's blue and white. The S61 is the diesel Mercedes-Benz with a Laksana Cityline type of body, and the 9E is the electric VKTR bus of DAMRI, which has nearly the same shape, so both share one model with other colours inside and other words outside. It follows notes in words on photos and videos of both routes ([inside an S61 bus](https://www.merahputih.com/post/read/mengintip-rute-baru-bus-transjakarta-koridor-s61-dengan-rute-alam-sutera-blok-m), [the electric bus](https://investortrust.id/business/82619/vktr-dan-laksana-kolaborasi-hadirkan-80-bus-listrik-transjakarta)). Other types run on both routes as well. No logos are copied.
+- **Guesses:** the sizes of the bus apart from its length, the exact shape of its stripes, the number of seats, the look of stops and stations, lane positions, colours, heights of ramps and footbridges, names on the toll gates and overhead signs, and the ramp where the S61 leaves the toll road at Slipi.
 
 ## Credits
 
