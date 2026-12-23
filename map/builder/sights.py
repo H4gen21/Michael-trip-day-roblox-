@@ -137,11 +137,86 @@ def direction_board(w,a,x,y):
     p,q=a.l.interpolate(a.s(x,y)-4),a.l.interpolate(a.s(x,y));k=Kit(w,k0.x,k0.y,p.x-q.x,p.y-q.y)
     k.pillar('Board pole',0,0,0,7.4,.28,STEEL,METAL);k.box('Board',0,5,.25,4.6,2.3,.12,(0,104,62),SMOOTH,False)
     k.sign(0,6.75,.34,4.4,.6,'↑ Kebayoran Lama, Senayan');k.sign(0,6.1,.34,4.4,.6,'→ Cidodol, Cipulir');k.sign(0,5.45,.34,4.4,.6,'← Tol Jakarta-Merak, Kebon Jeruk');w.view(*k.at(0,1))
-def build(w,lines,wanted):
+def suites(w,a,x,y):
+    """Permata Hijau Suites: wide blocks on a shared base. The height is from the map data, the widths are guessed from the outlines beside it."""
+    r=w.road(x,y);f=Kit(w,x,y,r.x-x,r.y-y);best=None
+    for d in range(-14,30,2):
+        for e in range(-14,15,4):
+            k=Kit(w,*f.at(e,-d),*f.n);ok,g=a.clear(k,46,22)
+            if not w.paved.intersects(g.buffer(1)): best=k;break
+        if best: break
+    else: return 'no room for the suites'
+    k=best;a.make_room(g);PALE,GLASS,EDGE=(226,220,208),(84,100,116),(190,180,164)
+    for b,p in w.boxes:  # the single needle that stood here
+        if p[5]>60 and b.distance(Point(x,y))<25: w.gone.append(id(p))
+    k.box('Suites base',0,0,-11,46,13,22,EDGE,CONC)
+    for i in range(3): k.box('Suites windows',0,2+4*i,-11,46.2,1.8,22.2,GLASS,SMOOTH,False)
+    for e,wide,h in((-10,24,123),(13,19,96)):
+        k.box('Suites',e,13,-11,wide,h,17,PALE,CONC)
+        for i in range(int(h//9)): k.box('Suites windows',e,16+9*i,-11,wide+.2,4.6,17.2,GLASS,SMOOTH,False)
+        for q in(-.5,-.17,.17,.5): k.box('Suites',e+q*(wide-1.2),13,-11,1.2,h+1.5,17.7,PALE,CONC,False)
+        k.box('Suites roof',e,13+h,-11,wide*.5,4,9,EDGE,CONC,False)
+    k.sign(0,10.6,.2,24,2,'PERMATA HIJAU SUITES',(34,48,84));w.view(*k.at(0,0))
+    return 'built'
+def bridge_railing(w,runs):
+    """The river bridge on Jalan Pos Pengumben: white and yellow concrete railings with crosses, blue-green pillars with a round lamp at the ends."""
+    Y,TEAL,n=(236,196,60),(112,178,170),0
+    for l in runs:
+        m=max(1,round(l.length/2.6))
+        for i in range(m):
+            p,q=l.interpolate(i/m,normalized=True),l.interpolate((i+1)/m,normalized=True);b=p.distance(q)
+            if b<.5: continue
+            k=Kit(w,(p.x+q.x)/2,(p.y+q.y)/2,-(q.y-p.y),q.x-p.x);n+=1
+            for u in(.12,.92): k.box('Bridge railing',0,u,0,b,.17,.22,WHITE,CONC)
+            for e in(-1,1): k.box('Bridge railing cross',0,.55,0,math.hypot(b-.3,.6),.12,.12,WHITE,CONC,False,e*math.degrees(math.atan2(.6,b-.3)))
+            k.box('Bridge railing post',-b/2,0,0,.3,1.2,.3,Y,CONC)
+        if l.length>8:
+            for p in(l.interpolate(0),l.interpolate(l.length)):
+                k=Kit(w,p.x,p.y,0,1);k.box('Bridge pillar',0,0,0,.8,2.6,.8,TEAL,CONC);k.box('Bridge pillar',0,2.6,0,1,.2,1,WHITE,CONC,False);k.ball('Bridge lamp',0,3.15,0,.7,(250,246,226))
+    return n
+def sheds(w,a,s0,s1):
+    """Long, low, open sheds that sell stone and building material, set back behind a wide forecourt, left of the road."""
+    n=0;s=s0
+    while s<s1:
+        k=a.spot(s+11,-1,1,3,20);s+=25
+        if not k: continue
+        ok,g=a.clear(k,22,11,7)
+        if w.paved.intersects(g): continue
+        for b,p in w.boxes:  # houses on the forecourt and where the shed stands
+            if b.intersects(g) or b.intersects(LineString([k.at(-11,0),k.at(11,0),k.at(11,-7),k.at(-11,-7)]).convex_hull): w.gone.append(id(p))
+        w.keepout.append(g.buffer(2));w.keepout.append(LineString([k.at(-9,-4),k.at(9,-4)]).buffer(4));n+=1
+        k.box('Shed roof',0,4.1,-12.5,22,.35,11.5,(74,74,76),METAL,False);k.box('Shed wall',0,-.4,-17.6,22,4.5,.3,(168,164,156),CONC)
+        for e in(-10.5,-3.5,3.5,10.5): k.box('Shed post',e,-.4,-7.4,.25,4.5,.25,(120,122,124),METAL)
+        for i in range(5):  # slabs of stone against each other, and blocks on the forecourt
+            c=((150,148,142),(96,92,88),(186,176,158),(168,120,96),(206,200,188))[(i+n)%5]
+            k.box('Stone slabs',-8.4+4.2*i,0,-10.5,2.6,1.7,1.1,c,CONC)
+            if i%2==n%2: k.box('Stone blocks',-8+4*i,0,-5.4,1.5,.7,1.2,c,CONC)
+    return n
+def coffee_house(w,a,x,y):
+    """The black and grey building with wooden slats at km 22.85: J.CO and MAKO."""
+    k=a.spot(a.s(x,y),-1,1,3,20);BLACK,GREY,WOOD=(38,38,42),(112,114,118),(150,104,64)
+    if not k: return 'no spot for J.CO'
+    ok,g=a.clear(k,24,13,7)
+    if w.paved.intersects(g): return 'no room for J.CO'
+    a.make_room(g);w.keepout.append(LineString([k.at(-11,-3),k.at(11,-3)]).buffer(4))
+    for b,p in w.boxes:
+        # also the small shops that would hide it from riders who come closer
+        if b.area<200 and b.intersects(LineString([k.at(-26,0),k.at(26,0),k.at(11,-8),k.at(-26,-8)]).convex_hull): w.gone.append(id(p))
+    k.box('Coffee house',-5,0,-13.5,14,15,13,BLACK,CONC);k.box('Coffee house',7,0,-13.5,10,12.5,13,GREY,CONC)
+    k.box('Coffee house glass',-5,.3,-6.95,12.6,3.4,.12,(92,108,116),SMOOTH,False);k.box('Coffee house glass',7,.3,-6.95,8.8,3.4,.12,(92,108,116),SMOOTH,False)
+    for i in range(9): k.box('Wooden slat',-10.6+1.4*i,7.6,-6.85,.4,6.6,.3,WOOD,SMOOTH,False)
+    for i in range(3): k.box('Coffee house glass',7,4.6+2.6*i,-6.95,8.4,1.3,.12,(70,84,92),SMOOTH,False)
+    k.sign(-5,5.6,-6.7,9,2.2,'J.CO');k.sign(7,4.05,-6.7,8,1.1,'Mako Bakery & Cake');w.view(*k.at(-5,-5))
+    # the black pole sign; its four panels keep only their colours
+    k.box('Pole sign',10.6,0,-1.2,.35,7.6,.35,BLACK,METAL)
+    for i,c in enumerate(((196,44,40),(232,190,60),(120,30,34),(24,24,26))): k.box('Pole sign panel',10.6,7-1.35*i,-1.2,1.7,1.25,.5,c,SMOOTH,False)
+    return 'built'
+def build(w,lines,wanted,railings=()):
     a=Along(w)
     if a.l.length<20000: return
     P=lambda x,y:wanted(x,y);n={}
     power_lines(w,lines,wanted);banyan(w,*P(3571,230))
     n['academy wall']=long_wall(a,a.s(*P(4090,8)),a.s(*P(4262,-12)),-1,academy);n['creeper']=graha_raya_exit(w,a,*P(7147,1900));n['stalls']=market(w,a,*P(8991,1705))
     leaf_panels(w,*P(6810,1015));n['mosque']=white_mosque(w,a,*P(16819,2960));n['classical']=classical(w,a,*P(17274,3730));n['board']=direction_board(w,a,*P(15650,2600))
+    n['suites']=suites(w,a,*P(17302,3058));n['railing']=bridge_railing(w,railings);n['sheds']=sheds(w,a,10490,10920);n['J.CO']=coffee_house(w,a,*P(13826,2412))
     print('sights',n)

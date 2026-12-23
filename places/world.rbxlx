@@ -243851,8 +243851,10 @@ return {
 	{ x = 17583.7, z = -2357.3, gap = 9 },
 	{ x = 17567.8, z = -2358.9, gap = 10 },
 	{ x = 1250.4, z = -243.2, gap = 8 },
+	-- Raya Serpong at Jalan Gading Utara, behind the light: to the right into Gading Serpong
+	{ share = 0.4, line = { { 1632.7, 253.9 }, { 1634.2, 260.5 }, { 1632.2, 266.9 }, { 1626.2, 271.4 }, { 1616.2, 275.0 } } },
 	-- Raya Serpong, at the light before the Alam Sutera roundabout: the lane to the right, back towards Gading Serpong
-	{ share = 0.35, line = { { 2523.2, 1850.5 }, { 2526.2, 1861.5 }, { 2519.2, 1874.5 }, { 2506.2, 1874.5 }, { 2495.2, 1859.5 } } },
+	{ share = 0.15, line = { { 2523.2, 1850.5 }, { 2526.2, 1861.5 }, { 2519.2, 1874.5 }, { 2506.2, 1874.5 }, { 2495.2, 1859.5 } } },
 }
 </ProtectedString></Properties></Item><Item class="ModuleScript" referent="R119784"><Properties><string name="Name">VehicleModels</string><ProtectedString name="Source">-- The looks of all vehicles and riders, as plain data. Nothing here makes parts: BikeServer and Traffic do that.
 --
@@ -245239,7 +245241,7 @@ local TIGHT, TIGHT_SHARE = 0.25, 0.5
 local U_TURN = { share = 0.16, from = 90, kmh = 13, again = 400, free = 3.4, pushy = 1.4, wait = 5 }
 -- Stretches of the commute, there, with many more cars: from and to in km, and how many cars there are for this only.
 -- share: part of them at each U-turn there, so the road stays full up to the light.
-local JAMS = { { from = 3.52, to = 5.95, cars = 26, share = 0.04 } } -- Raya Serpong, from the U-turn to the light at the roundabout
+local JAMS = { { from = 3.52, to = 4.05, cars = 26, share = 0.04 } } -- Raya Serpong, from the U-turn to the light at Jalan Gading Utara
 local ONE_CAR = 2.8 -- metres they leave free for the cars that come the other way
 -- Nobody drives onto a crossing that is still full: metres behind the line that count, at the big crossing and elsewhere,
 -- and how many slow cars there are too many (a motorbike counts for 0.4 and squeezes on for longer)
