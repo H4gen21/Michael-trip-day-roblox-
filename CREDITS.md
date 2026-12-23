@@ -8,6 +8,7 @@ These credits must also appear in the published game.
 - **Train times:** the Rangkasbitung line timetable of Gapeka 2026, valid from 1 December 2026, as compiled by [168Railway](https://168railway.com/gapeka-2026/krl/rangkasbitung) from the lists of the Directorate General of Railways (DJKA). It is not an official KAI Commuter publication. Which train goes back as which, and the platforms at Tanah Abang, are guesses.
 - **Names of shops and other businesses:** Overture Maps places, which combine data from Meta, Microsoft, Foursquare and others; sources and licences are on the same [attribution page](https://docs.overturemaps.org/attribution/).
 - **Street photos used as reference:** KartaView contributors, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), [kartaview.org](https://kartaview.org). They were looked at for colours and shapes; no photo is in the game or in this repository.
+- **Horn sound:** asset 9120386436, the car horn used in the examples of the [Roblox documentation](https://create.roblox.com/docs/reference/engine/classes/ContextActionService). Whether it comes from Roblox's own free audio still has to be checked in the Creator Store before publishing.
 
 Files that contain this data: everything in `map/builder/data/`, `map/route.json`, `map/commute-route.png` and the maps in `places/`. If this repository is made public, the ODbL applies to the map databases in it.
 

@@ -44,7 +44,7 @@ class Street:
             cur+=t
         if cur: n+=1;o[f'Street{n}']='return {\n'+cur+'}\n'
         return o
-def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid,open_,keepout,dressed={},views=None,boards=Point(0,0).buffer(0)):
+def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid,open_,keepout,dressed={},views=None,boards=Point(0,0).buffer(0),islands=()):
     """rides: [(id,line)], the commute is called main; fr, br: (width, two_way, line); placed: buildings; avoid: water, bridges and
     underpasses; open_: things overhead; keepout: petrol stations and landmarks"""
     rnd=random.Random(11);H=lambda x,y:float(high(x,y)[0]) if np.ndim(high(x,y)) else float(high(x,y))
@@ -103,22 +103,25 @@ def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid
                     if st['stall'] and last['stall']>=st['stall']*rnd.uniform(.7,1.3):
                         x,y=at(3.3)
                         if free(x,y,1) and not clash(x,y,3) and not hidden(x,y,'T'): stand(x,y);S.put(False,'G',x,y,H(x,y),face,rnd.randint(1,99));last['stall']=0
-    # on the median
+    # on the median; a broad planted island gets its trees in two rows and no hedge
+    it=STRtree([l for l,_ in islands]);isle=lambda p:max((islands[k][1] for k in it.query(p.buffer(.5),predicate='intersects')),default=0) if len(islands) else 0
     for m in getattr(divider,'geoms',[divider]) if not divider.is_empty else []:
         st=look(m.interpolate(.5,normalized=True));t=l_=0
         if not st: continue
-        n=int(m.length);f_=0
+        n=int(m.length);f_=0;row=1
         for i in range(2,n-1):
             p=m.interpolate(i);t+=1;l_+=1;f_+=1
             if avoid.intersects(p) or keepout.intersects(p) or open_.intersects(p.buffer(4)): continue
             q=m.interpolate(i+1)
-            if st['mid'] and t>=st['mevery'] and n>12 and not clash(p.x,p.y,4) and not hidden(p.x,p.y,'T'): t=0;stand(p.x,p.y);S.put(True,st['mid'],p.x,p.y,H(p.x,p.y),rnd.uniform(.75,1.05),rnd.randint(1,99))
+            if st['mid'] and t>=st['mevery']*(.6 if isle(p)>7 else 1) and n>12 and not clash(p.x,p.y,4) and not hidden(p.x,p.y,'T'):
+                t=0;row=-row;o_=row*isle(p)*.27 if isle(p)>7 else 0;p=Point(p.x-(q.y-p.y)*o_,p.y+(q.x-p.x)*o_)
+                stand(p.x,p.y);S.put(True,st['mid'],p.x,p.y,H(p.x,p.y),rnd.uniform(.75,1.05),rnd.randint(1,99))
             elif st['flag'] and f_>=st['flag'] and not clash(p.x,p.y,2): f_=0;S.put(False,'F',p.x,p.y,H(p.x,p.y),turn(p.x-q.x,p.y-q.y),rnd.randint(1,3))
             elif st['lamp'] and l_>=st['lamp'] and not clash(p.x,p.y,2): l_=0;S.put(True,'L',p.x,p.y,H(p.x,p.y),turn(-(q.y-p.y),q.x-p.x),2)
         if st['mid'] and n>8:  # a low hedge along the middle
             for i in range(1,n-6,6):
                 a,b=m.interpolate(i),m.interpolate(i+6)
-                if a.distance(b)<5.7 or avoid.intersects(LineString([a,b])): continue
+                if a.distance(b)<5.7 or avoid.intersects(LineString([a,b])) or isle(m.interpolate(i+3))>5: continue
                 S.put(False,'H',(a.x+b.x)/2,(a.y+b.y)/2,(H(a.x,a.y)+H(b.x,b.y))/2,turn(b.x-a.x,b.y-a.y),a.distance(b),H(b.x,b.y)-H(a.x,a.y))
     # black and white kerbs
     for g in walks:
