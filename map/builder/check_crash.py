@@ -16,7 +16,7 @@ local function rot(r,v) return Vector3.new(r[1]*v.X+r[2]*v.Y+r[3]*v.Z,r[4]*v.X+r
 local function mul(a,b) local o={} for i=0,2 do for j=1,3 do o[i*3+j]=a[i*3+1]*b[j]+a[i*3+2]*b[3+j]+a[i*3+3]*b[6+j] end end return o end
 C.__index=function(c,k) if k=="LookVector" then return Vector3.new(-c.r[3],-c.r[6],-c.r[9]) end return C[k] end
 C.__mul=function(a,b) return frame(a.p+rot(a.r,b.p),mul(a.r,b.r)) end
-function C:Inverse() local r=self.r local t={r[1],r[4],r[7],r[2],r[5],r[8],r[3],r[6],r[9]} return frame(rot(t,self.p)*-1,t) end
+function C:Lerp(b,t) return t<.999 and frame(self.p+(b.p-self.p)*t,self.r) or b end;function C:Inverse() local r=self.r local t={r[1],r[4],r[7],r[2],r[5],r[8],r[3],r[6],r[9]} return frame(rot(t,self.p)*-1,t) end
 function C:PointToWorldSpace(v) return self.p+rot(self.r,v) end;function C:PointToObjectSpace(v) return self:Inverse():PointToWorldSpace(v) end
 CFrame={new=function(x,y,z) return frame(Vector3.new(x,y,z),{1,0,0,0,1,0,0,0,1}) end,Angles=function(x,y,z) local c,s=math.cos,math.sin
  return frame(Vector3.new(),mul(mul({1,0,0,0,c(x),-s(x),0,s(x),c(x)},{c(y),0,s(y),0,1,0,-s(y),0,c(y)}),{c(z),-s(z),0,s(z),c(z),0,0,0,1})) end}
@@ -32,9 +32,9 @@ function Obj(name,class,parent) alive=alive+1 local o=setmetatable({_p={Name=nam
 Instance={new=function(c) return Obj(c,c) end}
 function M:WaitForChild(n) return assert(self[n],n) end function M:FindFirstChild(n) for _,c in ipairs(self._c) do if c._p.Name==n then return c end end end function M:IsA(c) return self.ClassName==c end function M:GetChildren() return {table.unpack(self._c)} end
 function M:GetDescendants() local o={} local function go(x) for _,c in ipairs(x._c) do o[#o+1]=c go(c) end end go(self) return o end
-function M:Destroy() assert(not self._p.gone,"destroyed twice") self._p.gone=true alive=alive-1 self.Parent=nil end
+function M:Destroy() if self._p.gone then return end self._p.gone=true alive=alive-1 for _,c in ipairs({table.unpack(self._c)}) do c:Destroy() end self.Parent=nil end
 function M:Play() self._p.played=(self._p.played or 0)+1 end function M:Emit() end function M:SetStateEnabled(s,on) self._p[s]=on end function M:ChangeState(s) self._p.State=s end
-beats={};S={RunService={Heartbeat={Connect=function(_,f) beats[#beats+1]=f end}},ReplicatedStorage=Obj("RS")}
+function M:BulkMoveTo(ps,cs) for i,p in ipairs(ps) do assert(not p.gone) p.CFrame=cs[i] end end;UDim2={new=bag};beats={};S={RunService={Heartbeat={Connect=function(_,f) beats[#beats+1]=f end}},ReplicatedStorage=Obj("RS")}
 workspace=Obj("workspace");S.Players=Obj("Players");player=Obj("ran","Player",S.Players);S.Players.LocalPlayer=player
 game={GetService=function(_,n) return S[n] end}
 for n in pairs(SRC) do Obj(n,"ModuleScript",S.ReplicatedStorage) end;Obj("RouteData","ModuleScript",S.ReplicatedStorage)
@@ -109,4 +109,29 @@ show('Pajero crossing at 40, rides into its side at 60','Car','Pajero',40,60,0,0
 show('Xenia at 50 drives into a standing bike','Car','Xenia',50,0,90,0,want='stays on, dent')
 show('Riding past a standing car, 0.4 m away, at 100','Car','Xenia',0,100,0,3.0+1.1+1.4,want='nothing')
 show('Brushing along a car at 86, 4 degrees','Car','Xenia',0,86,4,4.6)
+# The scene after a serious crash, on a straight road 7 m wide with cars standing in the way of the ambulance
+L.execute(r"""
+function scene(kind,typ,jam)
+ for _=1,200 do beat(1/10) end
+ local h,hr=person();hr.CFrame=CFrame.new(3,3,60);local path={length=4000};local all={}
+ Crash.traffic(all,nil,function(_,s,side) return side,-(s-1000),0,-1,0,0 end,function() return 0,0,3.5,true end)
+ local r=bike(0,60,0);for _=1,130 do Crash.ride(1/60,r,Vector3.new()) beat(1/60) end
+ local v=vehicle(kind,typ,0,0);v.path,v.s,v.side,v.x,v.phase=path,1000,-1.7,-1.7*MET,0;pose(v);all[1]=v;local tidy=print_state(v)
+ for i=1,jam do local o=vehicle("Car","Xenia",0,0);o.path,o.s,o.x,o.z,o.side=path,1000-i*35-60,-1.7*MET,i*35+60,-1.7;all[#all+1]=o end
+ local passer=vehicle("Motorbike","Vario125",20,math.pi);passer.path,passer.s,passer.x,passer.z,passer.dx,passer.dz={length=4000},0,1.5*MET,-20*MET,0,1;all[#all+1]=passer
+ local x=-1.7*MET;for f=1,60 do local z=20-f*1.4;if Crash.isDown() or v.crash then break end r.CFrame=CFrame.new(x,2,z);Crash.ride(1/60,r,Vector3.new(0,0,-100)) end
+ assert(v.crash and v.crash.scene,"no scene");local w=v.crash;h.SeatPart=nil
+ local log,Scene={},require({Name="CrashScene"});local t0=now;local seen={};local top=0
+ local function note(k) if not seen[k] then seen[k]=true;log[#log+1]=string.format("%s %.0f s",k,now-t0) end end
+ while Scene.current() and now-t0<200 do beat(1/20);local c=Scene.current();if c then
+   if c.stage=="dragging" then note("dragging") end if c.stage=="aside" then note("aside at "..string.format("%.1f m",v.side)) end if c.called then note("called") end
+   if c.ambulance then note("ambulance leaves its post") assert(c.ambulance.side<3.6 and c.ambulance.side>-3.6) end if c.medics then note("medics out") end if c.carried then note("carried") end if c.loaded then note("driven off") end
+   if v.crash and now-t0>1 and now-t0<20 then local most=Crash.look(passer,1/20) assert(most<8*MET and most>=0) top=math.max(top,math.abs(passer.headTurn or 0)) end
+   local n=0 for _,p in ipairs(c.folder._c) do n=n+1 end seen.parts=math.max(seen.parts or 0,n) end end
+ note("over");log[#log+1]=string.format("head turned %.0f degrees, %d parts",math.deg(top),seen.parts)
+ assert(now-t0<150,"too long: "..table.concat(log,", "));assert(Crash.look(passer,5)==math.huge)
+ for _=1,200 do beat(1/10) end assert(not v.crash and #Crash.wrecks==0 and not workspace["Crash scene"]);Crash.mend(v);v.solid.CFrame=CFrame.new(0,0,0)
+ assert(print_state(v):gsub("%-0%.000","0.000")==tidy:gsub("%-0%.000","0.000"),"not whole again")
+ return table.concat(log,", ") end""")
+for a in(('Motorbike','NMAX',0),('Car','Xenia',0),('Motorbike','Vario125',4)): print('scene',a[1],'with',a[2 ],'cars in the way:',L.globals().scene(*a))
 print('back on the bike after a fall:',L.eval('backs'),'times | objects left over at the end:',L.eval('alive-(function() local n=0 local function go(x) for _,c in ipairs(x._c) do n=n+1 go(c) end end go(workspace) return n end)()'),'outside the world')

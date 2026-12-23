@@ -58,7 +58,7 @@ V.__sub=function(a,b)return Vector3.new(a.X-b.X,a.Y-b.Y,a.Z-b.Z)end; V.__add=fun
 function V.Dot(a,b)return a.X*b.X+a.Y*b.Y+a.Z*b.Z end
 local C={} -- upright frames only: position + yaw
 C.__index=function(c,k) if k=="LookVector" then return Vector3.new(-math.sin(c.yaw),0,-math.cos(c.yaw)) elseif k=="Rotation" then return CFrame.Angles(0,c.yaw,0) elseif k=="Position" then return c.p end return C[k] end
-function C:Inverse() return CFrame.Angles(0,-self.yaw,0)*CFrame.new(-self.p.X,-self.p.Y,-self.p.Z) end;function C:PointToWorldSpace(v) return (self*CFrame.new(v.X,v.Y,v.Z)).p end;function C:PointToObjectSpace(v) return self:Inverse():PointToWorldSpace(v) end
+function C:Lerp(b,t) return t<.5 and self or b end;function C:Inverse() return CFrame.Angles(0,-self.yaw,0)*CFrame.new(-self.p.X,-self.p.Y,-self.p.Z) end;function C:PointToWorldSpace(v) return (self*CFrame.new(v.X,v.Y,v.Z)).p end;function C:PointToObjectSpace(v) return self:Inverse():PointToWorldSpace(v) end
 C.__mul=function(a,b) local s,c=math.sin(a.yaw),math.cos(a.yaw);return setmetatable({p=a.p+Vector3.new(b.p.X*c+b.p.Z*s,b.p.Y,-b.p.X*s+b.p.Z*c),yaw=a.yaw+b.yaw,roll=b.roll},C) end
 CFrame={new=function(x,y,z) return setmetatable({p=Vector3.new(x,y,z),yaw=0,roll=0},C) end,Angles=function(x,y,z) return setmetatable({p=Vector3.new(),yaw=y,roll=z},C) end,
  lookAt=function(a,b) local d=b+a*-1 return setmetatable({p=a,yaw=math.atan(-d.X,-d.Z),roll=0},C) end}
@@ -111,7 +111,7 @@ L.execute('''script={WaitForChild=function(_,k) return k end}
 require=function(m) return assert(load(assert(SRC[m],"no module"),m))() end
 local D=require("RouteData");local ready={RouteData=D};require=function(m) local n=m.Name if not ready[n] then ready[n]=assert(load(assert(SRC[n],"no module "..tostring(n)),n))() end return ready[n] end;ROUTE=D
 game:GetService("TextService").GetTextSize=function(_,t,size,_,room) local n=0 for l in (t.."\\n"):gmatch("(.-)\\n") do n=n+math.max(1,math.ceil(#l*7/room.X)) end return {Y=n*size} end
-for _,n in ipairs({"Hud","Bikes","VehicleModels","Horns","Crowds","Crash"}) do Obj(n).Parent=S.ReplicatedStorage or game:GetService("ReplicatedStorage") end
+for _,n in ipairs({"Hud","Bikes","VehicleModels","Horns","Crowds","Crash","CrashScene"}) do Obj(n).Parent=S.ReplicatedStorage or game:GetService("ReplicatedStorage") end
 assert(load(SRC.BikeServer,"server"))();assert(load(SRC.BikeClient,"client"))()
 math.randomseed(SEED)
 do local src=SRC.Traffic:gsub("local vehicles = {}","vehicles = {}",1) assert(load(src,"traffic"))() end
@@ -216,10 +216,17 @@ for _,kind in ipairs({"Car","Motorbike"}) do
  S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode.R},false);local start,yaw=R.CFrame.p,R.CFrame.yaw;local lx,lz=-math.sin(yaw),-math.cos(yaw)
  for i=1,160 do local vx,vz=step(1/20,1,0);moved(start.X+70*lz,start.Z-70*lx,vx,vz,yaw,start.Y+20) end -- gets up to speed beside the road, out of reach
  local v,best=nil,-2 for _,o in ipairs(vehicles) do if o.active and not o.crash and o.x and o.yaw and o.kind==kind and math.cos(o.yaw-yaw)>best then v,best=o,math.cos(o.yaw-yaw) end end assert(v,"nobody to hit")
- local fast=R.AssemblyLinearVelocity.Magnitude;local hit=false;moved(v.x-lx*16,v.z-lz*16,lx*fast,lz*fast,yaw,v.y+.4);Crash.lastHit=nil
- for i=1,30 do local vx,vz=step(1/20,1,0);if Crash.lastHit then break end moved(R.Position.X+vx/20,R.Position.Z+vz/20,vx,vz,yaw,v.y+.4) end
- assert(Crash.lastHit and #Crash.wrecks>0,"no crash: "..tostring(Crash.lastHit).." at "..fast.." studs/s, theirs "..v.speed..", they are "..math.sqrt((v.x-R.Position.X)^2+(v.z-R.Position.Z)^2).." studs away");v=Crash.wrecks[#Crash.wrecks].v;CRASH=CRASH..kind..string.format(" hit at %.0f km/h; ",Crash.lastHit)
- local body=v.crash.body;for i=1,12*20 do HRP.Position=R.Position;step(1/20,0,0) end;assert(v.crash and v.active,"cleared too soon");for i=1,40 do HRP.Position=R.Position;step(1/20,0,0) end;for _,w in ipairs(Crash.wrecks) do WHY=(WHY or "")..string.format(" %s age %.1f force %.0f dir %d stood %.1f away;",w.v.kind,w.age,w.force,w.v.dir,math.sqrt((w.v.x-R.Position.X)^2+(w.v.z-R.Position.Z)^2)) end;assert(body.Parent==nil and #Crash.wrecks==0,"wreck stays:"..tostring(WHY))
+ local fast=R.AssemblyLinearVelocity.Magnitude;local hit=false;moved(v.x-lx*16,v.z-lz*16,lx*fast,lz*fast,yaw,v.y+.4)
+ for i=1,30 do local vx,vz=step(1/20,1,0);if #Crash.wrecks>0 then break end moved(R.Position.X+vx/20,R.Position.Z+vz/20,vx,vz,yaw,v.y+.4) end
+ assert(#Crash.wrecks>0,"no crash with the "..v.type);v=Crash.wrecks[#Crash.wrecks].v;CRASH=CRASH..kind..string.format(" hit at %.0f km/h; ",v.crash.force)
+ local body,Scene=v.crash.body,require({Name="CrashScene"});local cx,cz,w,t0=v.x,v.z,v.crash,NOW;local busy,most,came,off=Scene.current()~=nil,0,nil,nil
+ -- waits 15 m before the crash and watches: with people and an ambulance the jam has to build up and go away again
+ while (v.crash==w or Scene.current()) and NOW-t0<200 do HRP.Position=R.Position;step(1/20,0,0);local n=0
+  for _,o in ipairs(vehicles) do if o.active and not o.crash and o.x and (o.x-cx)^2+(o.z-cz)^2<(60/.28)^2 and o.speed<15/3.6/.28 then n=n+1 end end;most=math.max(most,n)
+  local c=Scene.current();if c then if c.medics and not came then came=NOW-t0 end if c.loaded and not off then off=NOW-t0 end end end
+ assert(v.crash~=w and not Scene.current() and body.Parent==nil,"never cleared")
+ CRASH=CRASH..(busy and string.format("ambulance there after %.0f s, off at %.0f s, ",came or -1,off or -1) or "no scene, ")..string.format("all over at %.0f s, at most %d slow or waiting; ",NOW-t0,most)
+ for i=1,30*20 do HRP.Position=R.Position;step(1/20,0,0) end;for _,o in ipairs(Crash.wrecks) do if o.v.crash and o.scene then error("scene stays") end end
  local worst=0 for _,o in ipairs(vehicles) do if o.active then worst=math.max(worst,o.stuck) end end;CRASH=CRASH..string.format("longest wait after it cleared %.0f s; ",worst)
 end""");print('crashes:',G.CRASH)
 # is any road buried in the land, or floating above it?

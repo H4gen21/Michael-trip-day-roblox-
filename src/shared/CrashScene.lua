@@ -215,7 +215,7 @@ local function freeFor(a, side, squeeze)
 	end
 	local character = player.Character
 	local hrp = character and character:FindFirstChild("HumanoidRootPart")
-	if hrp and math.abs(hrp.Position.Y - a.y) < 4 * M then see(hrp.Position.X, hrp.Position.Z, 0.9, 2, false) end
+	if hrp and not (squeeze and a.tries > 2) and math.abs(hrp.Position.Y - a.y) < 4 * M then see(hrp.Position.X, hrp.Position.Z, 0.9, 2, false) end
 	return free
 end
 
@@ -243,13 +243,22 @@ local function driveAmbulance(a, dt, stopAt)
 	local free = freeFor(a, a.side, a.squeeze)
 	local most = a.squeeze and 14 * KMH or AMBULANCE_KMH * KMH
 	local target = math.min(most, math.sqrt(2 * 4 * M * math.max(free - 1.5, 0) * M))
+	if a.parked and stopAt then target = 0 end
 	if stopAt then target = math.min(target, math.sqrt(2 * 3 * M * math.max(stopAt - a.s, 0))) end
 	a.speed = math.max(a.speed + math.clamp(target - a.speed, -7 * M * dt, 3 * M * dt), 0)
 	a.s = a.s + a.speed * dt
-	local arrived = stopAt ~= nil and stopAt - a.s < 0.5 * M
+	local arrived = stopAt ~= nil and (stopAt - a.s < 0.5 * M or a.parked)
 	a.wait = (a.speed < 0.6 * M and not arrived) and a.wait + dt or 0
-	if a.wait > IMPATIENT then a.wait, a.squeeze = 0, 4 end
-	local slide = math.clamp((a.goal or a.side) - a.side, -1.6 * dt, 1.6 * dt) * math.min(a.speed / (2 * M), 1)
+	if a.wait > IMPATIENT then
+		-- Close enough to walk: stops right here. Otherwise it squeezes through, in the end past you as well.
+		if stopAt and stopAt - a.s < 30 * M then
+			a.parked, arrived = true, true
+		else
+			a.wait, a.squeeze, a.tries = 0, 4, (a.tries or 0) + 1
+			if a.tries > 2 then a.solid.CanCollide = false end
+		end
+	end
+	local slide = math.clamp((a.goal or a.side) - a.side, -1.6 * dt, 1.6 * dt) * math.clamp(a.speed / (2 * M), 0.3, 1)
 	a.side = a.side + slide
 	local cf = CFrame.new(x, y, z) * CFrame.Angles(0, math.atan2(-dx, -dz) - math.atan(slide / dt * M / math.max(a.speed, 4 * M)), 0)
 	a.x, a.z, a.dx, a.dz, a.cf = x, z, dx, dz, cf
@@ -447,7 +456,7 @@ function Scene.step(dt)
 			end
 			if now.carried >= 1 then -- into the ambulance, and off it goes
 				now.loaded = now.age
-				now.stretcher:Destroy()
+				now.stretcher.Transparency = 1
 				if now.driver then now.driver.gone = 0 end
 				wreck.hideRider = true
 				for _, who in ipairs(now.medics) do who.gone, who.pose = 0, "stand" end

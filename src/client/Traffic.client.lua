@@ -653,7 +653,7 @@ Crash.traffic(vehicles, function(v)
 	if v.blast then return end
 	v.rest = between(HORN_REST)
 	v.blast, v.blasts, v.blastLeft = 0, SPAM[math.random(#SPAM)], 0.3 + math.random() * 0.5
-end)
+end, pose, pointAt)
 -- Would v hit this if nobody braked hard? gap in studs to it, closing speed, sideways distance now and how fast that
 -- changes (studs), and how far apart the two have to pass
 local function nearMiss(gap, closing, aside, drift, room)
@@ -1045,6 +1045,7 @@ RunService.Heartbeat:Connect(function(dt)
 			-- with speed (the "intelligent driver model")
 			local width = two and hw or 2 * hw
 			local like = math.max(math.min(v.want * math.clamp(0.72 + width * 0.06, 0.8, 1.3) * mood(v, dt) * Crowds.Speed[crowd], v.bend, (v.crossing and 12 or v.manner == "cutting" and 18 or 108) * KMH), 0.1)
+			like = math.max(math.min(like, Crash.look(v, dt)), 0.1) -- slows down to look at a crash
 			local pickup, brake = habit.pickup * M, 3 * M
 			local change
 			if v.speed > like then change = -math.min((v.speed - like) * 1.5, brake) else change = pickup * (1 - (v.speed / like) ^ 4) end
