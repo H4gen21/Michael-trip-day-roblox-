@@ -215,7 +215,7 @@ L.execute("""local Crash=require({Name="Crash"});CRASH=""
 for _,kind in ipairs({"Car","Motorbike"}) do
  S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode.R},false);local start,yaw=R.CFrame.p,R.CFrame.yaw;local lx,lz=-math.sin(yaw),-math.cos(yaw)
  for i=1,160 do local vx,vz=step(1/20,1,0);moved(start.X+70*lz,start.Z-70*lx,vx,vz,yaw,start.Y+20) end -- gets up to speed beside the road, out of reach
- local v for _,o in ipairs(vehicles) do if not v and o.active and not o.crash and o.x and o.yaw and o.kind==kind then v=o end end assert(v,"nobody to hit")
+ local v,best=nil,-2 for _,o in ipairs(vehicles) do if o.active and not o.crash and o.x and o.yaw and o.kind==kind and math.cos(o.yaw-yaw)>best then v,best=o,math.cos(o.yaw-yaw) end end assert(v,"nobody to hit")
  local fast=R.AssemblyLinearVelocity.Magnitude;local hit=false;moved(v.x-lx*16,v.z-lz*16,lx*fast,lz*fast,yaw,v.y+.4);Crash.lastHit=nil
  for i=1,30 do local vx,vz=step(1/20,1,0);if Crash.lastHit then break end moved(R.Position.X+vx/20,R.Position.Z+vz/20,vx,vz,yaw,v.y+.4) end
  assert(Crash.lastHit and #Crash.wrecks>0,"no crash: "..tostring(Crash.lastHit).." at "..fast.." studs/s, theirs "..v.speed..", they are "..math.sqrt((v.x-R.Position.X)^2+(v.z-R.Position.Z)^2).." studs away");v=Crash.wrecks[#Crash.wrecks].v;CRASH=CRASH..kind..string.format(" hit at %.0f km/h; ",Crash.lastHit)

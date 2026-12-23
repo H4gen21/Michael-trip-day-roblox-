@@ -287,7 +287,7 @@ local function startWreck(v, velocity, spin, riderVelocity, force)
 		smoke.Size, smoke.Transparency = NumberSequence.new(1.5, 6), NumberSequence.new(0.5, 1)
 		smoke.Color, smoke.Acceleration = ColorSequence.new(Color3.fromRGB(70, 70, 74)), Vector3.new(0, 4, 0)
 	end
-	v.crash, v.speed, v.halt = wreck, 0, nil
+	v.crash, v.speed, v.halt, v.signal = wreck, 0, nil, 0
 	table.insert(wrecks, wreck)
 end
 
