@@ -11,6 +11,7 @@ These credits must also appear in the published game.
 - **Street photos used as reference:** KartaView contributors, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), [kartaview.org](https://kartaview.org). They were looked at for colours and shapes; no photo is in the game or in this repository.
 - **Horns and siren:** `map/sounds/horns.wav`, calculated from scratch by `map/sounds/horns.py`; no recordings. Nothing to credit. They are used once the file is uploaded and its id is in `src/shared/Horns.lua`.
 - **Horn sound until then:** asset 9120386436, "Vehicle Horn Short Long Honks 13 (SFX)" by ProSoundEffects in the Creator Store, used in the examples of the [Roblox documentation](https://create.roblox.com/docs/reference/engine/classes/ContextActionService).
+- Your own horn, until the project's own is uploaded: "Vehicle Horn 1 (SFX)" by ProSoundEffects, Roblox Creator Store, asset 9120382641.
 
 Files that contain this data: everything in `map/builder/data/`, `map/route.json`, `map/commute-route.png` and the maps in `places/`. If this repository is made public, the ODbL applies to the map databases in it.
 
