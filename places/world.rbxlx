@@ -402528,6 +402528,8 @@ local function hit(v, root, going, nx, nz, closing, ox, oz, big)
 	-- Someone who drives into you while you stand still slams on the brakes: that is never more than a bump
 	local standing = going.Magnitude &lt; STANDING * KMH
 	if standing then force = math.min(force, FALL - 1) end
+	-- Bumped by the bus already and still in its way: goes over or is shoved aside, a bus does not stop for it
+	if big and v.halt and going.Magnitude &gt; 20 * KMH then force = math.max(force, FALL + 1) end
 	v.hitAt = clock
 
 	-- Action and reaction: the same push on both, shared out by weight
@@ -402634,7 +402636,7 @@ function Crash.ride(dt, root, going, big)
 		local reach = 18 + (big and big.long or 0)
 		for _, v in ipairs(vehicles) do
 			local close = v.active and v.x and v.yaw and math.abs(v.x - pos.X) &lt; reach and math.abs(v.z - pos.Z) &lt; reach and math.abs(pos.Y - v.y) &lt; 9
-			if close and not (v.crash and v.kind == "Motorbike") and clock - (v.hitAt or -10) &gt; 0.8 then
+			if close and not (v.crash and v.kind == "Motorbike") and clock - (v.hitAt or -10) &gt; (big and 0.25 or 0.8) then
 				local ox, oz = velocityOf(v)
 				local nx, nz, closing = meet(pos.X, pos.Z, lx, lz, v.x, v.z, -math.sin(v.yaw), -math.cos(v.yaw),
 					v.solid.Size.Z / 2, v.solid.Size.X / 2, going.X - ox, going.Z - oz, math.max(dt * 1.5, 1 / 40), big and big.long, big and big.wide)
