@@ -332,6 +332,8 @@ SW=1.6;tar=shapely.unary_union([g.buffer(w/2) for w,g,_ in allr]).buffer(SW/2-.1
 for w,_,g in fr_+br_:
     o=g.offset_curve(w/2-.05+SW/2).difference(tar) if g.length>3 else LineString()
     walks+=[q for q in getattr(o,'geoms',[o]) if q.geom_type=='LineString' and q.length>1.5]
+NOWALK=shapely.union_all([shapely.ops.substring(rl,u,v).buffer(14) for u,v in((8790,9420),(14940,16250),(18370,18790))]) if WHOLE and LS==1 else Point(0,0).buffer(0)  # packed earth right up to the road
+walks=[q for g in walks for q in getattr(g.difference(NOWALK),'geoms',[g.difference(NOWALK)]) if q.length>1.5] if not NOWALK.is_empty else walks
 # roads that lead away from a junction: sidewalks on the big ones
 for w,g,_ in sideok if ALL else []:
     if id(g) not in bigside or g.length<12: continue
@@ -385,9 +387,10 @@ for sg in SEG if med else []:
         cosang=abs((a2.x-a1.x)*(c2.x-c1.x)+(a2.y-a1.y)*(c2.y-c1.y))/((a1.distance(a2) or 1)*(c1.distance(c2) or 1))
         if cosang<.87: holes.append(x_.buffer((sg['width'] or WIDTH.get(sg['class'],4))/2+3))  # crosses at more than 30 degrees
 for l in lines_+[l for _,l in cuts]:  # the ride itself, its way back and the shortcuts always get through
-    x_=l.intersection(mline);holes+=[q.buffer(9) for q in getattr(x_,'geoms',[x_]) if q.geom_type=='Point']
+    x_=l.intersection(mline);holes+=[q.buffer(11) for q in getattr(x_,'geoms',[x_]) if q.geom_type=='Point']
 if med: holes+=[g.buffer(w/2+.5,cap_style='flat') for w,g,_ in sideok if id(g) not in used and g.distance(mline)<w]  # nor on a U-turn link that bends round the end of a divider
 if med: holes+=[l.buffer(2.2) for l in lines_]  # nothing stands in a rider's lane where the two directions squeeze together
+if WHOLE and LS==1: holes.append(shapely.ops.substring(rl,22080,22480).buffer(8))  # Jalan Joglo Raya has no divider here
 holes=shapely.unary_union(holes) if holes else Point(0,0).buffer(0)
 # over a wide river the two directions have a bridge each when they lie well apart, with the water showing between them
 rz=[LineString([mv(p[:2]),mv(p[2:4])]).buffer(p[4]/2+11,quad_segs=3) for rv in X_['rivers'] for p in rv['pieces'] if p[4]>=16 and near_route.distance(Point(mv(p[:2])))<120]
@@ -550,10 +553,14 @@ for w,two,g in fr_+br_:
     o=o.difference(shapely.union_all([walks[k].buffer(1.2) for k in wt_.query(near_)]+[q.buffer(1.2) for q in new_ if q.intersects(near_)]+[shapely.clip_by_rect(tar if two else solid_,*near_.bounds)]))
     for q in getattr(o,'geoms',[o]):
         if q.geom_type!='LineString' or q.length<4: continue
-        if two: new_.append(q)
+        if two: new_+=[] if NOWALK.intersects(q.centroid) else [q]
         else: kerbs.append(q)
 walks+=new_
+# here the real divider is only a thin concrete kerb without plants, painted black and white from the end of Joglo on
+bare=lambda *t:shapely.union_all([shapely.ops.substring(rl,u,v).buffer(25) for u,v in t]+[r['rl'].buffer(25) for r in rides if r['id']=='palmerah']) if WHOLE and LS==1 else Point(0,0).buffer(0)
+THIN=bare((8780,9430),(14400,14800),(17000,18400),(22480,27300));PAINT=bare((22480,27300));shapely.prepare(THIN);shapely.prepare(PAINT)
 def island(p):
+    if THIN.intersects(p): return 0
     c=min((allr[k][1].distance(p)-allr[k][0]/2 for k in rtree.query(p.buffer(20),predicate='intersects')),default=20);return max(0,2*c-1)
 for q in getattr(divider,'geoms',[divider]):
     if q.geom_type!='LineString' or q.length<5: continue
@@ -714,7 +721,7 @@ r3=lambda p:(p[0]*SPM,p[2]*SPM,-p[1]*SPM)
 TOWN=[*[shapely.ops.substring(rl,u*LS,min(v*LS,rl.length)) for u,v in((3500,5800),(8760,9430),(11400,13750),(14900,1e6)) if WHOLE],shapely.ops.substring(rl,10880,rl.length) if a.section=='cisauk' else None,*[r['rl'] for r in rides if r['id']=='palmerah']]  # packed older streets: hardly any grass there
 TOWN=shapely.union_all([l.buffer(75) for l in TOWN if l]+[l.buffer(60) for _,l in cuts]).difference(wetz);shapely.prepare(TOWN)
 # beyond the sidewalk most of Joglo is rocky dirt (ran, who rides there)
-DIRT=shapely.union_all([shapely.ops.substring(rl,18800,23750).buffer(75)]+[l.buffer(60) for _,l in cuts]).difference(wetz) if WHOLE and LS==1 else Point(0,0).buffer(0);shapely.prepare(DIRT)
+DIRT=shapely.union_all([shapely.ops.substring(rl,u,v).buffer(75) for u,v in((8790,9420),(14940,16250),(18370,23750))]+[l.buffer(60) for _,l in cuts]).difference(wetz) if WHOLE and LS==1 else Point(0,0).buffer(0);shapely.prepare(DIRT)
 if WD: WD.settle(land,allr,soil);box_=lambda p:translate(shapely.affinity.rotate(shapely.box(-p[2]/2,-p[3]/2,p[2]/2,p[3]/2),p[4],origin=(0,0),use_radians=True),p[0],p[1]);placed=WD.free(placed,box_);STOP['ground']=WD.keep
 for t,h in zip(soil.co,soil.h):
     if WD and WD.cover(t,h): continue
@@ -857,19 +864,32 @@ if STOP: labels+=[((x-cx)*SPM,16*SPM,-(y-cy)*SPM,t,False) for x,y,_,t in STOP['l
 covered=shapely.union_all(keepout) if keepout else Point(0,0).buffer(0);shapely.prepare(covered)
 isroof=lambda p:owner.get(p[:2]) in roofid
 placed=[p for p in placed if id(p) not in MARK.gone and not (isroof(p) and covered.contains(Point(p[:2])))]
+# colours of the buildings beside some stretches: ride, metres along it, walls
+TINTS=[('main',(0,1100),[(236,230,216),(244,242,236),(226,214,190),(238,226,200)]),('main',(1100,1600),[(242,240,234),(236,230,218),(206,196,180)]),('main',(2100,2900),[(126,132,84),(242,240,234),(214,120,52),(62,104,160),(60,60,64),(236,230,216)]),
+ ('main',(4200,6000),[(160,164,166),(136,150,166),(186,184,176),(206,200,186)]),('main',(11600,12800),[(206,84,50),(56,100,164),(70,136,88),(232,186,66),(66,64,68),(240,236,226)]),('main',(13000,13800),[(240,238,232),(66,112,172),(222,126,54),(232,190,76),(192,62,50)]),
+ ('main',(14900,18800),[(168,164,158),(150,132,112),(190,182,168),(140,140,140),(204,196,180)]),('main',(18800,23750),[(206,196,176),(178,170,158),(222,208,176),(160,152,144),(198,120,110),(190,198,196)]),('main',(25700,27240),[(206,204,198),(176,170,160),(150,150,148),(228,226,220),(206,130,70)]),
+ ('cisauk',(4550,5650),[(240,226,186),(244,236,212),(236,214,160)]),('cisauk',(10880,11720),[(170,160,146),(206,196,176),(150,140,128)])]
+ride_line=lambda id_:[rl] if id_==('main' if WHOLE else a.section) else [r['rl'] for r in rides if r['id']==id_]
+tints=[(shapely.ops.substring(l,*at_).buffer(48,cap_style='flat'),c) for id_,at_,c in TINTS for l in ride_line(id_)] if LS==1 else []
+def wall_colour(x,y): return random.choice(next((c for g,c in tints if g.contains(Point(x,y))),PAL))
 for gx,gy,l1,l2,an,h,nm in placed:
     X,Z=gx*SPM,-gy*SPM;H=h*SPM
-    wall_,mat_,_=MARK.colour.get((gx,gy),(random.choice(PAL),816,None))
+    wall_,mat_,_=MARK.colour.get((gx,gy),(wall_colour(gx,gy),816,None))
     if isroof((gx,gy)): folders['Buildings'].append(part('Open roof',X,4.6*SPM,Z,l1*SPM,.4*SPM,l2*SPM,yaw(math.cos(an),-math.sin(an)),(200,204,206),272,False));continue
     folders['Buildings'].append(part(nm or 'Building',X,H/2,Z,l1*SPM,H,l2*SPM,yaw(math.cos(an),-math.sin(an)),wall_,mat_,True))
     if nm and (gx,gy) not in MARK.colour: labels.append((X,H+4,Z,nm,False))
 # walls and fences beside the road, as seen on street photos: ride, road or metres along it, side (1 is left), height, wall and pillar colour
-WALLS=[('main',(9080,9400),1,2.6,(214,206,190),(112,58,46)),('main',(2130,2600),1,1.6,(232,232,228),(232,232,228)),('main',(2990,3480),1,2,(196,198,192),(150,152,148)),
- ('main',(13960,14760),-1,2.4,(84,112,150),(120,124,128)),('alsut2','Jalan Kyai Maja',-1,2.8,(172,172,166),(150,150,146))]
+WHITE_,GREY_,LEAF=(226,224,216),(172,172,166),(64,96,46)
+WALLS=[('main',(9080,9400),1,2.6,(214,206,190),(112,58,46)),('main',(2130,2600),1,1.4,(232,232,228),(232,232,228)),('main',(2990,3480),1,2,(204,196,160),(150,152,148)),('main',(3560,4150),1,2,(206,210,206),(150,152,148)),
+ ('main',(10290,10430),1,3.2,LEAF,LEAF),('main',(12800,13000),1,2.4,GREY_,(150,150,146)),('main',(13600,13950),1,2.4,GREY_,(150,150,146)),('main',(13850,14120),-1,2.4,(58,98,160),(120,124,128)),('main',(14120,14380),-1,2.4,(214,118,48),(120,124,128)),
+ ('main',(16300,16740),1,2.4,WHITE_,(150,152,154)),('main',(18600,18780),-1,2.4,(140,144,146),(110,112,114)),('main',(18830,18960),1,1.8,(198,122,126),(74,66,72)),('main',(18830,18960),-1,1.8,(198,122,126),(74,66,72)),
+ ('main',(22100,22480),-1,2.2,(84,78,82),(62,58,62)),('main',(24620,24780),1,1.8,(196,60,52),WHITE_),('main',(24900,25250),-1,2.6,(132,92,70),(90,86,84)),('palmerah',(1000,1620),1,2.4,WHITE_,(200,198,190)),
+ ('cut',(40,620),1,1.9,(142,146,146),(96,84,66)),('cut',(60,600),-1,1.5,(104,102,100),(84,82,80)),('alsut2','Jalan Kyai Maja',-1,2.8,GREY_,(150,150,146)),
+ ('cisauk',(2760,3960),1,2,(168,92,72),(206,200,190)),('cisauk',(7350,9300),1,2.2,(214,206,192),(168,160,148))]
 taken=STRtree([shapely.affinity.translate(shapely.affinity.rotate(shapely.box(-p[2]/2,-p[3]/2,p[2]/2,p[3]/2),p[4],origin=(0,0),use_radians=True),p[0],p[1]) for p in placed]);wall_n=0
 clear_=shapely.union_all([g.buffer(w/2+2) for w,g,_ in allr if g.distance(near_route)<30]+keepout);shapely.prepare(clear_)
-for id_,at_,sd,hi,wc,pc in WALLS if WHOLE and LS==1 else []:
-    for l,ps in [(rl,raw)] if id_=='main' else [(r['rl'],r['raw']) for r in rides if r['id']==id_]:
+for id_,at_,sd,hi,wc,pc in WALLS if LS==1 else []:
+    for l,ps in [(l,ps) for ps,l in cuts] if id_=='cut' else [(rl,raw)] if id_==('main' if WHOLE else a.section) else [(r['rl'],r['raw']) for r in rides if r['id']==id_]:
         if isinstance(at_,str):
             c_=[p for p,q in zip(l.coords,ps) if q[2]==at_];g=LineString(c_) if len(c_)>1 else None;w=max([q[5] for q in ps if q[2]==at_],default=0)
         else: g=shapely.ops.substring(l,*at_);w=max(q[5] for p,q in zip(l.coords,ps) if at_[0]<=l.project(Point(p))<=at_[1])
@@ -877,7 +897,7 @@ for id_,at_,sd,hi,wc,pc in WALLS if WHOLE and LS==1 else []:
         # on the right-hand side the other direction comes first
         half_=g.interpolate(.5,normalized=True);gaps=[q[2]-2 for m in med for q in m if half_.distance(Point(q[:2]))<20]
         if sd<0 and gaps: w=3*w+2*sorted(gaps)[len(gaps)//2]
-        e=g.offset_curve(sd*(w/2+4.6)).simplify(.4)
+        e=g.offset_curve(sd*(w/2+(2.4 if id_=='cut' or at_[0]==18830 else 4.6))).simplify(.4)
         for h in getattr(e,'geoms',[e]):
             n=int(h.length//12)
             for k in range(n):
@@ -885,7 +905,7 @@ for id_,at_,sd,hi,wc,pc in WALLS if WHOLE and LS==1 else []:
                 if t.length<9 or clear_.intersects(t) or len(taken.query(t.buffer(.4),predicate='intersects')) or wetz.intersects(t): continue
                 ha,hb=(float(high(p.x,p.y)[0]) for p in(a_,b_));wall_n+=1
                 folders['Buildings'].append(slab('Wall',(a_.x,a_.y,ha+hi),(b_.x,b_.y,hb+hi),.25,hi+.8,wc,816,True,.3));folders['Buildings'].append(slab('Wall pillar',(a_.x-(b_.x-a_.x)*.02,a_.y-(b_.y-a_.y)*.02,ha+hi+.2),(a_.x+(b_.x-a_.x)*.02,a_.y+(b_.y-a_.y)*.02,ha+hi+.2),.5,hi+1,pc,816,True))
-    print('wall',id_,at_,round(rl.project(Point(4315-cx,48-cy))),wall_n)
+    if not isinstance(at_,str): print('wall',id_,at_,wall_n)
 # finish gate across the end of the route
 (e0,e1),(u,v)=P[-2],P[-1];fr=RP.interpolate(RP.length-20);n=math.hypot(u-e0,v-e1);dx,dz=(u-e0)/n,(v-e1)/n;hw=8*SPM;AT=(fr.x/SPM,-fr.y/SPM)
 for sgn in(-1,1): folders['Markings'].append(part('Gate post',fr.x-dz*sgn*hw,11,fr.y+dx*sgn*hw,2,22,2,yaw(dx,dz),(0,96,170),272,True))
@@ -938,11 +958,13 @@ for ls,two in((big1,False),(big2,True)):
 found=[]
 for j in junc:
     c=shapely.union_all(j).centroid
-    N=[n for n in NG if abs(n[0]-c.x)<230 and 60<math.dist(n,(c.x,c.y))<230]
+    # the big crossing of Jalan Pos Pengumben and Jalan Panjang has its traffic from further away, so cars can queue on all four sides
+    out_=355 if math.dist((c.x+cx,c.y+cy),(16316,2644))<40 else 230
+    N=[n for n in NG if abs(n[0]-c.x)<out_ and 60<math.dist(n,(c.x,c.y))<out_]
     src=[n for n in N if not set(NG.predecessors(n))-set(NG.successors(n)) and NG.in_degree(n)<=1 and NG.out_degree(n)>=1]
     dst=[n for n in N if not set(NG.successors(n))-set(NG.predecessors(n)) and NG.out_degree(n)<=1 and NG.in_degree(n)>=1]
     for u in src:
-        D,PP=nx.single_source_dijkstra(NG,u,weight='w',cutoff=600)
+        D,PP=nx.single_source_dijkstra(NG,u,weight="w",cutoff=600 if out_<300 else 900)
         for v in dst:
             if v not in PP or u==v: continue
             g=LineString(PP[v]);straight=math.dist(u,v)
@@ -985,7 +1007,7 @@ for s_ in SS:
 # trees, poles, shop fronts and signs are drawn by the player's own computer, only near the rider
 wetland=[g.buffer(w/2+6) for w,g in wet]+[TRZ.buffer(5)];overhead_=[LineString([mv(p) for p in q]) for q in X_['footbridges']]+[LineString([mv(p) for p in q['points']]).buffer(6) for q in X_['overpasses']]
 none_=Point(0,0).buffer(0);street.build(STREET,HERE,high,[('main' if WHOLE or a.section.isdigit() else a.section,rl)]+[(r['id'],r['rl']) for r in rides],[l for _,l in cuts],fr_,br_,walks,med,divider,paved,placed,allr,
- shapely.union_all(wetland),shapely.union_all([q.buffer(2) for q in overhead_]) if overhead_ else none_,covered,MARK.colour,shapely.union_all(MARK.views) if MARK.views else none_,shapely.union_all(MARK.clear) if MARK.clear else none_,islands)
+ shapely.union_all(wetland),shapely.union_all([q.buffer(2) for q in overhead_]) if overhead_ else none_,covered,MARK.colour,shapely.union_all(MARK.views) if MARK.views else none_,shapely.union_all(MARK.clear) if MARK.clear else none_,islands,PAINT)
 print('street',STREET.n,'map centre',(round(cx,1),round(cy,1)))
 # Studio cannot edit scripts over 200,000 characters, so the data is split over child modules
 mods={'Points':'return {\n'+''.join(f'\t{{ x = {x:.2f}, y = {y:.2f}, z = {z:.2f}, name = {q(n)} }},\n' for x,z,y,n in P3)+'}\n',

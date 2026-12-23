@@ -7,13 +7,15 @@ import numpy as np,shapely
 from shapely.geometry import LineString,Point
 from shapely.strtree import STRtree
 SPM=1/.28;CELL=250
-# per stretch: up to which km, tree at the side and its spacing in metres, tree on the median, lamp posts, power poles, striped kerb, stalls, share of shops, upright banners
-S_=lambda to,tree=None,every=0,mid=None,mevery=0,lamp=0,pole=0,kerb=False,stall=0,shop=.45,flag=0:dict(flag=flag,to=to,tree=tree,every=every,mid=mid,mevery=mevery,lamp=lamp,pole=pole,kerb=kerb,stall=stall,shop=shop)
-LOOK={'main':[S_(.4,'T',12,None,0,30,shop=.1),S_(1.03,'T',15,'T',14,40),S_(1.12,'P',12,'P',12,36,flag=22),S_(1.72,'T',22,'T',14,40,flag=30),S_(2.57,'T',13,'P',12,40),S_(3.67,'T',26,'T',22,40),S_(5.97,'T',30,'T',30,40,40,True,120),S_(8.71,'T',13,'T',14,36),
-  S_(9.36,'T',60,None,0,0,32,stall=60,shop=.8),S_(14.93,'T',14,'T',12,40,shop=.8),S_(15.62,'T',55,None,0,0,34,stall=70,shop=.8),S_(20.62,'T',70,None,0,0,30,True,60,.85),S_(21.97,'T',14,'T',13,36,shop=.8),
-  S_(23.27,'T',60,None,0,0,32,True,60,.85),S_(24.76,'T',14,None,0,0,36,True,120,.8),S_(99,'T',30,'T',30,0,36,True,90,.8)],
+# per stretch: up to which km, tree at the side and its spacing in metres, tree on the median, lamp posts, power poles, striped kerb, stalls, share of shops, upright banners, size of the trees
+S_=lambda to,tree=None,every=0,mid=None,mevery=0,lamp=0,pole=0,kerb=False,stall=0,shop=.45,flag=0,big=1:dict(big=big,flag=flag,to=to,tree=tree,every=every,mid=mid,mevery=mevery,lamp=lamp,pole=pole,kerb=kerb,stall=stall,shop=shop)
+LOOK={'main':[S_(.4,'T',12,None,0,30,shop=.1,big=.7),S_(1.03,'T',12,'T',12,40),S_(1.12,'P',12,'P',12,36,flag=22),S_(1.72,'T',22,'T',14,40,flag=30),S_(2.1,None,0,None,0,30),S_(2.9,'T',14,'P',10,40,shop=.8,big=1.2),S_(3.55,'C',7,'T',22,40),
+  S_(4.2,'P',12,'T',26,40,shop=.3),S_(5.97,'T',34,'T',30,40,40,True,90,.75),S_(6.4,'T',11,'P',11,36,big=1.25),S_(7.6,'T',11,'T',12,36,big=1.2),S_(8.71,'T',12,'T',14,36,shop=.8,big=1.15),
+  S_(9.43,'T',60,None,0,0,30,stall=45,shop=.8),S_(10.4,'T',18,'T',14,38),S_(11.6,'T',14,'T',12,40,shop=.8),S_(12.8,'T',16,'T',12,40,shop=.95),S_(13.0,'T',9,'T',14,40,shop=0),S_(13.8,'T',16,'T',12,40,shop=.9),S_(14.4,'T',18,'T',12,40,shop=.5,big=1.15),S_(14.93,'C',6,None,0,34,shop=.4),
+  S_(16.25,'T',80,None,0,0,26,stall=45,shop=.9),S_(17.35,'T',55,None,0,0,28,True,35,.95),S_(18.4,'T',50,None,0,0,28,False,60,.9),S_(18.8,'T',50,None,0,0,26,stall=45,shop=.85),S_(21.1,'T',50,None,0,0,30,True,55,.85),S_(22.05,'T',12,'T',11,36,shop=.8,big=1.15),
+  S_(22.48,'T',22,None,0,0,34,shop=.7),S_(23.75,'T',34,None,0,34,32,True,80,.85),S_(25.7,'T',22,None,0,0,34,True,80,.8),S_(27.2,'T',34,None,0,0,28,True,60,.85),S_(27.55,'T',18,None,0,0,34,True,25,.8),S_(99,'T',14,None,0,30,shop=.3)],
  'cisauk':[S_(1.2,'T',15,'T',15,36),S_(2,'T',24,None,0,30),S_(2.78,'T',16,'P',12,36),S_(3.35,'T',14,'T',15,36,flag=18),S_(4.55,'T',14,'T',14,36),S_(5.2,'T',12,'P',14,36,flag=30),S_(10.6,'T',16,'T',16,36),S_(99,'T',35,None,0,0,32,stall=60,shop=.8)],
- 'palmerah':[S_(99,'T',17,'T',24,0,34,True,60,.85)],'alsut':[S_(99,'T',13,'T',14,40)],'alsut2':[S_(99,'T',16,'T',18,40)],'shortcut':[S_(99,'T',70,None,0,0,34,shop=.6)]}
+ 'palmerah':[S_(.2,'T',40,None,0,0,30,True,18,.95),S_(1.0,'T',16,None,0,0,34,True,55,.85,big=1.2),S_(99,'T',11,None,0,0,34,True,60,.7,big=1.3)],'alsut':[S_(99,'T',13,'T',14,40)],'alsut2':[S_(99,'T',16,'T',18,40)],'shortcut':[S_(.62,'T',11,None,0,0,34,shop=.2,big=1.1),S_(1,'T',16,None,0,0,34,stall=60,shop=.5),S_(99,'T',55,None,0,0,34,shop=.5,big=.7)]}
 BRAND=[('indomaret',(0,84,166),(255,221,0)),('alfamart',(206,17,38),(255,240,240)),('alfamidi',(206,17,38),(255,221,0)),('kfc',(196,18,48),(255,255,255)),("mcdonald",(190,20,25),(255,199,44)),
  ('bca',(0,94,170),(255,255,255)),('mandiri',(0,48,107),(255,184,28)),('bri',(0,82,156),(255,255,255)),('bni',(0,106,113),(255,130,60)),('honda',(200,16,46),(255,255,255)),('ahass',(200,16,46),(255,255,255)),
  ('yamaha',(20,40,140),(255,255,255)),('starbucks',(0,98,65),(255,255,255)),('pizza hut',(200,16,46),(255,255,255)),('burger king',(190,60,20),(255,240,210)),('kimia farma',(0,70,140),(255,150,40)),('apotek',(0,120,80),(255,255,255)),
@@ -44,7 +46,7 @@ class Street:
             cur+=t
         if cur: n+=1;o[f'Street{n}']='return {\n'+cur+'}\n'
         return o
-def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid,open_,keepout,dressed={},views=None,boards=Point(0,0).buffer(0),islands=()):
+def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid,open_,keepout,dressed={},views=None,boards=Point(0,0).buffer(0),islands=(),paint=Point(0,0).buffer(0)):
     """rides: [(id,line)], the commute is called main; fr, br: (width, two_way, line); placed: buildings; avoid: water, bridges and
     underpasses; open_: things overhead; keepout: petrol stations and landmarks"""
     rnd=random.Random(11);H=lambda x,y:float(high(x,y)[0]) if np.ndim(high(x,y)) else float(high(x,y))
@@ -58,7 +60,7 @@ def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid
     bp=[shapely.affinity.translate(shapely.affinity.rotate(shapely.box(-l1/2,-l2/2,l1/2,l2/2),an,origin=(0,0),use_radians=True),x,y) for x,y,l1,l2,an,h,nm in placed];bt=STRtree(bp)
     lt=STRtree([g for _,g,_ in allr]);shapely.prepare(avoid);shapely.prepare(open_);shapely.prepare(keepout)
     free=lambda x,y,r=.6:not paved.intersects(Point(x,y)) and not avoid.intersects(Point(x,y)) and not keepout.intersects(Point(x,y)) and not len(bt.query(Point(x,y).buffer(r),predicate='intersects'))
-    seen=views if views is not None else Point(0,0).buffer(0);shapely.prepare(seen);hidden=lambda x,y,code:code in'TP' and seen.intersects(Point(x,y))  # trees keep out of the line of sight to the names of landmarks
+    seen=views if views is not None else Point(0,0).buffer(0);shapely.prepare(seen);hidden=lambda x,y,code:code in'TPC' and seen.intersects(Point(x,y))  # trees keep out of the line of sight to the names of landmarks
     def clash(x,y,r):
         k=(int(x//20),int(y//20));return any(math.dist((x,y),q)<r for i in(-1,0,1) for j in(-1,0,1) for q in grid.get((k[0]+i,k[1]+j),[]))
     def stand(x,y): grid.setdefault((int(x//20),int(y//20)),[]).append((x,y))
@@ -80,7 +82,7 @@ def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid
                     if st['every'] and last['every']>=st['every']*rnd.uniform(.8,1.2):
                         x,y=at(rnd.uniform(2.9,3.6))
                         if free(x,y,1.2) and not hidden(x,y,'T') and not open_.intersects(Point(x,y).buffer(4)) and not clash(x,y,5):
-                            stand(x,y);S.put(True,st['tree'],x,y,H(x,y),rnd.uniform(.8,1.25),rnd.randint(1,99))
+                            stand(x,y);S.put(True,st['tree'],x,y,H(x,y),rnd.uniform(.8,1.25)*st['big'],rnd.randint(1,99))
                             if sd==(-1 if two else 1): last['every']=0
                             if st['tree']=='P':  # broad trees stand behind the palms
                                 x,y=at(9)
@@ -123,6 +125,9 @@ def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid
                 a,b=m.interpolate(i),m.interpolate(i+6)
                 if a.distance(b)<5.7 or avoid.intersects(LineString([a,b])) or isle(m.interpolate(i+3))>5: continue
                 S.put(False,'H',(a.x+b.x)/2,(a.y+b.y)/2,(H(a.x,a.y)+H(b.x,b.y))/2,turn(b.x-a.x,b.y-a.y),a.distance(b),H(b.x,b.y)-H(a.x,a.y))
+        for i in range(1,n-4,4):  # dividers painted black and white
+            a,b=m.interpolate(i),m.interpolate(i+4)
+            if a.distance(b)>3.8 and paint.intersects(a) and not avoid.intersects(LineString([a,b])): S.put(False,'D',(a.x+b.x)/2,(a.y+b.y)/2,(H(a.x,a.y)+H(b.x,b.y))/2,turn(b.x-a.x,b.y-a.y),4,H(b.x,b.y)-H(a.x,a.y))
     # black and white kerbs
     for g in walks:
         st=look(g.interpolate(.5,normalized=True))

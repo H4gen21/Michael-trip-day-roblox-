@@ -127,6 +127,13 @@ function draw.T(cf, a)
 	part("Crown", off(turned, -2 * s, 6.2 * s, -0.7 * s), 4.6 * s, 2.2 * s, 4.8 * s, green, GRASS)
 end
 
+-- narrow column-shaped tree (glodokan)
+function draw.C(cf, a)
+	local s, seed = tonumber(a[1]), tonumber(a[2])
+	part("Cylinder", off(cf, 0, 0.6, 0) * UP, 1.2, 0.2, 0.2, BARK, WOOD)
+	part("Crown", off(cf, 0, 4.4 * s, 0), 1.7 * s, 7.4 * s, 1.7 * s, pick(GREENS, seed), GRASS)
+end
+
 -- tall palm
 function draw.P(cf, a)
 	local s, seed = tonumber(a[1]), tonumber(a[2])
@@ -177,6 +184,10 @@ function draw.K(cf, a)
 	local c, long = along(cf, a)
 	part("Block", off(c, 0, 0.12, 0), 0.22, 0.26, long, rgb(232, 232, 228), CONCRETE)
 	for k = 0, 1 do part("Block", off(c, 0, 0.122, -long / 4 + k * long / 2), 0.24, 0.28, long / 4, rgb(34, 34, 36), CONCRETE) end
+end
+function draw.D(cf, a) -- black bands on a white divider
+	local c, long = along(cf, a)
+	for k = 0, 1 do part("Block", off(c, 0, 0.41, -long / 4 + k * long / 2), 0.54, 0.84, long / 4, rgb(34, 34, 36), CONCRETE) end
 end
 
 -- upright banner on a pole
@@ -248,7 +259,7 @@ function draw.N(cf, a, text)
 	sign(off(cf, 0, 3.7, 0), 2.6, 1.1, hex(a[1]), hex(a[2]), text)
 end
 
-local YAW = { T = false, P = false, U = 4 } -- where the direction is, if it is not the first number
+local YAW = { T = false, P = false, C = false, U = 4 } -- where the direction is, if it is not the first number
 local function show(line)
 	local text = line:match("|(.*)$")
 	local words = {}
