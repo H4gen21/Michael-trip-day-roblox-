@@ -306,6 +306,7 @@ if under:  # streets beside an underpass stop at its walls, only the covered par
                 for S_ in(bigside,oneway,cutroads):
                     if id(g) in S_: S_.add(id(q))
     keepg+=[g for _,g,_ in sideok];sideok=o
+if a.world: q_=translate(world.flavor_bliss.SITE,-cx,-cy);sideok=[r for r in sideok if not q_.contains(r[1])]  # The Flavor Bliss draws its own lanes and car park
 allr=roads+sideok
 # sidewalks on the outer (left) side of each direction, open where a street joins
 SW=1.6;tar=shapely.unary_union([g.buffer(w/2) for w,g,_ in allr]).buffer(SW/2-.05).union(TRZ);walks=[]
