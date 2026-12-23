@@ -835,14 +835,20 @@ local function soundHorn(v, dt)
 	v.blastLeft = v.blastLeft - dt
 	if v.blastLeft <= 0 then
 		if not v.speaker then
-			v.speaker = Horns.make(v.horn)
-			v.speaker.PlaybackSpeed = v.speaker.PlaybackSpeed * (0.98 + math.random() * 0.04)
-			v.speaker.Parent = v.big[1]
+			local jitter = 0.99 + math.random() * 0.02
+			local two = Horns[v.horn].second and not Horns[v.horn].sound
+			v.speaker, v.speaker2 = Horns.make(v.horn), two and Horns.make(v.horn, true) or nil
+			for _, speaker in ipairs({ v.speaker, v.speaker2 }) do
+				speaker.PlaybackSpeed = speaker.PlaybackSpeed * jitter
+				if two then speaker.Volume = speaker.Volume * 0.7 end
+				speaker.Parent = v.big[1]
+			end
 		end
 		v.blast = v.blast + 1
 		local length = v.blasts[v.blast]
 		local on = length ~= nil and v.blast % 2 == 1 and math.max(loud, sounding) < MOST_HORNS
 		if v.speaker.Playing ~= on then v.speaker.Playing = on end
+		if v.speaker2 and v.speaker2.Playing ~= on then v.speaker2.Playing = on end
 		if length then v.blastLeft = length else v.blast = nil end
 	end
 	if v.speaker and v.speaker.Playing then sounding = sounding + 1 end
@@ -1501,6 +1507,7 @@ RunService.Heartbeat:Connect(function(dt)
 			park(v, v.small)
 			move(v.solid, v.parked)
 			if v.speaker then v.speaker.Playing = false end
+			if v.speaker2 then v.speaker2.Playing = false end
 			v.blasts = nil
 			v.shown, v.detailed, v.solidOut, v.blast = false, false, false, nil
 		end
