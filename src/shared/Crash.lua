@@ -11,6 +11,8 @@ local STANDING = 12 -- slower than this you cannot cause a crash, only get bumpe
 local SCRAPE = 0.15 -- how much sliding along something adds to a hit
 local HALT = { 3, 5 } -- how long someone stands still after a bump
 local DOWN = 3.5 -- how long the player lies on the road
+local BACK = 15 -- metres before the crash where the player gets the bike back
+local SERIOUS = 50 -- from here people come over and an ambulance is called, see CrashScene
 local STAYS = 12 -- how long a wreck stays
 local MOST = 3 -- wrecks at once
 local PLAYER_MASS, BIKE_MASS, CAR_MASS = 180, 180, 1100 -- kg, riders included
@@ -22,6 +24,7 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Route = require(ReplicatedStorage:WaitForChild("RouteData"))
+local Scene = require(ReplicatedStorage:WaitForChild("CrashScene"))
 local player = Players.LocalPlayer
 local M = Route.StudsPerMetre
 local KMH = M / 3.6
@@ -126,9 +129,30 @@ local function dent(v, x, z, nx, nz, force)
 	table.insert(v.smallAt, CFrame.new(x, 0.62 * M, z) * CFrame.Angles(0, 0, between(-0.12, 0.12)))
 end
 
+-- Turns the head of a rider towards a crash they pass. angle is to the left, 0 is straight on.
+local HEAD = { Helmet = true, Visor = true, ["Helmet stripe"] = true, Head = true, Hair = true }
+local function turnHead(v, angle)
+	if not v.people or math.abs(angle - (v.headTurn or 0)) < 0.03 and angle ~= 0 then return end
+	if angle == 0 and (v.headTurn or 0) == 0 then return end
+	if not v.head then
+		v.head = {}
+		eachPart(v, function(p, at, person, places, i)
+			if person and HEAD[p.Name] then table.insert(v.head, { places = places, i = i, at = at, skull = p.Name == "Helmet" or p.Name == "Head" }) end
+		end)
+	end
+	v.headTurn = angle
+	local neck
+	for _, h in ipairs(v.head) do if h.skull then neck = h.at.Position end end
+	if not neck then return end
+	for _, h in ipairs(v.head) do
+		h.places[h.i] = angle == 0 and h.at or CFrame.new(neck.X, 0, neck.Z) * CFrame.Angles(0, angle, 0) * CFrame.new(-neck.X, 0, -neck.Z) * h.at
+	end
+end
+
 -- Takes all dents off a vehicle, for its next life
 function Crash.mend(v)
-	v.halt = nil
+	v.halt, v.looked = nil, nil
+	turnHead(v, 0)
 	local hurt = v.hurt
 	if not hurt then return end
 	for p, was in pairs(hurt.parts) do
@@ -184,7 +208,10 @@ local LIMBS = { Arm = true, Thighs = true, Shin = true }
 local function throwRiders(wreck, people, velocity, force)
 	local roots, thighs = {}, nil
 	for _, q in ipairs(people) do
-		if q.p.Name == "Torso" or q.p.Name == "Passenger" or q.p.Name == "Delivery box" then roots[q.p.Name] = q end
+		if q.p.Name == "Torso" or q.p.Name == "Passenger" or q.p.Name == "Delivery box" then
+			roots[q.p.Name] = q
+			table.insert(wreck.bodies, q.p.Name == "Torso" and 1 or #wreck.bodies + 1, q.p)
+		end
 	end
 	for _, q in ipairs(people) do if q.p.Name == "Thighs" then thighs = q.p end end
 	if not (roots.Torso or roots.Passenger or roots["Delivery box"]) then return end
@@ -230,9 +257,10 @@ end
 
 -- velocity: the vehicle after the hit, spin: turning speed round the upright axis, both in studs and radians per second
 local function startWreck(v, velocity, spin, riderVelocity, force)
-	if #wrecks >= MOST then clear(wrecks[1]) end
+	if #wrecks >= MOST then clear(wrecks[1].scene and wrecks[2] or wrecks[1]) end
+	turnHead(v, 0)
 	local bike = v.kind == "Motorbike"
-	local wreck = { v = v, made = {}, clearness = {}, age = 0, force = force, width = v.width, long = v.long, x = v.x, z = v.z, s = v.s, side = v.side }
+	local wreck = { v = v, made = {}, bodies = {}, riders = {}, loose = {}, clearness = {}, age = 0, force = force, width = v.width, long = v.long, x = v.x, z = v.z, s = v.s, side = v.side }
 	local base = v.big[1].CFrame * (v.hurt and v.hurt.parts[v.big[1]] and v.hurt.parts[v.big[1]].at or v.bigAt[1]):Inverse()
 	local solid = v.solid.Size
 	local size = Vector3.new(solid.X, bike and 1.05 * M or solid.Y + 0.1 * M, bike and v.long * M or solid.Z)
@@ -257,10 +285,12 @@ local function startWreck(v, velocity, spin, riderVelocity, force)
 	eachPart(v, function(p, at, person)
 		if person then
 			p.CFrame = base * at
+			wreck.riders[p] = true
 			table.insert(people, { p = p, at = at })
 		elseif off[p] then
 			p.CFrame = base * at
 			loose(p)
+			wreck.loose[p] = true
 			p.AssemblyLinearVelocity = velocity + Vector3.new(between(-1, 1) * force * 0.3, between(15, 25 + force * 0.25), between(-1, 1) * force * 0.3)
 			p.AssemblyAngularVelocity = Vector3.new(between(-20, 20), between(-20, 20), between(-20, 20))
 		else
@@ -289,6 +319,14 @@ local function startWreck(v, velocity, spin, riderVelocity, force)
 	end
 	v.crash, v.speed, v.halt, v.signal = wreck, 0, nil, 0
 	table.insert(wrecks, wreck)
+	if force > SERIOUS then
+		local victims = {}
+		for _, body in ipairs(wreck.bodies) do if body.Name ~= "Delivery box" then table.insert(victims, body) end end
+		Scene.start(wreck, victims, function(w, soon)
+			if w.v.crash ~= w then return end
+			if soon then clear(w) else w.age = STAYS - 8 end -- the wreck stays at the roadside a little longer
+		end)
+	end
 end
 
 -- The player comes off -----------------------------------------------------------
@@ -344,6 +382,9 @@ local function throwPlayer(root, bikeVelocity, flight, force)
 	local look, way = root.CFrame.LookVector, math.random() < 0.5 and 1 or -1
 	root.AssemblyAngularVelocity = Vector3.new(look.X, 0, look.Z) * (way * 8) + Vector3.new(0, between(-5, 5), 0)
 
+	-- Back a bit before the crash, not in the middle of it
+	local pos, came = root.Position, flat(flight.X, flight.Z)
+	local before = came.Magnitude > 1 and pos - came.Unit * (BACK * M) or pos
 	local getUp
 	local function mine()
 		rise, down, clearSpot = nil, false, true
@@ -373,7 +414,7 @@ local function throwPlayer(root, bikeVelocity, flight, force)
 		local along = flight.Magnitude > 1 and flight.Unit or Vector3.new(0, 0, -1)
 		hrp.AssemblyAngularVelocity = Vector3.new(along.Z, 0, -along.X) * spin + Vector3.new(0, between(-2, 2), 0)
 		task.wait(DOWN)
-		if rise == mine and mine() and Crash.back then Crash.back() end
+		if rise == mine and mine() and Crash.back then Crash.back(before) end
 	end)
 end
 -- Gets the player up at once, for when they restart or skip ahead while lying down
@@ -496,8 +537,8 @@ function Crash.ride(dt, root, going)
 		end
 		if clearSpot then -- back after a crash: nobody stands where the bike comes down
 			for _, v in ipairs(vehicles) do
-				if v.active and v.x and (flat(v.x, v.z) - flat(root.Position.X, root.Position.Z)).Magnitude < 7 * M then
-					if v.crash then clear(v.crash) else v.active = false end
+				if v.active and v.x and (flat(v.x, v.z) - flat(root.Position.X, root.Position.Z)).Magnitude < 4.5 * M then
+					if not v.crash then v.active = false elseif not v.crash.scene then clear(v.crash) end
 				end
 			end
 			clearSpot = false
@@ -533,8 +574,26 @@ end
 
 -- Traffic ---------------------------------------------------------------------------
 -- all: the list of vehicles, which this keeps looking at. honkWith(v): makes one vehicle honk.
-function Crash.traffic(all, honkWith)
+-- pose and pointAt: where the road is, as Traffic knows it.
+function Crash.traffic(all, honkWith, pose, pointAt)
 	vehicles, honk = all, honkWith or honk
+	if pose then Scene.traffic(all, pose, pointAt) end
+end
+
+-- The most v likes to drive here: people slow down to look at a crash, and turn their heads
+function Crash.look(v, dt)
+	local most, x, z = Scene.look(v, dt)
+	local angle = 0
+	if x and v.yaw then
+		angle = math.clamp((math.atan2(-x, -z) - v.yaw + math.pi) % (2 * math.pi) - math.pi, -1.2, 1.2)
+	end
+	local turned = v.headTurn or 0
+	if angle ~= turned then
+		local next = turned + math.clamp(angle - turned, -3 * dt, 3 * dt)
+		if angle == 0 and math.abs(next) < 0.03 then next = 0 end
+		turnHead(v, next)
+	end
+	return most
 end
 
 -- How far a vehicle can drive before a wreck that is not in its own queue: one on a crossing road or in the other direction
@@ -551,15 +610,24 @@ function Crash.ahead(v)
 			end
 		end
 	end
+	-- People on the road and the ambulance
+	Scene.inTheWay(function(ox, oz, width, long)
+		local x, z = ox - v.x, oz - v.z
+		local forward = (x * v.dx + z * v.dz) * v.dir
+		if forward > 0 and forward < 80 * M and math.abs(z * v.dx - x * v.dz) < ((width + v.width) / 2 + 0.1) * M then
+			free = math.min(free, forward - (long + v.long) / 2 * M - 1 * M)
+		end
+	end)
 	return free
 end
 
 RunService.Heartbeat:Connect(function(dt)
 	clock = clock + dt
+	Scene.step(math.min(dt, 0.1))
 	for i = #wrecks, 1, -1 do
 		local wreck = wrecks[i]
 		local v, body = wreck.v, wreck.body
-		wreck.age = wreck.age + dt
+		if not wreck.scene or wreck.age < STAYS + 1 then wreck.age = wreck.age + dt end
 		local cf = body.CFrame
 		local p, look = cf.Position, cf.LookVector
 		-- Traffic sees the wreck where it is now, as wide as it lies across the road
@@ -575,13 +643,22 @@ RunService.Heartbeat:Connect(function(dt)
 		v.width = wide * straight + wreck.long * crooked
 		v.long = wreck.long * straight + wide * crooked
 		local fallen = p.Y < v.y - 12 * M
-		if wreck.age > STAYS + 1 or fallen then
+		if not wreck.scene and wreck.age > STAYS + 1 or fallen then
 			clear(wreck)
 		elseif wreck.age > STAYS then -- fades out
 			local step = math.floor((wreck.age - STAYS) * 5)
 			if step ~= wreck.step then
 				wreck.step = step
-				for part, was in pairs(wreck.clearness) do part.Transparency = was + (1 - was) * step / 5 end
+				for part, was in pairs(wreck.clearness) do
+					-- while people are still busy with it only what flew off goes
+					if not wreck.scene or wreck.loose[part] then part.Transparency = math.max(part.Transparency, was + (1 - was) * math.min(step, 5) / 5) end
+				end
+			end
+		end
+		if wreck.hideRider and not wreck.hidden then -- in the ambulance
+			wreck.hidden = true
+			for part in pairs(wreck.riders) do
+				part.Transparency = 1
 			end
 		end
 	end

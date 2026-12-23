@@ -151,19 +151,21 @@ local function place(x, y, z, i, line)
 	root.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
 	root.Parent:PivotTo(CFrame.new(x, y + 2.4, z) * CFrame.Angles(0, yaw, 0))
 end
-local function backToRoad()
-	if Crash.isDown() then return end -- Crash calls this again once the player is up
-	local body = root and root.Parent and root or (player.Character and player.Character:FindFirstChild("HumanoidRootPart"))
-	if not body then return end
-	local _, away, i, x, z, y = locate(body.Position)
-	local line, li, lx, lz, ly = onShortcut(body.Position, away)
+local function returnTo(pos)
+	local _, away, i, x, z, y = locate(pos)
+	local line, li, lx, lz, ly = onShortcut(pos, away)
 	if line then place(lx, ly, lz, li, line) else place(x, y, z, i) end
+end
+local function backToRoad()
+	if Crash.isDown() then return end -- lying on the road: Crash brings the player back
+	local body = root and root.Parent and root or (player.Character and player.Character:FindFirstChild("HumanoidRootPart"))
+	if body then returnTo(body.Position) end
 end
 local function startOver()
 	startedAt, finishedIn, skipped, lastSegment = nil, nil, false, 1
 	place(points[1].x, points[1].y, points[1].z, 1)
 end
-Crash.back = backToRoad
+Crash.back = returnTo
 Hud.item(1, "Back to road  (R)", backToRoad)
 Hud.item(2, "Restart ride", startOver)
 if #rides > 1 then
