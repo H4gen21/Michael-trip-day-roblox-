@@ -18,14 +18,8 @@ def ride(stops):
             else: o.append(dict(name=d['name'],road_class=d['cls'],two_way=two,points=pts))
     return o
 mall,station=near(0,0),near(1570,-9357);palmerah,binus=near(18793,3570,'Tentara Pelajar'),near(*R['sections'][-1]['roads'][-1]['points'][-1]);alsut=near(2469,1770)
-def along(km):
-    # the crossing nearest to this point of the commute
-    left=km*1000
-    for d in (d for q in R['sections'] for d in q['roads']):
-        for p,q in zip(d['points'],d['points'][1:]):
-            left-=math.dist(p,q)
-            if left<=0: return min((k for k in P if math.dist(P[k],q)<200 and big.in_degree(k)),key=lambda k:math.dist(P[k],q))
-commute=[along(k) for k in(1.2,2.2,3.0,3.8,4.6,5.4,6.0)];kino=near(3347,1198,'Jalur Sutera')
+# crossings on the commute, from the mall to the clock tower
+commute=[near(*p) for p in((578,786),(802,1456),(1411,1042),(1240,1468),(1669,810),(2091,154),(2365,-395))];kino=near(3347,1198,'Jalur Sutera')
 # the way back from BINUS Alam Sutera meets the commute's way back on Alam Sutera Boulevard
 bp=min((tuple(p) for q in R['sections'][:1] for d in q['oncoming'] for p in d['points']),key=lambda p:math.dist(p,(3400,190)));back=min((k for k in P if big.in_degree(k)),key=lambda k:math.dist(P[k],bp))
 S=[('cisauk','Summarecon Mall Serpong','Stasiun Cisauk',[mall,station],'the last street, north of the tracks, is a guess'),('palmerah','Stasiun Palmerah','BINUS Anggrek',[palmerah,binus],''),

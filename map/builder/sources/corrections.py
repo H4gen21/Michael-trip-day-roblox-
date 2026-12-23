@@ -1,0 +1,43 @@
+"""Turns that ran corrected after riding the map. Replaces those stretches of the commute in route.json; safe to run again.
+usage: corrections.py   (needs /tmp/data/segment.parquet; afterwards run heights.py, slim.py, extras.py and widths.py for the new roads)"""
+import json,math
+import networkx as nx
+from roadnet import roadnet
+from common import R,ROUTE,O,K,CX
+big,pos=roadnet();ox,oy=O[0]*K*CX,O[1]*K;P={k:(pos[k][0]-ox,pos[k][1]-oy) for k in big}
+def path(stops):
+    # stops are points on the way; every one is the start of a road in riding direction
+    n=[min(P,key=lambda k:math.dist(P[k],s)) for s in stops];o=[]
+    for s,k in zip(stops,n): assert math.dist(P[k],s)<4,(s,P[k])
+    for a,b in zip(n,n[1:]):
+        q=nx.shortest_path(big,a,b,weight='w')
+        for u,v in zip(q,q[1:]):
+            d=min(big[u][v].values(),key=lambda d:d['w']);two=any(e['name']==d['name'] and abs(e['len']-d['len'])<.5 for e in (big[v][u].values() if u in big[v] else ()))
+            o.append(dict(name=d['name'],road_class=d['cls'],two_way=two,points=[[round(x-ox,2),round(y-oy,2)] for x,y in d['g']]))
+    return o
+def replace(kind,stops,n=0):
+    r=R['sections'][n][kind];at=lambda p,q:math.dist(p,q)<4
+    i=min(k for k,d in enumerate(r) if at(d['points'][0],stops[0]));j=max(k for k,d in enumerate(r) if at(d['points'][-1],stops[-1]))
+    new=path(stops);L=lambda rs:round(sum(math.dist(*q) for d in rs for q in zip(d['points'],d['points'][1:])));print(kind,L(r[i:j+1]),'m becomes',L(new),'m by',list(dict.fromkeys(d['name'] for d in new)));r[i:j+1]=new
+# Alam Sutera: right at the U-turn link beside Hachi Grill, right again onto the other side of Jalan Jalur Sutera
+replace('roads',[(3512.7,437.6),(3505,736),(3591.7,536.9)])
+# Right at Pusdik Lantas: Jalan Silk Town, Jalan Bhayangkara and all of Jalan Boulevard Graha Raya, not the small road straight on
+replace('roads',[(4268,-17),(4790.3,-360),(5188,-349),(5553,293)])
+def join(n,meet):
+    # two sections used to meet on the wrong side of a divided road, which made the ride turn round twice
+    a,b=R['sections'][n-1:n+1]
+    a['roads']=a['roads'][:1+min(k for k,d in enumerate(a['roads']) if math.dist(d['points'][-1],meet)<4)]
+    b['roads']=b['roads'][max([k for k,d in enumerate(b['roads']) if math.dist(d['points'][0],meet)<4]+[0]):]
+join(1,(5553,293));join(4,(15505,2595))
+# Graha Raya: straight on along the boulevard and the access road, not left to Jalan Mas Mansyur
+replace('roads',[(6120.7,1214.2),(6819,1029),(7180,1931)],1)
+# The commute starts in Sektor 1D, not at the mall; the way back ends there too
+def start(kind,at,stops,first):
+    r=R['sections'][0][kind];k=[k for k,d in enumerate(r) if math.dist(d['points'][-1 if first else 0],at)<4]
+    r[:]=path(stops)+r[k[0]+1:] if first else r[:k[-1]]+path(stops)
+start('roads',(643.2,969.3),[(-102,1337),(34,1289),(-53,1050),(643.2,969.3)],True)
+start('oncoming',(680.3,998),[(680.3,998),(581.7,798.3),(-148.4,1084.7),(-102,1337)],False)
+R['sections'][0]['start']='Sektor 1D Gading Serpong'
+p=[d['points'] for s in R['sections'] for d in s['roads']];print('gaps',[(x[-1],y[0]) for x,y in zip(p,p[1:]) if math.dist(x[-1],y[0])>.1],'length',round(sum(math.dist(*q) for d in p for q in zip(d,d[1:]))))
+json.dump(R,open(ROUTE,'w',encoding='utf-8',newline='\n'),ensure_ascii=False,separators=(',',':'))
+for q in R['sections'][:1]: print([(d['name'],*d['points'][-1]) for d in q['oncoming'][-22:]])
