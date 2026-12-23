@@ -38,6 +38,10 @@ def start(kind,at,stops,first):
 start('roads',(643.2,969.3),[(-102,1337),(34,1289),(-53,1050),(643.2,969.3)],True)
 start('oncoming',(680.3,998),[(680.3,998),(581.7,798.3),(-148.4,1084.7),(-102,1337)],False)
 R['sections'][0]['start']='Sektor 1D Gading Serpong'
+# Basoka shortcut: by the streets, not through the alley at the end of Jalan Basoka Raya. ran named the road and the right turn into it; the streets after it are a guess
+S=R['shortcuts'][0];q=S['roads'];i=next(k for k,d in enumerate(q) if math.dist(d['points'][0],(11238,1753))<4);j=next(k for k,d in enumerate(q) if math.dist(d['points'][0],(12006,1886))<4)
+S['roads']=q[:i]+path([(11238,1753),(11234,1816),(11528,1842),(12006,1886)])+q[j:];S['length_m']=round(sum(math.dist(*q) for d in S['roads'] for q in zip(d['points'],d['points'][1:])))
+print('shortcut',S['length_m'],list(dict.fromkeys(d['name'] for d in S['roads'])))
 p=[d['points'] for s in R['sections'] for d in s['roads']];print('gaps',[(x[-1],y[0]) for x,y in zip(p,p[1:]) if math.dist(x[-1],y[0])>.1],'length',round(sum(math.dist(*q) for d in p for q in zip(d,d[1:]))))
 json.dump(R,open(ROUTE,'w',encoding='utf-8',newline='\n'),ensure_ascii=False,separators=(',',':'))
 for q in R['sections'][:1]: print([(d['name'],*d['points'][-1]) for d in q['oncoming'][-22:]])

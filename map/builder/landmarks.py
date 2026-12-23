@@ -210,6 +210,8 @@ def dress(w,x,y,name,wall,glass=None,ink=(255,255,255),view=None,extra=None,mat=
         V=[w.sights([(*s[0].at(s[1]+e*s[2]*.45,1),s[0].n,s[4]-.6-s[3]/2,s[5]) for s in S]) for e in(-1,0,1)]  # both ends and the middle
         seen=[{j:c*s[2]*(1 if j in l and j in r else .25) for j,c in m.items()} for s,l,m,r in zip(S,*V)];got={}
         for _ in(0,1):
+            # not a second time over or right beside the first one
+            if got: seen=[{} if q.n[0]*s_[0].n[0]+q.n[1]*s_[0].n[1]>.9 and math.dist(q.at(r,0),s_[0].at(s_[1],0))<(wide+s_[2])/2+4 else m for m,s_ in zip(seen,S)]
             i=max(range(len(S)),key=lambda i:sum(max(c-got.get(j,0),0) for j,c in seen[i].items()));gain=sum(max(c-got.get(j,0),0) for j,c in seen[i].items())
             if gain<max(.12,.3*sum(got.values())): break
             q,r,wide,high,H,_g=S[i];q.sign(r,(top or H-.6-high/2),.7,wide,high,text or name,ink,back)
@@ -219,8 +221,10 @@ def dress(w,x,y,name,wall,glass=None,ink=(255,255,255),view=None,extra=None,mat=
     if extra: extra(k,L,h)
     also=ALSO.get(name)
     if view or not also: return
-    p=Point(w.wanted(*also[0]));f=w.front(B,(p.x,p.y))
-    if text is not False and f and math.hypot(f[0].x-k.x,f[0].y-k.y)>12: r=0;W_=min(f[1]*.85,size,h*2.6);tall=min(6.5,max(1.5,W_/6.5));W_=min(W_,max(6,len(text or name)*tall*.72));f[0].sign(0,(top or f[2]-.6-tall/2),.7,W_,tall,text or name,ink,back);w.views.append(shapely.LineString([(p.x,p.y),f[0].at(0,1)]).buffer(6));also[1](*f)
+    for spot,look in also:
+        p=Point(w.wanted(*spot));f=w.front(B,(p.x,p.y))
+        if text is False or not f or math.hypot(f[0].x-k.x,f[0].y-k.y)<=12: continue
+        W_=min(f[1]*.85,size,h*2.6);tall=min(6.5,max(1.5,W_/6.5));W_=min(W_,max(6,len(text or name)*tall*.72));f[0].sign(0,(top or f[2]-.6-tall/2),.7,W_,tall,text or name,ink,back);w.views.append(shapely.LineString([(p.x,p.y),f[0].at(0,1)]).buffer(6));look(*f)
 def mall_sms(k,L,h):
     # the side along the ride is the white car park with louvres and a ramp
     W_=min(L,150);n=int(W_//9);rows=max(2,int((h-9)//4.4))
@@ -233,7 +237,7 @@ def mall_sms_entrance(k,L,h):
     W_=min(L*.9,46);FLAME=(214,72,34);n=5;w_=(W_-7)/n
     for i in range(n): k.box('Mall glass',(i-(n-1)/2)*w_,0,.3+1.6*math.cos((i-(n-1)/2)*.75),w_*1.06,h-7,.5,(40,50,60),SMOOTH,False)
     for i in(-1,1): k.box('Mall slab',i*(W_/2-1.2),0,1,3.4,h+2.5,3,FLAME,SMOOTH,False)
-    k.box('Mall slab',0,h-7,.35,W_-5,7,.6,FLAME,SMOOTH,False);k.box('Drop-off',0,4.1,2.2,W_*.8,.35,3.6,(190,44,36),SMOOTH,False)
+    k.box('Mall slab',0,h-7,.35,W_-5,7,.6,FLAME,SMOOTH,False);k.box('Drop-off',0,-.1,4.5,W_*.9,.35,8,(190,44,36),SMOOTH,False)
     for i in(-1,1):
         c=i*W_*.2;k.pillar('Tent column',c,0,5.4,5.6,.45,WHITE,METAL,False)
         for e in(-1,1): k.box('Tent roof',c+e*W_*.095,6.2,5.2,W_*.2,.25,6,(206,178,136),SMOOTH,False,-e*24);k.box('Tent branch',c+e*1.1,5,5.4,.25,2.6,.25,WHITE,METAL,False,-e*42)
@@ -367,7 +371,7 @@ BUILDINGS=[('SUMMARECON MALL SERPONG',99,-71,WHITE,None,WHITE,mall_sms,dict(back
  ('RAMAYANA',9997,1449,(226,214,190),None,(200,30,36),None),('RS SARI ASIH',10096,1291,WHITE,(70,130,110),(0,130,80),None)]
 BOARDS=[('SUMMARECON MALL SERPONG',14,62,0,WHITE,(206,66,34)),('HACHI GRILL',3490,728,8,WHITE,(150,30,30)),('BINUS UNIVERSITY',17172,4215,22,WHITE,ORANGE),('BINUS UNIVERSITY',2478,1800,25,WHITE,(0,96,170)),('Mall @ Alam Sutera',2700,1930,0,WHITE,(150,40,36)),('RS EMC ALAM SUTERA',2570,-492,20,WHITE,TEAL_),('LIVING WORLD',2800,-380,10,WHITE,(24,92,168)),
  ('TRANSMART GRAHA RAYA',5325,-46,25,WHITE,RED),('QBIG BSD CITY',1130,-4860,0,WHITE,(230,110,20)),('NATIONAL HIGH',15103,2516,15,WHITE,(20,60,120)),('PASAR MODERN INTERMODA',1690,-8925,-70,WHITE,(30,110,70))]
-ALSO={'SUMMARECON MALL SERPONG':((14,55),mall_sms_entrance)}  # a second spot from which the name must be readable: here the start of the ride
+ALSO={'SUMMARECON MALL SERPONG':(((14,55),mall_sms),((330,0),mall_sms_entrance))}  # more spots from which the name must be readable: here the car park side at the start of the ride, and the front on the boulevard
 # footbridges as the street photos show them: position, billboard, side panels, handrail. Billboards carry no real advert.
 BRIDGES=[(1438,1218,(214,212,206),(120,120,116),(150,152,154)),(1547,1051,(236,138,178),(60,130,130),(44,58,96)),(1680,771,(238,240,242),(226,228,230),(44,58,96)),(2006,348,(244,244,242),(96,160,72),(44,58,96)),
  (2200,-57,(250,212,40),(54,62,90),(44,58,96)),(2385,-447,(246,206,60),(104,176,66),(44,58,96)),(1149,1580,(150,196,232),(236,236,236),(58,56,92)),(15092,2546,None,(222,224,222),(222,224,222))]
