@@ -24,7 +24,11 @@ local DRIVER = { kmh = { 26, 46 }, pickup = 1.6, gap = 1.3, patience = 5, runsRe
 local BIKE_TYPES = { Vario125 = 30, Vario150 = 20, Scoopy2017 = 28, NMAX = 22 }
 local CAR_TYPES = { Xpander = 16, Xenia = 17, Pajero = 9, Calya = 15, Ayla = 12, Brio = 12, Carry = 4, CarrySacks = 3, CarryTarpaulin = 3, Angkot = 9 }
 local GREEN, YELLOW, ALL_RED = 20, 3, 2
-local GREEN_BIG = 14 -- at the big crossing, where each side has its turn on its own
+-- At the big crossing, where each side has its turn on its own: longer for the road you ride on, or its queue needs
+-- two or three greens
+local GREEN_BIG, GREEN_CROSS = 20, 9
+-- While you are in the queue there, its green stays on for up to this many seconds more, until you are across
+local GREEN_MORE, GREEN_FROM = 22, 110 -- and how far back the queue counts, in metres
 local LAST_U_TURN = 170 -- metres before the light of the big crossing: from here riders use the other side
 local QUEUE_CUT = 60 -- the same at the other lights in those areas, on roads without a divider
 -- Going round you when you stand or crawl in their way: how far ahead they see it (metres at least, or seconds), and
@@ -280,8 +284,17 @@ local function markBusy()
 	end
 	for _, stop in ipairs(arms) do stop.x, stop.z = mx, mz end
 	-- One side after the other
-	local turn = GREEN_BIG + YELLOW + ALL_RED
-	for i, stop in ipairs(arms) do stop.start, stop.green, stop.cycle = (i - 1) * turn, GREEN_BIG, #arms * turn end
+	local cycle = 0
+	for _, path in ipairs(paths) do
+		for _, stop in ipairs(path.stops) do
+			if stop.busy then
+				stop.start, stop.green = cycle, path.ride and GREEN_BIG or GREEN_CROSS
+				cycle = cycle + stop.green + YELLOW + ALL_RED
+			end
+		end
+	end
+	for _, stop in ipairs(arms) do stop.cycle = cycle end
+	busy.arms, busy.more = arms, 0
 end
 markBusy()
 
@@ -479,7 +492,8 @@ for i = 1, MOTORBIKES do newVehicle("Motorbike", i <= ojol and "Ojol" or i <= oj
 
 -- Sideways position in metres from the middle of the path; negative is left, the side Indonesia rides on.
 -- place runs from 0, the kerb, to 1, the middle line or the far side of a one-way road.
-local function lanes(hw, two) return math.max(1, math.floor((two and hw or 2 * hw) / 2.75)) end
+-- On a two-way road two rows of cars fit side by side in 4.7 m, tighter than elsewhere
+local function lanes(hw, two) return math.max(1, math.floor(two and hw / 2.35 or 2 * hw / 2.75)) end
 local function sideFor(v, hw, two, place)
 	place = place or v.place
 	if v.manner == "sidewalk" then return -(hw + 1.1) end
@@ -821,14 +835,20 @@ local function soundHorn(v, dt)
 	v.blastLeft = v.blastLeft - dt
 	if v.blastLeft <= 0 then
 		if not v.speaker then
-			v.speaker = Horns.make(v.horn)
-			v.speaker.PlaybackSpeed = v.speaker.PlaybackSpeed * (0.98 + math.random() * 0.04)
-			v.speaker.Parent = v.big[1]
+			local jitter = 0.99 + math.random() * 0.02
+			local two = Horns[v.horn].second and not Horns[v.horn].sound
+			v.speaker, v.speaker2 = Horns.make(v.horn), two and Horns.make(v.horn, true) or nil
+			for _, speaker in ipairs({ v.speaker, v.speaker2 }) do
+				speaker.PlaybackSpeed = speaker.PlaybackSpeed * jitter
+				if two then speaker.Volume = speaker.Volume * 0.7 end
+				speaker.Parent = v.big[1]
+			end
 		end
 		v.blast = v.blast + 1
 		local length = v.blasts[v.blast]
 		local on = length ~= nil and v.blast % 2 == 1 and math.max(loud, sounding) < MOST_HORNS
 		if v.speaker.Playing ~= on then v.speaker.Playing = on end
+		if v.speaker2 and v.speaker2.Playing ~= on then v.speaker2.Playing = on end
 		if length then v.blastLeft = length else v.blast = nil end
 	end
 	if v.speaker and v.speaker.Playing then sounding = sounding + 1 end
@@ -922,6 +942,21 @@ RunService.Heartbeat:Connect(function(dt)
 	local pos = hrp.Position
 	local velocity = hrp.AssemblyLinearVelocity or Vector3.new(0, 0, 0)
 
+	if busy and here[1] and here[1].s then
+		for i, path in ipairs(paths) do
+			for _, stop in ipairs(path.ride and path.stops or {}) do
+				local t = stop.busy and (clock - stop.start) % stop.cycle
+				if t and t < 2 then busy.more = 0 end
+				local me = here[i]
+				local gap = me and me.away < 12 * M and (stop.s - me.s) / M or -1
+				if t and t < stop.green and t > stop.green - 0.3 and gap > -4 and gap < GREEN_FROM and busy.more < GREEN_MORE
+					and (me.speed or 0) > -1 * M then
+					busy.more = busy.more + dt
+					for _, arm in ipairs(busy.arms) do arm.start = arm.start + dt end
+				end
+			end
+		end
+	end
 	for _, l in ipairs(lights) do
 		local now = lightColor(l.stop, clock)
 		if l.now ~= now then
@@ -977,7 +1012,7 @@ RunService.Heartbeat:Connect(function(dt)
 				local inside, box = 0, (stop.busy and BOX_BIG or BOX) * M
 				if math.abs(stop.s - here[i].s) < 900 or path.cross then
 					for _, o in ipairs(onPath[i]) do
-						if o.active and o.dir == 1 and o.s > stop.s + 5 * M and o.s < stop.s + box and o.speed < 2.5 * M then
+						if o.active and o.dir == 1 and o.s > stop.s + 5 * M and o.s < stop.s + box and o.speed < 1 * M then
 							inside = inside + (o.kind == "Car" and 1 or 0.4)
 						end
 					end
@@ -1320,6 +1355,7 @@ RunService.Heartbeat:Connect(function(dt)
 			-- Wants back in but someone is right beside: drops back until there is a gap
 			if two and not v.weave and not v.swerve and v.dir == 1 and v.manner == "normal" and v.kind == "Motorbike" and v.side > -0.15 and leftmost > v.side - 0.1 then like = math.min(like, 7 * KMH) end
 			local pickup, brake = habit.pickup * M, 3 * M
+			if nearBusy and v.speed < 7 * M then pickup = pickup * 1.6 end -- nobody dawdles at a green that short
 			local change
 			if v.speed > like then change = -math.min((v.speed - like) * 1.5, brake) else change = pickup * (1 - (v.speed / like) ^ 4) end
 			if free < 80 * M then
@@ -1471,6 +1507,7 @@ RunService.Heartbeat:Connect(function(dt)
 			park(v, v.small)
 			move(v.solid, v.parked)
 			if v.speaker then v.speaker.Playing = false end
+			if v.speaker2 then v.speaker2.Playing = false end
 			v.blasts = nil
 			v.shown, v.detailed, v.solidOut, v.blast = false, false, false, nil
 		end
