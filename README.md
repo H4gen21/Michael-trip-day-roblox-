@@ -78,7 +78,7 @@ The looks of all vehicles and riders are plain data in `src/shared/VehicleModels
 
 Engines (`src/shared/Engines.lua`) follow the speed and the throttle: your own bike, and the few closest vehicles in traffic. The clips, their loudness and how many sound at once are at the top.
 
-On Jalan Dokter Sutomo (`EAGER`) motorbikes ride on the other side as long as nobody comes the other way. Cars never do; they only use the other side to get past a wreck.
+On Jalan Dokter Sutomo (`EAGER`) motorbikes ride on the other side as long as nobody comes the other way. Cars never cross the middle line. Outside Joglo and Pos Pengumben drivers honk much less (`WARN_KEPT`, `HONKS_KEPT`).
 
 Drivers honk when something right in front nearly makes them crash: you, someone cutting in, or a rider coming the wrong way. At the big crossing of Jalan Raya Pos Pengumben and Jalan Panjang (`HONK_SECTION` and `HONK_LIGHT`), everyone waiting honks as soon as it turns green, and the crossing road honks at you if you run the red. Crossing roads that share part of their length with the ride are added by `BUSY` in `build_section.py`. Every vehicle has its own horn in `src/shared/Horns.lua`; these are Creator Store sounds tuned to the real pitch. `map/sounds/horns.py` makes sounds to measure in `map/sounds/horns/`; they need an upload to Roblox before they can be used (`IDS`). There each side has its own green in turn, riders use the other side of the road from the last U-turn on (`LAST_U_TURN`), and they leave one car's width free (`ONE_CAR`). While you are in the queue there, its green stays on longer (`GREEN_MORE`), so you usually get across on one green.
 
