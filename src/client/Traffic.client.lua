@@ -168,6 +168,15 @@ local function markWild()
 	end
 end
 markWild()
+-- Lights that only stand there: nobody on this path has to wait for them
+for _, path in ipairs(paths) do
+	path.shown = {}
+	for i = #path.stops, 1, -1 do
+		local stop = path.stops[i]
+		stop.pole = stop.s -- the pole stays here when the stop line moves back
+		if stop.free then table.insert(path.shown, table.remove(path.stops, i)) end
+	end
+end
 
 -- How crowded it is, for each point of the traffic paths. The first path is the commute, there; the second the way back.
 for index, path in ipairs(paths) do
@@ -316,8 +325,10 @@ end
 -- Traffic lights -----------------------------------------------------------
 local HALF = GREEN + YELLOW + ALL_RED
 for _, path in ipairs(paths) do
-	for _, stop in ipairs(path.stops) do
-		if not stop.cycle then stop.start, stop.green, stop.cycle = stop.phase * HALF, GREEN, 2 * HALF end
+	for _, list in ipairs({ path.stops, path.shown }) do
+		for _, stop in ipairs(list) do
+			if not stop.cycle then stop.start, stop.green, stop.cycle = stop.phase * HALF, GREEN, 2 * HALF end
+		end
 	end
 end
 local function lightColor(stop, now)
@@ -342,23 +353,40 @@ local LIT = { Red = Color3.fromRGB(255, 50, 40), Yellow = Color3.fromRGB(255, 20
 local DARK = Color3.fromRGB(45, 45, 45)
 local lights = {}
 local clock = 0 -- seconds since the start, for the lights
+-- The pole stands left of the road, or where the map says (stop.at, metres to the right of the path). With stop.arm the
+-- lamps hang over the middle of the lanes.
+local function lightAt(path, stop)
+	local _, _, hw, two = pointAt(path, stop.pole)
+	local at = stop.at or -(hw + 1.7)
+	local x, z, dx, dz, y = pose(path, stop.at and stop.pole or stop.s, at * M)
+	local face = CFrame.new(x, y, z) * CFrame.Angles(0, math.atan2(-dx, -dz), 0)
+	local gray = Color3.fromRGB(70, 70, 74)
+	local head = face
+	if stop.arm then
+		local reach = ((two and -hw / 2 or 0) - at) * M
+		block("Pole", Vector3.new(0.7, 22, 0.7), gray, folder).CFrame = face * CFrame.new(0, 11, 0)
+		block("Arm", Vector3.new(math.abs(reach), 0.4, 0.4), gray, folder).CFrame = face * CFrame.new(reach / 2, 21.6, 0)
+		head = face * CFrame.new(reach, 3, 0) -- 4.8 m free below the lamps
+	else
+		block("Pole", Vector3.new(0.6, 15, 0.6), gray, folder).CFrame = face * CFrame.new(0, 7.5, 0)
+	end
+	block("Head", Vector3.new(2, 5.4, 1), Color3.fromRGB(25, 25, 28), folder).CFrame = head * CFrame.new(0, 17, 0)
+	local lamps = {}
+	for i, name in ipairs({ "Red", "Yellow", "Green" }) do
+		local lamp = block(name, Vector3.new(1.3, 1.3, 0.3), DARK, folder)
+		lamp.CFrame = head * CFrame.new(0, 20.4 - i * 1.7, 0.6)
+		lamps[name] = lamp
+	end
+	table.insert(lights, { stop = stop, lamps = lamps })
+end
 for _, path in ipairs(paths) do
+	for _, stop in ipairs(path.shown) do lightAt(path, stop) end
 	for _, stop in ipairs(path.stops) do
+		lightAt(path, stop)
 		local _, _, hw, two = pointAt(path, stop.s)
-		local x, z, dx, dz, y, slope = pose(path, stop.s, -(hw + 1.7) * M)
-		local face = CFrame.new(x, y, z) * CFrame.Angles(0, math.atan2(-dx, -dz), 0)
-		block("Pole", Vector3.new(0.6, 15, 0.6), Color3.fromRGB(70, 70, 74), folder).CFrame = face * CFrame.new(0, 7.5, 0)
-		block("Head", Vector3.new(2, 5.4, 1), Color3.fromRGB(25, 25, 28), folder).CFrame = face * CFrame.new(0, 17, 0)
-		local lamps = {}
-		for i, name in ipairs({ "Red", "Yellow", "Green" }) do
-			local lamp = block(name, Vector3.new(1.3, 1.3, 0.3), DARK, folder)
-			lamp.CFrame = face * CFrame.new(0, 20.4 - i * 1.7, 0.6)
-			lamps[name] = lamp
-		end
-		local lx, lz = pose(path, stop.s, 0)
+		local lx, lz, dx, dz, y, slope = pose(path, stop.s, 0)
 		block("Stop line", Vector3.new((two and hw or 2 * hw) * M, 0.05, 1.4), Color3.fromRGB(240, 240, 240), folder).CFrame =
 			CFrame.new(lx, y + 0.37, lz) * CFrame.Angles(0, math.atan2(-dx, -dz), 0) * CFrame.Angles(math.atan(slope), 0, 0) * CFrame.new(two and -hw * M / 2 or 0, 0, 0)
-		table.insert(lights, { stop = stop, lamps = lamps })
 	end
 end
 
