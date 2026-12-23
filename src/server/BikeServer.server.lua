@@ -3,6 +3,11 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Route = require(ReplicatedStorage:WaitForChild("RouteData"))
 local Bikes = require(ReplicatedStorage:WaitForChild("Bikes"))
+-- Bikes roll through what lies on the road after a crash: a small part under a wheel would throw them into the air.
+local PhysicsService = game:GetService("PhysicsService")
+PhysicsService:RegisterCollisionGroup("Bike")
+PhysicsService:RegisterCollisionGroup("Wreckage")
+PhysicsService:CollisionGroupSetCollidable("Bike", "Wreckage", false)
 local GROUND = CFrame.new(0, -1.7, 0) -- the ground, from the middle of the bike's root
 local bikes = {}
 
@@ -137,6 +142,22 @@ local function onCharacter(player, character)
 	task.wait(0.5)
 	if player.Character == character then giveBike(player, startCFrame(player.UserId % 4)) end
 end
+
+-- Asks for the ground a few seconds ahead of every moving bike, so that it is there before the bike is.
+local AHEAD_SECONDS = { 2.5, 5 }
+task.spawn(function()
+	while task.wait(0.8) do
+		for player, model in pairs(bikes) do
+			local root = model.Parent and model:FindFirstChild("Root")
+			local v = root and not root.Anchored and root.AssemblyLinearVelocity
+			if v and v.Magnitude > 20 then
+				for _, seconds in ipairs(AHEAD_SECONDS) do
+					task.spawn(pcall, player.RequestStreamAroundAsync, player, root.Position + v * seconds, 3)
+				end
+			end
+		end
+	end
+end)
 
 local lastAsked, honking = {}, {}
 event.OnServerEvent:Connect(function(player, what, x, y, z, yaw)

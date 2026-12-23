@@ -22,6 +22,14 @@ TITLE={'s61e':('S61','Blok M'),'s61w':('S61','Alam Sutera'),'9ep':('9E','Kebayor
 unit=lambda a,b:((b[0]-a[0])/(math.dist(a,b) or 1),(b[1]-a[1])/(math.dist(a,b) or 1))
 seconds=lambda t:sum(int(v)*k for v,k in zip((t+':00').split(':'),(3600,60,1)))
 
+def to_kerb(tar,p,u,far=9):
+    """How far the tarmac reaches to the left of p, seen along u; the middle one of five spots, so that a side street does not count."""
+    n=(-u[1],u[0]);o=[]
+    for a in(-8,-4,0,4,8):
+        x,y=p[0]+u[0]*a,p[1]+u[1]*a;t=0
+        while t<far and tar.contains(Point(x+n[0]*t,y+n[1]*t)): t+=.1
+        o.append(t)
+    return sorted(o)[2]
 class Bus(rail.Builder):
     def __init__(s,cx,cy):
         s.cx,s.cy=cx,cy;s.prefix='L';s.span=None;s.n=0;s.f={};s.labels=[];s.avoid=None;s.solid=[];s.gates=[];s.halls=[]
@@ -268,11 +276,13 @@ class Bus(rail.Builder):
         for q in s.buses:
             for a,b,ha,hb in zip(q['P'],q['P'][1:],q['H'],q['H'][1:]):
                 L=math.dist(a,b);u=unit(a,b);m=((a[0]+b[0])/2,(a[1]+b[1])/2)
-                if s.hub.contains(Point(m)) or any(math.dist(m,o)<1 and abs((ha+hb)/2-h)<.1 for o,h in laid): continue
-                if s.streets is not None and max(abs(z-s.high(*c)-UP) for z,c in((ha,a),(hb,b)))<.15 and s.streets.distance(Point(m))<12:
+                inside=s.hub.contains(Point(m))
+                if inside and s.streets is None or any(math.dist(m,o)<1 and abs((ha+hb)/2-h)<.1 for o,h in laid): continue
+                if s.streets is not None and max(abs(z-s.high(*c)-UP) for z,c in((ha,a),(hb,b)))<.15 and s.streets.distance(Point(m))<(1.5 if inside else 12):
                     # on or beside a street of the road map: thin tar without an edge that a motorbike could hit
                     if not s.tarred.contains(LineString([a,b]).buffer(1.3,cap_style='flat')): laid.append((m,(ha+hb)/2));s.patched+=1;s.lay('Roads','Road',a,b,3.4,.5,UP-.05,col=TAR,extend=.5)
                     continue
+                if inside: continue
                 def open_(d,t):
                     x,y=a[0]+u[0]*d-u[1]*t,a[1]+u[1]*d+u[0]*t;h=ha+(hb-ha)*d/L-s.high(x,y)-UP;p=Point(x,y)
                     for i in s.etree.query(p,predicate='dwithin',distance=8):
@@ -339,7 +349,7 @@ class Bus(rail.Builder):
         T=pq.read_table(HERE+'/data/bus_buildings.parquet').to_pylist();todo=[];hub=s.hub.buffer(5);shapely.prepare(hub)
         for b in T:
             g=shapely.make_valid(shapely.from_wkb(b['geometry']));g=max(parts_of(g,'Polygon')+[z for m in parts_of(g,'MultiPolygon') for z in m.geoms],key=lambda z:z.area,default=None)
-            if g is None or hub.intersects(g) or g.intersection(flavor_bliss.SITE).area>.3*g.area: continue
+            if g is None or hub.intersects(g) or g.intersection(flavor_bliss.AREA).area>.3*g.area: continue
             todo.append((g,b))
         tr=STRtree([road]) if road.geom_type=='Polygon' else STRtree(list(road.geoms));geo=tr.geometries
         for g,b in sorted(todo,key=lambda t:-t[0].area):
@@ -369,7 +379,7 @@ class Bus(rail.Builder):
             if nm:
                 if ok and big: s.name_board(A.boxes(s,g),nm.upper(),base,H,area if cl!='hospital' else 9999,back,ink)
                 if ok or big: s.labels.append((c.x,c.y,base+H+4,nm))
-        flavor_bliss.build(s);s.built2.append(flavor_bliss.SITE)
+        flavor_bliss.build(s);s.built2.append(flavor_bliss.AREA)
     def name_board(s,Z,text,base,H,area,back,ink):
         # on the wall that faces the road of the bus, where no other part of the building covers it
         best=None

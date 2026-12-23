@@ -14,6 +14,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Route = require(ReplicatedStorage:WaitForChild("RouteData"))
 local Bikes = require(ReplicatedStorage:WaitForChild("Bikes"))
 local Hud = require(ReplicatedStorage:WaitForChild("Hud"))
+local Crash = require(ReplicatedStorage:WaitForChild("Crash"))
 local event = ReplicatedStorage:WaitForChild("BikeEvent")
 local player = Players.LocalPlayer
 
@@ -137,6 +138,7 @@ end
 
 local function place(x, y, z, i, line)
 	line = line or points
+	Crash.standUp()
 	local a, b = line[i], line[i + 1]
 	yaw = math.atan2(-(b.x - a.x), -(b.z - a.z))
 	speed, lean, pitch, stuckFor = 0, 0, 0, 0
@@ -149,17 +151,21 @@ local function place(x, y, z, i, line)
 	root.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
 	root.Parent:PivotTo(CFrame.new(x, y + 2.4, z) * CFrame.Angles(0, yaw, 0))
 end
-local function backToRoad()
-	local body = root and root.Parent and root or (player.Character and player.Character:FindFirstChild("HumanoidRootPart"))
-	if not body then return end
-	local _, away, i, x, z, y = locate(body.Position)
-	local line, li, lx, lz, ly = onShortcut(body.Position, away)
+local function returnTo(pos)
+	local _, away, i, x, z, y = locate(pos)
+	local line, li, lx, lz, ly = onShortcut(pos, away)
 	if line then place(lx, ly, lz, li, line) else place(x, y, z, i) end
+end
+local function backToRoad()
+	if Crash.isDown() then return end -- lying on the road: Crash brings the player back
+	local body = root and root.Parent and root or (player.Character and player.Character:FindFirstChild("HumanoidRootPart"))
+	if body then returnTo(body.Position) end
 end
 local function startOver()
 	startedAt, finishedIn, skipped, lastSegment = nil, nil, false, 1
 	place(points[1].x, points[1].y, points[1].z, 1)
 end
+Crash.back = returnTo
 Hud.item(1, "Back to road  (R)", backToRoad)
 Hud.item(2, "Restart ride", startOver)
 if #rides > 1 then
@@ -266,6 +272,44 @@ local function groundUnder(pos)
 	return workspace:Raycast(pos + Vector3.new(0, 7, 0), Vector3.new(0, -60, 0), params)
 end
 
+-- A fast bike can get ahead of the ground that is still loading. Then a hidden floor carries it at the height of the
+-- road, and it slows down until the ground is there. Returns whether the floor is in use.
+local floor = Instance.new("Part")
+floor.Name, floor.Size = "Safety floor", Vector3.new(24, 2, 40)
+floor.Anchored, floor.Transparency, floor.CanQuery, floor.CanTouch = true, 1, false, false
+floor.CustomPhysicalProperties = PhysicalProperties.new(1, 0, 0, 100, 100)
+local FLOOR_AWAY = CFrame.new(0, -5000, 0)
+floor.CFrame = FLOOR_AWAY
+floor.Parent = workspace
+local lastGround -- where the ground was last seen: { position, normal, when, root }
+local floorUsed = false
+local function carry(ground, heading)
+	local pos = root.Position
+	if ground then lastGround = { ground.Position, ground.Normal, os.clock(), root } end
+	local soon = pos + heading * math.max(speed * 0.12, 0)
+	local height
+	if not (ground and groundUnder(soon)) and lastGround and lastGround[4] == root then
+		local at, normal = lastGround[1], lastGround[2]
+		local _, away, _, _, _, y = locate(pos)
+		local line, _, _, _, ly = onShortcut(pos, away)
+		if line then y, away = ly, 0 end
+		if away < 60 then
+			height = y
+		elseif os.clock() - lastGround[3] < 5 then
+			height = at.Y - (normal.X * (pos.X - at.X) + normal.Z * (pos.Z - at.Z)) / math.max(normal.Y, 0.9)
+		end
+		-- far below: it fell off something, and gets put back on the road. Far above: it is on a bridge.
+		if height and (pos.Y < height - 4 or pos.Y > height + 12) then height = nil end
+	end
+	if height then
+		floor.CFrame = CFrame.new(pos.X, height - 1.05, pos.Z) * CFrame.Angles(0, yaw, 0)
+	elseif floorUsed then
+		floor.CFrame = FLOOR_AWAY
+	end
+	floorUsed = height ~= nil
+	return floorUsed
+end
+
 local function onSeated(humanoid, active, seatPart)
 	if active and seatPart and seatPart:IsA("VehicleSeat") then
 		local r = seatPart.Parent:WaitForChild("Root", 10)
@@ -299,6 +343,10 @@ if player.Character then task.spawn(onCharacter, player.Character) end
 
 RunService.Heartbeat:Connect(function(dt)
 	if hornButton then hornButton.Visible = root ~= nil and root.Parent ~= nil end
+	if Crash.isDown() then
+		status.show(string.format("You crashed at %d km/h", math.floor(Crash.lastHit + 0.5)))
+		return
+	end
 	if not root or not root.Parent then
 		-- On foot. A station or bus stop close by has the status instead.
 		status.show("On foot", { filler = true }, { "Get my motorbike  (R)", backToRoad })
@@ -333,6 +381,12 @@ RunService.Heartbeat:Connect(function(dt)
 	local throttle, steer = seat.ThrottleFloat, seat.SteerFloat
 	local look = Vector3.new(-math.sin(yaw), 0, -math.cos(yaw))
 
+	local late = carry(ground, look)
+	-- Hitting traffic: how hard decides what happens to both.
+	local hit = Crash.ride(dt, root, look * speed)
+	if Crash.isDown() then return end
+	if hit and hit.speed then speed = math.min(speed, hit.speed) end
+
 	-- Hitting something: lose the speed instead of pushing against the wall.
 	local actual = root.AssemblyLinearVelocity:Dot(look)
 	if speed > actual + 15 then speed = math.max(actual, 0) end
@@ -352,6 +406,8 @@ RunService.Heartbeat:Connect(function(dt)
 		speed = math.min(speed + COASTING * dt, 0)
 	end
 
+	if late then speed = math.min(speed, math.max(speed - 2 * BRAKING * dt, 20)) end
+
 	local grip = math.clamp(math.abs(speed) / 10, 0, 1) * (2.2 - 1.3 * math.clamp(speed / TOP, 0, 1))
 	yaw = yaw - steer * grip * dt * (speed < 0 and -1 or 1)
 	local wantLean = -steer * math.rad(LEAN_DEGREES) * math.clamp(speed / (TOP * 0.5), 0, 1)
@@ -368,8 +424,8 @@ RunService.Heartbeat:Connect(function(dt)
 	pitch = pitch + (wantPitch - pitch) * math.min(dt * 10, 1)
 	local force = root.AssemblyMass * 400
 	lv.MaxAxesForce = Vector3.new(force, 0, force)
-	lv.VectorVelocity = look * speed
-	ao.CFrame = CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch, 0, lean)
+	lv.VectorVelocity = hit and look * speed + hit.push or look * speed
+	ao.CFrame = CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch, 0, hit and lean + hit.lean or lean)
 
 	local done, side, i = locate(root.Position)
 	local left = total - done

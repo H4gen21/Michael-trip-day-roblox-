@@ -6,7 +6,7 @@ The land is one net for all of them, so nothing has to be fitted together afterw
     WD.settle(land,...)   every height now comes from the shared land; the buses get their course
     WD.draw(...)          draws the line and the buses, without what the road map already drew
 Positions are metres east and north of the start of route.json; build_section.py's own are measured from (cx,cy)."""
-import collections,copy,math,re
+import collections,math,re
 import numpy as np,shapely,shapely.ops
 from shapely.affinity import translate
 from shapely.geometry import LineString,Point,Polygon
@@ -49,11 +49,9 @@ class World:
     def more(s,C):
         for x,y,h in s.bus.own: C.add(x-s.cx,y-s.cy,h,15)
     def level(s,p): return s.fixed+p[len(s.fixed):]
-    def shared(s,net):
-        n=copy.copy(net);n.co=net.co+[s.cx,s.cy];n.tri=shapely.transform(net.tri,lambda q:q+[s.cx,s.cy]);n.tree=shapely.STRtree(n.tri);return n
     def settle(s,land,allr,soil):
         """land: the net without the river beds. allr: (width, line, main) of the streets the road map draws."""
-        L,B=s.line,s.bus;L.land=B.land=s.shared(land);L.memo=B.memo={};s.soil=soil
+        L,B=s.line,s.bus;L.land=B.land=hills.shift(land,s.cx,s.cy);L.memo=B.memo={};s.soil=soil
         s.streets=[(w,translate(g,s.cx,s.cy)) for w,g,_ in allr];s.tar=shapely.union_all([g.buffer(w/2,quad_segs=2) for w,g in s.streets]);shapely.prepare(s.tar)
         B.on_track=L.E.line.buffer(12).union(shapely.union_all([p.line.buffer(3) for p in L.P.values()]));shapely.prepare(B.on_track)
         # roads that pass over the railway clear the wires
@@ -61,7 +59,15 @@ class World:
         for i,l in enumerate(B.lines_):
             if B.edges[i]['lv']>0 and l.distance(L.E.line)<14 and not B.hub.contains(l): c=l.centroid;B.least.append((i,L.bed(c.x,c.y)+8.1-B.high(c.x,c.y)))
         B.steep={int(i):1.15 for j,_ in B.least for i in B.etree.query(B.lines_[j],predicate='dwithin',distance=110)}  # so that their ramps still end before the next junction
-        B.lifts();B.courses();B.make_stops();B.toll();s.stops=translate(shapely.union_all([Polygon(b).buffer(1) for b in B.stop_areas]+[LineString(q['P']).buffer(1.8) for q in B.buses]),-s.cx,-s.cy);shapely.prepare(s.stops);s.keep=shapely.union_all([s.yard,s.stops,translate(flavor_bliss.SITE.buffer(-1),-s.cx,-s.cy)]);shapely.prepare(s.keep)
+        s.widths();B.lifts();B.courses();B.make_stops();B.toll();s.stops=translate(shapely.union_all([Polygon(b).buffer(1) for b in B.stop_areas]+[LineString(q['P']).buffer(1.8) for q in B.buses]),-s.cx,-s.cy);shapely.prepare(s.stops);s.keep=shapely.union_all([s.yard,s.stops,translate(flavor_bliss.AREA.buffer(-1),-s.cx,-s.cy)]);shapely.prepare(s.keep)
+    def widths(s):
+        """The road map's streets can be wider than those of the bus map: a bus stops at the kerb that is really drawn."""
+        B=s.bus;at=[(Point(q['at']),q['hall']) for l in B.B['lines'] for q in l['stops']]
+        for l,e in zip(B.lines_,B.edges):
+            m=l.interpolate(.5,normalized=True)
+            if e['lv']>0 or not s.tar.contains(m) or not any(not hall and l.distance(p)<70 for p,hall in at): continue
+            w=2*bus.to_kerb(s.tar,(m.x,m.y),bus.unit(e['a'],e['b']))
+            if e['w']<w<17.9: e['w']=w
     def free(s,placed,shape):
         """The road map's buildings, without those that stand in a bus stop, in Flavor Bliss or where the line draws its own."""
         return [p for p in placed if not s.keep.intersects(shape(p)) and not s.hubs.contains(Point(p[:2]))]
@@ -83,7 +89,7 @@ class World:
         L,B=s.line,s.bus;houses=[translate(shape(p),s.cx,s.cy) for p in placed];net=shapely.union_all([l.buffer(e['w']/2+.5,quad_segs=2) for l,e in zip(B.lines_,B.edges) if not B.hub.contains(l)])
         track=L.E.line.buffer(22);known=s.tar.union(net).difference(track);shapely.prepare(known)
         # ---- the line: only streets that nobody else draws, and no building twice
-        L.avoid=shapely.union_all(houses+[s.tar.difference(track),net,flavor_bliss.SITE]);shapely.prepare(L.avoid);R=[];shapely.prepare(net);over=net.buffer(1)
+        L.avoid=shapely.union_all(houses+[s.tar.difference(track),net,flavor_bliss.AREA]);shapely.prepare(L.avoid);R=[];shapely.prepare(net);over=net.buffer(1)
         for r in L.R['roads']:
             l=LineString(r['points'])
             if r['bridge'] and any(LineString(b).distance(L.E.line)<4 for b in r['bridge']):
@@ -100,7 +106,7 @@ class World:
             # a street of the road map on the ground below does not take the place of a flyover
             B.hub=hub;class_(i,x,y,col);B.hub=flat
         B.deck=deck;s.clash=[(round(l.length),B.edges[i]['r'].get('name'),round(lift[i],1),*[round(v) for v in l.centroid.coords[0]]) for i,l in enumerate(B.lines_) if lift[i]>.5 and flat.contains(l) and not hub.contains(l)]
-        s._roads(hub,flat);B.hub=hub;B.streets=s.tar;B.tarred=s.tar.buffer(.1);shapely.prepare(B.tarred);B.patches();B.path_zone=B.path_zone.difference(near.buffer(230));B.rivers()
+        s._roads(hub,flat);B.hub=hub;B.streets=s.tar;B.tarred=shapely.union_all([g.buffer(w/2+.1,cap_style='flat') for w,g in s.streets]);shapely.prepare(B.tarred);B.patches();B.path_zone=B.path_zone.difference(near.buffer(230));B.rivers()
         B.hub=shapely.union_all([hub,s.tar.buffer(1),*houses,*L.built]);shapely.prepare(B.hub);B.buildings2()
         B.hub=hub.union(near);shapely.prepare(B.hub);B.footbridges();B.gantries();B.lamps();B.plants();B.car_lanes();B.hub=hub;s._lanes(near)
         # ---- the ground: slabs under the tracks, and flat land out to the haze
@@ -127,9 +133,7 @@ class World:
             for k,v in b.f.items(): F.setdefault(k,[]).extend(v)
         folders['Ground']+=F.pop('Ground');S=Scenery()
         if not all_parts:
-            for k in('Sidewalks','Markings','Water'): folders[k]=S.take(k,folders[k])
-            folders['Roads']=[t for t in folders['Roads'] if '>Joint<' not in t[:90]]+S.take('Roads',[t for t in folders['Roads'] if '>Joint<' in t[:90]])
-            folders['Side streets']=[t for t in folders['Side streets'] if '>Joint<' not in t[:90]]+S.take('Side streets',[t for t in folders['Side streets'] if '>Joint<' in t[:90]])
+            for k in('Roads','Sidewalks','Markings','Water','Side streets','Buildings'): folders[k]=S.take(k,folders[k])
             for k in F: F[k]=S.take(k,F[k])
         for k,v in[*folders.items(),*F.items()]: real[k]+=len(v)
         mod=s.modules()+(S.modules(script) if S.cells else '');srv,cli=s.scripts(lambda n:open(f'{HERE}/../../src/{n}',encoding='utf-8').read())
@@ -159,7 +163,7 @@ class Scenery:
             v=[float(q) for q in _N.findall(t)];X,Y,Z=v[:3];R=np.array(v[3:12]).reshape(3,3);size=v[12:15];g=lambda k,d='':(re.search(rf'name="{k}">([^<]*)<',t) or (0,d))[1]
             if max(size)>400: stay.append(t);continue
             shape='W' if m[1]=='WedgePart' else {'0':'S','2':'C'}.get(g('shape','1'),'B');big=max(size)>=11 and sorted(size)[1]>=1.5 or max(size)>40
-            look=(shape,int(g('Color3uint8'))&0xffffff,g('Material'),float(g('Transparency','0')),g('CanCollide')=='true');k=s.looks.setdefault(look,len(s.looks)+1)
+            look=(shape,int(g('Color3uint8'))&0xffffff,g('Material'),float(g('Transparency','0')),g('CanCollide')=='true',g('CastShadow','true')=='true');k=s.looks.setdefault(look,len(s.looks)+1)
             f=lambda v,n=2:(f'{v:.{n}f}'.rstrip('0').rstrip('.') or '0').replace('-0','0') if abs(v)<.5*10**-n else f'{v:.{n}f}'.rstrip('0').rstrip('.')
             r=[f(math.atan2(R[0,2],R[2,2]),5)]
             if abs(R[1,2])>.99999: r=[f(math.atan2(-R[2,0],R[0,0]),5),f(-math.copysign(math.pi/2,R[1,2]),5),'0']
@@ -167,7 +171,7 @@ class Scenery:
             s.cells[math.floor(X/CELL),math.floor(Z/CELL)][0 if big else 1].append(' '.join([str(k),*map(f,(X,Y,Z)),*map(f,size),*r]));s.count[name]+=1
         return stay
     def modules(s,script):
-        looks='{\n'+''.join(f'\t{{ "{a}", {b}, {c}, {d:g}, {str(e).lower()} }},\n' for a,b,c,d,e in s.looks)+'}';o=[];cur='';n=0
+        looks='{\n'+''.join(f'\t{{ "{a}", {b}, {c}, {d:g}, {str(e).lower()}, {str(h).lower()} }},\n' for a,b,c,d,e,h in s.looks)+'}';o=[];cur='';n=0
         for (i,j),(a,b) in sorted(s.cells.items()):
             for lv,v in((1,a),(2,b)):
                 for k in range(0,len(v),2500):

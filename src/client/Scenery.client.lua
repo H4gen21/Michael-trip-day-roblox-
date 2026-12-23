@@ -1,7 +1,7 @@
--- Builds the small things of the map with everything in it (rails, wires, trees, pavements, station fittings, buildings
--- along the line) near the player, from the lists in ReplicatedStorage.Scenery. The parts are used again as the player
+-- Builds the small things of the map with everything in it (rails, wires, trees, pavements, side streets, buildings, station
+-- fittings) near the player, from the lists in ReplicatedStorage.Scenery. The parts are used again as the player
 -- moves on, so a long map costs no more memory than one neighbourhood.
-local FAR, NEAR = 760, 430 -- studs: large things, then small ones
+local FAR, NEAR = 900, 430 -- studs: large things, then small ones
 local PER_FRAME, SECONDS = 160, 0.003 -- most parts placed in one frame, and most time spent on it
 
 local Players = game:GetService("Players")
@@ -27,6 +27,7 @@ for i, l in ipairs(Scenery.Looks) do
 		material = MATERIALS[l[3]] or Enum.Material.SmoothPlastic,
 		clear = l[4],
 		solid = l[5],
+		shadow = l[6],
 	}
 end
 
@@ -47,7 +48,6 @@ local function place(line, own)
 		p.Name = look.shape
 		p.Anchored = true
 		p.CanTouch = false
-		p.CastShadow = false
 		p.TopSurface = Enum.SurfaceType.Smooth
 		p.BottomSurface = Enum.SurfaceType.Smooth
 		p.Parent = folder
@@ -58,6 +58,7 @@ local function place(line, own)
 	p.Transparency = look.clear
 	p.CanCollide = look.solid
 	p.CanQuery = look.solid
+	p.CastShadow = look.shadow
 	p.CFrame = CFrame.new(v[2], v[3], v[4]) * CFrame.fromOrientation(v[9] or 0, v[8], v[10] or 0)
 	own[#own + 1] = p
 end

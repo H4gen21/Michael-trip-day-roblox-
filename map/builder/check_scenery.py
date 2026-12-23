@@ -13,7 +13,7 @@ def read(f):
         if k.endswith('Script'): src[('' if k=='ModuleScript' else 'run ')+p['Name'].text]=p['Source'].text or ''
         elif k in('Part','WedgePart'):
             g=lambda n,d:p[n].text if n in p else d
-            P.append(('W' if k=='WedgePart' else {'0':'S','2':'C'}.get(g('shape','1'),'B'),*[float(c.text) for c in p['CFrame']],*[float(c.text) for c in p['size']],int(g('Color3uint8','0'))&0xffffff,float(g('Transparency','0')),g('CanCollide','true')=='true',p['Name'].text))
+            P.append(('W' if k=='WedgePart' else {'0':'S','2':'C'}.get(g('shape','1'),'B'),*[float(c.text) for c in p['CFrame']],*[float(c.text) for c in p['size']],int(g('Color3uint8','0'))&0xffffff,float(g('Transparency','0')),g('CanCollide','true')=='true' and(1+(g('CastShadow','true')=='true')),p['Name'].text))
     return P,src
 A,src=read(sys.argv[1]);B,_=read(sys.argv[2])
 L=lupa.LuaRuntime(unpack_returned_tuples=True);G=L.globals();G.SRC=L.table_from(src)
@@ -33,7 +33,7 @@ require=function(m) script=node(m.n) return assert(load(SRC[m.n],m.n))() end
 ''')
 L.execute(r'''assert(load(SRC["run Scenery"],"Scenery"))()
 function at(x,z,frames) root.Position=Vector3.new(x,0,z) for i=1,frames do NOW=NOW+1/60;FRAME() end end
-function drawn() local o={} for _,p in ipairs(ALL) do local c=p.CFrame if c[2]<8000 then o[#o+1]={p.Name,c[1],c[2],c[3],c[4],c[5],c[6],c[7],c[8],c[9],c[10],c[11],c[12],p.Size.X,p.Size.Y,p.Size.Z,p.Color,p.Transparency,p.CanCollide} end end return o end''')
+function drawn() local o={} for _,p in ipairs(ALL) do local c=p.CFrame if c[2]<8000 then o[#o+1]={p.Name,c[1],c[2],c[3],c[4],c[5],c[6],c[7],c[8],c[9],c[10],c[11],c[12],p.Size.X,p.Size.Y,p.Size.Z,p.Color,p.Transparency,p.CanCollide and (p.CastShadow and 2 or 1)} end end return o end''')
 
 def corners(v):  # the eight corners of a part, from its place, rotation and size
     c=np.array(v[:3]);r=np.array(v[3:12]).reshape(3,3);k=np.array([[a,b,d] for a in(-.5,.5) for b in(-.5,.5) for d in(-.5,.5)]);return k*np.array(v[12:15])@r.T+c
@@ -47,8 +47,10 @@ most=bad=seen=0;samples=[]
 for n,(x,z) in spots:
     G.at(x,z,420);D=[tuple(q.values()) for q in G.drawn().values()];most=max(most,len(D))
     have=[(q[0],q[1:16],q[16],q[17],q[18]) for q in D]+[(q[0],q[1:16],q[16],q[17],q[18]) for q in(REAL[i] for i in rt(x,z,900))];tree=Near([(h[1][0],h[1][2]) for h in have])
-    for i in wt(x,z,250):  # everything within 70 m has to be there, small things too
-        q=WANT[i];seen+=1;k=corners(q[1:16])
+    for i in wt(x,z,700):  # large things have to be there within 200 m, small ones within 70 m
+        q=WANT[i];z_=sorted(q[13:16])
+        if math.dist((x,z),(q[1],q[3]))>250 and not(z_[2]>40 or z_[2]>=11 and z_[1]>=1.5): continue
+        seen+=1;k=corners(q[1:16])
         if not any(h[0]==q[0] and h[2]==q[16] and abs(h[3]-q[17])<.01 and h[4]==q[18] and (np.abs(corners(h[1])-k).max()<.05 if q[0]!='S' else True) for h in(have[j] for j in tree(q[1],q[3],.03))): bad+=1;samples.append((n,round(x),round(z),q[-1],[round(v,3) for v in q[1:16]]))
 print(len(spots),'spots,',seen,'parts compared, missing or different:',bad,samples[:6]);print('most parts drawn at once',most,', made in all',len(G.ALL))
 sys.exit(bad>0)
