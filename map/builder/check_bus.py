@@ -34,6 +34,7 @@ L=lupa.LuaRuntime();L.execute(mock);G=L.globals();G.SRC=L.table_from(src)
 L.execute(r'''
 do local I=getmetatable(player);local old=I.__index;I.__index=function(o,k) if k=="OnClientEvent" then o._s[k]=o._s[k] or signal() return o._s[k] end if k=="FireClient" then return function(self) self.OnClientEvent:fire() end end if k=="GetAttribute" then return function(self,n) return self._p["attr_"..n] end end return old(o,k) end end
 math.atan2=math.atan2 or math.atan
+table.clone=function(t) local c={} for k,v in pairs(t) do c[k]=v end return c end
 typeof=function(v) return type(v)=='table' and rawget(v,'X') and 'Vector3' or type(v) end
 script={WaitForChild=function(_,k) return k end}
 local loaded={};require=function(m) if type(m)~="string" then m="BusData" end if not loaded[m] then loaded[m]=assert(load(assert(SRC[m],"no module "..tostring(m)),m))() end return loaded[m] end

@@ -106,7 +106,8 @@ py map/builder/check_bus.py places/transjakarta.rbxlx
 
 - **From the official Transjakarta feed:** the two routes, the stops and their names, the first and last bus, and the time between buses (S61 every 20 minutes, 9E about every 18, from 05:00 to 22:00).
 - **Worked out by us:** the time between two stops, from the speeds at the top of `bus.py`. The 9E's times are moved by up to a minute so that its buses do not drive into those of the S61.
-- **Guesses:** the look of the bus, stops and stations, lane positions, colours, heights of ramps and footbridges, names on the toll gates and overhead signs, and the ramp where the S61 leaves the toll road at Slipi.
+- **The bus:** modelled on the 12 m Mercedes-Benz OH 1626 with a Laksana Cityline body in white and dark blue that Mayasari Bakti runs on corridor 9 ([fleet and colours](https://id.wikipedia.org/wiki/Armada_Transjakarta), [size and body](https://otodriver.com/bus/2020/mayasari-bakti-siapkan-bus-baru-bersasis-mercy-untuk-transjakarta-maydicbirta)). News about the S61 only says single buses for 75 people. No logos are copied.
+- **Guesses:** which bus really runs on the 9E and the S61, how its colours are divided, its doors and its seats, the look of stops and stations, lane positions, colours, heights of ramps and footbridges, names on the toll gates and overhead signs, and the ramp where the S61 leaves the toll road at Slipi.
 
 ## Credits
 
