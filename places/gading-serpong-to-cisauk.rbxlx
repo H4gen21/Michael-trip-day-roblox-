@@ -13883,6 +13883,17 @@ for index, path in ipairs(paths) do
 		path.into, path.intoAt = on(path.last)
 	end
 end
+-- A shortcut that runs into the start of a crossing road hands its riders over there, so they wait for the light as well
+for _, path in ipairs(paths) do
+	for i, cross in ipairs(path.small and paths or {}) do
+		if cross.cross then
+			local x, z, dx, dz = pose(cross, 1 * M, 0)
+			local at, away = project(path, x, z)
+			local _, _, ex, ez = pose(path, at, 0)
+			if away &lt; 1.5 * M and dx * ex + dz * ez &gt; 0.9 then path.last, path.into, path.intoAt = at, i, 1 * M end
+		end
+	end
+end
 
 -- The lights of the junction where everyone honks
 local busy
@@ -14028,30 +14039,39 @@ local DARK = Color3.fromRGB(45, 45, 45)
 local lights = {}
 local clock = 0 -- seconds since the start, for the lights
 -- The pole stands left of the road, or where the map says (stop.at, metres to the right of the path). With stop.arm the
--- lamps hang over the middle of the lanes.
+-- lamps hang over the middle of the lanes. Junctions that were looked up list all their poles (stop.poles): each with its
+-- own place, metres past the stop line, and a low pole or how far its arm reaches to the right. They change together.
 local function lightAt(path, stop)
+	local function pole(s, at, reach, low)
+		local x, z, dx, dz, y = pose(path, s, at * M)
+		local face = CFrame.new(x, y, z) * CFrame.Angles(0, math.atan2(-dx, -dz), 0)
+		local gray = Color3.fromRGB(70, 70, 74)
+		local head = face
+		if reach then
+			block("Pole", Vector3.new(0.7, 22, 0.7), gray, folder).CFrame = face * CFrame.new(0, 11, 0)
+			block("Arm", Vector3.new(math.abs(reach) * M, 0.4, 0.4), gray, folder).CFrame = face * CFrame.new(reach * M / 2, 21.6, 0)
+			head = face * CFrame.new(reach * M, 3, 0) -- 4.8 m free below the lamps
+		else
+			local high = low and 7.5 or 15
+			block("Pole", Vector3.new(0.6, high, 0.6), gray, folder).CFrame = face * CFrame.new(0, high / 2, 0)
+			if low then head = face * CFrame.new(0, -7.5, 0) end
+		end
+		block("Head", Vector3.new(2, 5.4, 1), Color3.fromRGB(25, 25, 28), folder).CFrame = head * CFrame.new(0, 17, 0)
+		local lamps = {}
+		for i, name in ipairs({ "Red", "Yellow", "Green" }) do
+			local lamp = block(name, Vector3.new(1.3, 1.3, 0.3), DARK, folder)
+			lamp.CFrame = head * CFrame.new(0, 20.4 - i * 1.7, 0.6)
+			lamps[name] = lamp
+		end
+		table.insert(lights, { stop = stop, lamps = lamps })
+	end
+	if stop.poles then
+		for _, p in ipairs(stop.poles) do pole(stop.pole + p.ahead * M, p.at, p.reach, p.low) end
+		return
+	end
 	local _, _, hw, two = pointAt(path, stop.pole)
 	local at = stop.at or -(hw + 1.7)
-	local x, z, dx, dz, y = pose(path, stop.at and stop.pole or stop.s, at * M)
-	local face = CFrame.new(x, y, z) * CFrame.Angles(0, math.atan2(-dx, -dz), 0)
-	local gray = Color3.fromRGB(70, 70, 74)
-	local head = face
-	if stop.arm then
-		local reach = ((two and -hw / 2 or 0) - at) * M
-		block("Pole", Vector3.new(0.7, 22, 0.7), gray, folder).CFrame = face * CFrame.new(0, 11, 0)
-		block("Arm", Vector3.new(math.abs(reach), 0.4, 0.4), gray, folder).CFrame = face * CFrame.new(reach / 2, 21.6, 0)
-		head = face * CFrame.new(reach, 3, 0) -- 4.8 m free below the lamps
-	else
-		block("Pole", Vector3.new(0.6, 15, 0.6), gray, folder).CFrame = face * CFrame.new(0, 7.5, 0)
-	end
-	block("Head", Vector3.new(2, 5.4, 1), Color3.fromRGB(25, 25, 28), folder).CFrame = head * CFrame.new(0, 17, 0)
-	local lamps = {}
-	for i, name in ipairs({ "Red", "Yellow", "Green" }) do
-		local lamp = block(name, Vector3.new(1.3, 1.3, 0.3), DARK, folder)
-		lamp.CFrame = head * CFrame.new(0, 20.4 - i * 1.7, 0.6)
-		lamps[name] = lamp
-	end
-	table.insert(lights, { stop = stop, lamps = lamps })
+	pole(stop.at and stop.pole or stop.s, at, stop.arm and (two and -hw / 2 or 0) - at or nil)
 end
 for _, path in ipairs(paths) do
 	for _, stop in ipairs(path.shown) do lightAt(path, stop) end
@@ -15379,6 +15399,28 @@ function draw.G(cf, a)
 	part("Block", off(cf, 0, 1.55, 0.1), 1.5, 0.7, 0.5, GLASS)
 	part("Block", off(cf, 0, 2.25, -0.2) * CFrame.Angles(-0.12, 0, 0), 2.6, 0.06, 2.2, pick(TARPS, seed), SMOOTH)
 	part("Cylinder", off(cf, 0, 0.35, 0), 1.9, 0.6, 0.6, rgb(40, 40, 42))
+end
+
+-- a row of houses behind the first one along the road: one block, one roof
+local WALLS = { rgb(214, 206, 190), rgb(196, 190, 180), rgb(206, 186, 160), rgb(178, 172, 166), rgb(188, 200, 196), rgb(222, 218, 208) }
+local TINS = { rgb(158, 78, 52), rgb(172, 92, 62), rgb(136, 66, 48), rgb(120, 84, 70), rgb(150, 146, 140), rgb(164, 84, 56) }
+function draw.V(cf, a)
+	local w, d, h, seed = tonumber(a[1]), tonumber(a[2]), tonumber(a[3]), tonumber(a[4])
+	part("Block", off(cf, 0, h / 2 - 0.5, 0), w, h + 1, d, pick(WALLS, seed), CONCRETE)
+	local c = off(cf, 0, h, 0)
+	if h &lt; 9 and d &lt; 16 then
+		local roof, high = pick(TINS, seed), math.min(d * 0.26, 2.4)
+		part("Wedge", off(c, 0, high / 2, -d / 4 - 0.1), w + 0.5, high, d / 2 + 0.2, roof)
+		part("Wedge", off(c, 0, high / 2, d / 4 + 0.1) * CFrame.Angles(0, math.pi, 0), w + 0.5, high, d / 2 + 0.2, roof)
+	else
+		part("Block", c, w + 0.4, 0.5, d + 0.4, h &lt; 9 and pick(TINS, seed) or FRAME)
+	end
+end
+-- a big tree away from the road: only its crown shows
+function draw.W(cf, a)
+	local r, seed = tonumber(a[1]), tonumber(a[2])
+	part("Cylinder", off(cf, 0, r * 0.35, 0) * UP, r * 0.8, r * 0.09, r * 0.09, BARK, WOOD)
+	part("Crown", off(cf, 0, r * 0.95, 0), r * 1.9, r * 1.15, r * 1.7, pick(GREENS, seed), GRASS)
 end
 
 -- buildings are looked at from the street: -Z is the front
