@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Commute feedback map</title>
+<meta name="claude:search" content="Interactive map of a motorbike commute game, drawn from above from the game's own roads and buildings. A person pans and zooms, taps a spot, picks what is wrong and writes a note; each pin keeps its position in the game, street and distance along the ride. A bug tracker on a map, with search, a list of pins and fixed marks. Green ground, dark roads, magenta ride line.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbfbf2,#0d1c24);--ink:light-dark(#13242e,#e9f0ee);--soft:light-dark(#53636b,#a3b5ba);--line:light-dark(#cfd3c8,#2b3f49);--field:light-dark(#fff,#142a35);--hot:light-dark(#c40f72,#ff5fb0);--onhot:light-dark(#fff,#1d0312);--ok:light-dark(#0b6e80,#6fd0e0)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 Overpass,"Segoe UI",Roboto,sans-serif;display:grid;grid-template:minmax(0,1fr)/340px minmax(0,1fr);overflow:hidden}
+aside{overflow-y:auto;padding:18px 16px;display:flex;flex-direction:column;gap:14px;border-right:1px solid var(--line)}
+h1{font-size:26px;line-height:1.05;font-weight:800;margin:0}h2{font-size:18px;line-height:1.2;margin:0}p{margin:0}
+section{display:flex;flex-direction:column;gap:12px}[hidden]{display:none!important}
+.soft,small{color:var(--soft);font-size:14px}
+label{font-weight:600;font-size:14px;display:grid;gap:4px}
+input,select,textarea,button{font:inherit;font-size:16px;color:inherit;border-radius:6px}
+input,select,textarea{width:100%;background:var(--field);border:1px solid var(--soft);padding:9px 10px;min-height:44px}
+textarea{min-height:84px;resize:vertical}
+button{min-height:44px;padding:6px 14px;border:1px solid var(--soft);background:transparent;font-weight:600;cursor:pointer}
+button.go{background:var(--hot);border-color:var(--hot);color:var(--onhot)}
+:focus-visible{outline:3px solid var(--ok);outline-offset:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:end}.row>label{flex:1 1 90px}
+.kinds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;border:0;padding:0;margin:0}
+.kinds legend{font-weight:600;font-size:14px;padding:0 0 4px}
+.kinds label{position:relative;font-size:15px;place-items:center;text-align:center;border:1px solid var(--soft);border-radius:6px;min-height:44px;align-content:center;padding:4px;cursor:pointer;line-height:1.15}
+.kinds input{position:absolute;inset:0;opacity:0;min-height:0;cursor:pointer}
+.kinds label:has(:checked){background:var(--ink);color:var(--bg);border-color:var(--ink)}.kinds label:has(:focus-visible){outline:3px solid var(--ok);outline-offset:2px}
+ul{list-style:none;margin:0;padding:0}li+li{border-top:1px solid var(--line)}
+li button{width:100%;border:0;border-radius:0;text-align:left;padding:10px 0;font-weight:400;display:grid;grid-template-columns:34px 1fr;gap:8px;line-height:1.3}
+#hits button{grid-template-columns:1fr}
+b.n{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--hot);color:var(--onhot);font-size:14px}b.n.fixed{background:var(--ok);color:var(--bg)}
+li span,.note{overflow-wrap:anywhere;white-space:pre-wrap}li small{display:block;white-space:normal}
+.reply{border-top:1px solid var(--line);padding-top:10px}
+a{color:var(--ok)}
+main{position:relative;overflow:hidden;background:#768c62}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+.zoom{position:absolute;right:10px;top:10px;display:grid;gap:6px}
+.zoom button{width:44px;padding:0;background:var(--bg);font-size:22px;line-height:1}#fit{font-size:13px}
+#load{position:absolute;left:10px;top:10px;background:var(--bg);padding:6px 10px;border-radius:6px;font-size:14px}
+#credit{position:absolute;right:0;bottom:0;background:var(--bg);padding:1px 6px;font-size:13px}
+footer{font-size:13px;color:var(--soft);margin-top:auto}
+#more{display:none}
+@media(max-width:679px){
+body{grid-template:minmax(0,1fr) auto/minmax(0,1fr)}
+main{order:-1}aside{border:0;border-top:1px solid var(--line);max-height:56dvh;padding:12px 16px;gap:10px}
+h1{font-size:20px}#more{display:block}.shut #ridebox,.shut #list,.shut footer{display:none}#home{gap:10px}
+textarea{min-height:64px}}
+</style></head><body>
+<aside id="side" class="shut">
+<section id="home">
+ <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:nowrap"><h1>Commute feedback map</h1><button id="more" aria-expanded="false">Pins</button></div>
+ <p id="hint">Tap the spot on the map that needs fixing.</p>
+ <div><input id="find" type="search" aria-label="Find a street, shop or place" placeholder="Find a street, shop or place" autocomplete="off"><ul id="hits"></ul></div>
+ <div id="ridebox" class="row"><label style="flex-basis:100%">Ride shown on the map<select id="ride"></select></label><label>Km left on the game screen<input id="km" inputmode="decimal" autocomplete="off" placeholder="such as 12.4"></label><button id="gokm">Go there</button></div>
+ <div id="list"><div class="row" style="justify-content:space-between;align-items:center"><h2 id="count">No pins yet</h2><button id="copy">Copy all</button></div><p class="soft" id="state" role="status"></p><ul id="pins"></ul></div>
+ <footer>Drawn from the game file (<span id="build"></span>). Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, ODbL, via <a href="https://docs.overturemaps.org/attribution/">Overture Maps</a>. Building heights from Google Open Buildings, CC BY 4.0. Stops from the Transjakarta feed.</footer>
+</section>
+<section id="form" hidden>
+ <div><h2 id="ftitle">New pin</h2><p class="soft" id="where"></p></div>
+ <fieldset class="kinds" id="kinds"><legend>What is it about?</legend></fieldset>
+ <label>What should change?<textarea id="note" placeholder="Such as: the U-turn is further left"></textarea></label>
+ <div class="row"><button class="go" id="save">Save pin</button><button id="cancel">Cancel</button><small>Tap the map again to move it.</small></div>
+</section>
+<section id="view" hidden>
+ <div><h2 id="vtitle"></h2><p class="soft" id="vwhere"></p></div>
+ <p class="note" id="vnote"></p><p class="reply note" id="vreply"></p>
+ <a id="street" target="_blank" rel="noopener">See this spot in Street View</a>
+ <div class="row"><button id="back">Back</button><button id="edit">Edit</button><button id="flip">Mark fixed</button><button id="del">Delete</button></div>
+</section>
+</aside>
+<main><canvas id="map" tabindex="0" role="application" aria-label="Map of the game. Drag to move, scroll or pinch to zoom, tap to add a pin. With the keyboard: arrows move, plus and minus zoom, Enter adds a pin in the middle."></canvas>
+<div class="zoom"><button id="in" aria-label="Zoom in">+</button><button id="out" aria-label="Zoom out">−</button><button id="fit" aria-label="Show the whole ride">Ride</button></div>
+<div id="load" role="status">Loading the map…</div><small id="credit">© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, Overture Maps</small></main>
+<script>
+{
+const $=i=>document.getElementById(i),cv=$('map'),cx=cv.getContext('2d'),SPM=1/.28,CENTRE=[8535,-2046],ORG=[106.6274206,-6.2399915],MLON=111320*Math.cos(6.22*Math.PI/180);
+const KINDS=['Road','Building','Missing','Remove this','Bug','Other'],HOT='#d6127e',DONE='#0d7f94',GROUND='#768c62',ZMAX=4;
+$('kinds').insertAdjacentHTML('beforeend',KINDS.map((k,i)=>`<label><input type="radio" name="kind" id="kind${i}" value="${k}">${k}</label>`).join(''));
+const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+let N=null,S=null,W=0,H=0,dpr=1,view={x:-3000,z:-8000,s:.01},rideId='commute',draft=null,openId=null,asked=0;
+
+/* ---- drawing: tiles of the game's parts, kept in memory, and names and pins on top */
+const TILE=256,CELL=1024,tiles=new Map(),queue=new Set();let version=0;
+const ask=()=>{if(!asked)asked=requestAnimationFrame(()=>{asked=0;draw()})};
+function shapes(rows){
+  const colours=rows[0],n=rows.length-1,off=new Int32Array(n+1),kind=new Uint8Array(n),col=new Uint16Array(n),ext=new Float32Array(n);let m=0;
+  for(let i=0;i<n;i++)m+=rows[i+1].length-2;
+  const pt=new Int32Array(m),grid=new Map(),big=[];let o=0;
+  for(let i=0;i<n;i++){const r=rows[i+1];col[i]=r[0];kind[i]=r[1];off[i]=o;let x=0,z=0,a=1e9,b=-1e9,c=1e9,d=-1e9;
+    for(let j=2;j<r.length;j+=2){x+=r[j];z+=r[j+1];pt[o++]=x;pt[o++]=z;if(x<a)a=x;if(x>b)b=x;if(z<c)c=z;if(z>d)d=z}
+    ext[i]=Math.max(b-a,d-c);
+    if(ext[i]>600)big.push(i);else{const k=Math.floor((a+b)/2/CELL)+','+Math.floor((c+d)/2/CELL);(grid.get(k)||grid.set(k,[]).get(k)).push(i)}}
+  off[n]=o;const edge=colours.map(c=>'#'+[1,3,5].map(i=>Math.round(parseInt(c.slice(i,i+2),16)*.62).toString(16).padStart(2,'0')).join(''));
+  return{colours,edge,off,kind,col,ext,pt,grid,big};
+}
+const WIDE=[70,52,38,24];
+function paint(L,tx,ty){
+  const s=2**L,size=TILE*dpr,c=document.createElement('canvas');c.width=c.height=Math.ceil(size);const g=c.getContext('2d'),span=TILE/s,x0=tx*span,z0=ty*span;
+  g.fillStyle=GROUND;g.fillRect(0,0,c.width,c.height);g.setTransform(s*dpr,0,0,s*dpr,-x0*s*dpr,-z0*s*dpr);g.lineJoin='round';
+  const far=s<.04;
+  if(far&&N){g.strokeStyle='#44454a';for(let k=3;k>=0;k--){if(k==3&&s<.012)continue;g.lineWidth=Math.max(WIDE[k],[2.2,1.7,1.2,.6][k]/s);g.beginPath();for(const[,q,ls,there]of N.streets)if(there&&q==k)for(const l of ls){g.moveTo(l[0],l[1]);for(let i=2;i<l.length;i+=2)g.lineTo(l[i],l[i+1])}g.stroke()}}
+  if(!S)return c;
+  const ids=S.big.slice(),pad=310;
+  for(let i=Math.floor((x0-pad)/CELL);i<=Math.floor((x0+span+pad)/CELL);i++)for(let j=Math.floor((z0-pad)/CELL);j<=Math.floor((z0+span+pad)/CELL);j++){const v=S.grid.get(i+','+j);if(v)for(const q of v)ids.push(q)}
+  const least=far?2.5/s:.8/s,keep=ids.filter(i=>S.ext[i]>least&&!(far&&S.kind[i]==0)&&!(S.kind[i]==3&&s<.25)).sort((a,b)=>a-b);let was=-1;
+  const end=()=>{if(was<0)return;const k=was%4,q=was>>2;
+    if(k==3){g.strokeStyle=S.colours[q];g.lineWidth=Math.max(1.4,1/s);g.stroke()}
+    else{g.fillStyle=S.colours[q];g.fill();if(k==1&&s>.09){g.strokeStyle=S.edge[q];g.lineWidth=.8/s;g.stroke()}else{g.strokeStyle=S.colours[q];g.lineWidth=.5/s;g.stroke()}}};
+  for(const i of keep){const k=S.col[i]*4+S.kind[i];if(k!=was||S.kind[i]==1){end();g.beginPath();was=k}
+    let a=S.off[i];const b=S.off[i+1];g.moveTo(S.pt[a],S.pt[a+1]);for(a+=2;a<b;a+=2)g.lineTo(S.pt[a],S.pt[a+1]);if(S.kind[i]!=3)g.closePath()}
+  end();return c;
+}
+function work(){
+  const t=performance.now();
+  for(const k of queue){queue.delete(k);const[L,x,y]=k.split(',').map(Number);tiles.set(k,{c:paint(L,x,y),v:version});if(performance.now()-t>14)break}
+  const most=dpr>1.5?130:320;for(const k of tiles.keys()){if(tiles.size<=most)break;tiles.delete(k)}
+  ask();
+}
+const sx=x=>(x-view.x)*view.s+W/2,sz=z=>(z-view.z)*view.s+H/2,ux=p=>(p-W/2)/view.s+view.x,uz=p=>(p-H/2)/view.s+view.z;
+const names=new Map();
+function along(L){ // where street names can stand at this zoom
+  if(names.has(L))return names.get(L);const s=2**L,o=[];cx.font='600 13px Overpass,sans-serif';
+  for(const[n,k,ls,there]of N.streets){if(!n||!there||k==3&&s<.12||k==2&&s<.03)continue;const w=cx.measureText(n).width+8;
+    for(const l of ls){let best=null,run=1e9;for(let i=2;i<l.length;i+=2){const d=Math.hypot(l[i]-l[i-2],l[i+1]-l[i-1])*s;run+=d;
+      if(d>w*.7&&run>520){let a=Math.atan2(l[i+1]-l[i-1],l[i]-l[i-2]);if(a>Math.PI/2)a-=Math.PI;if(a<=-Math.PI/2)a+=Math.PI;o.push({x:(l[i]+l[i-2])/2,z:(l[i+1]+l[i-1])/2,a,t:n,w,k});run=0;best=1}
+    }
+    if(!best){let q=0;const all=l.reduce((t,_,i)=>i>1&&i%2==0?t+Math.hypot(l[i]-l[i-2],l[i+1]-l[i-1]):t,0);if(all*s>w)for(let i=2;i<l.length;i+=2){const d=Math.hypot(l[i]-l[i-2],l[i+1]-l[i-1]);if(q+d>=all/2){let a=Math.atan2(l[i+1]-l[i-1],l[i]-l[i-2]);if(a>Math.PI/2)a-=Math.PI;if(a<=-Math.PI/2)a+=Math.PI;const f=(all/2-q)/d;o.push({x:l[i-2]+(l[i]-l[i-2])*f,z:l[i-1]+(l[i+1]-l[i-1])*f,a,t:n,w,k});break}q+=d}}}}
+  o.sort((a,b)=>a.k-b.k);names.set(L,o);return o;
+}
+function draw(){
+  if(!W)return;cx.setTransform(dpr,0,0,dpr,0,0);cx.fillStyle=GROUND;cx.fillRect(0,0,W,H);
+  const L=Math.min(2,Math.round(Math.log2(view.s))),span=TILE/2**L,px=span*view.s;queue.clear();
+  for(let i=Math.floor(ux(0)/span);i<=Math.floor(ux(W)/span);i++)for(let j=Math.floor(uz(0)/span);j<=Math.floor(uz(H)/span);j++){
+    const k=L+','+i+','+j,t=tiles.get(k),x=Math.round(sx(i*span)*dpr)/dpr,y=Math.round(sz(j*span)*dpr)/dpr,w=Math.round(sx((i+1)*span)*dpr)/dpr-x,h=Math.round(sz((j+1)*span)*dpr)/dpr-y;
+    if(!t||t.v!=version)queue.add(k);
+    if(t){tiles.delete(k);tiles.set(k,t);cx.drawImage(t.c,x,y,w,h);continue}
+    for(let u=1;u<6;u++){const f=2**u,p=tiles.get((L-u)+','+Math.floor(i/f)+','+Math.floor(j/f));if(p){const q=p.c.width/f;cx.drawImage(p.c,(i-Math.floor(i/f)*f)*q,(j-Math.floor(j/f)*f)*q,q,q,x,y,w,h);break}}
+  }
+  if(queue.size)setTimeout(work,0);
+  if(N){
+    const s=view.s;cx.lineJoin=cx.lineCap='round';
+    const path=l=>{cx.beginPath();for(let i=0;i<l.length;i+=2)cx[i?'lineTo':'moveTo'](sx(l[i]),sz(l[i+1]))};
+    const R=N.rides.find(r=>r.id==rideId);
+    if(R){path(R.line);cx.setLineDash(R.note?[8,8]:[]);cx.globalAlpha=s>.3?.75:1;cx.lineWidth=s>.05?6:5;cx.strokeStyle='#fff';cx.stroke();cx.lineWidth=3;cx.strokeStyle=HOT;cx.stroke();cx.globalAlpha=1;cx.setLineDash([])}
+    const taken=[],free=(x,y,w,h)=>{if(x+w/2<0||x-w/2>W||y+h/2<0||y-h/2>H)return false;for(const t of taken)if(Math.abs(t[0]-x)<(t[2]+w)/2&&Math.abs(t[1]-y)<(t[3]+h)/2)return false;taken.push([x,y,w,h]);return true};
+    cx.textAlign='center';cx.textBaseline='middle';
+    for(const[,p]of pins)taken.push([sx(p.x),sz(p.z)-16,26,32]);
+    if(R){const step=s*SPM*1000>90?1:s*SPM*1000>25?5:10;cx.font='800 12px Overpass,sans-serif';
+      for(const[k,x,z]of kms(R))if(k%step==0&&free(sx(x),sz(z),42,20)){const X=sx(x),Y=sz(z);cx.fillStyle='#fff';cx.beginPath();cx.roundRect(X-21,Y-10,42,20,4);cx.fill();cx.fillStyle='#a00c5e';cx.fillText('km '+k,X,Y+1)}}
+    const say=(t,x,y,size,col,a=0,halo='#fff')=>{cx.save();cx.translate(x,y);cx.rotate(a);cx.font=size;cx.lineWidth=3.5;cx.strokeStyle=halo;cx.strokeText(t,0,1);cx.fillStyle=col;cx.fillText(t,0,1);cx.restore()};
+    const dots=(v,font,col,dot,h=16)=>{for(const[t,x,z]of v){const X=sx(x),Y=sz(z);if(X<-90||X>W+90||Y<-20||Y>H+20)continue;cx.font=font;const w=cx.measureText(t).width+8;if(!free(X,Y-10,w,h+8))continue;cx.fillStyle=dot;cx.strokeStyle='#fff';cx.lineWidth=1.5;cx.beginPath();cx.arc(X,Y,3.5,0,7);cx.fill();cx.stroke();say(t,X,Y-12,font,col)}};
+    dots(N.stations,'800 14px Overpass,sans-serif','#13242e','#13242e');
+    if(s>.012)dots(N.main,'800 14px Overpass,sans-serif','#13242e','#a8551b');
+    if(s>.02)for(const q of along(L)){const X=sx(q.x),Y=sz(q.z);if(X<-60||X>W+60||Y<-60||Y>H+60)continue;const c=Math.abs(Math.cos(q.a)),d=Math.abs(Math.sin(q.a));if(free(X,Y,q.w*c+15*d,q.w*d+15*c))say(q.t,X,Y,'600 13px Overpass,sans-serif','#fff',q.a,'#26272b')}
+    if(s>.05)dots(N.marks,'600 13px Overpass,sans-serif','#13242e','#a8551b');
+    if(s>.08)dots(N.stops,'600 13px Overpass,sans-serif','#0b4f8a','#0b4f8a');
+    if(s>.8)dots(N.shops,'400 13px Overpass,sans-serif','#13242e','#53636b');
+  }
+  const pin=(p,col,t,big)=>{const x=sx(p.x),y=sz(p.z),r=big?15:12,h=big?38:30;cx.beginPath();cx.moveTo(x,y);cx.lineTo(x-r*.8,y-h+r*.75);cx.arc(x,y-h,r,2.5,Math.PI*2+.64);cx.closePath();cx.fillStyle=col;cx.fill();cx.lineWidth=2;cx.strokeStyle='#fff';cx.stroke();cx.fillStyle='#fff';cx.font='800 13px Overpass,sans-serif';cx.textAlign='center';cx.textBaseline='middle';cx.fillText(t,x,y-h+1)};
+  for(const[id,p]of pins)if(id!=draft?.id)pin(p,p.status=='fixed'?DONE:HOT,p.n,id==openId);
+  if(draft)pin(draft,'#13242e',draft.n||'+',true);
+}
+
+/* ---- where a spot is */
+function kms(R){if(R.kms)return R.kms;const l=R.line,o=[[0,l[0],l[1]]];R.at=[0];let d=0;for(let i=2;i<l.length;i+=2){const e=Math.hypot(l[i]-l[i-2],l[i+1]-l[i-1]);for(let k=Math.floor(d/SPM/1000)+1;k*1000*SPM<=d+e;k++){const f=(k*1000*SPM-d)/e;o.push([k,l[i-2]+(l[i]-l[i-2])*f,l[i-1]+(l[i+1]-l[i-1])*f])}d+=e;R.at.push(d)}R.len=d;return R.kms=o}
+function closest(l,x,z){let b=[1e9,0,0];for(let i=2;i<l.length;i+=2){const a=l[i-2],c=l[i-1],dx=l[i]-a,dz=l[i+1]-c,q=dx*dx+dz*dz,f=q?Math.max(0,Math.min(1,((x-a)*dx+(z-c)*dz)/q)):0,d=Math.hypot(x-a-dx*f,z-c-dz*f);if(d<b[0])b=[d,i/2-1,f]}return b}
+function locate(x,z){
+  const o={x:Math.round(x),z:Math.round(z),street:'',ride:'',km:null,left:null,off:null};let near=[1e9,''];
+  if(!N)return o;
+  for(const[n,,ls]of N.streets)for(const l of ls){const d=closest(l,x,z)[0]+(n?0:25);if(d<near[0])near=[d,n||'Small street without a name']}
+  if(near[0]<700)o.street=near[1];o.streetAway=Math.round(near[0]/SPM);let best=null;
+  for(const R of N.rides){kms(R);const[d,i,f]=closest(R.line,x,z),cost=R.id==rideId&&d<250?-1:d;if(!best||cost<best.cost)best={R,d,i,f,cost}}
+  if(best&&best.d<1500){const s=best.R.at[best.i]+(best.R.at[best.i+1]-best.R.at[best.i])*best.f;o.ride=best.R.id;o.rideName=best.R.name;o.km=+(s/SPM/1000).toFixed(2);o.left=+((best.R.len-s)/SPM/1000).toFixed(2);o.off=Math.round(best.d/SPM)}
+  o.lat=+(ORG[1]+(-z/SPM+CENTRE[1])/111320).toFixed(6);o.lon=+(ORG[0]+(x/SPM+CENTRE[0])/MLON).toFixed(6);return o;
+}
+const place=p=>[p.street&&(p.streetAway>15?'near ':'')+p.street,p.km!=null&&`km ${p.km.toFixed(1)}, ${p.left.toFixed(1)} km left`].filter(Boolean).join(', ')||'Away from the rides';
+
+/* ---- pins: kept here until the shared store has them, so none is lost offline */
+let db=null,remote=new Map(),wait=store.get('feedback-wait')||{},pins=new Map(),busy=false,heard=false,problem='';
+function mix(){pins=new Map(remote);for(const[k,v]of Object.entries(wait))if(v)pins.set(k,v);else pins.delete(k);list();ask()}
+async function flush(){
+  if(busy||!db)return;busy=true;problem='';
+  for(let k;k=Object.keys(wait)[0];){const v=wait[k];try{const d=db.doc('pins/'+k);await(v?d.set(v):d.delete());if(v)remote.set(k,v);else remote.delete(k);if(wait[k]===v){delete wait[k];store.set('feedback-wait',wait)}}catch(e){problem=String(e&&e.message||e);break}}
+  busy=false;mix();
+}
+function put(id,v){wait[id]=v;store.set('feedback-wait',wait);mix();flush()}
+function list(){
+  const v=[...pins].sort((a,b)=>(a[1].status=='fixed')-(b[1].status=='fixed')||b[1].n-a[1].n),open=v.filter(p=>p[1].status!='fixed').length,left=Object.keys(wait).length;
+  $('count').textContent=v.length?`${open} open, ${v.length-open} fixed`:'No pins yet';$('more').textContent=`Pins (${open})`;$('copy').hidden=!v.length;
+  $('state').textContent=left?(problem?'Could not save online ('+problem+'). ':'')+'Kept on this device only for now.':db&&heard?v.length?'Saved. Claude can read these pins.':'Pins are saved here, and Claude can read them.':'Connecting to saved pins…';
+  if(!left&&gone)$('state').textContent='Saved pins are not available here. New pins stay on this device; use Copy all to send them.';
+  $('pins').replaceChildren(...v.map(([id,p])=>{const li=document.createElement('li'),b=document.createElement('button'),n=document.createElement('b'),t=document.createElement('span'),m=document.createElement('small');b.id='pin-'+id;n.className='n '+(p.status=='fixed'?'fixed':'');n.textContent=p.n;t.textContent=p.note||p.kind;m.textContent=p.kind+', '+place(p);t.append(m);b.append(n,t);b.onclick=()=>{fly(p.x,p.z,.45);show(id)};li.append(b);return li}));
+  if(openId&&!draft){if(pins.has(openId))fill();else page('home')}
+}
+let gone=false;
+(async()=>{const d=await(window.claude?.use?.('db')??null);if(!d){gone=true;list();return}db=d;flush();
+  db.collection('pins').limit(1000).onSnapshot(q=>{remote=new Map(q.docs.map(e=>[e.id,e.data()]));heard=true;mix();hash()},e=>{problem=String(e&&e.message||e);list()})})();
+
+/* ---- panel */
+function page(p){for(const q of['home','form','view'])$(q).hidden=q!=p;if(p!='form')draft=null;if(p!='view'&&p!='form')openId=null;$('side').scrollTop=0;ask()}
+const kind=()=>document.querySelector('[name=kind]:checked')?.value;
+function setDraft(x,z){draft={...draft,...locate(x,z)};$('where').textContent=place(draft);ask()}
+function start(x,z){draft={};$('note').value='';for(const e of document.getElementsByName('kind'))e.checked=false;$('ftitle').textContent='New pin';page('form');setDraft(x,z)}
+function fill(){const p=pins.get(openId);if(!p)return;$('vtitle').textContent=`Pin ${p.n}: ${p.kind}`+(p.status=='fixed'?' (fixed)':'');$('vwhere').textContent=place(p);$('vnote').textContent=p.note||'No note';$('vreply').hidden=!p.reply;$('vreply').textContent=p.reply?'Claude: '+p.reply:'';$('flip').textContent=p.status=='fixed'?'Reopen':'Mark fixed';$('street').href=`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${+p.lat},${+p.lon}`}
+function show(id){openId=id;page('view');fill()}
+$('save').onclick=()=>{const old=draft.id&&pins.get(draft.id),id=draft.id||'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),n=old?old.n:1+Math.max(0,...[...pins.values()].map(p=>p.n));
+  const p={status:'open',reply:'',at:new Date().toISOString(),...old,...draft,n,kind:kind()||'Other',note:$('note').value.trim(),build:N?.build.commit||''};delete p.id;put(id,p);page('home')};
+$('cancel').onclick=$('back').onclick=()=>page('home');
+$('edit').onclick=()=>{const p=pins.get(openId),id=openId;page('form');draft={...p,id};$('ftitle').textContent='Pin '+p.n;$('note').value=p.note;for(const e of document.getElementsByName('kind'))e.checked=e.value==p.kind;$('where').textContent=place(p);ask()};
+$('flip').onclick=()=>{const p=pins.get(openId);put(openId,{...p,status:p.status=='fixed'?'open':'fixed'})};
+let sure=0;$('del').onclick=()=>{if(!sure){$('del').textContent='Really delete?';sure=setTimeout(()=>{sure=0;$('del').textContent='Delete'},3000);return}clearTimeout(sure);sure=0;$('del').textContent='Delete';const id=openId;page('home');put(id,null)};
+$('more').onclick=()=>{const s=$('side').classList.toggle('shut');$('more').setAttribute('aria-expanded',!s)};
+$('copy').onclick=async()=>{const t=[...pins.values()].sort((a,b)=>a.n-b.n).map(p=>`#${p.n} [${p.status}] ${p.kind}: ${p.note||'no note'}\n   ${place(p)}${p.rideName?' ('+p.rideName+')':''}\n   studs X ${p.x}, Z ${p.z}`).join('\n');try{await navigator.clipboard.writeText(t);$('copy').textContent='Copied'}catch{$('copy').textContent='Copy blocked'}setTimeout(()=>$('copy').textContent='Copy all',1800)};
+$('ride').onchange=e=>{rideId=e.target.value;keep();if(rideId)fit();else ask()};
+$('gokm').onclick=()=>{const R=N?.rides.find(r=>r.id==(rideId||'commute')),v=parseFloat($('km').value.replace(',','.'));if(!R||isNaN(v))return $('km').focus();kms(R);const d=Math.max(0,Math.min(R.len,R.len-v*1000*SPM));let i=0;while(i<R.at.length-2&&R.at[i+1]<d)i++;const f=(d-R.at[i])/(R.at[i+1]-R.at[i]||1),l=R.line;fly(l[2*i]+(l[2*i+2]-l[2*i])*f,l[2*i+1]+(l[2*i+3]-l[2*i+1])*f,.45)};
+$('km').onkeydown=e=>{if(e.key=='Enter')$('gokm').click()};
+$('find').oninput=()=>{const q=$('find').value.trim().toLowerCase(),o=[];const at=q.match(/^(-?\d+(?:\.\d+)?)[,\s]+(-?\d+(?:\.\d+)?)$/);if(at)o.push(['Game position '+q,+at[1],+at[2],'']);
+  if(q.length>1&&N&&!at){const seen=new Set();for(const[v,w]of[[N.stations,'Station'],[N.main,'Landmark'],[N.marks,'Place'],[N.roads,'Street'],[N.stops,'Bus stop'],[N.shops,'Shop']])for(const[t,x,z]of v)if(t.toLowerCase().includes(q)&&!seen.has(t+w)&&o.length<60){seen.add(t+w);o.push([t,x,z,w])}o.sort((a,b)=>b[0].toLowerCase().startsWith(q)-a[0].toLowerCase().startsWith(q));o.length=Math.min(o.length,6)}
+  $('hits').replaceChildren(...o.map(([t,x,z,w])=>{const li=document.createElement('li'),b=document.createElement('button'),p=document.createElement('span'),m=document.createElement('small');p.textContent=t;m.textContent=w;p.append(m);b.append(p);b.onclick=()=>{$('find').value='';$('hits').replaceChildren();fly(x,z,.45)};li.append(b);return li}));
+  if(q.length>1&&!o.length)$('hits').innerHTML='<li class="soft" style="padding:8px 0">Nothing with that name on the map</li>'};
+$('find').onkeydown=e=>{if(e.key=='Enter')$('hits').querySelector('button')?.click()};
+
+/* ---- moving around */
+const keep=()=>store.set('feedback-view',{...view,ride:rideId});let keeping;
+function moved(){view.s=Math.max(.003,Math.min(ZMAX,view.s));view.x=Math.max(-43000,Math.min(43000,view.x));view.z=Math.max(-33000,Math.min(33000,view.z));clearTimeout(keeping);keeping=setTimeout(keep,400);ask()}
+function zoom(f,x=W/2,y=H/2){const a=ux(x),b=uz(y);view.s=Math.max(.003,Math.min(ZMAX,view.s*f));view.x=a-(x-W/2)/view.s;view.z=b-(y-H/2)/view.s;moved()}
+function fly(x,z,s){view={x,z,s:Math.max(s,view.s>s*3?s:view.s)};moved()}
+function fit(){const R=N?.rides.find(r=>r.id==(rideId||'commute'));if(!R||!W)return;let a=1e9,b=-1e9,c=1e9,d=-1e9;for(let i=0;i<R.line.length;i+=2){a=Math.min(a,R.line[i]);b=Math.max(b,R.line[i]);c=Math.min(c,R.line[i+1]);d=Math.max(d,R.line[i+1])}view={x:(a+b)/2,z:(c+d)/2,s:Math.min((W-50)/(b-a),(H-60)/(d-c))};moved()}
+$('in').onclick=()=>zoom(2);$('out').onclick=()=>zoom(.5);$('fit').onclick=fit;
+const touch=new Map();let from=null,tapAt=0;
+const spot=e=>{const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);touch.set(e.pointerId,spot(e));from=touch.size==1?{p:spot(e),far:false}:from&&{...from,far:true}};
+cv.onpointermove=e=>{const was=touch.get(e.pointerId);if(!was)return;const p=spot(e);
+  if(touch.size==1){if(from&&!from.far&&Math.hypot(p[0]-from.p[0],p[1]-from.p[1])<7)return;if(from)from.far=true;view.x-=(p[0]-was[0])/view.s;view.z-=(p[1]-was[1])/view.s;touch.set(e.pointerId,p);moved()}
+  else if(touch.size==2){const o=[...touch].find(t=>t[0]!=e.pointerId)[1],d0=Math.hypot(was[0]-o[0],was[1]-o[1])||1,d1=Math.hypot(p[0]-o[0],p[1]-o[1])||1,m0=[(was[0]+o[0])/2,(was[1]+o[1])/2],m1=[(p[0]+o[0])/2,(p[1]+o[1])/2];view.x-=(m1[0]-m0[0])/view.s;view.z-=(m1[1]-m0[1])/view.s;touch.set(e.pointerId,p);zoom(d1/d0,...m1)}};
+cv.onpointerup=cv.onpointercancel=e=>{touch.delete(e.pointerId);if(e.type=='pointerup'&&from&&!from.far&&!touch.size&&e.button<=0)tap(...from.p);if(!touch.size)from=null};
+function tap(x,y){
+  let hit=null,b=22;if(!draft)for(const[id,p]of pins){const d=Math.min(Math.hypot(sx(p.x)-x,sz(p.z)-30-y),Math.hypot(sx(p.x)-x,sz(p.z)-12-y));if(d<b){b=d;hit=id}}
+  if(hit)return show(hit);
+  if(!N)return;
+  if(view.s<.04){zoom(6,x,y);$('hint').textContent='Zoomed in. Now tap the exact spot.';return}
+  if(draft)setDraft(ux(x),uz(y));else start(ux(x),uz(y));
+}
+cv.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(-Math.max(-120,Math.min(120,e.deltaY*(e.deltaMode?30:1)))*.0022*(e.ctrlKey?3:1)),...spot(e))},{passive:false});
+cv.onkeydown=e=>{const m={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(m){view.x+=m[0]*80/view.s;view.z+=m[1]*80/view.s;moved()}else if(e.key=='+'||e.key=='=')zoom(1.6);else if(e.key=='-')zoom(1/1.6);else if(e.key=='Enter')tap(W/2,H/2);else return;e.preventDefault()};
+let first=true;
+const size=new ResizeObserver(()=>{const r=cv.parentElement.getBoundingClientRect();W=r.width;H=r.height;const q=Math.min(2,devicePixelRatio||1);if(q!=dpr){dpr=q;tiles.clear()}cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);
+  if(draft){const x=sx(draft.x),y=sz(draft.z);if(x<30||x>W-60||y<60||y>H-20){view.x=draft.x;view.z=draft.z-10/view.s}}draw()});size.observe(cv.parentElement);
+const hash=()=>{const m=location.hash.match(/^#pin-(\d+)$/),p=m&&[...pins].find(q=>q[1].n==m[1]);if(p&&openId!=p[0]&&!draft){fly(p[1].x,p[1].z,.45);show(p[0])}};addEventListener('hashchange',hash);
+
+/* ---- loading, and the page's state when a new version comes in */
+async function read(f,say){const r=await fetch(f);if(!r.ok)throw Error(f+' '+r.status);const g=r.body.getReader(),o=[];let n=0;for(;;){const{done,value}=await g.read();if(done)break;o.push(value);n+=value.length;say?.(n)}return JSON.parse(await new Blob(o).text())}
+const boot=d=>{
+  const v=d.view||store.get('feedback-view');if(v&&v.s){view={x:v.x,z:v.z,s:v.s};rideId=d.ride??v.ride??'commute';first=false}
+  (async()=>{try{
+    N=await read('data/names.json');const area=/BINUS|Mall|Jam Gede|Rotunda|Joglo|Flavor|Paramount|EMC|Taman|IKEA|Pertamina/i;N.main=N.marks.filter(m=>area.test(m[0]));N.marks=N.marks.filter(m=>!area.test(m[0]));
+    N.roads=N.streets.filter(s=>s[0]).map(([n,,ls])=>{const l=ls.reduce((a,b)=>b.length>a.length?b:a),i=Math.floor(l.length/4)*2;return[n,l[i],l[i+1]]});
+    $('build').textContent=`version ${N.build.commit}, ${new Date(N.build.date).toLocaleDateString()}`;
+    $('ride').replaceChildren(...N.rides.map(r=>new Option(r.name+(r.note?' (not in the game file yet)':''),r.id)),new Option('No ride line',''));$('ride').value=rideId;version++;
+    if(first)fit();if(d.draft){draft=d.draft;page('form');draft=d.draft;$('note').value=d.note||'';$('ftitle').textContent=draft.n?'Pin '+draft.n:'New pin';for(const e of document.getElementsByName('kind'))e.checked=e.value==d.kind;$('where').textContent=place(draft)}ask();
+    const rows=await read('data/shapes.json',n=>$('load').textContent=`Loading buildings, ${(n/1e6).toFixed(1)} MB`);S=shapes(rows);version++;$('load').hidden=true;ask();
+  }catch(e){$('load').textContent='The map did not load ('+e.message+'). Reload the page to try again.'}})();
+};
+const hot=window.claude?.hot;hot?.snapshot?.(()=>({view,ride:rideId,draft,note:$('note').value,kind:kind()}));
+if(hot?.ready)hot.ready(boot);else boot(hot?.data??{});
+document.fonts?.ready.then(()=>{names.clear();ask()});list();
+window.feedback={get view(){return view},fly,busy:()=>queue.size||!S};
+}
+</script></body></html>

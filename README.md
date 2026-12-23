@@ -128,3 +128,7 @@ py map/builder/check_bus.py places/transjakarta.rbxlx
 ## Credits
 
 The map uses open data that must be credited. See [CREDITS.md](CREDITS.md).
+
+## Feedback map
+
+`map/feedback/index.html` is a private claude.ai page (https://claude.ai/artifact/9Rqjt5iuQTqBBGguSqsDS6) that shows the game from above. Tap a spot, pick what is wrong and write a note. Each pin keeps its X and Z in studs, the street and the km. After a new build of `places/world.rbxlx`, run `python3 map/feedback/make.py` and publish `index.html` with the two files in `map/feedback/data/` again; the pins stay.
