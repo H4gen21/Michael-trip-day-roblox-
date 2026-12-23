@@ -51,7 +51,7 @@ BY_HAND={'king koil':'King Kuil','the agathon':'The Agaton','rs sari asih':'Ruma
 SIGNS=set('''aa clothing|abadi bird|academy of pastry|bakso malang mbah ijo|balboni|betawi kitchen|burger bsd maxley|cutt & grill|dapur sanjaya|gs the fresh|italian gelato|ji-one motoshop|kimmy happy cafe|kopi buatan orang rumah|kopi melantjong
 eastern kopi tm|kwetiau 28 aho|martabak raja|mira kantin|nanyang kopitiam|nasgor bang kumis|pisa kafe|proking motor|ratna ribs|rumah buah|smp & sma yadika 5 joglo|stevan meat shop|sumber jaya motor|sushi tei|warteg bahari|warkop babay|warung doel
 kalijodocoffee_serpong|citra garden serpong|joglo city|ugd  emergency'''.replace('\n','|').split('|'))
-LABELS={n.lower() for _,n in KINDS}|{n.lower() for n in CATEGORY.values()}|{n.lower() for n in BY_HAND.values()}|{'toilet','musala','roti','kopi','minimarket','informasi','loket','gedung','broadway','the flavor bliss','flavor bliss'}
+LABELS={n.lower() for _,n in KINDS}|{n.lower() for n in CATEGORY.values()}|{n.lower() for n in BY_HAND.values()}|{'golf club','sport club','toilet','musala','roti','kopi','minimarket','informasi','loket','gedung','broadway','the flavor bliss','flavor bliss'}
 AREAS={'alam sutera','alam sutra','palmerah barat','bazoka raya','joglo','joglo raya','ciledug','graha raya','gading serpong','pos pengumben','kebon jeruk','karang tengah','meruya','bsd','bsd city','slipi','senayan','pesanggrahan',
  'jatake','cicayur','cisauk','serpong','rawa buntu','sudimara','jurangmangu','pondok ranji','kebayoran','kebayoran lama','palmerah','tanah abang','olivia','renata','onyx','prominence','escala 1','escala 2','sutera utama','sports center','il lago','pusdiklat pln & pgn'}
 # names that this file has put in before

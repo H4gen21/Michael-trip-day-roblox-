@@ -918,7 +918,7 @@ DIRT=shapely.union_all([stretch(u,v).buffer(75) for u,v in((8790,9420),(14940,16
 if WD: WD.settle(land,allr,soil);box_=lambda p:translate(shapely.affinity.rotate(shapely.box(-p[2]/2,-p[3]/2,p[2]/2,p[3]/2),p[4],origin=(0,0),use_radians=True),p[0],p[1]);placed=WD.free(placed,box_);STOP['ground']=WD.keep
 if BLISS and not WD: placed=[p for p in placed if not plot_.contains(Point(p[:2]))]
 # between houses the ground is paved or bare earth too, also far behind the road; grass stays where nothing is built
-YARDS=shapely.union_all([g.buffer(16,quad_segs=1) for g,_ in behind]+[Point(p[:2]).buffer(max(p[2:4])/2+14,quad_segs=2) for p in placed],grid_size=.01).buffer(8,quad_segs=1).buffer(-8,quad_segs=1).difference(wetz) if ALL else Point(0,0).buffer(0);shapely.prepare(YARDS)
+YARDS=shapely.union_all([g.buffer(16,quad_segs=1) for g,_ in behind]+[Point(p[:2]).buffer(max(p[2:4])/2+14,quad_segs=2) for p in placed if not GS.town.contains(Point(p[:2]))],grid_size=.01).buffer(8,quad_segs=1).buffer(-8,quad_segs=1).difference(wetz) if ALL else Point(0,0).buffer(0);shapely.prepare(YARDS)
 DIRT=DIRT.union(shapely.union_all([stretch(u,v).buffer(190) for u,v in((8790,9420),(14940,16250),(18370,23750))]).intersection(YARDS)) if WHOLE and LS==1 else DIRT;shapely.prepare(DIRT);TOWN=TOWN.union(YARDS);shapely.prepare(TOWN)
 for t,h in zip(soil.co,soil.h):
     if WD and WD.cover(t,h): continue

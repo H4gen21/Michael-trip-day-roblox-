@@ -42,13 +42,13 @@ class Area:
         for l in s.D['lakes']:
             g=shapely.make_valid(Polygon(s.mv(l['outline']),[s.mv(h) for h in l['holes']]));near=[r.buffer(w/2+3) for w,r,_ in allr if r.distance(g)<w/2+3]
             for q in parts(g.difference(shapely.union_all(near)) if near else g):
-                q=q.simplify(2);deep=q.buffer(-4).simplify(1.5)
+                q=q.simplify(1);deep=q.buffer(-4).simplify(1)
                 if q.area<250 or deep.is_empty: continue
-                ring=lambda p,d:[p.interpolate(k) for k in np.arange(0,p.length-d/2,d)];shore=[p for e in[q.exterior,*q.interiors] for p in ring(e,32)];h=high([p.x for p in shore],[p.y for p in shore]);lv=float(np.percentile(h,8))-.9
+                ring=lambda p,d:[p.interpolate(k) for k in np.arange(0,p.length-d/2,d)];shore=[p for e in[q.exterior,*q.interiors] for p in ring(e,24)];h=high([p.x for p in shore],[p.y for p in shore]);lv=float(np.percentile(h,8))-.9
                 for p,z in zip(shore,h): C.add(p.x,p.y,float(z),6)
                 for d in parts(deep):
                     for e in[d.exterior,*d.interiors]:
-                        for p in ring(e,36): C.add(p.x,p.y,lv-1.2,3)
+                        for p in ring(e,18): C.add(p.x,p.y,lv-1.2,3)
                 s.lakes.append((q,lv))
         s.lake=shapely.union_all([q for q,_ in s.lakes]) if s.lakes else NONE;shapely.prepare(s.lake);return s.lake
     def surface(s,wedges,part,SPM,col):
