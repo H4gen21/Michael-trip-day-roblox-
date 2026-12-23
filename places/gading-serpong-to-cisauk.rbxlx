@@ -14133,9 +14133,7 @@ local LAST_U_TURN = 170 -- metres before the light of the big crossing: from her
 local QUEUE_CUT = 60 -- the same at the other lights in those areas, on roads without a divider
 -- Going round you when you stand or crawl in their way: how far ahead they see it (metres at least, or seconds), and
 -- after how many seconds a car and a motorbike start to steer
--- A car never rides on the other side of the road: to pass you when you stand still, its middle comes at most this far
--- over the middle line, in metres. Only past a wreck it uses the other side, when nobody comes.
-local CAR_OVER = 0
+-- Cars never cross the middle line of a two-way road, not even past you or a wreck: they brake, honk and wait.
 local ROUND = { least = 16, seconds = 3, car = 0.35, bike = 0.15 }
 -- Those dips: seconds on the other side, seconds of rest after each, how many seconds away the nearest oncoming vehicle
 -- has to be to start and to stay, how often someone takes a tighter gap than that, and how far over the middle line (m)
@@ -14153,6 +14151,9 @@ local BLINKERS = 12 -- turn signals that can be seen at the same time
 -- Horns: how they sound is in ReplicatedStorage.Horns
 local WRONG_WAY = { 12, 40 } -- seconds a rider stays on the wrong side at most; sooner when it gets crowded there
 local HORN_REST = { 7, 14 } -- seconds before the same vehicle can honk again
+-- Outside the sections of WILD_SECTIONS people honk much less: the share of honks that is left there, for one to warn you
+-- just before a crash, and for all others (you block the way, someone squeezes through, the jam after a crash)
+local WARN_KEPT, HONKS_KEPT = 0.5, 0.12
 local HONKS_APART = 1.2 -- seconds between honks anywhere nearby, so it never becomes one long noise
 -- The big junction where everyone waiting honks as soon as it turns green, and where the crossing road honks at you
 -- if you run the red: a section of the commute, and which of its lights
@@ -14203,7 +14204,7 @@ local function pointAt(path, s)
 	local a, b = path.points[lo], path.points[lo + 1]
 	local len = path.along[lo + 1] - path.along[lo]
 	local t = len &gt; 0 and (s - path.along[lo]) / len or 0
-	return a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, a.hw, a.two, a.y + (b.y - a.y) * t, a.wild, a.crowd, a.eager
+	return a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, a.hw, a.two, a.y + (b.y - a.y) * t, a.wild, a.crowd, a.eager, a.noisy
 end
 
 -- Position beside the path, with the direction smoothed so vehicles do not snap round bends
@@ -14241,7 +14242,7 @@ end
 local function markWild()
 	local CELL = 200
 	local cells = {}
-	local function put(points, isWild)
+	local function put(points, isWild, noisy)
 		for i = 1, #points - 1 do
 			local a, b = points[i], points[i + 1]
 			local n = math.max(1, math.ceil(math.sqrt((b.x - a.x) ^ 2 + (b.z - a.z) ^ 2) / 50))
@@ -14249,7 +14250,7 @@ local function markWild()
 				local x, z = a.x + (b.x - a.x) * k / n, a.z + (b.z - a.z) * k / n
 				local key = math.floor(x / CELL) * 100000 + math.floor(z / CELL)
 				cells[key] = cells[key] or {}
-				table.insert(cells[key], { x, z, isWild(i) })
+				table.insert(cells[key], { x, z, isWild(i), noisy and isWild(i) })
 			end
 		end
 	end
@@ -14262,25 +14263,26 @@ local function markWild()
 		local name = Route.Name
 		for _, section in ipairs(sections) do if section.point &lt;= i then name = section.name end end
 		return named(name, WILD_SECTIONS)
-	end)
+	end, true)
 	for _, ride in ipairs(Route.Rides or {}) do
 		local wild = named(ride.name, WILD_RIDES)
 		put(ride.points, function() return wild end)
 	end
 	local function wildAt(x, z)
-		local best, found = math.huge, false
+		local best, found, noisy = math.huge, false, false
 		for cx = -2, 2 do
 			for cz = -2, 2 do
 				for _, p in ipairs(cells[(math.floor(x / CELL) + cx) * 100000 + math.floor(z / CELL) + cz] or {}) do
 					local d = (p[1] - x) ^ 2 + (p[2] - z) ^ 2
 					if d &lt; best then best, found = d, p[3] end
+					if p[4] and d &lt; (80 * M) ^ 2 then noisy = true end
 				end
 			end
 		end
-		return found
+		return found, noisy
 	end
 	for _, path in ipairs(paths) do
-		for _, p in ipairs(path.points) do p.wild = wildAt(p.x, p.z) end
+		for _, p in ipairs(path.points) do p.wild, p.noisy = wildAt(p.x, p.z) end
 	end
 	for _, path in ipairs(paths) do
 		for _, stop in ipairs(path.stops) do
@@ -14888,7 +14890,7 @@ local function wayRound(v, hw, two, others, pos, velocity)
 	end
 	local reach = math.min(first, 30) + 9 -- has to be clear of all of them up to here
 	local low = v.width / 2 - hw - (v.kind == "Motorbike" and 1 or 0.4)
-	local high = hw - v.width / 2 - (two and 0 or 0.3)
+	local high = two and v.kind == "Car" and -v.width / 2 or hw - v.width / 2 - (two and 0 or 0.3)
 	local best, least
 	local function try(side)
 		if side &lt; low or side &gt; high then return end
@@ -14938,8 +14940,16 @@ end
 -- Honking: pressed by a driver who is about to hit something in front, unless they honked a moment ago
 local quiet = 0
 local loud, sounding = 0, 0 -- horns sounding in the last frame, and so far in this one
-local function honk(v, away, atPlayer)
+-- Whether this one keeps quiet this time; kept is the share that honks
+local function holdsBack(v, kept)
+	if math.random() &lt; kept or select(9, pointAt(v.path, v.s)) then return false end
+	v.rest = between(HORN_REST)
+	return true
+end
+-- warns: just before a crash with you
+local function honk(v, away, atPlayer, warns)
 	if v.rest &gt; 0 or v.blast or away &gt; Horns.Reach or (quiet &gt; 0 and not (atPlayer and quiet &lt; HONKS_APART - 0.3)) then return end
+	if holdsBack(v, warns and WARN_KEPT or HONKS_KEPT) then return end
 	quiet = HONKS_APART
 	v.rest = between(HORN_REST)
 	v.blast, v.blasts, v.blastLeft = 0, Horns[v.horn].blasts, 0.1 + math.random() * 0.2 -- the time to react
@@ -14985,7 +14995,7 @@ local function soundHorn(v, dt)
 end
 -- After a crash everyone close by honks long and angrily, whoever honked a moment ago as well
 Crash.traffic(vehicles, function(v)
-	if v.blast then return end
+	if v.blast or holdsBack(v, HONKS_KEPT) then return end
 	v.rest = between(HORN_REST)
 	v.blast, v.blasts, v.blastLeft = 0, SPAM[math.random(#SPAM)], 0.3 + math.random() * 0.5
 end, pose, pointAt)
@@ -15277,7 +15287,7 @@ RunService.Heartbeat:Connect(function(dt)
 				local closing = v.speed - (velocity.X * v.dx + velocity.Z * v.dz) * v.dir
 				atPlayer = nearMiss(forward - (v.long / 2 + 1) * M, closing, aside, drift, (v.width / 2 + 0.7) * M)
 			end
-			if danger or atPlayer then honk(v, away, atPlayer) end
+			if danger or atPlayer then honk(v, away, atPlayer, atPlayer) end
 			if nearBusy and away &lt; Horns.Reach then
 				for _, stop in ipairs(path.stops) do
 					if stop.busy and v.dir == 1 then
@@ -15361,7 +15371,7 @@ RunService.Heartbeat:Connect(function(dt)
 					for way = -1, 1, 2 do
 						for _, gap in ipairs({ 0.45, 0.15 }) do
 							local side = you + way * (touch / M + gap)
-							if side &gt; v.width / 2 - hw - edge and side &lt; (two and v.kind == "Car" and CAR_OVER or hw - v.width / 2 + (two and 0.4 or -0.2)) and (v.kind ~= "Car" or not two or side + v.width / 2 &lt; 0.3 or yours &lt; 1.5 * M) then
+							if side &gt; v.width / 2 - hw - edge and side &lt; (two and v.kind == "Car" and -v.width / 2 or hw - v.width / 2 + (two and 0.4 or -0.2)) then
 								local room = math.min(roomAt(v, side, others, {}, 0), 40 * M)
 								-- on the side of those who come the other way only when it is free
 								if two and side + v.width / 2 &gt; 0.3 then
@@ -15393,7 +15403,7 @@ RunService.Heartbeat:Connect(function(dt)
 				-- You move too: keeps clear of where you are now. Tries again when others leave no room there.
 				if across &lt; touch + 0.6 * M and forward &gt; 0 then
 					local edge = v.kind == "Motorbike" and 1.1 or 0.5
-					v.swerve = math.clamp(you + v.way * (touch / M + v.berth), v.width / 2 - hw - edge, math.max(two and v.kind == "Car" and CAR_OVER or hw - v.width / 2 + (two and 0.4 or -0.2), v.width / 2 - hw))
+					v.swerve = math.clamp(you + v.way * (touch / M + v.berth), v.width / 2 - hw - edge, math.max(two and v.kind == "Car" and -v.width / 2 or hw - v.width / 2 + (two and 0.4 or -0.2), v.width / 2 - hw))
 				end
 				if v.swerveLeft &lt; 0 or v.hindered &gt; 1.2 or forward &lt; -(v.long / 2 + 1.5) * M or forward &gt; 60 * M then v.swerve = nil end
 			else
@@ -15406,7 +15416,7 @@ RunService.Heartbeat:Connect(function(dt)
 				local wanted = v.lane and math.abs(aside - (v.laneSide - v.side)) &lt; v.width / 2 + 0.9
 				local beside = math.abs(aside) &lt; v.width / 2 + 1.6
 				if wanted and v.speed &gt; 2 * M or beside and toward &gt; 0.8 and v.speed &gt; 3 * M and forward &gt; v.long / 2 * M then
-					if v.startled &lt;= 0 then honk(v, away, true) end
+					if v.startled &lt;= 0 then honk(v, away, true, true) end
 					v.startled = 0.9
 					if v.lane then v.laneIn = math.max(v.laneIn, 1.2) end -- lets you in first
 				end
@@ -15544,7 +15554,7 @@ RunService.Heartbeat:Connect(function(dt)
 			local to = (v.weave and v.weaveTo or sideFor(v, hw, two)) - v.side
 			if v.swerve then -- not further than the road is wide here
 				local edge = v.kind == "Motorbike" and v.dir == 1 and wildAhead and 1.1 or 0.5
-				to = math.clamp(v.swerve, v.width / 2 - math.min(hw, nextHw) - edge, math.max(math.min(hw, nextHw) - v.width / 2 + (two and nextTwo and 0.4 or -0.2), 0)) - v.side
+				to = math.clamp(v.swerve, v.width / 2 - math.min(hw, nextHw) - edge, math.max((two or nextTwo) and v.kind == "Car" and -v.width / 2 or math.min(hw, nextHw) - v.width / 2 + (two and nextTwo and 0.4 or -0.2), v.width / 2 - math.min(hw, nextHw))) - v.side
 			end
 			if dodge and v.manner == "normal" then to = math.clamp(dodge, -(hw - v.width / 2), two and -v.width / 2 or hw - v.width / 2) - v.side end
 			if v.around then to = v.around - v.side end
