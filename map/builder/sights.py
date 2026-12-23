@@ -60,7 +60,7 @@ def long_wall(a,s0,s1,side,piece,least=3):
     """Pieces of 8 m along the road; piece(kit) draws one. Side streets and buildings leave a gap."""
     n=0
     for i in range(int((s1-s0)//8)):
-        k=a.spot(s0+4+8*i,side,.6,least,18)
+        k=a.spot(s0+4+8*i,side,.6,least,32)
         if k and a.clear(k,8,.5)[0]: piece(k);n+=1
     return n
 def academy(k):
@@ -91,7 +91,7 @@ def market(w,a,x,y):
     """Ciledug market: stalls under bright tarpaulins with motorbikes parked in front."""
     s=a.s(x,y);T=((36,92,176),(196,48,42),(40,136,84));n=0
     for i in range(18):
-        k=a.spot(s-60+i*6.5,1,.8,3,16)
+        k=a.spot(s-60+i*6.5,1,.8,3,40)
         if not k or not a.clear(k,4.5,2.5,.4)[0]: continue
         c=T[(i*5)%3];n+=1
         k.box('Market stall',0,0,-1.8,4,.9,1.4,(142,104,70),816,False);k.box('Market goods',0,.9,-1.8,3.6,.35,1.1,((214,130,40),(92,146,60),(190,60,50))[i%3],SMOOTH,False)

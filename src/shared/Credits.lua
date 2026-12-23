@@ -18,7 +18,7 @@ Trains: timetable Gapeka 2026 of the Directorate General of Railways (DJKA), as 
 
 SOUNDS
 
-From the Roblox Creator Store, by ProSoundEffects, diman's group, SpartanXGeneral, davidoa9922, SyTheBloxz, AGENTPOLICE12, aku_indonesia850, H_anzel, destrroyah7734, Zephyred, karlprozzz and Luartermelon.
+From the Roblox Creator Store, by ProSoundEffects, diman's group, SpartanXGeneral, davidoa9922, SyTheBloxz, AGENTPOLICE12, aku_indonesia850, destrroyah7734, Zephyred, karlprozzz and Luartermelon.
 
 This game is made by a fan of the route. It is not made, approved or sponsored by any company, school or transport operator in it. Some names are changed.
 ]]

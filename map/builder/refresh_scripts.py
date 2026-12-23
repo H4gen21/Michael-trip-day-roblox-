@@ -18,6 +18,6 @@ def refresh(f):
         if put('ModuleScript',n,read(f'{SRC}/shared/{n}.lua')): continue
         head='<string name="Name">ReplicatedStorage</string></Properties>';assert t.count(head)==1,f
         t=t.replace(head,head+f'<Item class="ModuleScript" referent="shared_{n}"><Properties><string name="Name">{n}</string><ProtectedString name="Source">{escape(read(f"{SRC}/shared/{n}.lua"))}</ProtectedString></Properties></Item>');done.append(n)
-    open(f,'w',encoding='utf-8',newline='\n').write(brandnames.rename(t));print(f,', '.join(done))
+    open(f,'w',encoding='utf-8',newline='\n').write(brandnames.apply(t));print(f,', '.join(done))
 if __name__=='__main__':
     for f in sys.argv[1:]: refresh(f)
