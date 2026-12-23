@@ -127,8 +127,7 @@ class World:
             for k,v in b.f.items(): F.setdefault(k,[]).extend(v)
         folders['Ground']+=F.pop('Ground');S=Scenery()
         if not all_parts:
-            for k in('Sidewalks','Markings','Water','Side streets','Buildings'): folders[k]=S.take(k,folders[k])
-            folders['Roads']=[t for t in folders['Roads'] if '>Joint<' not in t[:90]]+S.take('Roads',[t for t in folders['Roads'] if '>Joint<' in t[:90]])
+            for k in('Roads','Sidewalks','Markings','Water','Side streets','Buildings'): folders[k]=S.take(k,folders[k])
             for k in F: F[k]=S.take(k,F[k])
         for k,v in[*folders.items(),*F.items()]: real[k]+=len(v)
         mod=s.modules()+(S.modules(script) if S.cells else '');srv,cli=s.scripts(lambda n:open(f'{HERE}/../../src/{n}',encoding='utf-8').read())
