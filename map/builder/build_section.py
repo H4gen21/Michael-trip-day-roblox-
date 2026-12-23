@@ -61,6 +61,11 @@ if WHOLE: more=[p for k in R.get('rides',[]) if k['id'] not in APART for d in k[
 if a.world: import world;cx,cy=world.CENTRE
 def loc(lo,la): return (((lo-ORG[0])*K*CX-cx)*LS,((la-ORG[1])*K-cy)*LS)
 rl=LineString([((p[0]-cx)*LS,(p[1]-cy)*LS) for p in raw]);bl=LineString([((p[0]-cx)*LS,(p[1]-cy)*LS) for p in back])
+rl0=rl
+def now(s):
+    # the ride gets smoother and shorter below; this finds the place that lay s metres along it in the map data
+    p=rl0.interpolate(s);k=s*rl.length/rl0.length;g=shapely.ops.substring(rl,max(0,k-150),min(rl.length,k+150));return max(0,k-150)+g.project(p)
+stretch=lambda u,v:shapely.ops.substring(rl,now(u),now(v))
 # shortcuts (jalan tikus) that lie fully inside this map
 cuts=[]
 for k in R.get('shortcuts',[]):
@@ -114,7 +119,7 @@ CV=shapely.union_all([shapely.convex_hull(shapely.MultiPoint([(r[1]-r[4]*e,r[2]+
 sig=[]
 for lo,la in json.load(open(HERE+'/data/signals.json')):
     q=Point(*loc(lo,la))
-    if all_rl.distance(q)<30*max(LS,.4): sig.append(q)
+    if min(l.distance(q) for l in lines_)<30*max(LS,.4): sig.append(q)
 junc=[]
 for q in sorted(sig,key=lambda q:rl.project(q)):
     j=next((j for j in junc if any(q.distance(o)<60*LS for o in j)),None)
@@ -130,7 +135,39 @@ RANK=list(WIDTH)
 REALW=json.load(open(HERE+'/data/widths.json'));wkey=lambda c:'%.6f,%.6f,%.6f,%.6f'%(*c[0][:2],*c[-1][:2])
 SEG=load('segment',['class','names','access_restrictions']);wl=[];wv=[]
 for s in SEG:
-    s['coords']=shapely.from_wkb(s['geometry']).coords;s['width']=REALW.get(wkey(s['coords']))
+    s['coords']=list(shapely.from_wkb(s['geometry']).coords);s['key']=wkey(s['coords']);s['width']=REALW.get(s['key'])
+# roundabouts: the map data draws them with corners; here each one becomes a true circle of one width, with a kerbed island inside
+rings=[]
+for p in shapely.ops.polygonize(shapely.unary_union([l for s in SEG if s['class'] in RANK[:7] for l in [LineString([loc(*p) for p in s['coords']])] if near_route.distance(l)<140])):
+    c=p.centroid;d=[math.dist(v,(c.x,c.y)) for v in p.exterior.coords]
+    if len(d)>8 and 7<max(d)<60 and max(d)-min(d)<.13*max(d) and near_route.distance(p.exterior)<45: rings.append((c.x,c.y,sum(d[1:])/len(d[1:])))
+RINGW=lambda q:11 if q[2]>25 else 7 if q[2]>12 else 5.5
+def round_(c):
+    # the points of a line with its stretches along a roundabout laid on the circle: (x, y, index of the old point it belongs to)
+    c=[tuple(p[:2]) for p in c]
+    on=lambda p:next((q for q in rings if abs(math.dist(p,q[:2])-q[2])<max(1,.14*q[2])),None)
+    def snap(p,q): d=math.dist(p,q[:2]);return q[0]+(p[0]-q[0])*q[2]/d,q[1]+(p[1]-q[1])*q[2]/d
+    R_=[on(p) for p in c];o=[]
+    for i,p in enumerate(c):
+        q=R_[i]
+        if i and q and R_[i-1] is q and math.dist(p,c[i-1])<1.2*q[2]:
+            a0,a1=(math.atan2(u[1]-q[1],u[0]-q[0]) for u in(c[i-1],p));t=(a1-a0+math.pi)%(2*math.pi)-math.pi;st_=2*math.pi/max(12,round(2*math.pi/(2*math.acos(1-.12/q[2]))))
+            ks=range(math.floor(a0/st_)+1,math.ceil((a0+t)/st_)) if t>0 else range(math.ceil(a0/st_)-1,math.floor((a0+t)/st_),-1)
+            o+=[(q[0]+q[2]*math.cos(k*st_),q[1]+q[2]*math.sin(k*st_),i) for k in ks if min(abs(k*st_-a0),abs(a0+t-k*st_))*q[2]>.7]
+        o.append((*(snap(p,q) if q else p),i))
+    return o
+if rings and LS==1:
+    for s in SEG:
+        c=[loc(*p) for p in s['coords']];n_=round_(c)
+        if any(math.dist(u[:2],v)>1e-6 for u,v in zip(n_,c)) or len(n_)!=len(c): s['coords']=[(p[0]/(K*CX)+cx/(K*CX)+ORG[0],(p[1]+cy)/K+ORG[1]) for p in n_]
+        q=next((q for q in rings if all(abs(math.dist(p[:2],q[:2])-q[2])<.3 for p in n_)),None)
+        if q: s['width']=RINGW(q);s['ring']=True
+    def rounded(ps,l): n_=round_(l.coords);on=[next((q for q in rings if abs(math.dist(p[:2],q[:2])-q[2])<.2),None) for p in n_];return [(p[0]+cx,p[1]+cy,*ps[p[2]][2:4],ps[p[2]][4] and not (k and on[k] and on[k] is on[k-1])) for k,p in enumerate(n_)],LineString([p[:2] for p in n_])
+    raw,rl=rounded(raw,rl);back,bl=rounded(back,bl);cuts=[rounded(*c) for c in cuts]
+    for r in rides: r['raw'],r['rl']=rounded(r['raw'],r['rl']);r['back']=r['back'] and rounded(*r['back'])
+    all_rl=shapely.union_all([rl]+[r['rl'] for r in rides]);lines_=[rl,bl]+[r['rl'] for r in rides]+[r['back'][1] for r in rides if r['back']]
+    near_route=shapely.union_all([rl]+[l for _,l in cuts]+[r['rl'] for r in rides])
+for s in SEG:
     if s['width'] and s['class'] in WIDTH: wl.append(LineString([loc(*p) for p in s['coords']]));wv.append(s['width'])
 wtree=STRtree(wl)
 facing=[LineString([u,v]) for l in lines_ for u,v in zip(l.coords,l.coords[1:]) if u!=v]
@@ -160,7 +197,7 @@ def ease(ps,line):
     c=[tuple(p) for p in line.coords];at=[0]
     for u,v in zip(c,c[1:]): at.append(at[-1]+math.dist(u,v))
     k=1
-    marks=[i for i in range(1,len(ps)-1) if ps[i][4]!=ps[i+1][4]]
+    marks=[i for i in range(1,len(ps)-1) if ps[i][4]!=ps[i+1][4] and not any(abs(math.dist(c[i],q[:2])-q[2])<25 for q in rings)]
     groups=[]
     for i in marks:  # changes close together count as one
         if groups and at[i]-at[groups[-1][-1]]<45: groups[-1].append(i)
@@ -177,7 +214,20 @@ def ease(ps,line):
             t=j/10;w_=((1-t)**3,3*t*(1-t)**2,3*t*t*(1-t),t**3);x,y=(sum(u*q[m] for u,q in zip(w_,P)) for m in(0,1));s_=a_+(b_-a_)*t
             own_p=next(ps[i] for i in range(1,len(ps)) if at[i]>=s_-1e-6);in_.append(((x/LS+cx,y/LS+cy,*own_p[2:]),(x,y),s_))
         new=[t for t in new if t[2]<a_-1] + in_ + [t for t in new if t[2]>b_+1]
-    return [t[0] for t in new],LineString([t[1] for t in new])
+    return bend([t[0] for t in new],LineString([t[1] for t in new]))
+def bend(ps,line):
+    # corners become curves; U-turns and underpasses stay as they are
+    c=np.array(line.coords);at=np.r_[0,np.cumsum(np.hypot(*np.diff(c,axis=0).T))];n=int(at[-1]);S_=np.linspace(0,at[-1],n+1);h=at[-1]/n
+    P=np.c_[np.interp(S_,at,c[:,0]),np.interp(S_,at,c[:,1])];k=np.exp(-.5*(np.arange(-15,16)*h/5)**2);k/=k.sum()
+    Q=np.c_[tuple(np.convolve(np.pad(P[:,j],15,'reflect',reflect_type='odd'),k,'valid') for j in(0,1))]
+    a_=np.unwrap(np.arctan2(*np.diff(P,axis=0).T[::-1]));t=np.r_[0,np.diff(a_),0];t30=np.abs(np.convolve(t,np.ones(41),'same'));mix=np.clip((2.1-t30)/.4,0,1)  # none where the road turns back on itself
+    if TR: d=shapely.distance(TRZ,shapely.points(P));mix*=np.clip((d-45)/30,0,1)
+    mix=np.convolve(np.pad(mix,8,'edge'),np.ones(17)/17,'valid')[:,None];Q=P+(Q-P)*mix
+    own=np.clip(np.searchsorted(at,S_-1e-6),1,len(ps)-1);o=[];new=[]
+    lim=[0]+[i for i in range(1,n) if own[i]!=own[i+1] and (ps[own[i]][2:]!=ps[own[i+1]][2:])]+[n]
+    for u,v in zip(lim,lim[1:]):  # each stretch with one name and kind keeps its ends
+        g=np.array(LineString(Q[u:v+1]).simplify(.1).coords);new+=[(x,y,own[v]) for x,y in g[1 if u else 0:]]
+    return [(x/LS+cx,y/LS+cy,*(ps[i][2:] if j else ps[0][2:])) for j,(x,y,i) in enumerate(new)],LineString([t[:2] for t in new])
 def with_width(ps,line,cut=False):
     # adds the width of each piece of the ride to its points; half-metre steps keep the roads in long parts.
     # Where the two directions of a road are drawn too close together for its real width, the road moves to the outer side.
@@ -214,7 +264,7 @@ for s in SEG:
     if s['width'] and s['class'] in RANK[:4] and s['width']>=low_ and s['nm']: byname.setdefault(s['nm'],[]).append(s['width'])
 FIX={}
 for s in SEG:
-    if s['width'] and s['class'] in RANK[:3] and s['width']<3.2: FIX[wkey(s['coords'])]=s['width']=sorted(byname.get(s['nm'],[WIDTH[s['class']]]))[len(byname.get(s['nm'],[0]))//2]
+    if s['width'] and s['class'] in RANK[:3] and s['width']<3.2: FIX[s['key']]=s['width']=sorted(byname.get(s['nm'],[WIDTH[s['class']]]))[len(byname.get(s['nm'],[0]))//2]
 wl=[];wv=[]
 for s in SEG:
     if s['width'] and s['class'] in WIDTH: wl.append(LineString([loc(*p) for p in s['coords']]));wv.append(s['width'])
@@ -223,6 +273,7 @@ first_=[near_route]+lines_  # as drawn in the map data, which the side streets j
 raw,rl=with_width(raw,rl);back,bl=with_width(back,bl)
 for r in rides: r['raw'],r['rl']=with_width(r['raw'],r['rl']);r['back']=r['back'] and with_width(*r['back'])
 cuts=[with_width(ps,l,True) for ps,l in cuts]
+under=[(now(u),now(v)) for u,v in under]
 all_rl=shapely.union_all([rl]+[r['rl'] for r in rides]);lines_=[rl,bl]+[r['rl'] for r in rides]+[r['back'][1] for r in rides if r['back']]
 near_route=shapely.union_all([rl]+[l for _,l in cuts]+[r['rl'] for r in rides])
 corr=shapely.unary_union([near_route.buffer(ROAD_REACH)]+[l.buffer(15) for l in lines_]+[q.buffer(170) for j in junc for q in j[:1]]);shapely.prepare(corr);cand=[];big1=[];big2=[]
@@ -263,11 +314,14 @@ for k,s in enumerate(SEG):
     if s['class'] not in WIDTH: continue
     bb=s['bbox'];p0,p1=loc(bb['xmin'],bb['ymin']),loc(bb['xmax'],bb['ymax'])
     if k not in traced and not corr.intersects(shapely.box(*p0,*p1)): continue
-    one=any(r['access_type']=='denied' and (r['when'] or {}).get('heading') and not (r['when'] or {}).get('mode') for r in s['access_restrictions'] or [])
+    one='ring' in s or any(r['access_type']=='denied' and (r['when'] or {}).get('heading') and not (r['when'] or {}).get('mode') for r in s['access_restrictions'] or [])
     g=LineString([loc(*p) for p in s['coords']]);g=g.intersection(corr.union(shapely.union_all(traced[k]).buffer(.3,cap_style='flat')) if k in traced and not corr.contains(g) else corr)
     if g.geom_type=='GeometryCollection': g=shapely.union_all([q for q in g.geoms if q.geom_type=='LineString'])
     w=WIDTH[s['class']];w=max(7,w*.7) if one and w>=8 else w;w=min(14,max(2.5,s['width'])) if s['width'] else w
     if RANK.index(s['class'])<6: w=roomy(w,not one,RANK.index(s['class'])<3)
+    if one and 'ring' not in s and RANK.index(s['class'])<4:  # as wide as fits beside the other direction
+        c=[loc(*p) for p in s['coords']];sp=[room(LineString(t)) for t in zip(c,c[1:]) if math.dist(*t)>8]
+        if sp: w=max(4.5,min(w,min(sp)-.5))
     if RANK.index(s['class'])<4:
         for q in getattr(g,'geoms',[g]):
             if q.geom_type=='LineString' and q.length>.5: (big1 if one else big2).append(q)
@@ -363,7 +417,7 @@ SW=1.6;tar=shapely.unary_union([g.buffer(w/2) for w,g,_ in allr]).buffer(SW/2-.1
 for w,_,g in fr_+br_:
     o=g.offset_curve(w/2-.05+SW/2).difference(tar) if g.length>3 else LineString()
     walks+=[q for q in getattr(o,'geoms',[o]) if q.geom_type=='LineString' and q.length>1.5]
-NOWALK=shapely.union_all([shapely.ops.substring(rl,u,v).buffer(14) for u,v in((8790,9420),(14940,16250),(18370,18790))]) if WHOLE and LS==1 else Point(0,0).buffer(0)  # packed earth right up to the road
+NOWALK=shapely.union_all([stretch(u,v).buffer(14) for u,v in((8790,9420),(14940,16250),(18370,18790))]) if WHOLE and LS==1 else Point(0,0).buffer(0)  # packed earth right up to the road
 walks=[q for g in walks for q in getattr(g.difference(NOWALK),'geoms',[g.difference(NOWALK)]) if q.length>1.5] if not NOWALK.is_empty else walks
 # roads that lead away from a junction: sidewalks on the big ones
 for w,g,_ in sideok if ALL else []:
@@ -420,9 +474,9 @@ for sg in SEG if med else []:
 for l in lines_+[l for _,l in cuts]:  # the ride itself, its way back and the shortcuts always get through
     x_=l.intersection(mline);holes+=[q.buffer(11) for q in getattr(x_,'geoms',[x_]) if q.geom_type=='Point']
 if med: holes+=[g.buffer(w/2+.5,cap_style='flat') for w,g,_ in sideok if id(g) not in used and g.distance(mline)<w]  # nor on a U-turn link that bends round the end of a divider
-if WHOLE and LS==1: shut=shapely.ops.substring(rl,25205,25330).buffer(12);holes=[h.difference(shut) for h in holes]  # after the last U-turn before the lights at Jalan Panjang the kerb runs on
+if WHOLE and LS==1: shut=stretch(25205,25330).buffer(12);holes=[h.difference(shut) for h in holes]  # after the last U-turn before the lights at Jalan Panjang the kerb runs on
 if med: holes+=[l.buffer(2.2) for l in lines_]  # nothing stands in a rider's lane where the two directions squeeze together
-if WHOLE and LS==1: holes.append(shapely.ops.substring(rl,22080,22480).buffer(8))  # Jalan Joglo Raya has no divider here
+if WHOLE and LS==1: holes.append(stretch(22080,22480).buffer(8))  # Jalan Joglo Raya has no divider here
 if WHOLE and LS==1: holes.append(Point(16337,2647).buffer(9))  # the middle of the junction with Jalan Panjang
 holes=shapely.unary_union(holes) if holes else Point(0,0).buffer(0)
 # over a wide river the two directions have a bridge each when they lie well apart, with the water showing between them
@@ -431,6 +485,10 @@ OPEN_=shapely.union_all([LineString([p[:2],q[:2]]).buffer(min(p[2],q[2])/2-1,cap
 divider=mline.difference(shapely.unary_union([holes,OPEN_.buffer(1)])) if med else LineString()
 mfill=shapely.unary_union([LineString([p[:2],q[:2]]).buffer(max(p[2],q[2],1)/2,cap_style='flat') for m in med for p,q in zip(m,m[1:])]) if med else Point(0,0).buffer(0)
 paved=shapely.unary_union([g.buffer(w/2+.8) for w,g,_ in allr]+[g.buffer(w/2+2.2) for w,g,_ in roads]+[l.buffer(3.6) for _,l in cuts]+[mfill]);shapely.prepare(paved)
+# no sidewalk across the paved gap between two directions (such as on a U-turn link) or on a small island between roads
+alltar=shapely.unary_union([g.buffer(w/2,quad_segs=4) for w,g,_ in allr]+[mfill]);DISC=[Point(q[:2]).buffer(q[2]-RINGW(q)/2+1.5) for q in rings]
+nowalk=shapely.union_all([mfill.buffer(.3)]+DISC+[shapely.Polygon(h) for p in getattr(alltar,'geoms',[alltar]) for h in p.interiors if shapely.Polygon(h).area<1200]);shapely.prepare(nowalk)
+walks=[q for g in walks for h in [g.difference(nowalk) if nowalk.intersects(g) else g] for q in getattr(h,'geoms',[h]) if q.geom_type=='LineString' and q.length>(4 if h is not g else 1.5)]
 # buildings: life-size footprints at the scaled position, nearest to the route first
 def pieces(m,depth=0):
     # one block per simple outline; L and U shapes are cut in half until blocks fit them
@@ -511,7 +569,7 @@ def yaw(dx,dz):  # rotation whose +X axis points along (dx,dz)
 FLAT=((0,1,0),(-1,0,0),(0,0,1)) # cylinder axis (X) turned vertical
 def pts(g,tol): return [(x*SPM,-y*SPM) for x,y in g.simplify(tol).coords]
 # surfaces seen on street photos: pale concrete roads and red paved footpaths, in metres along the commute
-some=lambda *t:shapely.union_all([shapely.ops.substring(rl,u,v).buffer(b_) for u,v,b_ in t]) if WHOLE and LS==1 else Point(0,0).buffer(0)
+some=lambda *t:shapely.union_all([stretch(u,v).buffer(b_) for u,v,b_ in t]) if WHOLE and LS==1 else Point(0,0).buffer(0)
 PALE=some((7200,8770,45),(9470,10400,30));REDPATH=some((6010,6330,40),(9470,10400,30));shapely.prepare(PALE);shapely.prepare(REDPATH)
 tone=lambda x,z:(136,136,132) if PALE.intersects(Point(x/SPM,-z/SPM)) else (62,63,68)
 folders={'Roads':[],'Side streets':[],'Sidewalks':[],'Markings':[],'Buildings':[],'Ground':[]}
@@ -588,9 +646,9 @@ for w,two,g in fr_+br_:
         if q.geom_type!='LineString' or q.length<4: continue
         if two: new_+=[] if NOWALK.intersects(q.centroid) else [q]
         else: kerbs.append(q)
-walks+=new_
+walks+=[q for g in new_ for h in [g.difference(nowalk)] for q in getattr(h,'geoms',[h]) if q.geom_type=='LineString' and q.length>4]
 # here the real divider is only a thin concrete kerb without plants, painted black and white from the end of Joglo on
-bare=lambda *t:shapely.union_all([shapely.ops.substring(rl,u,v).buffer(25) for u,v in t]+[r['rl'].buffer(25) for r in rides if r['id']=='palmerah']) if WHOLE and LS==1 else Point(0,0).buffer(0)
+bare=lambda *t:shapely.union_all([stretch(u,v).buffer(25) for u,v in t]+[r['rl'].buffer(25) for r in rides if r['id']=='palmerah']) if WHOLE and LS==1 else Point(0,0).buffer(0)
 THIN=bare((8780,9430),(14400,14800),(17000,18400),(22480,27300));PAINT=bare((22480,27300));shapely.prepare(THIN);shapely.prepare(PAINT)
 def island(p):
     if THIN.intersects(p): return 0
@@ -613,6 +671,18 @@ for q in getattr(divider,'geoms',[divider]):
         dx_,dz_=(u-x)/L,(v-z)/L
         for sd in(1,-1):
             a_,b_=((X_0-dz_*sd*(W_[m]/2-.2)*SPM,Z_0+dx_*sd*(W_[m]/2-.2)*SPM) for X_0,Z_0,m in((x,z,i0),(u,v,k)));folders['Roads'].append(part('Kerb',(a_[0]+b_[0])/2,.21*SPM,(a_[1]+b_[1])/2,math.dist(a_,b_)+.6,.42*SPM,.6*SPM,yaw(b_[0]-a_[0],b_[1]-a_[1]),(196,196,190),816,False))
+lane_=shapely.union_all([g.buffer(w/2-.5,cap_style='flat') for w,g,_ in allr]+[mfill.buffer(-.5)]+[Point(q[:2]).buffer(q[2]+RINGW(q)/2-.6).difference(Point(q[:2]).buffer(q[2]-RINGW(q)/2+.6)) for q in rings]);shapely.prepare(lane_)
+clear_=lambda L_:[k for g in L_ for h in [g.difference(lane_) if lane_.intersects(g) else g] for k in getattr(h,'geoms',[h]) if k.geom_type=='LineString' and k.length>(3 if h is not g else .5)]
+kerbs,walks=clear_(kerbs),clear_(walks)
+kerbs=[k for g in kerbs for h in [g.difference(shapely.union_all(DISC))] for k in getattr(h,'geoms',[h]) if k.geom_type=='LineString' and k.length>1] if DISC else kerbs
+for q in rings:  # the island in a roundabout: its grass and kerb lie over the ends of the roads that join the ring
+    W_=roomy(RINGW(q),False);r_=q[2]-W_/2;m=max(14,round(2*math.pi/(2*math.acos(1-.08/q[2]))))
+    for k in range(m):  # the ring itself, whole and round, under the roads that join it
+        t=2*math.pi*(k+.5)/m;ux,uy=math.cos(t),math.sin(t);folders['Side streets'].append(part('Road',(q[0]+ux*q[2])*SPM,.045,-(q[1]+uy*q[2])*SPM,2*(q[2]+W_/2)*math.tan(math.pi/m)*SPM+.1,.09,W_*SPM,yaw(-uy,-ux),tone((q[0]+ux*q[2])*SPM,-(q[1]+uy*q[2])*SPM),272,False))
+    n=max(16,round(2*math.pi/(2*math.acos(1-.06/max(r_,1)))));b_=min(6,r_-.3)
+    for k in range(n):
+        t=2*math.pi*(k+.5)/n;ux,uy=math.cos(t),math.sin(t);R0=yaw(-uy,-ux)
+        for rad,wd,h_,nm,col_,mt in((r_-.13,.26,.6,'Kerb',(196,196,190),816),(r_-.26-b_/2,b_,.4,'Island',GRASS,1280)): folders['Roads'].append(part(nm,(q[0]+ux*rad)*SPM,h_/2,-(q[1]+uy*rad)*SPM,2*(rad+wd/2)*math.tan(math.pi/n)*SPM+.1,h_,wd*SPM,R0,col_,mt,False))
 for g in kerbs:
     Q=pts(g,.1)
     for (x,z),(u,v) in zip(Q,Q[1:]):
@@ -763,10 +833,10 @@ if not nogo.is_empty:
     for p,h in zip(ex,high([p.x for p in ex],[p.y for p in ex])): C1.add(p.x,p.y,h,14)
 soil=hills.Net(C1.p,zone);dirt=lambda x,y:soil.height(x,y,high)
 r3=lambda p:(p[0]*SPM,p[2]*SPM,-p[1]*SPM)
-TOWN=[*[shapely.ops.substring(rl,u*LS,min(v*LS,rl.length)) for u,v in((3500,5800),(8760,9430),(11400,13750),(14900,1e6)) if WHOLE],shapely.ops.substring(rl,10880,rl.length) if a.section=='cisauk' else None,*[r['rl'] for r in rides if r['id']=='palmerah']]  # packed older streets: hardly any grass there
+TOWN=[*[stretch(u*LS,min(v*LS,rl0.length)) for u,v in((3500,5800),(8760,9430),(11400,13750),(14900,1e6)) if WHOLE],shapely.ops.substring(rl,10880,rl.length) if a.section=='cisauk' else None,*[r['rl'] for r in rides if r['id']=='palmerah']]  # packed older streets: hardly any grass there
 TOWN=shapely.union_all([l.buffer(75) for l in TOWN if l]+[l.buffer(60) for _,l in cuts]).difference(wetz);shapely.prepare(TOWN)
 # beyond the sidewalk most of Joglo is rocky dirt (ran, who rides there)
-DIRT=shapely.union_all([shapely.ops.substring(rl,u,v).buffer(75) for u,v in((8790,9420),(14940,16250),(18370,23750))]+[l.buffer(60) for _,l in cuts]).difference(wetz) if WHOLE and LS==1 else Point(0,0).buffer(0);shapely.prepare(DIRT)
+DIRT=shapely.union_all([stretch(u,v).buffer(75) for u,v in((8790,9420),(14940,16250),(18370,23750))]+[l.buffer(60) for _,l in cuts]).difference(wetz) if WHOLE and LS==1 else Point(0,0).buffer(0);shapely.prepare(DIRT)
 if WD: WD.settle(land,allr,soil);box_=lambda p:translate(shapely.affinity.rotate(shapely.box(-p[2]/2,-p[3]/2,p[2]/2,p[3]/2),p[4],origin=(0,0),use_radians=True),p[0],p[1]);placed=WD.free(placed,box_);STOP['ground']=WD.keep
 for t,h in zip(soil.co,soil.h):
     if WD and WD.cover(t,h): continue
@@ -977,10 +1047,13 @@ def stops(line,phase):
         c=shapely.union_all(j).centroid
         if line in(rl,bl) and TR and TRZ.buffer(5).contains(c): continue  # the ride passes below these lights
         near=[line.project(q) for q in j if line.distance(q)<30]
-        if near and min(near)>20 and line.length-max(near)>5: o.append((min(near)-7,phase))
+        if near and min(near)>20 and line.length-max(near)>5: o.append((min(near)-7,1-phase if line is bl and c.distance(Point(2485-cx,-559-cy))<20 else phase))  # at the clock tower the boulevard waits while Raya Serpong goes
     return o
 near=lambda line,c:line.distance(c)
+ARMS=[Point(x-cx,y-cy) for x,y in((2463,-550),(2506,-568),(2414.6,-607.6))]  # the clock tower: poles on the left kerb with an arm over the road
+armed=lambda line,s:any(line.interpolate(s).distance(q)<16 for q in ARMS)
 def lamp(line,s):
+    if armed(line,s): return None
     # where the pole stands: on the divider if the road has one there (metres to the right of the path), otherwise at the left as before
     p,q=line.interpolate(max(s-4,0)),line.interpolate(s);L=p.distance(q) or 1;ux,uy=(q.x-p.x)/L,(q.y-p.y)/L
     o=[((x-q.x)*uy-(y-q.y)*ux,abs((x-q.x)*ux+(y-q.y)*uy)) for m in med for x,y,_ in m if math.dist((x,y),(q.x,q.y))<22]
@@ -992,8 +1065,8 @@ def past(line,st_):
     o=[]
     for s_,ph in st_:
         if FORK and line is rl and line.interpolate(s_).distance(FORK)<45:
-            k=line.project(FORK);p,q=line.interpolate(k-2),line.interpolate(k+2);o.append((k,ph,round(line.distance(FORK)*(1 if (q.x-p.x)*(FORK.y-p.y)-(q.y-p.y)*(FORK.x-p.x)<0 else -1),1),True))
-        else: o.append((s_,ph,lamp(line,s_),False))
+            k=line.project(FORK);p,q=line.interpolate(k-2),line.interpolate(k+2);o.append((k,ph,round(line.distance(FORK)*(1 if (q.x-p.x)*(FORK.y-p.y)-(q.y-p.y)*(FORK.x-p.x)<0 else -1),1),True,False))
+        else: o.append((s_,ph,lamp(line,s_),False,armed(line,s_)))
     return o
 paths=[(lane(fr0),past(rl,stops(rl,0)),'ride'),(lane(br0),past(bl,stops(bl,0)),'ride')]
 for c in xpaths: l_=LineString([p for *_,g in c for p in g.coords]);paths.append((lane(c),past(l_,stops(l_,0)),'ride'))
@@ -1057,7 +1130,9 @@ for c in [Point(*loc(lo,la)) for lo,la in BUSY]:
 for sp in small:
     for q_ in(sp,sp[::-1]): paths.append(([p[:4] for p in q_],[],'small'))
 tf=lambda b:str(bool(b)).lower()
-def path_src(p,st_,c): return '{ cross = '+tf(c==True)+', small = '+tf(c=='small')+', ride = '+tf(c=='ride')+', stops = { '+' '.join(f'{{ s = {a_*SPM:.1f}, phase = {ph}'+(f', at = {at_}' if at_ is not None else '')+(', free = true' if fr_e else '')+' },' for a_,ph,at_,fr_e in st_)+' }, points = {\n'+''.join(f'\t{{ x = {x:.1f}, y = {y:.2f}, z = {z:.1f}, hw = {h}, two = {tf(t)} }},\n' for x,z,y,h,t in p)+'} }'
+def path_src(p,st_,c): return '{ cross = '+tf(c==True)+', small = '+tf(c=='small')+', ride = '+tf(c=='ride')+', stops = { '+' '.join(f'{{ s = {a_*SPM:.1f}, phase = {ph}'+(f', at = {at_}' if at_ is not None else '')+(', free = true' if fr_e else '')+(', arm = true' if ar_ else '')+' },' for a_,ph,at_,fr_e,ar_ in st_)+' }, points = {\n'+''.join(f'\t{{ x = {x:.1f}, y = {y:.2f}, z = {z:.1f}, hw = {h}, two = {tf(t)} }},\n' for x,z,y,h,t in p)+'} }'
+stray=[(n_,round(p.x+cx),round(p.y+cy)) for n_,L_ in(('sidewalk',walks),('kerb',kerbs)) for g in L_ for h in [g.intersection(lane_)] if h.length>1.5 for p in [h.centroid]]
+print('lying in a lane:',len(stray),stray[:40]);print('roundabouts',[tuple(round(v+o) for v,o in zip(q,(cx,cy,0))) for q in rings])
 print('paths',[(round(LineString([q[:2] for q in p]).length/SPM),len(p),[(round(t[0]),*t[2:]) for t in st_],c or '') for p,st_,c in paths],'junctions',len(junc),'walks',len(walks))
 # heights: extra points go in wherever the slope changes, so a straight line between points stays on the road
 def rise(ps,hf,xz=2):

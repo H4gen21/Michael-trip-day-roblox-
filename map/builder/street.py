@@ -7,10 +7,14 @@ import numpy as np,shapely
 from shapely.geometry import LineString,Point
 from shapely.strtree import STRtree
 SPM=1/.28;CELL=250
-# per stretch: up to which km, tree at the side and its spacing in metres, tree on the median, lamp posts, power poles, striped kerb, stalls, share of shops, upright banners, size of the trees
-S_=lambda to,tree=None,every=0,mid=None,mevery=0,lamp=0,pole=0,kerb=False,stall=0,shop=.45,flag=0,big=1:dict(big=big,flag=flag,to=to,tree=tree,every=every,mid=mid,mevery=mevery,lamp=lamp,pole=pole,kerb=kerb,stall=stall,shop=shop)
+# per stretch: up to which km, tree at the side and its spacing in metres, tree on the median, lamp posts, power poles, striped kerb, stalls, share of shops, upright banners, size of the trees, size of those on the median, a second row further back (tree, spacing, size), other side of the road (tree, spacing, size) if it differs
+S_=lambda to,tree=None,every=0,mid=None,mevery=0,lamp=0,pole=0,kerb=False,stall=0,shop=.45,flag=0,big=1,mbig=1,back=None,other=None:dict(big=big,mbig=mbig,back=back,other=other,flag=flag,to=to,tree=tree,every=every,mid=mid,mevery=mevery,lamp=lamp,pole=pole,kerb=kerb,stall=stall,shop=shop)
 LOOK={'main':[S_(.4,'T',12,None,0,30,shop=.1,big=.7),S_(1.03,'T',12,'T',12,40),S_(1.12,'P',12,'P',12,36,flag=22),S_(1.72,'T',22,'T',14,40,flag=30),S_(2.1,None,0,None,0,30),S_(2.9,'T',14,'P',10,40,shop=.8,big=1.2),S_(3.55,'C',7,'T',22,40),
-  S_(4.2,'P',12,'T',26,40,shop=.3),S_(5.97,'T',34,'T',30,40,40,True,90,.75),S_(6.4,'T',11,'P',11,36,big=1.25),S_(7.6,'T',11,'T',12,36,big=1.2),S_(8.71,'T',12,'T',14,36,shop=.8,big=1.15),
+  S_(4.2,'P',12,'T',26,40,shop=.3),S_(5.7,'T',34,'T',30,40,40,True,90,.75),
+  # Alam Sutera, from the tree notes: mostly wide rain trees in single rows
+  S_(5.97,'T',75,'T',20,40,40,True,90,.75,big=.8,mbig=.65,other=(None,0,1)),S_(6.03,None,0,None,0,36),S_(6.3,'T',12,'P',10,36,big=1.55,back=('T',10,.95),other=('T',12,1.45)),S_(6.4,'T',14,'T',14,36,big=1.4,mbig=.7,other=('T',13,1.5)),
+  S_(6.8,'C',6.5,'T',12,36,big=.9,mbig=1.3,other=('C',7,.9)),S_(7.1,'T',13,'T',12,36,big=1.5,mbig=1.35,back=('T',14,1.2),other=('T',7,.85)),S_(7.2,'T',16,'T',16,36,big=1.1),S_(7.35,'T',8,'T',12,36,big=1,mbig=1.35,other=('T',12,1.5)),
+  S_(7.6,'T',45,'T',12,36,big=.6,mbig=1.35,other=('T',40,.8)),S_(8.0,'T',16,'T',12,36,big=1.35,mbig=1.35),S_(8.6,'T',30,'T',16,36,shop=.8,big=1.3,mbig=1.3),S_(8.75,'T',14,'T',14,36,big=1.65,mbig=1.6),S_(8.9,'T',10,None,0,30,big=1.55,other=('T',10,1.55)),
   S_(9.43,'T',60,None,0,0,30,stall=45,shop=.8),S_(10.4,'T',18,'T',14,38),S_(11.6,'T',14,'T',12,40,shop=.8),S_(12.8,'T',16,'T',12,40,shop=.95),S_(13.0,'T',9,'T',14,40,shop=0),S_(13.8,'T',16,'T',12,40,shop=.9),S_(14.4,'T',18,'T',12,40,shop=.5,big=1.15),S_(14.93,'C',6,None,0,34,shop=.4),
   S_(16.25,'T',80,None,0,0,26,stall=45,shop=.9),S_(17.35,'T',55,None,0,0,28,True,35,.95),S_(18.4,'T',50,None,0,0,28,False,60,.9),S_(18.8,'T',50,None,0,0,26,stall=45,shop=.85),S_(21.1,'T',50,None,0,0,30,True,55,.85),S_(22.05,'T',12,'T',11,36,shop=.8,big=1.15),
   S_(22.48,'T',22,None,0,0,34,shop=.7),S_(23.75,'T',34,None,0,34,32,True,80,.85),S_(25.7,'T',22,None,0,0,34,True,80,.8),S_(27.2,'T',34,None,0,0,28,True,60,.85),S_(27.55,'T',18,None,0,0,34,True,25,.8),S_(99,'T',14,None,0,30,shop=.3)],
@@ -68,15 +72,17 @@ def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid
     mids=STRtree(list(getattr(divider,'geoms',[divider]))) if not divider.is_empty else None
     # at the side of the road, outside the sidewalk
     fr_=[t for t in fr if t[2].length>2];br_=[t for t in br if t[2].length>2];carry={}
-    for group in(fr_,br_):
+    for back_,group in enumerate((fr_,br_)):
         last={};pole=None
         for w,two,g in group:
             n=int(g.length)
             for i in range(n):
                 p=g.interpolate(i);q=g.interpolate(min(i+1,g.length));L=p.distance(q) or 1;ux,uy=(q.x-p.x)/L,(q.y-p.y)/L
-                if i%10==0 or i==0: st=look(p)
+                if i%10==0 or i==0:
+                    st=look(p)
+                    if st and st['other'] and back_: st={**st,'tree':st['other'][0],'every':st['other'][1],'big':st['other'][2],'back':None}
                 if not st: continue
-                for k in('every','lamp','pole','stall','flag'): last[k]=last.get(k,0)+1
+                for k in('every','lamp','pole','stall','flag','back'): last[k]=last.get(k,0)+1
                 for sd in((1,-1) if two else (1,)):
                     at=lambda o:(p.x-uy*sd*(w/2+o),p.y+ux*sd*(w/2+o));face=turn(uy*sd,-ux*sd)
                     if st['every'] and last['every']>=st['every']*rnd.uniform(.8,1.2):
@@ -88,6 +94,9 @@ def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid
                                 x,y=at(9)
                                 if rnd.random()<.6 and free(x,y,2) and not hidden(x,y,'T') and not open_.intersects(Point(x,y).buffer(5)) and not clash(x,y,8): stand(x,y);S.put(True,'T',x,y,H(x,y),rnd.uniform(.9,1.2),rnd.randint(1,99))
                         elif last['every']>st['every']*1.6 and sd==(-1 if two else 1): last['every']=0
+                    if st['back'] and sd==1 and last['back']>=st['back'][1]*rnd.uniform(.85,1.2):
+                        x,y=at(rnd.uniform(11,14));last['back']=0
+                        if free(x,y,2) and not hidden(x,y,'T') and not open_.intersects(Point(x,y).buffer(5)) and not clash(x,y,7): stand(x,y);S.put(True,st['back'][0],x,y,H(x,y),rnd.uniform(.85,1.15)*st['back'][2],rnd.randint(1,99))
                     if st['lamp'] and last['lamp']>=st['lamp'] and sd==1:
                         x,y=at(2.5)
                         if mids is not None and len(mids.query(Point(x-uy*-14,y+ux*-14).buffer(12),predicate='intersects')): last['lamp']=0
@@ -113,11 +122,12 @@ def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid
         n=int(m.length);f_=0;row=1
         for i in range(2,n-1):
             p=m.interpolate(i);t+=1;l_+=1;f_+=1
+            if i%20==2: st=look(p) or st
             if avoid.intersects(p) or keepout.intersects(p) or open_.intersects(p.buffer(4)): continue
             q=m.interpolate(i+1)
             if st['mid'] and t>=st['mevery']*(.6 if isle(p)>7 else 1) and n>12 and not clash(p.x,p.y,4) and not hidden(p.x,p.y,'T'):
                 t=0;row=-row;o_=row*isle(p)*.27 if isle(p)>7 else 0;p=Point(p.x-(q.y-p.y)*o_,p.y+(q.x-p.x)*o_)
-                stand(p.x,p.y);S.put(True,st['mid'],p.x,p.y,H(p.x,p.y),rnd.uniform(.75,1.05),rnd.randint(1,99))
+                stand(p.x,p.y);S.put(True,st['mid'],p.x,p.y,H(p.x,p.y),rnd.uniform(.75,1.05)*st['mbig'],rnd.randint(1,99))
             elif st['flag'] and f_>=st['flag'] and not clash(p.x,p.y,2): f_=0;S.put(False,'F',p.x,p.y,H(p.x,p.y),turn(p.x-q.x,p.y-q.y),rnd.randint(1,3))
             elif st['lamp'] and l_>=st['lamp'] and not clash(p.x,p.y,2): l_=0;S.put(True,'L',p.x,p.y,H(p.x,p.y),turn(-(q.y-p.y),q.x-p.x),2)
         if st['mid'] and n>8:  # a low hedge along the middle
@@ -139,14 +149,13 @@ def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid
                 a,b=q.interpolate(i),q.interpolate(i+4)
                 if a.distance(b)>3.8: S.put(False,'K',(a.x+b.x)/2,(a.y+b.y)/2,(H(a.x,a.y)+H(b.x,b.y))/2,turn(b.x-a.x,b.y-a.y),4,H(b.x,b.y)-H(a.x,a.y))
     # buildings: which side faces the street, what kind of building, and which real businesses are in it
-    names={};loose=[]
+    names={}  # a business without a building in the map data gets no sign
     for nm,x,y,kind,cat in json.load(open(os.path.join(here,'data/places.json'),encoding='utf-8')):
         if nm in MISPLACED: continue
         p=Point(x-S.origin[0],y-S.origin[1])
         if kind=='fuel' or not any(l.distance(p)<70 for _,l in lines): continue
         i=bt.nearest(p)
         if len(nm)<40 and bp[i].distance(p)<9: names.setdefault(int(i),[]).append((nm,kind))
-        elif len(nm)<32 and kind!='public' and free(p.x,p.y,1) and not clash(p.x,p.y,6): loose.append((nm,kind,p))
     for i,(x,y,l1,l2,an,h,nm) in enumerate(placed):
         j=lt.nearest(Point(x,y));g=allr[j][1];q=g.interpolate(g.project(Point(x,y)));vx,vy=q.x-x,q.y-y
         best=max(range(4),key=lambda k:math.cos(an+k*math.pi/2)*vx+math.sin(an+k*math.pi/2)*vy);t=an+best*math.pi/2;fx,fy=math.cos(t),math.sin(t)
@@ -164,8 +173,4 @@ def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid
             ww=min(w/len(mine)-.3,8);o=(c+.5)/len(mine)*w-w/2;b,tc=colours(n_,k_,rnd);sx,sy=x+fx*(d/2+.22)-fy*o,y+fy*(d/2+.22)+fx*o
             if ww>1.2: S.put(False,'S',sx,sy,H(x,y)+top+.5,turn(fx,fy),ww,1.05,rgb(b),rgb(tc),text=n_)
         if nm and (h>=13 or big) and (x,y) not in dressed: S.put(True,'S',x+fx*(d/2+.3),y+fy*(d/2+.3),H(x,y)+max(h-2.4,4.5),turn(fx,fy),min(w*.8,26),min(3.2,max(1.6,h/10)),'none','ffffff',text=nm)
-    for nm,kind,p in loose:  # businesses without a building in the map data get a sign on a post
-        j=lt.nearest(p);g=allr[j][1];q=g.interpolate(g.project(p));L=q.distance(p)
-        if L>28 or L<1 or keepout.contains(p) or clash(p.x,p.y,6): continue
-        stand(p.x,p.y);b,tc=colours(nm,kind,rnd);S.put(False,'N',p.x,p.y,H(p.x,p.y),turn((q.x-p.x)/L,(q.y-p.y)/L),rgb(b),rgb(tc),text=nm)
     return S
