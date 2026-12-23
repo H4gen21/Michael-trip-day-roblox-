@@ -8,15 +8,15 @@ import os,sys,wave
 import numpy as np
 RATE=44100
 # pitch in Hz of one or two membranes, brightness of the tone disc in Hz, how sharp it is, and how much it rattles.
-# From sources: factory horns of small Indonesian cars are a single low tone disc, a high and low pair is usual on
-# bigger cars. Toyota's own pair is 400 and 500 Hz, Denso's 350 and 420 Hz. The exact pitch per model is a guess, chosen
-# so that each can be told apart.
+# The tones of the cars were measured from a video of 62 Indonesian cars, give or take 5 Hz (Ayla and the second tone of
+# the Carry are less sure). Their overtones around 2400 to 3700 Hz are about as strong as the tone itself. The disc and
+# the rest per model, and everything about the motorbikes, the angkot and the bus, are a guess.
 # body: how much of the deep part there is. Motorbikes have hardly any and sound thin, cars are full.
 HORNS={
  'Scoopy2017':((490,),3600,1.1,.04,.18),'Vario125':((430,),2900,1.1,.05,.22),'Vario150':((460,),2500,1.2,.03,.25),'NMAX':((390,),2100,1.1,.03,.35),
- 'Calya':((400,),2300,.6,.03,1),'Ayla':((425,),2700,.8,.04,.8),'Brio':((455,),2000,.6,.02,1),
- 'Xenia':((400,500),2400,.6,.02,1),'Xpander':((350,420),2000,.5,.02,1.1),'Pajero':((320,400),1700,.45,.02,1.3),
- 'Carry':((485,),2800,.9,.1,.6),'Angkot':((365,),2900,1.1,.16,.6),'Bus':((310,372),1300,.35,.01,1.2)}
+ 'Calya':((348,),2900,1,.03,1),'Ayla':((346,498),3300,1,.04,.8),'Brio':((376,),2500,.9,.02,1),
+ 'Xenia':((353,420),3000,.9,.02,1),'Xpander':((362,419),2600,.9,.02,1.1),'Pajero':((366,419),2400,.9,.02,1.4),
+ 'Carry':((399,411),3400,1.1,.06,.7),'Angkot':((365,),2900,1.1,.16,.6),'Bus':((310,372),1300,.35,.01,1.2)}
 START,STEADY,END=.12,4.2,.09
 PLAYER,LONG=('Scoopy2017','Vario125'),15.2 # your own horn: long enough that holding it hardly ever gets to the repeat
 def tone(name,t,seed):
