@@ -68,7 +68,7 @@ if 'fit' in what:
         say(len(bad)<3,l.id,'spots where the ground pokes through the road:',len(bad),bad[:6])
         for st in l.stops.values():
             cf=pose(l,st.s);y=xyz(cf.Position)[1];miss=[]
-            for x,z in(((1.75,-4.2),(1.75,.4)) if st.right else ((-1.95,-4.2),)):
+            for x,z in(((1.75,4.62),(1.75,.4)) if st.right else ((-1.95,-4.2),)):
                 q=xyz(put(cf,x,0,z).Position);top=[levels(j,q[0],q[2])[1]-y for j in tree.query(Point(q[0],q[2]),predicate='intersects')];want=F*M if st.right else .07*M;top=[h for h in top if h<want+1.5*M];h=max(top,default=-99)
                 if abs(h-want)>.2*M: miss.append((z,round(h/M,2)))
                 gate=[P[j][0] for j in tree.query(Point(q[0],q[2]).buffer(.35*M),predicate='intersects') if HI[j]>y+want+.3*M and LO[j]<y+want+1.8*M]

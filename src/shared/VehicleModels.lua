@@ -239,8 +239,8 @@ local function car(d, paints)
 	local front, rear = -d.L / 2, d.L / 2
 	local axle = d.axle or 0 -- the wheels sit a little forward or back of the middle
 	add("Body", "Block", d.W, d.belt - d.low - 0.14, d.L - 0.08, nil, 0, (d.belt - 0.14 + d.low) / 2, 0, 0, 0, 0, "paint core")
-	add("Shoulder", "Block", d.W - 0.03, 0.14, d.L - d.nose - 0.1, nil, 0, d.belt - 0.07, d.nose / 2 - 0.01, 0, 0, 0, "paint")
-	add("Bonnet", "Wedge", d.W - 0.06, 0.14, d.nose, nil, 0, d.belt - 0.07, front + 0.05 + d.nose / 2, 0, 0, 0, "paint")
+	add("Shoulder", "Block", d.W - 0.03, 0.14, d.L - d.nose - 0.1, nil, 0, d.belt - 0.07, d.nose / 2 - 0.01, 0, 0, 0, "paint core")
+	add("Bonnet", "Wedge", d.W - 0.06, 0.14, d.nose, nil, 0, d.belt - 0.07, front + 0.05 + d.nose / 2, 0, 0, 0, "paint core")
 	local top = d.H - 0.07
 	local a, b = front + d.nose + d.screen - 0.05, rear - 0.08 - d.back
 	add("Windows", "Block", d.W - 0.14, top - d.belt, b - a, GLASS, 0, (top + d.belt) / 2, (a + b) / 2, 0, 0, 0, "core")
@@ -347,7 +347,7 @@ local function carry(load)
 	local f, r = -L / 2, L / 2
 	add("Cab", "Block", W, 0.68, 1.5, nil, 0, 0.67, f + 0.8, 0, 0, 0, "paint core")
 	add("Bonnet", "Wedge", W - 0.04, 0.16, 0.42, nil, 0, 1.08, f + 0.27, 0, 0, 0, "paint")
-	add("Shoulder", "Block", W - 0.02, 0.16, 1.07, nil, 0, 1.08, f + 1.015, 0, 0, 0, "paint")
+	add("Shoulder", "Block", W - 0.02, 0.16, 1.07, nil, 0, 1.08, f + 1.015, 0, 0, 0, "paint core")
 	add("Windscreen", "Wedge", W - 0.14, 0.64, 0.5, GLASS, 0, 1.47, f + 0.66, 0, 0, 0, "core")
 	add("Windows", "Block", W - 0.12, 0.64, 0.56, GLASS, 0, 1.47, f + 1.18, 0, 0, 0, "core")
 	add("Cab back", "Block", W - 0.08, 0.72, 0.1, nil, 0, 1.47, f + 1.5, 0, 0, 0, "paint")
