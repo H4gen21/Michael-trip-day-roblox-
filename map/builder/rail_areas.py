@@ -115,7 +115,7 @@ def canopy(b,q,H,base,name,h=4.5,col=(150,158,164),deck=False):
     # a roof on posts, or a street-high walkway under it
     for z in boxes(b,q):
         c,u,L,W=dims(z);top=base+h+(3.4 if deck else 0);slab(b,name or 'Canopy',z,top,top+.3,col=col,mat=METAL)
-        if deck: slab(b,'Skybridge deck',z,base+h-.7,base+h,col=(196,194,188),solid=True);slab(b,'Skybridge side',z,base+h+.1,base+h+1.1,grow=.05,col=(232,186,70),mat=METAL)
+        if deck: slab(b,'Skybridge deck',z,base+h-.7,base+h,col=(196,194,188),solid=True);slab(b,'Skybridge side',z,base+h+.1,base+h+1.1,grow=.05,col=(132,178,204),mat=METAL)
         if L<W: L,W=W,L;u=(-u[1],u[0])
         n=max(2,round(L/14)+1)
         for i in range(n):
@@ -147,7 +147,7 @@ def office(name_,**k):
     return f
 T=lambda **k:lambda b,q,H,base,name:tower(b,q,H,base,name,**k)
 L_=lambda **k:lambda b,q,H,base,name:low(b,q,H,base,name,**k)
-SG=dict(wall=(236,232,222),accent=(200,120,70))  # Serpong Garden and Cisauk Point
+SG=dict(wall=(238,238,234),accent=(222,222,216))  # Serpong Garden and Cisauk Point
 def board(f,text,h,high,back,col=(255,255,255)):
     def g(b,q,H,base,name): r=f(b,q,H,base,name);Z=boxes(b,q);words(b,Z[0],text,base+(H+h if h<=0 else h),high,back,col) if r and Z else None;return r
     return g
@@ -175,7 +175,7 @@ def landmark(b,B,q,H,base,name,at):
     if c=='temple' or n.startswith(('Klenteng','Vihara')): return temple(b,q,H,base,n)
     if c=='church' or n.startswith('Gereja'): return church(b,q,H,base,n)
     if at=='Palmerah' and B['num_floors']==30 and not name: return hotel(b,q,H,base,'Hotel tower')
-    if n=='Tanah Abang Skybridge': return canopy(b,q,H,base,n,5.6,(214,120,60),deck=True)
+    if n=='Tanah Abang Skybridge': return canopy(b,q,H,base,n,5.6,(132,178,204),deck=True)
     if c=='roof': return canopy(b,q,H,base,n)
     if n.startswith(('SD','SMP','SMA','TK ')): return low(b,q,max(H,7),base,n,wall=(238,232,214),roof=(160,74,54),hip=True)
     if H>40: return tower(b,q,H,base,n or 'Tower',wall=(226,222,212))
@@ -253,7 +253,7 @@ def along(l,step,start=0):
     while d<l.length: a,z=l.interpolate(max(0,d-1)),l.interpolate(min(l.length,d+1));L=a.distance(z) or 1;q=l.interpolate(d);yield d,q.x,q.y,((z.x-a.x)/L,(z.y-a.y)/L);d+=step
 
 # ---- each station's surroundings
-VANS={'Palmerah':[(126,196,214)],'Sudimara':[(236,236,232),(70,190,60)],'Kebayoran':[(60,130,190),(200,50,46)],'Tanah Abang':[(126,196,214)],'Cisauk':[(236,236,232),(60,110,190)],'Rawa Buntu':[(60,110,190)],'Serpong':[(236,236,232),(60,130,190)]}
+VANS={'Palmerah':[(126,196,214)],'Sudimara':[(236,236,232)],'Kebayoran':[(60,130,190),(200,50,46)],'Tanah Abang':[(126,196,214)],'Cisauk':[(236,236,232),(60,110,190)],'Rawa Buntu':[(60,110,190)],'Serpong':[(236,236,232),(60,130,190)]}
 SHOPS={  # small businesses at their places on the map
  'Palmerah':[('Martabak Raja',-104,103),('Proking Motor',-98,130),('Sumber Jaya Motor',-118,148),('CFC',-144,125),('Abadi Bird',-102,70),('Diton Pitstop',-99,74),('Bubur Ayam Special 77',-77,68),('Pacak Pondok Pasaman',-107,54),('Optik Karina',-98,46),('Panorama Futsal',-108,-129),('JNE',-124,170)],
  'Cisauk':[('Buka Botol BSD',-140,36),('Puskesmas Cisauk',16,92),('RumahBeton',61,208),('Citra Garden Serpong',199,-30),('Sanggar Baca Alam Cisauk',-73,182)],

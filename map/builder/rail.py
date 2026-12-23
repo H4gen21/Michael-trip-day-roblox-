@@ -20,18 +20,20 @@ CAR=20;CARS=10   # length of a car with its coupling, and cars in a train
 HUB=430;DWELL=40;ACC=.8  # seconds at a stop, metres per second squared. The times come from data/timetable.csv
 CLOCK='06:30'     # time of day in the game when a server starts
 SHADE={'Flyover','Hall floor','Skybridge deck'}  # flat parts that still cast a shadow
-LOOK={  # colours and roof shapes. Layout comes from the map data. From photos or reports: Palmerah, Jatake (brown and white, three floors), Sudimara's low grey roof, the wavy roof and glass of Tanah Abang's new building. The other colours are guesses.
- 'Jatake':dict(wall=(242,240,234),roof=(112,84,64),accent=(134,92,62),canopy='wing',top='wing',floors=3),
- 'Cicayur':dict(wall=(238,234,220),roof=(150,78,58),accent=(230,120,40),canopy='gable',top='gable',floors=1),
- 'Cisauk':dict(wall=(240,241,242),roof=(222,226,230),accent=(228,96,38),canopy='arch',top='arch',floors=2),
- 'Serpong':dict(wall=(234,232,226),roof=(108,116,124),accent=(40,92,160),canopy='flat',top='flat',floors=2),
- 'Rawa Buntu':dict(wall=(236,230,214),roof=(140,74,58),accent=(230,120,40),canopy='flat',top='gable',floors=1),
- 'Sudimara':dict(wall=(232,232,228),roof=(92,104,116),accent=(230,120,40),canopy='flat',top='flat',floors=1),
- 'Jurangmangu':dict(wall=(234,228,214),roof=(132,72,58),accent=(40,92,160),canopy='gable',top='gable',floors=1),
- 'Pondok Ranji':dict(wall=(236,236,232),roof=(100,108,116),accent=(230,120,40),canopy='flat',top='flat',floors=1),
- 'Kebayoran':dict(wall=(226,230,234),roof=(120,130,140),accent=(40,92,160),canopy='arch',top='arch',floors=2),
- 'Palmerah':dict(wall=(236,238,238),roof=(196,202,206),accent=(44,96,180),canopy='arch',top='arch',floors=2,rise=5.2,eaves=2.2),
- 'Tanah Abang':dict(wall=(230,222,204),roof=(134,70,54),accent=(40,120,80),canopy='gable',top='joglo',floors=2)}
+LOOK={  # Colours and roof shapes. Layout comes from the map data. Noted in words from photos of the real stations, nothing copied or traced.
+ # Serpong (old photos only), Rawa Buntu and Pondok Ranji could not be confirmed, so those stay plain.
+ # wall1: wall on the left of the line. band: strip under the roof. post, bench, trim: details that differ from the accent. upper: height of the storey over the hall. board: words on the front
+ 'Jatake':dict(wall=(160,70,56),band=(216,218,218),roof=(188,192,194),accent=(150,62,50),post=(168,172,176),canopy='flat',top='flat',floors=3),
+ 'Cicayur':dict(wall=(240,238,230),roof=(204,98,50),shelter=(150,154,156),accent=(204,98,50),post=(150,154,158),canopy='flat',top='hip',floors=1,board='Cicayur'),
+ 'Cisauk':dict(wall=(150,170,186),band=(56,64,74),roof=(92,96,100),accent=(58,76,98),canopy='flat',top='flat',floors=2,upper=3.4,board='Cisauk'),
+ 'Serpong':dict(wall=(222,224,222),roof=(134,128,120),accent=(50,124,130),post=(136,150,142),canopy='flat',top='flat',floors=2),
+ 'Rawa Buntu':dict(wall=(228,228,224),roof=(130,134,138),accent=(110,118,126),canopy='flat',top='flat',floors=1),
+ 'Sudimara':dict(wall=(206,206,202),roof=(74,80,86),shelter=(140,144,148),accent=(110,116,122),edge=(204,112,52),canopy='flat',top='flat',floors=1),
+ 'Jurangmangu':dict(wall=(230,228,222),roof=(128,132,134),accent=(196,54,44),post=(150,154,158),canopy='flat',top='gable',floors=1),
+ 'Pondok Ranji':dict(wall=(232,232,228),roof=(120,126,130),accent=(110,118,126),canopy='flat',top='flat',floors=1),
+ 'Kebayoran':dict(wall=(222,208,182),roof=(204,208,210),accent=(120,128,134),post=(184,188,192),canopy='flat',top='flat',floors=2,upper=4.2),
+ 'Palmerah':dict(wall=(232,235,236),wall1=(238,230,208),roof=(196,202,206),accent=(44,96,180),canopy='arch',top='lean',floors=2,rise=5.2,eaves=2.2),
+ 'Tanah Abang':dict(wall=(222,224,224),roof=(198,202,204),accent=(56,62,68),post=(150,156,160),canopy='flat',top='gable',floors=2,eaves=3.2,rise=5)}
 WAY={'motorway':11,'trunk':11,'primary':9,'secondary':8,'tertiary':6.5,'unclassified':5,'residential':4.5,'living_street':3,'service':3.5}
 angle=lambda a,b:(b-a+math.pi)%(2*math.pi)-math.pi
 parts_of=lambda g,t='LineString':[q for q in getattr(g,'geoms',[g]) if q.geom_type==t and not q.is_empty]
@@ -409,12 +411,21 @@ class Builder:
         n=max(3,round(abs(rise)/1.5));u=((q[0]-p[0])/L,(q[1]-p[1])/L)
         for i in range(n): w_=(i+.5)/n;s.part(f,'Step edge',p[0]+(q[0]-p[0])*w_,p[1]+(q[1]-p[1])*w_,p[2]+rise*w_+.02,(.12,.06,w-.1),u,col=(230,190,40) if moving else (120,118,112))
         for e in(-1,1): s.beam(f,'Handrail',(p[0]-u[1]*e*w/2,p[1]+u[0]*e*w/2,p[2]+.5),(q[0]-u[1]*e*w/2,q[1]+u[0]*e*w/2,q[2]+.5),.08,1,col=(40,42,46) if moving else (170,176,182),mat=METAL,solid=True)
+    def triangle(s,f,name,A,B,C,thick,col,mat=METAL):
+        # a sloping triangle out of two wedges; the corners are (x, y, height)
+        for c,m,z in hills.wedges(*[((x-s.cx)*SPM,h*SPM,-(y-s.cy)*SPM) for x,y,h in(A,B,C)],thick*SPM):
+            R=''.join(f'<R{i}{j}>{m[i][j]:.5g}</R{i}{j}>' for i in range(3) for j in range(3))
+            s.f.setdefault(f,[]).append(s.item('WedgePart',f'<string name="Name">{name}</string><CoordinateFrame name="CFrame"><X>{c[0]:.2f}</X><Y>{c[1]:.3f}</Y><Z>{c[2]:.2f}</Z>{R}</CoordinateFrame><Vector3 name="size"><X>{z[0]:.2f}</X><Y>{z[1]+.1:.2f}</Y><Z>{z[2]+.1:.2f}</Z></Vector3><Color3uint8 name="Color3uint8">{0xFF000000+col[0]*65536+col[1]*256+col[2]}</Color3uint8><token name="Material">{mat}</token><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanTouch">false</bool><bool name="CanQuery">false</bool><bool name="CastShadow">false</bool><token name="TopSurface">0</token><token name="BottomSurface">0</token>'))
     def roof(s,f,kind,s0,s1,t0,t1,h,col,rise=None):
         w=t1-t0;m=(t0+t1)/2;r=rise or min(2.2,w*.16);P=lambda d,t,z:(*s.E.on(d,t),s.hb+z);n=max(1,round((s1-s0)/60))
+        if kind=='hip':  # tiles that slope down on all four sides
+            r=rise or 2.6;k=min((s1-s0)/2-.5,w/2);a,b,c,e=P(s0,t0,h),P(s1,t0,h),P(s1,t1,h),P(s0,t1,h);p,q=P(s0+k,m,h+r),P(s1-k,m,h+r)
+            for T in((a,b,q),(a,q,p),(c,e,p),(c,p,q),(b,c,q),(e,a,p)): s.triangle(f,'Tiled roof',*T,.25,col,BRICK)
+            s.box(f,'Roof edge',s0,s1,t0,t1,h-.2,h-.02,col=(238,236,228),mat=METAL);return
         for i in range(n):
             a,b=s0+(s1-s0)*i/n,s0+(s1-s0)*(i+1)/n
             if kind=='flat': s.box(f,'Roof',a,b,t0,t1,h,h+.3,col=col,mat=METAL,solid=False);continue
-            pts={'gable':[(0,0),(.5,1),(1,0)],'wing':[(0,1),(.4,.15),(1,.7)],'arch':[(0,0),(.17,.6),(.38,.95),(.62,.95),(.83,.6),(1,0)],'joglo':[(0,0),(.32,.45),(.5,1.5),(.68,.45),(1,0)]}[kind]
+            pts={'gable':[(0,0),(.5,1),(1,0)],'wing':[(0,1),(.4,.15),(1,.7)],'arch':[(0,0),(.17,.6),(.38,.95),(.62,.95),(.83,.6),(1,0)],'lean':[(0,0),(.12,.62),(.3,1),(1,0)]}[kind]
             for (u0,z0),(u1,z1) in zip(pts,pts[1:]):
                 # each slope is one slab that spans the length; its own length runs across the tracks
                 g=(a+b)/2;p,q=P(g,t0+w*u0,h+r*z0),P(g,t0+w*u1,h+r*z1);s.beam(f,'Roof',p,q,b-a,.2,col=col,mat=METAL,extend=.1)
@@ -455,13 +466,13 @@ class Builder:
             B=lambda nm,ta,tb,w_,h0,h1,**k:s.beam(f,nm,(*E(a,ta),z+(h0+h1)/2),(*E(b,tb),z+(h0+h1)/2),w_,h1-h0,**k)
             B('Platform',mid(p),mid(q),w,0,PLAT,col=(186,182,174),mat=CONCRETE,solid=True,extend=.05)
             for on,sg,k in((f0,1,1),(f1,-1,2)):
-                if on: B('Platform edge',p[k]+sg*.15,q[k]+sg*.15,.3,PLAT,PLAT+.02,col=(240,240,236));B('Yellow line',p[k]+sg*.95,q[k]+sg*.95,.4,PLAT,PLAT+.025,col=(244,196,40))
+                if on: B('Platform edge',p[k]+sg*.15,q[k]+sg*.15,.3,PLAT,PLAT+.02,col=look.get('edge',(240,240,236)));B('Yellow line',p[k]+sg*.95,q[k]+sg*.95,.4,PLAT,PLAT+.025,col=(244,196,40))
                 else:  # the back of the platform is fenced, open where a hall or its steps join
                     t=(p[k]+q[k])/2+sg*.08;s.wall(f,'Platform fence','s',t,a,b,PLAT,PLAT+1.15,holes.get(k,()),.1,col=(208,212,216),mat=METAL,solid=True)
             tm=(mid(p)+mid(q))/2;m=(a+b)/2;isl=f0 and f1;back=tm if isl else (tm-w/2+.7 if f1 else tm+w/2-.7)
             if 0<i<n-2:
-                s.roof(f,look['canopy'],a,b,tm-w/2+(.2 if f0 else -.3),tm+w/2-(.2 if f1 else -.3),PLAT+3.35,look['roof'],rise=.55)
-                if not gapd(a): s.part(f,'Canopy column',*E(a,back),z+PLAT+1.75,(.28,3.5,.28),s.E.at(a)[2],col=look['accent'],mat=METAL,solid=True)
+                s.roof(f,look['canopy'],a,b,tm-w/2+(.2 if f0 else -.3),tm+w/2-(.2 if f1 else -.3),PLAT+3.35,look.get('shelter',look['roof']),rise=.55)
+                if not gapd(a): s.part(f,'Canopy column',*E(a,back),z+PLAT+1.75,(.28,3.5,.28),s.E.at(a)[2],col=look.get('post',look['accent']),mat=METAL,solid=True)
             if not gapd(m):
                 if i%2==0: s.box(f,'Bench',m-2,m+2,back-.25,back+.25,PLAT+.38,PLAT+.5,col=look['accent'],mat=METAL,solid=True);pass
                 if i%4==1: s.sign(f,st['name'].upper(),m,back,PLAT+2.55,3.2,.6);s.box(f,'Lamp',m-5,m+5,tm-.1,tm+.1,PLAT+3.1,PLAT+3.2,col=(255,250,232),mat=NEON)
@@ -492,12 +503,13 @@ class Builder:
                 if not any(a-4<d<c+4 for a,c in G):
                     w,c=goods[i%len(goods)];i+=1;s.box(f,'Kiosk',d-2,d+2,min(t+e*.2,t+e*1.7),max(t+e*.2,t+e*1.7),DECK,DECK+2.3,col=(228,226,220),solid=True);s.box(f,'Kiosk front',d-1.8,d+1.8,min(t+e*1.7,t+e*1.76),max(t+e*1.7,t+e*1.76),DECK+.9,DECK+1.8,col=(70,84,96),mat=GLASS);s.sign(f,w,d,t+e*1.8,DECK+2.2,3.6,.55,back=c)
                 d+=11
-        H=3.7
+        H=3.7;top=DECK+H+look.get('upper',0);side=lambda ax,at:look.get('wall1',look['wall']) if ax=='s' and at==t1 else look['wall']
         for ax,at,lo,hi,G in(('t',s0,t0,t1,g0),('t',s1,t0,t1,g1),('s',t0,s0,s1,gaps_t0),('s',t1,s0,s1,gaps_t1)):
-            s.wall(f,'Hall wall',ax,at,lo,hi,DECK,DECK+1.1,G,.2,col=look['wall'],mat=CONCRETE,solid=True)
+            s.wall(f,'Hall wall',ax,at,lo,hi,DECK,DECK+1.1,G,.2,col=side(ax,at),mat=CONCRETE,solid=True)
             s.wall(f,'Hall window',ax,at,lo,hi,DECK+1.1,DECK+H-.5,G,.1,col=(150,190,210),mat=GLASS,clear=.55,solid=True)
             s.wall(f,'Hall band',ax,at,lo,hi,DECK+H-.6,DECK+H,(),.3,col=look['accent'],mat=METAL)
-        if roof: s.roof(f,look['top'],s0-look.get('ends',1),s1+look.get('ends',1),t0-look.get('eaves',1),t1+look.get('eaves',1),DECK+H,look['roof'],rise=look.get('rise'))
+        if look.get('upper'): s.box(f,'Hall upper floor',s0,s1,t0,t1,DECK+H,top,col=look['wall'],mat=PLASTIC)
+        if roof: s.roof(f,look['top'],s0-look.get('ends',1),s1+look.get('ends',1),t0-look.get('eaves',1),t1+look.get('eaves',1),top,look['roof'],rise=look.get('rise'))
         s.box(f,'Lamp',s0+1,s1-1,(t0+t1)/2-.15,(t0+t1)/2+.15,DECK+H-.25,DECK+H-.1,col=(255,250,232),mat=NEON)
         for d in(s0,s1): s.sign(f,'STASIUN '+st['name'].upper(),d+(-.25 if d==s0 else .25),(t0+t1)/2,DECK+H-.3,min(12,(t1-t0)*.7),1.1,across=True,back=look['accent'])
     def shell(s,f,look,s0,s1,t0,t1,base,floors,fh,doors):
@@ -507,7 +519,7 @@ class Builder:
                 h=base+fh*i;G=[(a,b) for sd,a,b,k in doors if sd==side and k==i]
                 s.wall(f,'Hall wall',ax,at,lo,hi,h,h+.9,G,.25,col=look['wall'],mat=CONCRETE,solid=True)
                 s.wall(f,'Hall window',ax,at,lo,hi,h+.9,h+2.8,G,.1,col=(150,190,210),mat=GLASS,clear=.5,solid=True)
-                s.wall(f,'Hall wall',ax,at,lo,hi,h+2.8,h+fh,(),.3,col=look['wall'],mat=CONCRETE,solid=True)
+                s.wall(f,'Hall wall',ax,at,lo,hi,h+2.8,h+fh,(),.3,col=look.get('band',look['wall']),mat=CONCRETE,solid=True)
         s.keep(s0,s1,t0,t1)
     def keep(s,s0,s1,t0,t1): s.halls.append(Polygon([s.E.on(a,t) for a,t in((s0,t0),(s1,t0),(s1,t1),(s0,t1))]))
     def hall(s,st,look,s0,s1,t0,t1,side,floors=1,joins=(),doors=None):
@@ -518,7 +530,7 @@ class Builder:
         s.roof(f,look['top'],s0-1.2,s1+1.2,t0-1,t1+1,PLAT+3.6*floors,look['roof'],rise=min(3.2,(t1-t0)*.2))
         for a,b in d:
             c=(a+b)/2;s.stairs(f,(c,out+sg*3.2,.05),(c,out,PLAT),b-a);s.keep(a-1,b+1,min(out,out+sg*5),max(out,out+sg*5))
-        s.sign(f,'STASIUN '+st['name'].upper(),m,out+sg*.3,PLAT+3.2,min(14,(s1-s0)*.7),1.2,back=look['accent'])
+        s.sign(f,look.get('board','STASIUN '+st['name'].upper()),m,out+sg*.3,PLAT+3.2,min(14,(s1-s0)*.7),1.2,back=look['accent'])
         s.gateline(f,(t0+t1)/2,s0+.4,s1-.4,PLAT,along=True) if t1-t0>6 else None
         if t1-t0>9:
             for k in(-1,1): s.box(f,'Ticket machine',m+k*5.5-.6,m+k*5.5+.6,out-sg*2,out-sg*1.4,PLAT,PLAT+1.8,col=look['accent'],mat=METAL,solid=True)
@@ -562,6 +574,17 @@ class Builder:
             s.halls.append(LineString([q,(q[0]+u[0]*(run+2),q[1]+u[1]*(run+2))]).buffer(w/2,cap_style='flat'))
     def width(s,r): return min(14,max(2.5,r['width'])) if r['width'] else WAY[r['kind']]*(.8 if r['one'] and WAY[r['kind']]>=8 else 1)
     def mapped(s,l): return s.avoid is not None and not s.avoid.is_empty and l.intersection(s.avoid).length>.5*l.length  # the road map draws this street itself
+    def clear(s,s0,s1,t0,t1):
+        # whether a spot on the ground is off the tracks, streets, platforms and halls
+        g=Polygon([s.E.on(a,t) for a,t in((s0,t0),(s1,t0),(s1,t1),(s0,t1))]);s.road_near(*s.E.on(s0,t0))
+        return s.allrun.distance(g)>1 and not len(s.rtree.query(g,predicate='intersects')) and not any(g.intersects(h) for h in s.halls+s.taken)
+    def fence(s,f,name,s0,s1,t,high,col,post,step=6,gaps=(),thick=.12,mat=METAL):
+        # a fence along the line, left out where a street, hall or gap is in the way
+        n=max(1,round((s1-s0)/step))
+        for i in range(n):
+            a,b=s0+(s1-s0)*i/n,s0+(s1-s0)*(i+1)/n
+            if any(a<e and b>c for c,e in gaps) or not s.clear(a,b,t-.2,t+.2): continue
+            x,y=s.E.on((a+b)/2,t);z=s.high(x,y)-s.hb;s.box(f,name,a,b,t-thick/2,t+thick/2,z-.3,z+high,col=col,mat=mat,solid=True);s.part(f,'Fence post',*s.E.on(a,t),s.hb+z+high/2,(.16,high+.4,.2),s.E.at(a)[2],col=post,mat=METAL)
     def road_near(s,x,y):
         if not hasattr(s,'rtree'): s.rl=[LineString(r['points']).buffer((r['width'] or WAY[r['kind']])/2+.5,quad_segs=2) for r in s.R['roads']];s.rtree=STRtree(s.rl)
         return len(s.rtree.query(Point(x,y),predicate='intersects'))>0
