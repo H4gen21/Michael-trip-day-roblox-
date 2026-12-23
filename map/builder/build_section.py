@@ -135,7 +135,10 @@ AREA=shapely.union_all([shapely.Polygon([((x-cx)*LS,(y-cy)*LS) for x,y in q['out
 # real widths where the map data has them, otherwise a usual width for the kind of road
 REALW=json.load(open(HERE+'/data/widths.json'));wkey=lambda c:'%.6f,%.6f,%.6f,%.6f'%(*c[0][:2],*c[-1][:2])
 SEG=load('segment',['class','names','access_restrictions']);wl=[];wv=[]
+SPELL=(('MaJalan s','Majlis'),('Reshmi','Resmi'),('Al Mubarak','Al Mubarok'),('Jalan Mubarak','Jalan Al Mubarok'),('Jl. ','Jalan '))  # mistakes and second spellings in the map data
 for s in SEG:
+    for a_,b_ in SPELL:
+        if (s['names'] or {}).get('primary'): s['names']['primary']=s['names']['primary'].replace(a_,b_)
     s['coords']=list(shapely.from_wkb(s['geometry']).coords);s['key']=wkey(s['coords']);s['width']=REALW.get(s['key'])
 # roundabouts: the map data draws them with corners; here each one becomes a true circle of one width, with a kerbed island inside
 rings=[]
@@ -479,6 +482,11 @@ for sg in SEG if med else []:
 for l in lines_+[l for _,l in cuts]:  # the ride itself, its way back and the shortcuts always get through
     x_=l.intersection(mline);holes+=[q.buffer(11) for q in getattr(x_,'geoms',[x_]) if q.geom_type=='Point']
 if med: holes+=[g.buffer(w/2+.5,cap_style='flat') for w,g,_ in sideok if id(g) not in used and g.distance(mline)<w]  # nor on a U-turn link that bends round the end of a divider
+for l in lines_ if med else []:  # room to turn round, also where the divider stops short of the turn
+    g=l.segmentize(3);c=np.array(g.coords);d=np.diff(c,axis=0);at_=np.r_[0,np.cumsum(np.hypot(*d.T))]
+    for s in np.arange(15,at_[-1]-15,3):
+        p,q,u,v=(np.array([np.interp(s+o,at_,c[:,k]) for k in(0,1)]) for o in(-15,-9,9,15));a_,b_=q-p,v-u
+        if a_@b_<-.6*np.hypot(*a_)*np.hypot(*b_): holes.append(Point(np.interp(s,at_,c[:,0]),np.interp(s,at_,c[:,1])).buffer(9))
 if WHOLE and LS==1: shut=stretch(25205,25330).buffer(12);holes=[h.difference(shut) for h in holes]  # after the last U-turn before the lights at Jalan Panjang the kerb runs on
 if med: holes+=[l.buffer(2.2) for l in lines_]  # nothing stands in a rider's lane where the two directions squeeze together
 if WHOLE and LS==1: holes.append(stretch(22080,22480).buffer(8))  # Jalan Joglo Raya has no divider here
@@ -892,7 +900,7 @@ for t in fills:
 # parks, sports fields and open land in a neighbourhood that is built whole: a thin cover that follows the land, and trees
 GREEN={'park':((98,132,72),1280),'pitch':((104,146,84),1280),'court':((84,126,112),816),'bare':((142,112,78),1360),'campus':((158,158,154),816),'field':((112,134,76),1280),'wood':((84,112,62),1280)};plant=[];used_=Point(0,0).buffer(0)
 for g_ in sorted(json.load(open(HERE+'/data/parks.json',encoding='utf-8'))['greens'] if not AREA.is_empty else [],key=lambda g:g['kind']!='pitch'):
-    p_=shapely.make_valid(shapely.Polygon([((x-cx)*LS,(y-cy)*LS) for x,y in g_['outline']]));k_='court' if g_['kind']=='pitch' and p_.area<1200 else 'bare' if g_['kind']=='pitch' and p_.distance(Point(*mv((12264,1913))))<5 else g_['kind']  # Lapangan Putra Harapan is brown earth
+    p_=shapely.make_valid(shapely.Polygon([((x-cx)*LS,(y-cy)*LS) for x,y in g_['outline']]));k_='court' if g_['kind']=='pitch' and p_.area<1200 and not g_.get('size') else 'bare' if g_['kind']=='pitch' and p_.distance(Point(*mv((12264,1913))))<5 else g_['kind']  # Lapangan Putra Harapan is brown earth
     near_=[homes[i] for i in htree.query(p_)];p_=p_.difference(shapely.union_all([used_]+[h.buffer(.5) for h in near_]+[shapely.union_all([g.buffer(w/2+.3) for w,g,_ in allr if g.distance(p_)<12])]));used_=used_.union(p_)
     u0,v0,u1,v1=p_.bounds if not p_.is_empty else (0,0,0,0)
     for i in range(int(u0//40),int(u1//40)+1):
@@ -903,6 +911,7 @@ for g_ in sorted(json.load(open(HERE+'/data/parks.json',encoding='utf-8'))['gree
                 for t in shapely.constrained_delaunay_triangles(h).geoms:
                     c=list(t.exterior.coords)[:3];h_=np.maximum(high([p[0] for p in c],[p[1] for p in c]),dirt([p[0] for p in c],[p[1] for p in c]))
                     if t.area>1: folders['Side streets']+=[part('Green',*c_,*sz,r_,*GREEN[k_],False,1,'WedgePart')+('fixed',) for c_,r_,sz in hills.wedges(*[(p[0]*SPM,float(k)*SPM+.1,-p[1]*SPM) for p,k in zip(c,h_)],.4)]
+    if g_.get('trees'): plant.append((p_.difference(p_.buffer(-3.5)),55))  # trees round the field
     if g_['kind'] not in('pitch','campus'): plant.append((p_,{'park':110,'field':420,'wood':60}[g_['kind']]))
 def profile(x0,y0,x1,y1,hf,gap=4,tol=.03):
     L=math.dist((x0,y0),(x1,y1));n=max(1,math.ceil(L/gap));t=np.linspace(0,1,n+1);h=hf(x0+(x1-x0)*t,y0+(y1-y0)*t);return [(float(t[k]),float(h[k])) for k in hills.simplify(t*L,h,tol)]
@@ -1227,6 +1236,13 @@ for s_ in SS:
 wetland=[g.buffer(w/2+6) for w,g in wet]+[TRZ.buffer(5)];overhead_=[LineString([mv(p) for p in q]) for q in X_['footbridges']]+[LineString([mv(p) for p in q['points']]).buffer(6) for q in X_['overpasses']]
 none_=Point(0,0).buffer(0);street.build(STREET,HERE,high,[('main' if WHOLE or a.section.isdigit() else a.section,rl)]+[(r['id'],r['rl']) for r in rides],[l for _,l in cuts],fr_,br_,walks,med,divider,paved,placed,allr,
  shapely.union_all(wetland),shapely.union_all([q.buffer(2) for q in overhead_]) if overhead_ else none_,covered,MARK.colour,shapely.union_all(MARK.views) if MARK.views else none_,shapely.union_all(MARK.clear) if MARK.clear else none_,islands,PAINT,AREA,[(w,True,g) for w,g,_ in sideok if AREA.contains(g) and w>=4 and g.length>12],plant)
+# the names of the small streets, for the line at the top of the screen
+for s in SEG:
+    g=LineString([loc(*p) for p in s['coords']]) if s['class'] in WIDTH else None
+    if g is None or not corr.intersects(g) or RANK.index(s['class'])>7 and not AREA.intersects(g): continue
+    c=list(g.simplify(.8).segmentize(60).coords)
+    for a_,b_ in zip(c,c[1:]):
+        if corr.intersects(LineString([a_,b_])): STREET.put(False,'Q',*a_,0,b_[0]*SPM,-b_[1]*SPM,(s['width'] or WIDTH[s['class']])/2*SPM,text=(s['names'] or {}).get('primary') or 'Small street')
 print('street',STREET.n,'map centre',(round(cx,1),round(cy,1)))
 # Studio cannot edit scripts over 200,000 characters, so the data is split over child modules
 mods={'Points':'return {\n'+''.join(f'\t{{ x = {x:.2f}, y = {y:.2f}, z = {z:.2f}, name = {q(n)} }},\n' for x,z,y,n in P3)+'}\n',

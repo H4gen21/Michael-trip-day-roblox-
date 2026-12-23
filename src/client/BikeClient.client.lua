@@ -77,6 +77,33 @@ local function onShortcut(pos, away)
 	return nil
 end
 
+-- The name of the street under the bike when it has left the route: the streets come with the street detail, cell by cell
+local streetCell, streets, streetName, namedAt = nil, {}, nil, 0
+local function sideStreet(pos)
+	local cells, size = Route.Street, Route.StreetCell
+	if not cells or os.clock() - namedAt < 0.4 then return streetName end
+	namedAt = os.clock()
+	local ci, cj = math.floor(pos.X / size), math.floor(pos.Z / size)
+	if streetCell ~= ci .. "," .. cj then
+		streetCell, streets = ci .. "," .. cj, {}
+		for i = ci - 1, ci + 1 do
+			for j = cj - 1, cj + 1 do
+				local cell = cells[i .. "," .. j]
+				for x, z, u, v, half, name in string.gmatch(cell and cell[2] or "", "Q (%S+) %S+ (%S+) (%S+) (%S+) (%S+) |([^\n]*)") do
+					table.insert(streets, { { x = tonumber(x), y = 0, z = tonumber(z) }, { x = tonumber(u), y = 0, z = tonumber(v) }, half = tonumber(half), name = name })
+				end
+			end
+		end
+	end
+	local best = 6
+	streetName = nil
+	for _, s in ipairs(streets) do
+		local _, d = closest(s, pos)
+		if d - s.half < best then best, streetName = d - s.half, s.name end
+	end
+	return streetName
+end
+
 local status = Hud.status("Bike", 1, 210)
 
 -- The card to pick a motorbike: shown at the start, and later from the menu or with B
@@ -447,7 +474,7 @@ RunService.Heartbeat:Connect(function(dt)
 	local t = finishedIn or (startedAt and os.clock() - startedAt) or 0
 	local clock = string.format("%d:%02d", math.floor(t / 60), math.floor(t % 60))
 	local line, li = onShortcut(root.Position, side)
-	local road = line and line[li].name or points[i].name
+	local road = line and line[li].name or side > 6 * Route.StudsPerMetre and sideStreet(root.Position) or points[i].name
 	local following = nextSection()
 	skip.set(following and "Skip to " .. following.name or "Skip ahead", #sections > 1)
 	if finishedIn then
