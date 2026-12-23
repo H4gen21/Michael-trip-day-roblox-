@@ -36,10 +36,10 @@ function C:PointToObjectSpace(p) local i=self:Inverse();local x,y,z=rot(i,p) ret
 CFrame={new=function(x,y,z) if type(x)=="table" then x,y,z=x.X,x.Y,x.Z end return cf(x or 0,y or 0,z or 0,1,0,0,0,1,0,0,0,1) end,
  lookAt=function(a,b) local b_=(a-b).Unit;local rx,rz=b_.Z,-b_.X;local m=math.sqrt(rx*rx+rz*rz);rx,rz=rx/m,rz/m;return cf(a.X,a.Y,a.Z,rx,b_.Y*rz,b_.X,0,b_.Z*rx-b_.X*rz,b_.Y,rz,-b_.Y*rx,b_.Z) end,
  Angles=function(x,y,z) local a,b=math.cos(x),math.sin(x);local c,d=math.cos(y),math.sin(y);return cf(0,0,0,c,0,d,b*d,a,-b*c,-a*d,b,a*c) end}
-Color3={fromRGB=function(...) return {...} end};UDim2={new=function(...) return {...} end}
+Color3={fromRGB=function(...) return {...} end};UDim2={new=function(...) return {...} end};UDim=UDim2;Vector2={new=function(x,y) return {X=x,Y=y} end}
 Enum=setmetatable({},{__index=function(_,k) return setmetatable({},{__index=function(_,j) return k.."."..j end}) end})
 function signal() local s={h={}} function s:Connect(f) s.h[#s.h+1]=f end function s:fire(...) for _,f in ipairs(s.h) do f(...) end end return s end
-local MT={};local I={};local SIG={Activated=1,PreSimulation=1,OnServerEvent=1,PlayerRemoving=1}
+local MT={};local I={};local SIG={Activated=1,InputBegan=1,PreSimulation=1,OnServerEvent=1,PlayerRemoving=1}
 I.__index=function(o,k) if MT[k] then return MT[k] end local s=rawget(o,"_s") if SIG[k] then s[k]=s[k] or signal() return s[k] end if o._p[k]~=nil then return o._p[k] end if k=="Position" and o._p.CFrame then return o._p.CFrame.Position end for _,c in ipairs(o._c) do if c._p.Name==k then return c end end end
 I.__newindex=function(o,k,v) o._p[k]=v if k=="Parent" and v then table.insert(v._c,o) end end
 function Obj(n,p) local o=setmetatable({_p=p or {},_c={},_s={}},I);o._p.Name=n return o end
@@ -54,16 +54,16 @@ function MT:FireServer(...) self.OnServerEvent:fire(player,...) end
 function MT:RequestStreamAroundAsync() end
 function MT:PivotTo(c) HRP.CFrame=c end
 function MT:BulkMoveTo(ps,cs) for i,p in ipairs(ps) do p.CFrame=cs[i] end end
-NOW=1000000;os.clock=function() return NOW end;task={delay=function(t,f) LATER=f end}
+NOW=1000000;os.clock=function() return NOW end;task={delay=function(t,f) LATER=f end,spawn=function(f,...) f(...) end}
 S={};game={GetService=function(_,n) S[n]=S[n] or Obj(n) return S[n] end};workspace=Obj("workspace");workspace.CurrentCamera=Obj("Camera",{CFrame=CFrame.new(0,0,0)})
 Obj("RailData").Parent=game:GetService("ReplicatedStorage")
 player=Obj("ran");Obj("PlayerGui").Parent=player;char=Obj("ran");hum=Obj("Humanoid",{Health=100});hum.Parent=char;HRP=Obj("HumanoidRootPart",{CFrame=CFrame.new(0,50,0)});HRP.Parent=char;player.Character=char;game:GetService("Players").LocalPlayer=player
 ''')
 G=L.globals();G.SRC=L.table_from(src)
 L.execute(r'''script={WaitForChild=function(_,k) return k end};require=function(m) return assert(load(assert(SRC[m],"no module "..tostring(m)),m))() end
-local D=require("RailData");require=function() return D end;RAIL=D
+local D=require("RailData");Obj("Hud").Parent=S.ReplicatedStorage;local hud;require=function(m) if m.Name~="Hud" then return D end hud=hud or assert(load(SRC.Hud,"Hud"))() return hud end;RAIL=D
 assert(load(SRC.RailServer,"server"))()
-local code=SRC.Trains.."\nAPI={state=state,trains=trains,carFrame=carFrame,lines=lines,nextArrival=nextArrival,services=services,clock=clock,riding=function() return riding end,status=function() return status.Text end,press=function() action.Activated:fire() end,at=at,pools={detailPool,simplePool,cabPool},poses=function() return poses end}"
+local code=SRC.Trains.."\nAPI={state=state,trains=trains,carFrame=carFrame,lines=lines,nextArrival=nextArrival,services=services,clock=clock,riding=function() return riding end,status=function() return chip.label.Text end,press=function() chip.buttons[1].Activated:fire() end,at=at,pools={detailPool,simplePool,cabPool},poses=function() return poses end}"
 assert(load(code,"trains"))()
 function frame(dt) NOW=NOW+dt;workspace.CurrentCamera.CFrame=HRP.CFrame*CFrame.new(0,3,0);S.RunService.PreSimulation:fire(dt) end
 function place(x,y,z) HRP.CFrame=CFrame.new(x,y,z) end''')

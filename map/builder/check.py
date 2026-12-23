@@ -62,7 +62,7 @@ C.__mul=function(a,b) local s,c=math.sin(a.yaw),math.cos(a.yaw);return setmetata
 CFrame={new=function(x,y,z) return setmetatable({p=Vector3.new(x,y,z),yaw=0,roll=0},C) end,Angles=function(x,y,z) return setmetatable({p=Vector3.new(),yaw=y,roll=z},C) end,
  lookAt=function(a,b) local d=b+a*-1 return setmetatable({p=a,yaw=math.atan(-d.X,-d.Z),roll=0},C) end}
 math.atan2=math.atan
-Color3={fromRGB=function(...)return{...}end};UDim2={new=function(...)return{...}end};Vector2=UDim2;PhysicalProperties=UDim2
+Color3={fromRGB=function(...)return{...}end};UDim2={new=function(...)return{...}end};UDim=UDim2;Vector2={new=function(x,y)return{X=x,Y=y}end};PhysicalProperties=UDim2
 Enum=setmetatable({},{__index=function(_,k)return setmetatable({},{__index=function(_,j)return k.."."..j end})end})
 function signal() local s={h={}} function s:Connect(f) s.h[#s.h+1]=f end function s:fire(...) for _,f in ipairs(s.h) do f(...) end end return s end
 local M={};local I={};I.__index=function(o,k)
@@ -80,7 +80,7 @@ function M:IsA(c) return self.ClassName==c end
 function M:GetPropertyChangedSignal(n) self._s[n]=self._s[n] or signal() return self._s[n] end
 function M:RequestStreamAroundAsync() end
 function M:GetAttribute(k) return self._p["attr_"..k] end
-function M:SetAttribute(k,v) self._p["attr_"..k]=v end
+function M:SetAttribute(k,v) self._p["attr_"..k]=v self:GetPropertyChangedSignal("attr_"..k):fire() end
 function M:GetAttributeChangedSignal(k) return self:GetPropertyChangedSignal("attr_"..k) end
 function M:PivotTo(cf) if self.PrimaryPart then self.PrimaryPart.CFrame=cf self.PrimaryPart.Position=cf.p end end
 function M:SetNetworkOwner(p) owner=p end
@@ -95,13 +95,14 @@ function M:BulkMoveTo(ps,cs) for i,p in ipairs(ps) do p.CFrame=cs[i] end end
 os.clock=function() return NOW end; NOW=0
 WAITS=0;GROUND=nil;task={wait=function() WAITS=WAITS+1; if WAITS==50 then anchoredWithoutGround=workspace["ran_Motor"].Root.Anchored; GROUND=Obj("Ground");GROUND.Parent=workspace end end,spawn=function(f,...) f(...) end}
 S={};game={GetService=function(_,n) S[n]=S[n] or Obj(n,n) return S[n] end};workspace=Obj("workspace")
-Obj("RouteData").Parent=game:GetService("ReplicatedStorage")
+Obj("RouteData").Parent=game:GetService("ReplicatedStorage");workspace.CurrentCamera=Obj("Camera","Camera",{ViewportSize=Vector2.new(844,390)})
 player=Obj("ran","Player",{UserId=5});Obj("PlayerGui").Parent=player;char=Obj("ran","Model");hum=Obj("Humanoid","Humanoid",{Health=100});hum.Parent=char;HRP=Obj("HumanoidRootPart");HRP.Parent=char;char.Parent=workspace;player.Character=char;player.Parent=game:GetService("Players");S.Players._p.LocalPlayer=player
 ''')
 L.globals().SRC=L.table_from(src);L.globals().SEED=int(sys.argv[3]) if len(sys.argv)>3 else 1
 L.execute('''script={WaitForChild=function(_,k) return k end}
 require=function(m) return assert(load(assert(SRC[m],"no module"),m))() end
-local D=require("RouteData");require=function() return D end;ROUTE=D
+local D=require("RouteData");local ready={RouteData=D};require=function(m) local n=m.Name if not ready[n] then ready[n]=assert(load(assert(SRC[n],"no module "..tostring(n)),n))() end return ready[n] end;ROUTE=D
+for _,n in ipairs({"Hud","Bikes","VehicleModels"}) do Obj(n).Parent=S.ReplicatedStorage or game:GetService("ReplicatedStorage") end
 assert(load(SRC.BikeServer,"server"))();assert(load(SRC.BikeClient,"client"))()
 math.randomseed(SEED)
 do local src=SRC.Traffic:gsub("local vehicles = {}","vehicles = {}",1) assert(load(src,"traffic"))() end
@@ -111,16 +112,25 @@ function grab() B=workspace["ran_Motor"];R=B.Root;SEAT=hum.SeatPart;assert(owner
 grab();R.Position=R.CFrame.p;HRP.Position=R.Position;R.AssemblyMass=20;R.AssemblyLinearVelocity=Vector3.new()
 function step(dt,th,st) NOW=NOW+dt;SEAT.ThrottleFloat=th;SEAT.SteerFloat=st;S.RunService.Heartbeat:fire(dt) local v=R.Velocity.VectorVelocity; return v.X,v.Z,R.Upright.CFrame.yaw end
 function moved(x,z,vx,vz,y,h) h=(h or RAY(x,z,R.Position.Y+7) or R.Position.Y-1.7)+1.7 R.Position=Vector3.new(x,h,z);HRP.Position=R.Position;R.AssemblyLinearVelocity=Vector3.new(vx,0,vz) R.CFrame=CFrame.new(x,h,z)*CFrame.Angles(0,y,0) end
-function status() for _,c in ipairs(player.PlayerGui.RideHud._c) do if c.ClassName=="TextLabel" then return c.Text end end end''')
+HUD=require({Name="Hud"});function row(t) for _,r in ipairs(HUD.rows) do if r.button.Text:find(t,1,true) then return r.button end end end
+CHIP=player.PlayerGui.Hud.Status.Bike;function status() return CHIP.TextLabel.Text end''')
 G=L.globals();pt=[(p.x,p.z) for p in G.ROUTE.Points.values()];ry=[p.y for p in G.ROUTE.Points.values()];al=np.r_[0,np.cumsum([math.dist(a,b) for a,b in zip(pt,pt[1:])])];road_y=lambda s:float(np.interp(s,al,ry));rl=LineString(pt)
 ride=next((int(q[4:]) for q in sys.argv if re.fullmatch(r'ride\d',q)),1)
 if ride>1:  # one of the other rides, picked with the button
-    L.execute('SEATED=hum.SeatPart;for _,c in ipairs(player.PlayerGui.RideHud._c) do if c.ClassName=="TextButton" and (c.Text or ""):find("tap to change") then PICK=c end end')
-    for _ in range(ride-1): L.execute('NOW=NOW+5;PICK.Activated:fire()')
+    L.execute('SEATED=hum.SeatPart;PICK=row(ROUTE.Rides[%d].name)'%(ride-1))
+    L.execute('NOW=NOW+5;PICK.Activated:fire()')
     L.execute('grab();R.Position=R.CFrame.p;HRP.Position=R.Position;R.AssemblyMass=20;R.AssemblyLinearVelocity=Vector3.new()')
     q_=list(G.ROUTE.Rides.values())[ride-2].points.values();q_=[(p.x,p.z,p.y) for p in q_];pt=[p[:2] for p in q_];rl=LineString(pt);ry=[p[2] for p in q_];al=np.r_[0,np.cumsum([math.dist(a,b) for a,b in zip(pt,pt[1:])])]
     print('picked',G.PICK.Text,'bike',round(math.dist(pt[0],(G.R.Position.X,G.R.Position.Z)),1),'studs from its start')
 FULL=rl
+# the choice of motorbike: both can be picked while seated, and what drives the bike stays the same
+L.execute("""local B2=require({Name="Bikes"});local card=player.PlayerGui.BikePicker["Pick a bike"];assert(card.Visible,"no card at the start");local seen={}
+for _,id in ipairs({B2.Order[2],B2.Order[1]}) do
+ local n=0 for _,t in ipairs(card._c) do if t.ClassName=="TextButton" then n=n+1 if B2.Order[n]==id then t.Activated:fire() end end end
+ assert(player:GetAttribute("Bike")==id,"not picked");local looks,count=nil,0 for _,c in ipairs(B._c) do if c.Name=="Looks" then looks=c;count=count+1 end end
+ assert(count==1 and #looks._c==#require({Name="VehicleModels"})[id].Parts and B.Root==R and hum.SeatPart==SEAT and not card.Visible);seen[#seen+1]=B2.name(id).." "..#looks._c.." parts"
+end BIKES=table.concat(seen,", ")
+S.ReplicatedStorage.BikeEvent:FireServer("choose bike","nonsense");assert(player:GetAttribute("Bike")==B2.Order[1])""");print('motorbikes:',G.BIKES)
 if 'shortcut' in sys.argv:  # ride from 200 m before the shortcut, through it, and on along the route
     c=[(p.x,p.z) for p in G.ROUTE.Shortcuts[1].values()];a0,a1=rl.project(Point(c[0])),rl.project(Point(c[-1]));cut_=shapely.ops.substring
     full=rl;rl=LineString(list(cut_(rl,a0-715,a0).coords)[:-1]+c+list(cut_(rl,a1,a1+1400).coords)[1:]);FROM=1;TO=rl.length-60

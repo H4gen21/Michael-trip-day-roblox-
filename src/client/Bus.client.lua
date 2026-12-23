@@ -10,6 +10,7 @@ local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Lighting = game:GetService("Lighting")
 local Bus = require(ReplicatedStorage:WaitForChild("BusData"))
+local Hud = require(ReplicatedStorage:WaitForChild("Hud"))
 local event = ReplicatedStorage:WaitForChild("BusEvent")
 local player = Players.LocalPlayer
 local M = Bus.StudsPerMetre
@@ -409,34 +410,7 @@ local function moveCars(camera, time)
 end
 
 -- Screen -----------------------------------------------------------------------------------------
-local gui = Instance.new("ScreenGui")
-gui.Name = "BusHud"
-gui.ResetOnSpawn = false
-gui.Parent = player:WaitForChild("PlayerGui")
-local function widget(class, parent, position, size, textSize)
-	local l = Instance.new(class)
-	l.Position, l.Size = position, size
-	l.BackgroundColor3, l.BackgroundTransparency = rgb(20, 24, 30), 0.25
-	l.TextColor3, l.Font, l.TextSize = rgb(255, 255, 255), Enum.Font.GothamBold, textSize
-	l.Parent = parent
-	return l
-end
-local status = widget("TextLabel", gui, UDim2.new(0.5, -210, 1, -142), UDim2.new(0, 420, 0, 78), 16)
-local actions, choices = {}, {}
-for i = 1, 2 do
-	local b = widget("TextButton", gui, UDim2.new(0.5, i == 1 and -210 or 3, 1, -58), UDim2.new(0, 207, 0, 30), 14)
-	b.Activated:Connect(function() if choices[i] then choices[i]() end end)
-	actions[i] = b
-end
--- beside the button for the stations, when the trains are in the same map
-local LEFT = ReplicatedStorage:FindFirstChild("RailData") and 146 or 10
-local menu = widget("TextButton", gui, UDim2.new(0, LEFT, 0.5, -170), UDim2.new(0, 200, 0, 28), 14)
-menu.Text = "Stops"
-local list = Instance.new("ScrollingFrame")
-list.Position, list.Size = UDim2.new(0, LEFT, 0.5, -138), UDim2.new(0, 212, 0, 300)
-list.CanvasSize = UDim2.new(0, 0, 0, #Bus.Places * 26)
-list.BackgroundTransparency, list.BorderSizePixel, list.ScrollBarThickness, list.Visible = 1, 0, 8, false
-list.Parent = gui
+local chip = Hud.status("Bus", 3, 320)
 -- which lines stop at each place, and as which of their stops
 local calls = {}
 for i in ipairs(Bus.Places) do calls[i] = {} end
@@ -448,15 +422,11 @@ for _, line in ipairs(lines) do
 end
 local named = {}
 for _, place in ipairs(Bus.Places) do named[place.name] = (named[place.name] or 0) + 1 end
+local titles = {}
 for i, place in ipairs(Bus.Places) do
-	local b = widget("TextButton", list, UDim2.new(0, 0, 0, (i - 1) * 26), UDim2.new(0, 200, 0, 24), 12)
-	b.Text = place.name .. (named[place.name] > 1 and " (to " .. calls[i][1].line.to .. ")" or "")
-	b.Activated:Connect(function()
-		list.Visible = false
-		event:FireServer(i)
-	end)
+	titles[i] = place.name .. (named[place.name] > 1 and " (to " .. calls[i][1].line.to .. ")" or "")
 end
-menu.Activated:Connect(function() list.Visible = not list.Visible end)
+Hud.list(7, "Go to a bus stop", titles, function(i) event:FireServer(i) end)
 
 local CHANGES = {
 	s61e = { Petamburan = "Change here for the 9E to Stasiun Palmerah" },
@@ -471,16 +441,7 @@ end
 local function timeOfDay(now) return string.format("%02d:%02d", math.floor(now / 3600) % 24, math.floor(now / 60) % 60) end
 local riding -- { key, frame, o } of the bus the player stands in
 local seated = false -- on the motorbike: the panel stays away
-local function show(text, ...)
-	local buttons = { ... }
-	status.Text, status.Visible = text or "", text ~= nil
-	for i, b in ipairs(actions) do
-		local choice = buttons[i]
-		choices[i] = choice and choice[2]
-		b.Visible = choice ~= nil
-		if choice then b.Text = choice[1] end
-	end
-end
+local function show(text, ...) chip.show(text, { alone = riding ~= nil }, ...) end
 local skip = skipAhead
 -- Has the server send the ground at a spot first, then runs the skip. Goes on after 3 seconds if no answer comes.
 local waiting

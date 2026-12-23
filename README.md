@@ -8,6 +8,7 @@ A Roblox game about riding a motorbike from Gading Serpong to BINUS Anggrek befo
 | --- | --- |
 | `src/server/` | Script that gives each player a motorbike |
 | `src/client/` | Bike controls and on-screen display (`BikeClient`), traffic and traffic lights (`Traffic`), commuter trains (`Trains`), Transjakarta buses (`Bus`), small things of the merged map near the player (`Scenery`) |
+| `src/shared/` | Used by the other scripts: the strip at the top of the screen and its menu (`Hud`), the motorbikes to pick from (`Bikes`), what vehicles look like (`VehicleModels`) |
 | `places/` | Ready-made maps to open in Roblox Studio |
 | `map/route.json` | The whole route, in five sections |
 | `map/builder/` | Python code and map data that generate the maps |
@@ -36,7 +37,7 @@ A Roblox game about riding a motorbike from Gading Serpong to BINUS Anggrek befo
 1. In the repository folder, run `rojo serve` and leave the window open.
 2. In Roblox Studio, open `places/world.rbxlx` for everything in one map, or a smaller map if the PC runs short of memory: `places/full-route.rbxlx` (Sektor 1D Gading Serpong to BINUS Anggrek), `places/gading-serpong-to-cisauk.rbxlx` for the ride to Stasiun Cisauk, or `places/pos-pengumben-to-binus.rbxlx` for only the last section.
 3. On the **Plugins** tab, open **Rojo** and press **Connect**.
-4. Press Play to ride: W and S to go and brake, A and D to steer, R to get back on the road.
+4. Press Play to ride: W and S to go and brake, A and D to steer, R to get back on the road, B to pick the Scoopy or the Vario, M for the menu.
 
 While Rojo is connected, saving a file in `src/` updates the script in Studio. Edit scripts in the files, not in Studio: Rojo replaces a script changed only in Studio. The map is not managed by Rojo, so it stays as it is in the place file.
 
@@ -50,6 +51,8 @@ py map/builder/build_section.py --section all --out places/full-route.rbxlx
 py map/builder/build_section.py --section 5 --out places/pos-pengumben-to-binus.rbxlx
 py map/builder/check.py places/pos-pengumben-to-binus.rbxlx build/check.png
 ```
+
+After changing only scripts, `py map/builder/refresh_scripts.py FILE` puts them into a finished place file in seconds, without building the map again.
 
 Building over a place file replaces it, including anything added by hand in Studio. `check.py` simulates a ride and looks for crashes and blocked roads. It does not replace a real test in Studio. If `build/` does not exist yet, create it first.
 
@@ -71,7 +74,7 @@ The scripts in `map/builder/sources/` made the route and data files. They are ke
 
 ## Everything in one map
 
-`places/world.rbxlx` holds all motorbike rides, the commuter line and the Transjakarta buses at the same time, at real length. You start on the motorbike. **Stations** and **Stops** on the left take you to the trains and the buses, and the trains and buses share one clock.
+`places/world.rbxlx` holds all motorbike rides, the commuter line and the Transjakarta buses at the same time, at real length. You start on the motorbike. **Go to a train station** and **Go to a bus stop** in the menu take you to the trains and the buses, and the trains and buses share one clock.
 
 ```powershell
 py map/builder/build_section.py --section all --world --out places/world.rbxlx
