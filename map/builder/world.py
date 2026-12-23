@@ -10,7 +10,7 @@ import collections,copy,math,re
 import numpy as np,shapely,shapely.ops
 from shapely.affinity import translate
 from shapely.geometry import LineString,Point,Polygon
-import rail,rail_areas,bus,hills,terrain
+import rail,rail_areas,bus,flavor_bliss,hills,terrain
 from rail import HERE,SPM,parts_of
 HUBS=('Cisauk','Palmerah')   # around these stations the commuter line's own streets and buildings are used
 CENTRE=(8535,-2046)
@@ -61,9 +61,9 @@ class World:
         for i,l in enumerate(B.lines_):
             if B.edges[i]['lv']>0 and l.distance(L.E.line)<14 and not B.hub.contains(l): c=l.centroid;B.least.append((i,L.bed(c.x,c.y)+8.1-B.high(c.x,c.y)))
         B.steep={int(i):1.15 for j,_ in B.least for i in B.etree.query(B.lines_[j],predicate='dwithin',distance=110)}  # so that their ramps still end before the next junction
-        B.lifts();B.courses();B.make_stops();B.toll();s.stops=translate(shapely.union_all([Polygon(b).buffer(1) for b in B.stop_areas]+[LineString(q['P']).buffer(1.8) for q in B.buses]),-s.cx,-s.cy);shapely.prepare(s.stops);s.keep=s.yard.union(s.stops)
+        B.lifts();B.courses();B.make_stops();B.toll();s.stops=translate(shapely.union_all([Polygon(b).buffer(1) for b in B.stop_areas]+[LineString(q['P']).buffer(1.8) for q in B.buses]),-s.cx,-s.cy);shapely.prepare(s.stops);s.keep=shapely.union_all([s.yard,s.stops,translate(flavor_bliss.SITE.buffer(-1),-s.cx,-s.cy)]);shapely.prepare(s.keep)
     def free(s,placed,shape):
-        """The road map's buildings, without those that stand in a bus stop or where the line draws its own."""
+        """The road map's buildings, without those that stand in a bus stop, in Flavor Bliss or where the line draws its own."""
         return [p for p in placed if not s.keep.intersects(shape(p)) and not s.hubs.contains(Point(p[:2]))]
     def cover(s,tri,h):
         """Which triangles lie under the level slabs that carry the tracks."""
@@ -83,7 +83,7 @@ class World:
         L,B=s.line,s.bus;houses=[translate(shape(p),s.cx,s.cy) for p in placed];net=shapely.union_all([l.buffer(e['w']/2+.5,quad_segs=2) for l,e in zip(B.lines_,B.edges) if not B.hub.contains(l)])
         track=L.E.line.buffer(22);known=s.tar.union(net).difference(track);shapely.prepare(known)
         # ---- the line: only streets that nobody else draws, and no building twice
-        L.avoid=shapely.union_all(houses+[s.tar.difference(track),net]);shapely.prepare(L.avoid);R=[];shapely.prepare(net);over=net.buffer(1)
+        L.avoid=shapely.union_all(houses+[s.tar.difference(track),net,flavor_bliss.SITE]);shapely.prepare(L.avoid);R=[];shapely.prepare(net);over=net.buffer(1)
         for r in L.R['roads']:
             l=LineString(r['points'])
             if r['bridge'] and any(LineString(b).distance(L.E.line)<4 for b in r['bridge']):
