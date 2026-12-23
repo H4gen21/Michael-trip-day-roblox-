@@ -1,6 +1,6 @@
 """Land surface for the map: a net of triangles with a known height at every corner.
 Positions are metres (east, north) in the map's own frame, heights are metres above sea level."""
-import math
+import copy,math
 import numpy as np,shapely
 class Corners:
     """Collects the corners of the net and keeps them from crowding each other."""
@@ -63,3 +63,6 @@ def wedges(A,B,C,thick):
     for mid,r,k,ln in(((a+b)/2,right,back,abs(ab@back)),((a+c)/2,-right,-back,abs(ac@back))):
         if ln>.02 and high>.02: o.append((mid+down*thick/2,np.array([r,up,k]).T,(thick,high,ln)))
     return o
+def shift(net,dx,dy):
+    """The same net with (dx, dy) added to every corner."""
+    n=copy.copy(net);n.co=net.co+[dx,dy];n.tri=shapely.transform(net.tri,lambda q:q+[dx,dy]);n.tree=shapely.STRtree(n.tri);return n

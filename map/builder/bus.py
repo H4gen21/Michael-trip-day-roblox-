@@ -22,6 +22,14 @@ TITLE={'s61e':('S61','Blok M'),'s61w':('S61','Alam Sutera'),'9ep':('9E','Kebayor
 unit=lambda a,b:((b[0]-a[0])/(math.dist(a,b) or 1),(b[1]-a[1])/(math.dist(a,b) or 1))
 seconds=lambda t:sum(int(v)*k for v,k in zip((t+':00').split(':'),(3600,60,1)))
 
+def to_kerb(tar,p,u,far=9):
+    """How far the tarmac reaches to the left of p, seen along u; the middle one of five spots, so that a side street does not count."""
+    n=(-u[1],u[0]);o=[]
+    for a in(-8,-4,0,4,8):
+        x,y=p[0]+u[0]*a,p[1]+u[1]*a;t=0
+        while t<far and tar.contains(Point(x+n[0]*t,y+n[1]*t)): t+=.1
+        o.append(t)
+    return sorted(o)[2]
 class Bus(rail.Builder):
     def __init__(s,cx,cy):
         s.cx,s.cy=cx,cy;s.prefix='L';s.span=None;s.n=0;s.f={};s.labels=[];s.avoid=None;s.solid=[];s.gates=[];s.halls=[]
@@ -341,7 +349,7 @@ class Bus(rail.Builder):
         T=pq.read_table(HERE+'/data/bus_buildings.parquet').to_pylist();todo=[];hub=s.hub.buffer(5);shapely.prepare(hub)
         for b in T:
             g=shapely.make_valid(shapely.from_wkb(b['geometry']));g=max(parts_of(g,'Polygon')+[z for m in parts_of(g,'MultiPolygon') for z in m.geoms],key=lambda z:z.area,default=None)
-            if g is None or hub.intersects(g) or g.intersection(flavor_bliss.SITE).area>.3*g.area: continue
+            if g is None or hub.intersects(g) or g.intersection(flavor_bliss.AREA).area>.3*g.area: continue
             todo.append((g,b))
         tr=STRtree([road]) if road.geom_type=='Polygon' else STRtree(list(road.geoms));geo=tr.geometries
         for g,b in sorted(todo,key=lambda t:-t[0].area):
@@ -371,7 +379,7 @@ class Bus(rail.Builder):
             if nm:
                 if ok and big: s.name_board(A.boxes(s,g),nm.upper(),base,H,area if cl!='hospital' else 9999,back,ink)
                 if ok or big: s.labels.append((c.x,c.y,base+H+4,nm))
-        flavor_bliss.build(s);s.built2.append(flavor_bliss.SITE)
+        flavor_bliss.build(s);s.built2.append(flavor_bliss.AREA)
     def name_board(s,Z,text,base,H,area,back,ink):
         # on the wall that faces the road of the bus, where no other part of the building covers it
         best=None
