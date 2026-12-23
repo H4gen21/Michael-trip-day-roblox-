@@ -72,6 +72,12 @@ Studio cuts parts longer than 2048 studs without a warning, which leaves holes. 
 
 The scripts in `map/builder/sources/` made the route and data files. They are kept for reference, use scratch folders under `/tmp`, and need extra packages (`pyproj`, `rasterio`).
 
+## Traffic
+
+The looks of all vehicles and riders are plain data in `src/shared/VehicleModels.lua`; how they behave is in `src/client/Traffic.client.lua`, with the numbers to tune at the top. There are three kinds of motorbike riders: normal, ojol (green jacket) and reckless (no helmet, fast, squeezes between lanes). Riding against traffic, on the sidewalk or through red lights only happens in the sections named in `WILD_SECTIONS` (Joglo, Pos Pengumben) and on the rides in `WILD_RIDES` (Palmerah). If the PC is slow, lower `CARS` and `MOTORBIKES` first.
+
+Vehicle names are the real model names and have no logos. They are only shown to players through `Name` in the data, so they can be changed there before publishing.
+
 ## Everything in one map
 
 `places/world.rbxlx` holds all motorbike rides, the commuter line and the Transjakarta buses at the same time, at real length. You start on the motorbike. **Go to a train station** and **Go to a bus stop** in the menu take you to the trains and the buses, and the trains and buses share one clock.
