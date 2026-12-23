@@ -47,6 +47,8 @@ for i in root.iter('Item'):
         B.append(Polygon(q));BN.append(nm);DV+=[Polygon(q)] if nm=='Divider' else []
 print('bad parts',bad,'solid',len(B));assert not bad,'parts of a size or rotation that Studio changes';T=shapely.STRtree(B)
 src={P(i,'Name').text:P(i,'Source').text for i in root.iter('Item') if i.get('class').endswith('Script')}
+import ctypes,gc;i=cf=g=refs=None;del root;gc.collect()  # the file itself takes gigabytes: give them back before the ride
+if sys.platform=='linux': ctypes.CDLL(None).malloc_trim(0)
 L=lupa.LuaRuntime(unpack_returned_tuples=True)
 def ray(x,z,top):
     q=surface(x,z,top) or surface(x+.05,z+.03,top) or surface(x-.05,z-.03,top);return (float(q[0]),*map(float,q[1])) if q else None
