@@ -1,6 +1,6 @@
 """Rides the player's motorbike into traffic at many speeds and angles and prints what Crash.lua makes of it.
-usage: check_crash.py     Needs no map. The physics of the wrecks itself only runs in Studio; this checks what goes into it."""
-import os,glob,lupa.lua54 as lupa
+usage: check_crash.py [hits | swerves [Xenia20|Xenia50|Xenia70|Vario12560]]     Needs no map. The physics of the wrecks itself only runs in Studio; this checks what goes into it."""
+import os,sys,glob,lupa.lua54 as lupa
 SRC=os.path.dirname(os.path.abspath(__file__))+'/../../src/shared/'
 L=lupa.LuaRuntime(unpack_returned_tuples=True)
 L.globals().SRC=L.table_from({os.path.basename(f)[:-4]:open(f,encoding='utf-8').read() for f in glob.glob(SRC+'*.lua')})
@@ -92,6 +92,7 @@ function run(kind,typ,theirs,mine,angle,aim,turned)
  if out.thrown then assert(h.PlatformStand==false and h["HumanoidStateType.Seated"]==true) for _,m in ipairs(player.Character:GetDescendants()) do if m.ClassName=="Motor6D" then assert(m.Enabled) end assert(m.ClassName~="BallSocketConstraint") end end
  return out end
 ''')
+PART=sys.argv[1] if len(sys.argv)>1 else 'all'
 run=L.globals().run;n=lambda x:'' if x is None else f'{x:.0f}' if isinstance(x,float) else str(x)
 print(f'{"hit":44}{"result":26}{"bike after":>11}{"other km/h":>11}{"spin":>6}{"loose":>6}{"new":>5}{"honks":>6}')
 def show(name,*a,want=None):
@@ -99,16 +100,57 @@ def show(name,*a,want=None):
     print(f'{name:44}{res:26}{n(o["after"]):>11}{n(o["v"]):>11}{(f"{o["spin"]:.1f}" if o["spin"] is not None else ""):>6}{n(o["loose"]):>6}{n(o["made"]):>5}{o["honks"]:>6}')
     if o['flight']: assert o['flight'].Magnitude*.28*3.6<130
     if want is not None: assert res==want,(name,res,want)
-for k,typ in(('Motorbike','Vario125'),('Car','Xenia')):
-    soft='stays on, bumped' if k=='Motorbike' else 'stays on, dent'
-    for mine,want in((3,'nothing'),(15,soft),(35,'stays on, wreck'),(50,'thrown off, wreck'),(75,'thrown off, wreck'),(100,'thrown off, wreck')): show(f'{typ} standing still, at {mine}',k,typ,0,mine,0,.3,want=want)
-show('Xenia at 60, from behind at 70','Car','Xenia',60,70,0,.3,want='stays on, dent')
-show('Xenia at 40, from behind at 100, one corner','Car','Xenia',40,100,0,2.4,want='thrown off, wreck')
-show('NMAX with passenger at 40, head-on at 60','Motorbike','NMAX',40,60,0,.2,180,want='thrown off, wreck')
-show('Pajero crossing at 40, rides into its side at 60','Car','Pajero',40,60,0,0,90)
-show('Xenia at 50 drives into a standing bike','Car','Xenia',50,0,90,0,want='stays on, dent')
-show('Riding past a standing car, 0.4 m away, at 100','Car','Xenia',0,100,0,3.0+1.1+1.4,want='nothing')
-show('Brushing along a car at 86, 4 degrees','Car','Xenia',0,86,4,4.6)
+if PART!='swerves':
+    for k,typ in(('Motorbike','Vario125'),('Car','Xenia')):
+        soft='stays on, bumped' if k=='Motorbike' else 'stays on, dent'
+        for mine,want in((3,'nothing'),(15,soft),(35,'stays on, wreck'),(50,'thrown off, wreck'),(75,'thrown off, wreck'),(100,'thrown off, wreck')): show(f'{typ} standing still, at {mine}',k,typ,0,mine,0,.3,want=want)
+    show('Xenia at 60, from behind at 70','Car','Xenia',60,70,0,.3,want='stays on, dent')
+    show('Xenia at 40, from behind at 100, one corner','Car','Xenia',40,100,0,2.4,want='thrown off, wreck')
+    show('NMAX with passenger at 40, head-on at 60','Motorbike','NMAX',40,60,0,.2,180,want='thrown off, wreck')
+    show('Pajero crossing at 40, rides into its side at 60','Car','Pajero',40,60,0,0,90)
+    show('Xenia at 50 drives into a standing bike','Car','Xenia',50,0,90,0,want='stays on, dent')
+    show('Riding past a standing car, 0.4 m away, at 100','Car','Xenia',0,100,0,3.0+1.1+1.4,want='nothing')
+    show('Brushing along a car at 86, 4 degrees','Car','Xenia',0,86,4,4.6)
+# Pushed sideways by a swerve, many times: how often do they lose control, where do they go, and who crashes into them?
+# Two lanes at the same speed and one oncoming; the drivers brake as Traffic lets them, and the wrecks slide with friction.
+L.execute(r"""
+function swerve(typ,kmh,push,way,times)
+ local n={slips=0,across=0,piles=0,pileMax=0,wrecks=0,honks=0,far=0,near=0}
+ for try=1,times do
+  for _=1,30 do beat(1/2) end
+  local h,hr=person();local all={};local heard=0;Crash.traffic(all,function() heard=heard+1 end)
+  local kind=Models[typ].Seat and "Motorbike" or "Car";if typ:find("Vario") then kind="Motorbike" end
+  local v=vehicle(kind,typ,kmh,0);all[1]=v
+  for lane=-1,1 do for i=(lane==0 and 1 or 0),6 do local bike=math.random()<.5;local dir=lane==1 and -1 or 1;local o=vehicle(bike and "Motorbike" or "Car",bike and "Vario125" or "Xenia",kmh*(.9+.2*math.random()),dir>0 and 0 or math.pi)
+    o.side=lane*3.2;o.x=o.side*MET;o.z=(lane==1 and -i*22-10 or i*(kmh*.28)+4+math.random()*5)*MET;o.lane0=o.side;all[#all+1]=o end end
+  for _,o in ipairs(all) do o.path={length=4000};o.dz=-1;o.dx=0;o.dir=(o.yaw>1) and -1 or 1;o.s=2000-o.z;o.z0=o.z;pose(o) end;local function pose(o) o.big[1].CFrame=CFrame.new(o.x,o.y+.35,o.z)*CFrame.Angles(0,o.yaw,0)*o.bigAt[1] end -- the rest of a vehicle follows once it is a wreck
+  local r=bike(way*-7,0,0);for _=1,130 do Crash.ride(1/60,r,Vector3.new()) beat(1/60) end
+  local bx=-way*7;Crash.pileups=0;local sp=kmh*KMH;local most,slid=0,nil;local x0
+  for f=1,60*4+20*14 do local dt=f<=240 and 1/60 or 1/20
+   if f<60 and not Crash.isDown() then bx=bx+way*push*KMH*dt;r.CFrame=CFrame.new(v.x+bx,2,v.z);if not v.crash then Crash.ride(dt,r,Vector3.new(way*push*KMH,0,-sp)) end end
+   for _,o in ipairs(all) do if o.active and not o.crash then
+     local ahead,lead=1e9,0 for _,q in ipairs(all) do if q~=o and q.active then local g=(o.z-q.z)*o.dir;if g>0 and math.abs(q.x-o.x)<(q.width+o.width)/2*MET and g<ahead then ahead=g-(q.long+o.long)/2*MET;lead=q.crash and 0 or q.dir==o.dir and q.speed or 0 end end end
+     local want=kmh*KMH;if ahead<1e8 then want=math.min(want,math.sqrt(2*9.8*MET*math.max(ahead-MET,0))+lead) end;if o.halt then want=0 o.halt=o.halt>dt and o.halt-dt or nil end
+     o.speed=o.speed>want and math.max(want,o.speed-11*MET*dt) or math.min(want,o.speed+2*MET*dt);o.s=o.s+o.speed*dt*o.dir;o.z=2000-o.s;pose(o) end end
+   beat(dt)
+   for _,w in ipairs(Crash.wrecks) do local b=w.body;local u=b.AssemblyLinearVelocity;local flat=Vector3.new(u.X,0,u.Z);local m=flat.Magnitude;b.CFrame=CFrame.new(b.CFrame.p.X+u.X*dt,b.CFrame.p.Y,b.CFrame.p.Z+u.Z*dt)*CFrame.Angles(0,w.v.yaw+b.AssemblyAngularVelocity.Y*dt*.6,0)
+     b.AssemblyLinearVelocity=m>1 and flat*math.max(1-21.6*dt/m,0) or Vector3.new() end
+   most=math.max(most,#Crash.wrecks);if v.crash and v.crash.slipped then slid=v.crash.slipped;x0=v.x end
+  end
+  assert(most<=4,"too many wrecks")
+  if slid then n.slips=n.slips+1;if slid=="across" then n.across=n.across+1;n.far=n.far+x0/MET else n.near=n.near+x0/MET end
+   if Crash.pileups>0 then n.piles=n.piles+1 end;n.hits=(n.hits or 0)+Crash.pileups;n.pileMax=math.max(n.pileMax,Crash.pileups);n.wrecks=math.max(n.wrecks,most);n.honks=n.honks+heard elseif most==0 then assert(Crash.pileups==0,"a crash out of nothing") end
+  for _=1,2200 do if #Crash.wrecks==0 then break end beat(1/10) end;assert(#Crash.wrecks==0,"a wreck stays")
+  for _,o in ipairs(all) do Crash.mend(o);o.solid:Destroy() for _,l in ipairs({o.big,o.small}) do for _,p in ipairs(l) do p:Destroy() end end end
+ end
+ return n end""")
+if PART!='hits': print('\npushed sideways, 40 times each:')
+swerve=L.globals().swerve
+for typ,kmh,push,way,low,high in(('Xenia',20,20,1,0,0),('Xenia',50,6,1,0,14),('Xenia',50,20,1,8,32),('Xenia',70,22,1,24,40),('Xenia',70,22,-1,24,40),('Vario125',60,20,1,20,40)):
+    if PART=='hits' or len(sys.argv)>2 and sys.argv[2]!=f'{typ}{kmh}': continue
+    o=swerve(typ,kmh,push,way,40);k=max(o['slips'],1);a=max(o['across'],1)
+    print(f"{typ} at {kmh}, pushed {'right' if way>0 else 'left'} at {push}: loses control {o['slips']}, {o['across']} across the road (to {o['far']/a:+.1f} m), {o['slips']-o['across']} to the roadside ({o['near']/max(o['slips']-o['across'],1):+.1f} m); others crash into it {o['piles']}, {(o['hits'] or 0)/k:.1f} hits on average, at most {o['pileMax']}, and {o['wrecks']} wrecks; {o['honks']/k:.0f} honks each")
+    assert low<=o['slips']<=high,'more or fewer than meant'
 # The scene after a serious crash, on a straight road 7 m wide with cars standing in the way of the ambulance
 L.execute(r"""
 function scene(kind,typ,jam)
@@ -133,5 +175,6 @@ function scene(kind,typ,jam)
  for _=1,200 do beat(1/10) end assert(not v.crash and #Crash.wrecks==0 and not workspace["Crash scene"]);Crash.mend(v);v.solid.CFrame=CFrame.new(0,0,0)
  assert(print_state(v):gsub("%-0%.000","0.000")==tidy:gsub("%-0%.000","0.000"),"not whole again")
  return table.concat(log,", ") end""")
-for a in(('Motorbike','NMAX',0),('Car','Xenia',0),('Motorbike','Vario125',4)): print('scene',a[1],'with',a[2 ],'cars in the way:',L.globals().scene(*a))
-print('back on the bike after a fall:',L.eval('backs'),'times | objects left over at the end:',L.eval('alive-(function() local n=0 local function go(x) for _,c in ipairs(x._c) do n=n+1 go(c) end end go(workspace) return n end)()'),'outside the world')
+if PART!='swerves':
+    for a in(('Motorbike','NMAX',0),('Car','Xenia',0),('Motorbike','Vario125',4)): print('scene',a[1],'with',a[2 ],'cars in the way:',L.globals().scene(*a))
+    print('back on the bike after a fall:',L.eval('backs'),'times | objects left over at the end:',L.eval('alive-(function() local n=0 local function go(x) for _,c in ipairs(x._c) do n=n+1 go(c) end end go(workspace) return n end)()'),'outside the world')
