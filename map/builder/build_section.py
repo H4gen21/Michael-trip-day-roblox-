@@ -918,6 +918,14 @@ if not nogo.is_empty:
             for k in np.nonzero(off_>limit)[0]: C1.add(xs[k],ys[k],hs[k],14)
         print('land by the lakes',n_,len(C1.p),'still off by',round(float(np.abs(hills.Net(C1.p).height(xs,ys,high)-hs).max()),2))
     for p,h in zip(ex,high([p.x for p in ex],[p.y for p in ex])): C1.add(p.x,p.y,h,14)
+if not LAKE.is_empty:  # no shore may cut into a road beside it: the edges of the road go in wherever the net is off there
+    by_=LAKE.buffer(30);shapely.prepare(by_);side_=[(q,w) for w,g,_ in allr if by_.intersects(g) for q in getattr(g.intersection(by_),'geoms',[g.intersection(by_)]) if q.geom_type=='LineString' and q.length>1]
+    e_=[p.interpolate(k) for g,w in side_ for o in(0,w/2+.6,-w/2-.6) for p in getattr(g.offset_curve(o) if o else g,'geoms',[g.offset_curve(o) if o else g]) if p.length>1 for k in np.arange(0,p.length+3,3)];e_=[p for p in e_ if not LAKE.intersects(p) and not wetz.intersects(p)]
+    xs,ys=np.array([(p.x,p.y) for p in e_]).T;hs=high(xs,ys);n_=len(C1.p);seen=[]
+    for limit,apart_ in((.6,6),(.25,5),(.1,4),(.07,3),(.05,2),(.05,2)):
+        off_=np.abs(hills.Net(C1.p).height(xs,ys,high)-hs);seen.append((round(float(off_.max()),2),int((off_>.08).sum())))
+        for k in np.argsort(-off_)[:int((off_>limit).sum())]: C1.add(xs[k],ys[k],hs[k],apart_)
+    off_=np.abs(hills.Net(C1.p).height(xs,ys,high)-hs);print('roads by the lakes: spots',len(xs),'most off, spots off, by round',seen,'at last',round(float(off_.max()),2),int((off_>.08).sum()),'corners added',len(C1.p)-n_)
 soil=hills.Net(C1.p,zone);dirt=lambda x,y:soil.height(x,y,high)
 r3=lambda p:(p[0]*SPM,p[2]*SPM,-p[1]*SPM)
 TOWN=[*[stretch(u*LS,min(v*LS,rl0.length)) for u,v in((3500,5800),(8760,9430),(11400,13750),(14900,1e6)) if WHOLE],shapely.ops.substring(rl,10880,rl.length) if a.section=='cisauk' else None,*[r['rl'] for r in rides if r['id'] in('palmerah','syahdan2')]]  # packed older streets: hardly any grass there
