@@ -111,7 +111,7 @@ L.execute('''script={WaitForChild=function(_,k) return k end}
 require=function(m) return assert(load(assert(SRC[m],"no module"),m))() end
 local D=require("RouteData");local ready={RouteData=D};require=function(m) local n=m.Name if not ready[n] then ready[n]=assert(load(assert(SRC[n],"no module "..tostring(n)),n))() end return ready[n] end;ROUTE=D
 game:GetService("TextService").GetTextSize=function(_,t,size,_,room) local n=0 for l in (t.."\\n"):gmatch("(.-)\\n") do n=n+math.max(1,math.ceil(#l*7/room.X)) end return {Y=n*size} end
-for _,n in ipairs({"Hud","Bikes","VehicleModels","Horns","Crowds","Crash","CrashScene"}) do Obj(n).Parent=S.ReplicatedStorage or game:GetService("ReplicatedStorage") end
+for _,n in ipairs({"Hud","Bikes","VehicleModels","Horns","HeldHorn","Crowds","Crash","CrashScene"}) do Obj(n).Parent=S.ReplicatedStorage or game:GetService("ReplicatedStorage") end
 assert(load(SRC.BikeServer,"server"))();assert(load(SRC.BikeClient,"client"))()
 math.randomseed(SEED)
 do local src=SRC.Traffic:gsub("local vehicles = {}","vehicles = {}",1) assert(load(src,"traffic"))() end
@@ -140,9 +140,10 @@ for _,id in ipairs({B2.Order[2],B2.Order[1]}) do
  assert(count==1 and #looks._c==#require({Name="VehicleModels"})[id].Parts and B.Root==R and hum.SeatPart==SEAT and not card.Visible);seen[#seen+1]=B2.name(id).." "..#looks._c.." parts"
 end BIKES=table.concat(seen,", ")
 local key={KeyCode=Enum.KeyCode.H};
-S.UserInputService.InputBegan:fire(key,false);assert(player:GetAttribute("Horn")==true and R.Horn.IsPlaying and R.Horn.SoundId,"no horn")
-local held=R.Horn;NOW=NOW+2;assert(held.IsPlaying,"a held horn goes quiet");S.UserInputService.InputEnded:fire(key);assert(player:GetAttribute("Horn")==false and not held.IsPlaying,"the horn stays on")
-local plays,play=0,held.Play;for i=1,10 do held.IsPlaying=false;S.UserInputService.InputBegan:fire(key,false);if held.IsPlaying then plays=plays+1 end;NOW=NOW+0.1;S.UserInputService.InputEnded:fire(key);assert(not held.IsPlaying) end;assert(plays==10,"taps get lost")
+local HH=require({Name="HeldHorn"});HH.Ready=true;local held=S.SoundService.Horn
+S.UserInputService.InputBegan:fire(key,false);assert(player:GetAttribute("Horn")==true and held.IsPlaying and held.SoundId,"no horn")
+NOW=NOW+2;assert(held.IsPlaying,"a held horn goes quiet");S.UserInputService.InputEnded:fire(key);assert(player:GetAttribute("Horn")==false and not held.IsPlaying,"the horn stays on")
+local plays=0;for i=1,10 do S.UserInputService.InputBegan:fire(key,false);if held.IsPlaying then plays=plays+1 end;NOW=NOW+0.1;S.UserInputService.InputEnded:fire(key);assert(not held.IsPlaying) end;assert(plays==10,"taps get lost")
 S.ReplicatedStorage.BikeEvent:FireServer("choose bike","nonsense");assert(player:GetAttribute("Bike")==B2.Order[1])""");print('motorbikes:',G.BIKES)
 L.execute('step(1/20,1,0)');L.execute("""for i=1,40 do step(1/20,1,0) end local b=CHIP.Frame.TextButton;assert(b.Visible,"no way back while stuck")
 S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode.R},false);step(1/20,0,0);assert(not b.Visible,"the button stays after R")""");print('status box height',L.eval('CHIP.TextLabel.Size[4]'),'for',repr(G.status()));assert L.eval('CHIP.TextLabel.Size[4]')>=12+13*len(G.status().split(chr(10)))
