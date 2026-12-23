@@ -410,7 +410,8 @@ if under:  # streets beside an underpass stop at its walls, only the covered par
                 for S_ in(bigside,oneway,cutroads):
                     if id(g) in S_: S_.add(id(q))
     keepg+=[g for _,g,_ in sideok];sideok=o
-if a.world: q_=translate(world.flavor_bliss.SITE,-cx,-cy);sideok=[r for r in sideok if not q_.contains(r[1])]  # The Flavor Bliss draws its own lanes and car park
+BLISS=WHOLE and LS==1  # The Flavor Bliss has a builder of its own, which also draws its lanes and car park
+if BLISS: import flavor_bliss;own_,plot_=translate(flavor_bliss.SITE,-cx,-cy),translate(flavor_bliss.AREA,-cx,-cy);sideok=[r for r in sideok if not own_.contains(r[1])]
 allr=roads+sideok
 # sidewalks on the outer (left) side of each direction, open where a street joins
 SW=1.6;tar=shapely.unary_union([g.buffer(w/2) for w,g,_ in allr]).buffer(SW/2-.15).union(TRZ);walks=[]
@@ -838,6 +839,7 @@ TOWN=shapely.union_all([l.buffer(75) for l in TOWN if l]+[l.buffer(60) for _,l i
 # beyond the sidewalk most of Joglo is rocky dirt (ran, who rides there)
 DIRT=shapely.union_all([stretch(u,v).buffer(75) for u,v in((8790,9420),(14940,16250),(18370,23750))]+[l.buffer(60) for _,l in cuts]).difference(wetz) if WHOLE and LS==1 else Point(0,0).buffer(0);shapely.prepare(DIRT)
 if WD: WD.settle(land,allr,soil);box_=lambda p:translate(shapely.affinity.rotate(shapely.box(-p[2]/2,-p[3]/2,p[2]/2,p[3]/2),p[4],origin=(0,0),use_radians=True),p[0],p[1]);placed=WD.free(placed,box_);STOP['ground']=WD.keep
+if BLISS and not WD: placed=[p for p in placed if not plot_.contains(Point(p[:2]))]
 for t,h in zip(soil.co,soil.h):
     if WD and WD.cover(t,h): continue
     skin=((150,150,146),816) if TR and TRZ.contains(Point(t.mean(axis=0))) else ((134,112,86),1360) if DIRT.contains(Point(t.mean(axis=0))) else ((158,151,138),816) if TOWN.contains(Point(t.mean(axis=0))) else ((104,132,78),1280)  # underpass walls are concrete
@@ -971,7 +973,7 @@ for fb in X_['footbridges']:
     if all_rl.distance(l)<1: landmarks.footbridge(MARK,l,fb,(mid_(l).x,mid_(l).y),clear)
 landmarks.name_buildings(MARK,[(nm,g,[p for p in placed if owner.get(p[:2])==i],c) for nm,g,i,c in named])
 for i in mosques: landmarks.mosque(MARK,[p for p in placed if owner.get(p[:2])==i])
-folders['Landmarks']=MARK.parts;keepout=MARK.keepout+([STOP['ground'].buffer(1.5)] if STOP else []);print('landmarks',len(MARK.parts),'parts',MARK.notes)
+folders['Landmarks']=MARK.parts;keepout=MARK.keepout+([STOP['ground'].buffer(1.5)] if STOP else [])+([plot_] if BLISS else []);print('landmarks',len(MARK.parts),'parts',MARK.notes)
 for l in R.get('landmarks',[]):
     x,y=wanted(*l['at'])
     if near_route.distance(Point(x,y))<60: labels.append((x*SPM,25*SPM,-y*SPM,l['name'],False))
@@ -1210,9 +1212,13 @@ for k,v in folders.items():
     folders[k]=[part_xml(*t) for t in o]
 sp_=P[0][0]-d[1]/n*24,P[0][1]+d[0]/n*24;spawn=list(spawn[:-1]);spawn[2]+=float(high(sp_[0]/SPM,-sp_[1]/SPM)[0])*SPM;spawn=part_xml(*spawn)
 if WD: WD.draw(placed,box_)
+bliss_=''
+if BLISS and not WD:
+    F_=flavor_bliss.solo(cx,cy,hills.shift(land,cx,cy),translate(shapely.union_all([g.buffer(w/2) for w,g,_ in allr if g.distance(plot_)<60]),cx,cy),translate(near_route,cx,cy));print('Flavor Bliss',{k:len(v) for k,v in F_.items()})
+    bliss_=''.join(item('Folder',st('Name',k),''.join(v)) for k,v in F_.items())
 wtree_=WD and WD.finish(folders,item,st,script,a.all_parts)  # folders with the line and the buses, modules, server scripts, player scripts
 # everything loads around the player and unloads again behind them, to spare memory; the bike waits for its ground
-kids=''.join(item('Folder',st('Name',k),''.join(v)) for k,v in folders.items())+(item('Folder',st('Name','Station'),''.join(item('Folder',st('Name',k),''.join(v)) for k,v in STOP['folders'].items())) if STOP and not WD else '')+(wtree_[0] if WD else '')+spawn
+kids=''.join(item('Folder',st('Name',k),''.join(v)) for k,v in folders.items())+(item('Folder',st('Name','Station'),''.join(item('Folder',st('Name',k),''.join(v)) for k,v in STOP['folders'].items())) if STOP and not WD else '')+(wtree_[0] if WD else bliss_)+spawn
 xml='<roblox version="4">'+item('Workspace',st('Name','Workspace')+st('StreamingEnabled','true','bool')+st('StreamingMinRadius',400 if WD else 250,'int')+st('StreamingTargetRadius',700,'int')+st('StreamOutBehavior',2,'token')+st('FallenPartsDestroyHeight',-200,'float'),kids)\
  +item('Lighting',st('Name','Lighting')+st('TimeOfDay','07:00:00')+st('Brightness',2,'float'),item('Atmosphere',st('Name','Haze')+st('Density',.36,'float')+st('Offset',.1,'float')+st('Haze',1.8,'float')+st('Glare',.1,'float')+'<Color3 name="Color"><R>0.78</R><G>0.8</G><B>0.82</B></Color3><Color3 name="Decay"><R>0.55</R><G>0.57</G><B>0.6</B></Color3>'))\
  +item('ReplicatedStorage',st('Name','ReplicatedStorage'),script('ModuleScript','RouteData',data,''.join(script('ModuleScript',k,v) for k,v in mods.items()))+(wtree_[1] if WD else '')+''.join(script('ModuleScript',n,rd(f'shared/{n}.lua')) for n in refresh_scripts.shared()))\
