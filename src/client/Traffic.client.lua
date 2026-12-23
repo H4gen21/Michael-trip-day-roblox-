@@ -1091,7 +1091,8 @@ RunService.Heartbeat:Connect(function(dt)
 			if not v.x then
 				v.x, v.z, v.dx, v.dz, v.y = pose(path, v.s, v.side * M)
 			end
-			local _, _, hw, two, _, _, crowd = pointAt(path, v.s)
+			local _, _, hw, two, _, _, crowd, eager = pointAt(path, v.s)
+			eager = eager and v.kind == "Motorbike"
 			local merging
 			if path.into and path.last - v.s < 50 * M then
 				local _, _, wide = pointAt(paths[path.into], path.intoAt + 3 * M)
