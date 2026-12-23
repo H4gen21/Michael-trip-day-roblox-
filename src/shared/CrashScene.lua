@@ -8,10 +8,15 @@ local SETTLE = 2.5 -- before anyone comes over, so that everything has stopped r
 local WALK, HURRY, DRAG = 1.5, 2.6, 0.9 -- metres per second
 local CALL = 5 -- how long the phone call takes
 local AMBULANCE_FROM, AMBULANCE_KMH = 130, 45
-local LOOK_FROM, LOOK_KMH = 30, { 7, 14 } -- where drivers start slowing down, and to what
-local STOP_SHARE, STOP_TIME = 0.15, { 1.5, 3.5 } -- some stop altogether for a moment
+local ARRIVES = 60 -- when the ambulance gets there after the crash; later if the jam holds it up
+local APPROACH = 6 -- metres per second it makes in traffic, to work out when it has to set off
+local CROWD = 14 -- bystanders at once, the first four included
+local JOIN_FROM, JOIN_EVERY = 7, { 2, 6 } -- when more people start to come, and how often
+local STAYERS = 3 -- riders who pull over at the kerb to watch until the ambulance has left
+local LOOK_FROM, LOOK_KMH = 35, { 7, 14 } -- where drivers start slowing down, and to what
+local STOP_SHARE, STOP_TIME = 0.25, { 1.5, 4.5 } -- some stop altogether for a moment
 local IMPATIENT = 6 -- how long the ambulance waits behind someone before it squeezes through
-local LONGEST = 150 -- the scene never lasts longer than this
+local LONGEST = 200 -- the scene never lasts longer than this
 local LEAVE = 320 -- studs: when the player is this far away the scene ends
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -51,9 +56,13 @@ local function road(s, side)
 end
 -- The other way round, for spots close to the crash
 local function onRoad(at)
-	local x, z, dx, dz = pose(now.path, now.s, 0)
-	local mx, mz = at.X - x, at.Z - z
-	return now.s + mx * dx + mz * dz, (mz * dx - mx * dz) / M
+	local s, side = now.s, 0
+	for _ = 1, 5 do -- a few steps, because the road may bend
+		local x, z, dx, dz = pose(now.path, s, 0)
+		local mx, mz = at.X - x, at.Z - z
+		s, side = math.clamp(s + mx * dx + mz * dz, 0, now.path.length), (mz * dx - mx * dz) / M
+	end
+	return s, side
 end
 
 -- People -----------------------------------------------------------------------
@@ -121,6 +130,11 @@ local function stepPerson(who, dt)
 	end
 	who.stride = who.stride + ((walking and 1 or 0) - who.stride) * math.min(dt * 8, 1)
 	who.step = who.step + dt * (who.speed or WALK) * 4.2
+	-- Someone who just stands there does not have to be moved
+	local turning = who.wantYaw and math.abs((who.wantYaw - who.yaw + math.pi) % (2 * math.pi) - math.pi) > 0.02
+	local busy = walking or turning or who.at or who.stride > 0.02 or who.shown ~= who.pose
+	if not busy then return end
+	who.shown = not who.at and who.stride <= 0.02 and not turning and who.pose or nil
 	if who.wantYaw then who.yaw = who.yaw + ((who.wantYaw - who.yaw + math.pi) % (2 * math.pi) - math.pi) * math.min(dt * 8, 1) end
 	local x, y, z = road(who.s, who.side)
 	local cf = who.at or CFrame.new(x, y, z) * CFrame.Angles(0, who.yaw, 0)
@@ -243,14 +257,16 @@ local function driveAmbulance(a, dt, stopAt)
 	local most = a.squeeze and 14 * KMH or AMBULANCE_KMH * KMH
 	local target = math.min(most, math.sqrt(2 * 4 * M * math.max(free - 1.5, 0) * M))
 	if a.parked and stopAt then target = 0 end
+	-- On an empty road it takes its time, so that it does not get there too early
+	if stopAt and now.age < ARRIVES - 1 then target = math.min(target, math.max((stopAt - a.s) / (ARRIVES - now.age), 2 * M)) end
 	if stopAt then target = math.min(target, math.sqrt(2 * 3 * M * math.max(stopAt - a.s, 0))) end
 	a.speed = math.max(a.speed + math.clamp(target - a.speed, -7 * M * dt, 3 * M * dt), 0)
 	a.s = a.s + a.speed * dt
-	local arrived = stopAt ~= nil and (stopAt - a.s < 0.5 * M or a.parked)
+	local arrived = stopAt ~= nil and now.age > ARRIVES - 2 and (stopAt - a.s < 0.5 * M or a.parked)
 	a.wait = (a.speed < 0.6 * M and not arrived) and a.wait + dt or 0
 	if a.wait > IMPATIENT then
 		-- Close enough to walk: stops right here. Otherwise it squeezes through, in the end past you as well.
-		if stopAt and stopAt - a.s < 30 * M then
+		if stopAt and stopAt - a.s < 30 * M and now.age > ARRIVES - 3 then
 			a.parked, arrived = true, true
 		else
 			a.wait, a.squeeze, a.tries = 0, 4, (a.tries or 0) + 1
@@ -290,11 +306,11 @@ function Scene.current() return now end
 function Scene.start(wreck, victims, finish)
 	if now or not pose then return false end
 	local v = wreck.v
-	now = { wreck = wreck, victims = victims, finish = finish, path = v.path, s = v.s, age = 0, people = {}, stage = "settle", drag = 0 }
+	now = { wreck = wreck, victims = victims, finish = finish, path = v.path, s = v.s, age = 0, people = {}, stage = "settle", drag = 0, stayers = 0 }
 	now.folder = Instance.new("Folder")
 	now.folder.Name = "Crash scene"
 	now.folder.Parent = workspace
-	now.x, now.z = v.x, v.z
+	now.x, now.z, now.side0 = v.x, v.z, v.side
 	now.y = v.y
 	wreck.scene = true
 	return true
@@ -314,6 +330,35 @@ local function leave(who)
 	who.pose, who.at = "stand", nil
 	walkTo(who, who.homeS, who.homeSide)
 	who.leaving = true
+end
+
+-- More and more people come to look. They stand round the victim, off the road, so there is room to get past.
+local WORDS = { "Ada apa? Ada apa?", "Waduh, parah banget...", "Kasihan ya...", "Videoin, videoin!", "Ambulansnya mana?", "Jangan dikerumunin!" }
+local function joinCrowd(hw)
+	local edge = -(hw + 0.4)
+	for _ = 1, 8 do
+		local angle, away = math.random() * 2 * math.pi, between(1.6, 3.8)
+		local s = now.vs + math.cos(angle) * away * M
+		local side = math.max(math.min(now.vside + math.sin(angle) * away, edge), math.min(now.vside, edge) - 3)
+		local free = s > 0 and s < now.path.length
+		for _, o in ipairs(now.people) do
+			local os, oside = o.toS or o.s, o.toS and o.toSide or o.side
+			if ((os - s) / M) ^ 2 + (oside - side) ^ 2 < 0.75 ^ 2 then free = false end
+		end
+		for _, b in ipairs({ now.wreck.body, now.victims[1] }) do
+			local bs, bside = onRoad(b.Position)
+			if ((bs - s) / M) ^ 2 + (bside - side) ^ 2 < 1.2 ^ 2 then free = false end
+		end
+		if free then
+			local from = between(14, 24) * (math.random() < 0.5 and -1 or 1)
+			local who = person(math.clamp(now.vs + from * M, 0, now.path.length), -(hw + between(1, 2)), SHIRTS[math.random(#SHIRTS)])
+			who.homeS, who.homeSide, who.watches = who.s, who.side, true
+			who.films = math.random() < 0.35
+			walkTo(who, s, side, between(WALK, HURRY))
+			if math.random() < 0.4 then who.line = WORDS[math.random(#WORDS)] end
+			return
+		end
+	end
 end
 
 local function bodySpot(wreck) return onRoad(wreck.body.CFrame.Position) end
@@ -408,11 +453,25 @@ function Scene.step(dt)
 		now.driver.wantYaw = nil
 	end
 
+	if now.vs and not now.loaded and now.age > JOIN_FROM and now.age > (now.nextJoins or 0) then
+		now.nextJoins = now.age + between(JOIN_EVERY[1], JOIN_EVERY[2])
+		if #now.people < CROWD then joinCrowd(hw) end
+	end
+	for _, who in ipairs(now.people) do
+		if who.watches and there(who) and not who.leaving and not who.settled then
+			who.settled = true
+			facing(who, now.vs, now.vside)
+			if who.films then who.pose = "film" end
+			if who.line then say(who, who.line, 3) end
+		end
+	end
+
 	-- The ambulance is called, comes, and stops just before the victim
-	if now.called and now.age > now.called + CALL and not now.ambulance then
-		now.caller.pose = "stand"
+	if now.called and now.age > now.called + CALL and now.caller.pose == "phone" then now.caller.pose = "stand" end
+	local start = math.max(now.s - AMBULANCE_FROM * M, 0)
+	if now.called and not now.ambulance and now.age > math.max(now.called + CALL, ARRIVES - math.max(now.vs - start, 0) / M / APPROACH) then
 		local a = makeAmbulance()
-		a.s = math.max(now.s - AMBULANCE_FROM * M, 0)
+		a.s = start
 		a.side = -hw / 2
 		a.y = select(2, road(a.s, a.side))
 		now.ambulance = a
@@ -460,7 +519,7 @@ function Scene.step(dt)
 				if now.driver then now.driver.gone = 0 end
 				wreck.hideRider = true
 				for _, who in ipairs(now.medics) do who.gone, who.pose = 0, "stand" end
-				for _, who in ipairs({ now.draggers[1], now.draggers[2], now.caller, now.filmer }) do leave(who) end
+				for _, who in ipairs(now.people) do if who.homeS then leave(who) end end
 			end
 		end
 		if now.loaded and (a.s - now.s > 180 * M or a.s >= now.path.length - 3 * M) then
@@ -514,6 +573,21 @@ function Scene.look(v, dt)
 	if a and v.path == now.path and v.s > a.s and a.s > now.s - 60 * M and v.s < now.s + 10 * M then return math.huge, x, z end
 	if not v.looked then
 		v.looked = { kmh = between(LOOK_KMH[1], LOOK_KMH[2]), stop = math.random() < STOP_SHARE and between(STOP_TIME[1], STOP_TIME[2]) or 0 }
+	end
+	-- A few riders pull over at the kerb and stay, where the road is wide enough
+	if v.kind == "Motorbike" and v.path == now.path and v.dir == 1 and v.manner == "normal" and now.age > JOIN_FROM and not a then
+		local _, _, hw = pointAt(now.path, now.s)
+		if not v.looked.asked then
+			v.looked.asked = true
+			if hw >= 3.3 and now.stayers < STAYERS and forward > 8 * M and math.random() < 0.3 then
+				now.stayers = now.stayers + 1
+				v.looked.stay = between(4, 14) * M
+			end
+		end
+	end
+	if v.looked.stay then
+		v.place, v.home, v.stuck = 0, 0, 0
+		if forward < v.looked.stay then return 0, x, z end
 	end
 	if v.looked.stop > 0 and forward < 4 * M then
 		v.looked.stop = v.looked.stop - dt

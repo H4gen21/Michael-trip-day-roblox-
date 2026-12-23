@@ -217,6 +217,16 @@ L.execute('NOW=NOW+5;for i=1,400 do step(1/20,1,0);local v=R.Velocity.VectorVelo
 print('late ground: floor',round(G.FLOORY-y_,2),'studs above the road, speed',round(G.FAST),'to',round(G.SLOW),', floor gone after:',G.AWAYY<-1000);assert abs(G.FLOORY-y_)<1 and G.SLOW<22 and G.AWAYY<-1000
 # riding into traffic at full speed: a wreck that the others queue behind, the player gets a bike back, and it all clears up
 L.execute("""local Crash=require({Name="Crash"});CRASH=""
+-- can a motorbike, 1 m wide, get past everything within 20 m of the crash without leaving the road? A flood fill over half metres.
+function ROOM(c) local w,p=c.wreck.v,c.path;local T;for i=1,#p.points-1 do if p.along[i+1]>=c.s then T=p.points[i] break end end if not T then return end
+ local hw,x0,z0,dx,dz=T.hw,c.x,c.z,w.dx,w.dz;local off=(w.s0side or w.side);local boxes={} -- places as seen from the crash: f ahead, a to the right, in metres
+ local function add(x,z,wide,long,fx,fz) local mx,mz=(x-x0)*.28,(z-z0)*.28;boxes[#boxes+1]={mx*dx+mz*dz,mz*dx-mx*dz,wide/2+.45,long/2+.3,math.abs(fx*dx+fz*dz)>.7} end
+ for _,o in ipairs(vehicles) do if o.active and o.x then add(o.x,o.z,o.width,o.long,o.dx,o.dz) end end
+ if c.ambulance and c.ambulance.x then add(c.ambulance.x,c.ambulance.z,1.75,4.7,dx,dz) end
+ local mid=c.side0 or 0;local from,to=-hw+.4-mid,hw-.4-mid;local function free(f,a) for _,b in ipairs(boxes) do local hf,ha=b[4],b[3] if not b[5] then hf,ha=ha,hf end if math.abs(b[1]-f)<hf and math.abs(b[2]-a)<ha then return false end end return true end
+ local reach={} local a=from while a<=to do reach[#reach+1]=free(-20,a) a=a+.25 end
+ for f=-19.5,20,.5 do local new={} for i=1,#reach do new[i]=free(f,from+(i-1)*.25) and (reach[i] or reach[i-1] or reach[i+1]) or false end for i=2,#new do if new[i-1] and not new[i] and free(f,from+(i-1)*.25) then new[i]=true end end for i=#new-1,1,-1 do if new[i+1] and not new[i] and free(f,from+(i-1)*.25) then new[i]=true end end reach=new end
+ local ok=false for _,q in ipairs(reach) do ok=ok or q end;ROOMS=(ROOMS or 0)+1;if ok then ROOMY=(ROOMY or 0)+1;NARROW=0 else NARROW=(NARROW or 0)+1;TIGHT=math.max(TIGHT or 0,NARROW) end end
 for _,kind in ipairs({"Car","Motorbike"}) do
  S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode.R},false);local start,yaw=R.CFrame.p,R.CFrame.yaw;local lx,lz=-math.sin(yaw),-math.cos(yaw)
  for i=1,160 do local vx,vz=step(1/20,1,0);moved(start.X+70*lz,start.Z-70*lx,vx,vz,yaw,start.Y+20) end -- gets up to speed beside the road, out of reach
@@ -226,11 +236,11 @@ for _,kind in ipairs({"Car","Motorbike"}) do
  assert(#Crash.wrecks>0,"no crash with the "..v.type);v=Crash.wrecks[#Crash.wrecks].v;CRASH=CRASH..kind..string.format(" hit at %.0f km/h; ",v.crash.force)
  local body,Scene=v.crash.body,require({Name="CrashScene"});local cx,cz,w,t0=v.x,v.z,v.crash,NOW;local busy,most,came,off=Scene.current()~=nil,0,nil,nil
  -- waits 15 m before the crash and watches: with people and an ambulance the jam has to build up and go away again
- while (v.crash==w or Scene.current()) and NOW-t0<200 do HRP.Position=R.Position;step(1/20,0,0);local n=0
-  for _,o in ipairs(vehicles) do if o.active and not o.crash and o.x and (o.x-cx)^2+(o.z-cz)^2<(60/.28)^2 and o.speed<15/3.6/.28 then n=n+1 end end;most=math.max(most,n)
-  local c=Scene.current();if c then if c.medics and not came then came=NOW-t0 end if c.loaded and not off then off=NOW-t0 end end end
+ while (v.crash==w or Scene.current()) and NOW-t0<240 do HRP.Position=R.Position;step(1/20,0,0);local n=0
+  for _,o in ipairs(vehicles) do if o.active and not o.crash and o.x and (o.x-cx)^2+(o.z-cz)^2<(60/.28)^2 and o.speed<15/3.6/.28 then n=n+1 end end;most=math.max(most,n);crowd=math.max(crowd or 0,Scene.current() and #Scene.current().people or 0);if NOW-t0>15 and NOW-t0-(asked or 0)>2 and Scene.current() then asked=NOW-t0;ROOM(Scene.current()) end
+  local c=Scene.current();if c then if c.medics and not came then came=c.age end if c.loaded and not off then off=NOW-t0 end end end
  assert(v.crash~=w and not Scene.current() and body.Parent==nil,"never cleared")
- CRASH=CRASH..(busy and string.format("ambulance there after %.0f s, off at %.0f s, ",came or -1,off or -1) or "no scene, ")..string.format("all over at %.0f s, at most %d slow or waiting; ",NOW-t0,most)
+ CRASH=CRASH..(busy and string.format("ambulance there %.0f s after its crash, off at %.0f s, ",came or -1,off or -1) or "no scene, ")..string.format("all over at %.0f s, at most %d slow or waiting, %d people, room to squeeze past %d of %d times, longest wait for it %d s; ",NOW-t0,most,crowd,ROOMY or 0,ROOMS or 0,(TIGHT or 0)*2);crowd,asked,ROOMY,ROOMS,TIGHT,NARROW=nil,nil,nil,nil,nil,nil
  for i=1,30*20 do HRP.Position=R.Position;step(1/20,0,0) end;for _,o in ipairs(Crash.wrecks) do if o.v.crash and o.scene then error("scene stays") end end
  local worst=0 for _,o in ipairs(vehicles) do if o.active then worst=math.max(worst,o.stuck) end end;CRASH=CRASH..string.format("longest wait after it cleared %.0f s; ",worst)
 end""");print('crashes:',G.CRASH)

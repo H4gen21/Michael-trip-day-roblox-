@@ -48,26 +48,6 @@ class World:
         # keeps trees out of the line between the riders who come closer and a name
         r=min(w.rides,key=lambda q:q.distance(Point(x,y)));s=r.project(Point(x,y));q=[(p.x,p.y) for p in(r.interpolate(max(s-b,0)) for b in back)]
         w.views.append(shapely.convex_hull(shapely.multipoints(q+[(x,y)])).buffer(7))
-    def board(w,x,y,name,ink,back,back_by=30,wide=11,high=2.4,left=True):
-        """A large name board beside the road, turned to the riders who come closer. Not in the photos: it is there so the place can be read."""
-        r=min(w.rides,key=lambda q:q.distance(Point(x,y)));s=max(r.project(Point(x,y))-back_by,12);tr=shapely.STRtree([g for g,_ in w.boxes])
-        best=None
-        for d in(0,6,-6,12,-12,18,24,30,-24,-36):
-            a,b=r.interpolate(max(s+d-3,0)),r.interpolate(min(s+d+3,r.length));L=a.distance(b);ux,uy=(b.x-a.x)/L,(b.y-a.y)/L
-            for o in range(8,64):
-                for sd in((1,-1) if left else (-1,1)):
-                    c=r.interpolate(s+d);k=Kit(w,c.x-uy*sd*o*.5,c.y+ux*sd*o*.5,-ux-uy*sd*-.45,-uy+ux*sd*-.45);site=Polygon([k.at(p,q) for p,q in((-wide/2,-.6),(wide/2,-.6),(wide/2,.6),(-wide/2,.6))])
-                    if w.paved.intersects(site) or len(tr.query(site.buffer(.5),predicate='intersects')) or any(q.intersects(site) for q in w.keepout): continue
-                    n=min(len(v) for v in w.sights([(*k.at(e*wide*.45,.5),k.n,high/2+.8,None) for e in(-1,1)],90))
-                    if best is None or n>best[0]: best=(n,k,site)
-                    break
-                if best and best[0]>=5: break
-            if best and best[0]>=5: break
-        if best:
-                    _,k,site=best
-                    k.box('Name board',0,-.4,0,wide+.8,high+1.9,.7,back,CONC);k.box('Name board foot',0,-.4,0,wide+1.6,.9,1.4,(120,118,112),CONC);k.sign(0,.75+high/2,.45,wide,high,name,ink);k.turned(180).sign(0,.75+high/2,.45,wide,high,name,ink)
-                    w.keepout.append(site.buffer(2));w.view(k.x,k.y,(80,55,30));e=[r.interpolate(max(r.project(Point(k.x,k.y))-b,0)) for b in(60,25)];w.clear.append(shapely.convex_hull(shapely.multipoints([(q.x,q.y) for q in e]+[k.at(-wide/2,.5),k.at(wide/2,.5)])));return k
-        w.notes.append('no room for a name board: '+name)
     _tree=None
     def sights(w,spots,far=170,eye=2.4):
         """For every spot (x, y, normal, height, own block): which points of the rides see it, and how large it looks there."""
@@ -366,11 +346,9 @@ def name_buildings(w,named):
         text=re.split(r' - | \(',re.sub(r'(\w)\s*-\s+(?=\w{2,3}\b)',r'\1 ',name))[-1 if name.startswith('Yayasan') else 0].strip(' )');c=g.representative_point();dress(w,c.x,c.y,name,wall,glass,WHITE if sum(ink)<560 else ink,size=max(26,min(60,g.area**.5*.35)),back=ink if sum(ink)<560 else wall,text=text.upper() if len(text)<4 else text,blocks=blocks);n+=1
     print('buildings with large names',n)
 BUILDINGS=[('SUMMARECON MALL SERPONG',99,-71,WHITE,None,WHITE,mall_sms,dict(back=(206,66,34))),('Mall @ Alam Sutera',2882,1987,(206,196,176),None,WHITE,mall_alsut,dict(back=(126,30,32))),('BINUS UNIVERSITY',2406,1796,(150,170,186),(74,104,130),WHITE,binus_alsut,dict(text=False)),
- ('BINUS UNIVERSITY',17137,4286,(160,162,166),(74,82,92),WHITE,binus_anggrek,dict(back=ORANGE,size=25)),('BINUS UNIVERSITY',17044,4238,(108,112,118),(62,68,76),WHITE,None,dict(back=ORANGE,size=25)),('RS EMC ALAM SUTERA',2626,-555,WHITE,(62,104,168),TEAL_,hospital),
+ ('BINUS UNIVERSITY',17137,4286,(160,162,166),(74,82,92),WHITE,binus_anggrek,dict(back=ORANGE,size=25)),('BINUS UNIVERSITY',17044,4238,(108,112,118),(62,68,76),WHITE,None,dict(back=ORANGE,size=25)),('RS EMC ALAM SUTERA',2626,-555,WHITE,(62,104,168),TEAL_,hospital,dict(text='emc healthcare')),
  ('LIVING WORLD',2890,-508,(222,222,218),None,(24,92,168),living_world),('BETHSAIDA HOSPITAL',-547,-1644,(226,232,238),(36,104,176),(255,255,255),None),('CBD CILEDUG',8947,1798,(222,196,150),None,(200,30,36),None),
  ('RAMAYANA',9997,1449,(226,214,190),None,(200,30,36),None),('RS SARI ASIH',10096,1291,WHITE,(70,130,110),(0,130,80),None)]
-BOARDS=[('SUMMARECON MALL SERPONG',14,62,0,WHITE,(206,66,34)),('HACHI GRILL',3490,728,8,WHITE,(150,30,30)),('BINUS UNIVERSITY',17172,4215,22,WHITE,ORANGE),('BINUS UNIVERSITY',2478,1800,25,WHITE,(0,96,170)),('Mall @ Alam Sutera',2700,1930,0,WHITE,(150,40,36)),('RS EMC ALAM SUTERA',2570,-492,20,WHITE,TEAL_),('LIVING WORLD',2800,-380,10,WHITE,(24,92,168)),
- ('TRANSMART GRAHA RAYA',5325,-46,25,WHITE,RED),('QBIG BSD CITY',1130,-4860,0,WHITE,(230,110,20)),('NATIONAL HIGH',15103,2516,15,WHITE,(20,60,120)),('PASAR MODERN INTERMODA',1690,-8925,-70,WHITE,(30,110,70))]
 ALSO={'SUMMARECON MALL SERPONG':(((14,55),mall_sms),((330,0),mall_sms_entrance))}  # more spots from which the name must be readable: here the car park side at the start of the ride, and the front on the boulevard
 # footbridges as the street photos show them: position, billboard, side panels, handrail. Billboards carry no real advert.
 BRIDGES=[(1438,1218,(214,212,206),(120,120,116),(150,152,154)),(1547,1051,(236,138,178),(60,130,130),(44,58,96)),(1680,771,(238,240,242),(226,228,230),(44,58,96)),(2006,348,(244,244,242),(96,160,72),(44,58,96)),
@@ -457,11 +435,6 @@ def build(w,places,roofs,landmarks,shape,roadway,wanted):
     if w.near(*wanted(4312,-33),15):
         x,y=w.spot(*wanted(4320,-44),6);k=Kit(w,x,y,-1,.35);k.box('Letter hedge',0,0,0,13,.7,1.6,(66,100,48),GRASS);k.sign(0,1.75,0,12,2.1,'GRAHA RAYA',WHITE)
         for r_ in(-5,0,5): k.pillar('Letter tree trunk',r_,0,-5,3.2,.35,(96,76,56));k.ball('Letter tree',r_,4.6,-5,4.6,(58,98,46),GRASS);w.keepout.append(Point(x,y).buffer(8))
-    for name,x,y,back_by,ink,col in BOARDS:
-        left='MALL' not in name.upper() and x<17000;x,y=wanted(x,y)
-        if w.near(x,y,60): w.board(x,y,name,ink,col,back_by,left=left)
-    x,y=wanted(18764,3616)  # across the junction in front of the start at Stasiun Palmerah
-    if w.near(x,y,20): k=Kit(w,x,y,.1,-1);k.box('Name board',0,-.4,0,11.8,4.3,.7,(200,40,36),CONC);k.sign(0,1.95,.45,11,2.4,'STASIUN PALMERAH',WHITE);k.turned(180).sign(0,1.95,.45,11,2.4,'STASIUN PALMERAH',WHITE);w.keepout.append(Point(x,y).buffer(8))
     x,y=wanted(17178,4269)
     if w.near(x,y,5): anggrek_gate(w,x,y)
     for r in w.rides: w.views.append(shapely.ops.substring(r,max(r.length-110,0),r.length).buffer(9))  # the finish arch stays in sight
@@ -469,7 +442,9 @@ def build(w,places,roofs,landmarks,shape,roadway,wanted):
     for nm,x,y,kind,cat in places:
         x,y=wanted(x,y);t=nm.lower()
         if kind!='fuel' or 'hotdog' in t or not w.near(x,y,60) or any(math.dist((x,y),q)<75 for q in done): continue
-        roof=min((q for q in roofs if math.dist(q[:2],(x,y))<48),key=lambda q:math.dist(q[:2],(x,y)),default=None);done.append((x,y))
+        roof=min((q for q in roofs if math.dist(q[:2],(x,y))<48),key=lambda q:math.dist(q[:2],(x,y)),default=None)
+        if not roof and w.paved.intersects(Point(x,y).buffer(3)): continue  # a loose point on a road, with no station roof near it, is not a station
+        done.append((x,y))
         brand='shell' if 'shell' in t else 'bp' if 'bp' in t.split() or 'bp-akr' in t else 'pertamina';station(w,x,y,brand,nm,roof)
     for x,y,near,f in((669,1078,40,kampung_gate),(702,1215.4,60,burger_king)):  # the restaurant stands in the open places data
         x,y=wanted(x,y)

@@ -42,10 +42,15 @@ local SETTLE = 2.5 -- before anyone comes over, so that everything has stopped r
 local WALK, HURRY, DRAG = 1.5, 2.6, 0.9 -- metres per second
 local CALL = 5 -- how long the phone call takes
 local AMBULANCE_FROM, AMBULANCE_KMH = 130, 45
-local LOOK_FROM, LOOK_KMH = 30, { 7, 14 } -- where drivers start slowing down, and to what
-local STOP_SHARE, STOP_TIME = 0.15, { 1.5, 3.5 } -- some stop altogether for a moment
+local ARRIVES = 60 -- when the ambulance gets there after the crash; later if the jam holds it up
+local APPROACH = 6 -- metres per second it makes in traffic, to work out when it has to set off
+local CROWD = 14 -- bystanders at once, the first four included
+local JOIN_FROM, JOIN_EVERY = 7, { 2, 6 } -- when more people start to come, and how often
+local STAYERS = 3 -- riders who pull over at the kerb to watch until the ambulance has left
+local LOOK_FROM, LOOK_KMH = 35, { 7, 14 } -- where drivers start slowing down, and to what
+local STOP_SHARE, STOP_TIME = 0.25, { 1.5, 4.5 } -- some stop altogether for a moment
 local IMPATIENT = 6 -- how long the ambulance waits behind someone before it squeezes through
-local LONGEST = 150 -- the scene never lasts longer than this
+local LONGEST = 200 -- the scene never lasts longer than this
 local LEAVE = 320 -- studs: when the player is this far away the scene ends
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -85,9 +90,13 @@ local function road(s, side)
 end
 -- The other way round, for spots close to the crash
 local function onRoad(at)
-	local x, z, dx, dz = pose(now.path, now.s, 0)
-	local mx, mz = at.X - x, at.Z - z
-	return now.s + mx * dx + mz * dz, (mz * dx - mx * dz) / M
+	local s, side = now.s, 0
+	for _ = 1, 5 do -- a few steps, because the road may bend
+		local x, z, dx, dz = pose(now.path, s, 0)
+		local mx, mz = at.X - x, at.Z - z
+		s, side = math.clamp(s + mx * dx + mz * dz, 0, now.path.length), (mz * dx - mx * dz) / M
+	end
+	return s, side
 end
 
 -- People -----------------------------------------------------------------------
@@ -155,6 +164,11 @@ local function stepPerson(who, dt)
 	end
 	who.stride = who.stride + ((walking and 1 or 0) - who.stride) * math.min(dt * 8, 1)
 	who.step = who.step + dt * (who.speed or WALK) * 4.2
+	-- Someone who just stands there does not have to be moved
+	local turning = who.wantYaw and math.abs((who.wantYaw - who.yaw + math.pi) % (2 * math.pi) - math.pi) &gt; 0.02
+	local busy = walking or turning or who.at or who.stride &gt; 0.02 or who.shown ~= who.pose
+	if not busy then return end
+	who.shown = not who.at and who.stride &lt;= 0.02 and not turning and who.pose or nil
 	if who.wantYaw then who.yaw = who.yaw + ((who.wantYaw - who.yaw + math.pi) % (2 * math.pi) - math.pi) * math.min(dt * 8, 1) end
 	local x, y, z = road(who.s, who.side)
 	local cf = who.at or CFrame.new(x, y, z) * CFrame.Angles(0, who.yaw, 0)
@@ -222,9 +236,8 @@ local function makeAmbulance()
 	-- One plain box to bump into, as with the other vehicles
 	a.solid = part("Solid", WIDE, 1.9, LONG, DARK)
 	a.solid.Transparency, a.solid.CanCollide = 1, true
-	-- A two-tone siren out of the horn sound
-	a.siren = Horns.make("Car")
-	a.siren.Volume, a.siren.RollOffMaxDistance = 0.3, 500
+	a.siren = Horns.make("Ambulance")
+	a.siren.RollOffMaxDistance = 500
 	a.siren.Parent = a.body
 	return a
 end
@@ -278,14 +291,16 @@ local function driveAmbulance(a, dt, stopAt)
 	local most = a.squeeze and 14 * KMH or AMBULANCE_KMH * KMH
 	local target = math.min(most, math.sqrt(2 * 4 * M * math.max(free - 1.5, 0) * M))
 	if a.parked and stopAt then target = 0 end
+	-- On an empty road it takes its time, so that it does not get there too early
+	if stopAt and now.age &lt; ARRIVES - 1 then target = math.min(target, math.max((stopAt - a.s) / (ARRIVES - now.age), 2 * M)) end
 	if stopAt then target = math.min(target, math.sqrt(2 * 3 * M * math.max(stopAt - a.s, 0))) end
 	a.speed = math.max(a.speed + math.clamp(target - a.speed, -7 * M * dt, 3 * M * dt), 0)
 	a.s = a.s + a.speed * dt
-	local arrived = stopAt ~= nil and (stopAt - a.s &lt; 0.5 * M or a.parked)
+	local arrived = stopAt ~= nil and now.age &gt; ARRIVES - 2 and (stopAt - a.s &lt; 0.5 * M or a.parked)
 	a.wait = (a.speed &lt; 0.6 * M and not arrived) and a.wait + dt or 0
 	if a.wait &gt; IMPATIENT then
 		-- Close enough to walk: stops right here. Otherwise it squeezes through, in the end past you as well.
-		if stopAt and stopAt - a.s &lt; 30 * M then
+		if stopAt and stopAt - a.s &lt; 30 * M and now.age &gt; ARRIVES - 3 then
 			a.parked, arrived = true, true
 		else
 			a.wait, a.squeeze, a.tries = 0, 4, (a.tries or 0) + 1
@@ -306,7 +321,8 @@ local function driveAmbulance(a, dt, stopAt)
 	end
 	local loud = not arrived
 	if a.siren.Playing ~= loud then a.siren.Playing = loud end
-	a.siren.PlaybackSpeed = math.floor(now.age * 1.6) % 2 == 0 and 1.45 or 1.95
+	-- Until the real siren is uploaded: two tones out of the horn sound
+	if not Horns.Own then a.siren.PlaybackSpeed = math.floor(now.age * 1.6) % 2 == 0 and 1.45 or 1.95 end
 	return arrived
 end
 
@@ -324,11 +340,11 @@ function Scene.current() return now end
 function Scene.start(wreck, victims, finish)
 	if now or not pose then return false end
 	local v = wreck.v
-	now = { wreck = wreck, victims = victims, finish = finish, path = v.path, s = v.s, age = 0, people = {}, stage = "settle", drag = 0 }
+	now = { wreck = wreck, victims = victims, finish = finish, path = v.path, s = v.s, age = 0, people = {}, stage = "settle", drag = 0, stayers = 0 }
 	now.folder = Instance.new("Folder")
 	now.folder.Name = "Crash scene"
 	now.folder.Parent = workspace
-	now.x, now.z = v.x, v.z
+	now.x, now.z, now.side0 = v.x, v.z, v.side
 	now.y = v.y
 	wreck.scene = true
 	return true
@@ -348,6 +364,35 @@ local function leave(who)
 	who.pose, who.at = "stand", nil
 	walkTo(who, who.homeS, who.homeSide)
 	who.leaving = true
+end
+
+-- More and more people come to look. They stand round the victim, off the road, so there is room to get past.
+local WORDS = { "Ada apa? Ada apa?", "Waduh, parah banget...", "Kasihan ya...", "Videoin, videoin!", "Ambulansnya mana?", "Jangan dikerumunin!" }
+local function joinCrowd(hw)
+	local edge = -(hw + 0.4)
+	for _ = 1, 8 do
+		local angle, away = math.random() * 2 * math.pi, between(1.6, 3.8)
+		local s = now.vs + math.cos(angle) * away * M
+		local side = math.max(math.min(now.vside + math.sin(angle) * away, edge), math.min(now.vside, edge) - 3)
+		local free = s &gt; 0 and s &lt; now.path.length
+		for _, o in ipairs(now.people) do
+			local os, oside = o.toS or o.s, o.toS and o.toSide or o.side
+			if ((os - s) / M) ^ 2 + (oside - side) ^ 2 &lt; 0.75 ^ 2 then free = false end
+		end
+		for _, b in ipairs({ now.wreck.body, now.victims[1] }) do
+			local bs, bside = onRoad(b.Position)
+			if ((bs - s) / M) ^ 2 + (bside - side) ^ 2 &lt; 1.2 ^ 2 then free = false end
+		end
+		if free then
+			local from = between(14, 24) * (math.random() &lt; 0.5 and -1 or 1)
+			local who = person(math.clamp(now.vs + from * M, 0, now.path.length), -(hw + between(1, 2)), SHIRTS[math.random(#SHIRTS)])
+			who.homeS, who.homeSide, who.watches = who.s, who.side, true
+			who.films = math.random() &lt; 0.35
+			walkTo(who, s, side, between(WALK, HURRY))
+			if math.random() &lt; 0.4 then who.line = WORDS[math.random(#WORDS)] end
+			return
+		end
+	end
 end
 
 local function bodySpot(wreck) return onRoad(wreck.body.CFrame.Position) end
@@ -442,11 +487,25 @@ function Scene.step(dt)
 		now.driver.wantYaw = nil
 	end
 
+	if now.vs and not now.loaded and now.age &gt; JOIN_FROM and now.age &gt; (now.nextJoins or 0) then
+		now.nextJoins = now.age + between(JOIN_EVERY[1], JOIN_EVERY[2])
+		if #now.people &lt; CROWD then joinCrowd(hw) end
+	end
+	for _, who in ipairs(now.people) do
+		if who.watches and there(who) and not who.leaving and not who.settled then
+			who.settled = true
+			facing(who, now.vs, now.vside)
+			if who.films then who.pose = "film" end
+			if who.line then say(who, who.line, 3) end
+		end
+	end
+
 	-- The ambulance is called, comes, and stops just before the victim
-	if now.called and now.age &gt; now.called + CALL and not now.ambulance then
-		now.caller.pose = "stand"
+	if now.called and now.age &gt; now.called + CALL and now.caller.pose == "phone" then now.caller.pose = "stand" end
+	local start = math.max(now.s - AMBULANCE_FROM * M, 0)
+	if now.called and not now.ambulance and now.age &gt; math.max(now.called + CALL, ARRIVES - math.max(now.vs - start, 0) / M / APPROACH) then
 		local a = makeAmbulance()
-		a.s = math.max(now.s - AMBULANCE_FROM * M, 0)
+		a.s = start
 		a.side = -hw / 2
 		a.y = select(2, road(a.s, a.side))
 		now.ambulance = a
@@ -494,7 +553,7 @@ function Scene.step(dt)
 				if now.driver then now.driver.gone = 0 end
 				wreck.hideRider = true
 				for _, who in ipairs(now.medics) do who.gone, who.pose = 0, "stand" end
-				for _, who in ipairs({ now.draggers[1], now.draggers[2], now.caller, now.filmer }) do leave(who) end
+				for _, who in ipairs(now.people) do if who.homeS then leave(who) end end
 			end
 		end
 		if now.loaded and (a.s - now.s &gt; 180 * M or a.s &gt;= now.path.length - 3 * M) then
@@ -548,6 +607,21 @@ function Scene.look(v, dt)
 	if a and v.path == now.path and v.s &gt; a.s and a.s &gt; now.s - 60 * M and v.s &lt; now.s + 10 * M then return math.huge, x, z end
 	if not v.looked then
 		v.looked = { kmh = between(LOOK_KMH[1], LOOK_KMH[2]), stop = math.random() &lt; STOP_SHARE and between(STOP_TIME[1], STOP_TIME[2]) or 0 }
+	end
+	-- A few riders pull over at the kerb and stay, where the road is wide enough
+	if v.kind == "Motorbike" and v.path == now.path and v.dir == 1 and v.manner == "normal" and now.age &gt; JOIN_FROM and not a then
+		local _, _, hw = pointAt(now.path, now.s)
+		if not v.looked.asked then
+			v.looked.asked = true
+			if hw &gt;= 3.3 and now.stayers &lt; STAYERS and forward &gt; 8 * M and math.random() &lt; 0.3 then
+				now.stayers = now.stayers + 1
+				v.looked.stay = between(4, 14) * M
+			end
+		end
+	end
+	if v.looked.stay then
+		v.place, v.home, v.stuck = 0, 0, 0
+		if forward &lt; v.looked.stay then return 0, x, z end
 	end
 	if v.looked.stop &gt; 0 and forward &lt; 4 * M then
 		v.looked.stop = v.looked.stop - dt
@@ -1225,34 +1299,53 @@ RunService.Heartbeat:Connect(function(dt)
 end)
 
 return Crash
-</ProtectedString></Properties></Item><Item class="ModuleScript" referent="shared_Horns"><Properties><string name="Name">Horns</string><ProtectedString name="Source">-- The horns of all vehicles, by the ids of VehicleModels, for the traffic and for the player's own bike.
--- All use one sound from Roblox's own documentation at another pitch. For a better horn, put its id in SOUND or give
--- one kind its own sound = "rbxassetid://...". loop: seconds of the clip, from and to, that repeat while the horn is held.
--- blasts: seconds on, off, on and so on, for one normal honk in traffic.
-local SOUND = "rbxassetid://9120386436"
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="shared_Horns"><Properties><string name="Name">Horns</string><ProtectedString name="Source">-- The horns of all vehicles, by the ids of VehicleModels, for the traffic, the player's own bike, the bus and the ambulance.
+-- All of them are in one sound file, map/sounds/horns.wav, made by map/sounds/horns.py. After it is uploaded to Roblox,
+-- put its id in HORNS. Until then every horn is one sound from Roblox's documentation at another pitch.
+-- at: where a horn starts and ends in the file, and the steady part in it that repeats for as long as it is held (seconds;
+-- horns.py prints them). pitch: only for the sound used until then. blasts: seconds on, off, on and so on, for one normal
+-- honk in traffic.
+local HORNS = "" -- "rbxassetid://..."
+local OLD = "rbxassetid://9120386436"
+local OLD_LOOP = { 0.1, 0.3 } -- the steady part of the old sound
 local REACH = 260 -- studs: how far a horn is heard
 local Horns = {
-	Motorbike = { pitch = 1.55, volume = 0.35, blasts = { 0.12, 0.08, 0.16 } },
-	Car = { pitch = 1, volume = 0.5, blasts = { 0.45 } },
-	Angkot = { pitch = 0.8, volume = 0.55, blasts = { 0.22, 0.1, 0.35 } },
-	-- The bikes you can choose
-	Scoopy2017 = { pitch = 1.68, volume = 0.35, loop = { 0.1, 0.3 }, blasts = { 0.1, 0.07, 0.14 } },
-	Vario125 = { pitch = 1.5, volume = 0.4, loop = { 0.1, 0.3 }, blasts = { 0.12, 0.08, 0.18 } },
+	Scoopy2017 = { pitch = 1.68, volume = 0.35, blasts = { 0.1, 0.07, 0.14 }, at = { 0.000, 1.210, 0.120, 1.120 } },
+	Vario125 = { pitch = 1.5, volume = 0.4, blasts = { 0.12, 0.08, 0.18 }, at = { 1.330, 2.540, 1.450, 2.450 } },
+	Vario150 = { pitch = 1.46, volume = 0.4, blasts = { 0.12, 0.08, 0.16 }, at = { 2.660, 3.870, 2.780, 3.780 } },
+	NMAX = { pitch = 1.35, volume = 0.42, blasts = { 0.14, 0.08, 0.2 }, at = { 3.990, 5.200, 4.110, 5.110 } },
+	Calya = { pitch = 1.08, volume = 0.48, blasts = { 0.35 }, at = { 5.320, 6.530, 5.440, 6.440 } },
+	Ayla = { pitch = 1.12, volume = 0.45, blasts = { 0.18, 0.1, 0.25 }, at = { 6.650, 7.860, 6.770, 7.770 } },
+	Brio = { pitch = 1.15, volume = 0.48, blasts = { 0.2, 0.1, 0.3 }, at = { 7.980, 9.190, 8.100, 9.100 } },
+	Xenia = { pitch = 1.02, volume = 0.5, blasts = { 0.45 }, at = { 9.310, 10.520, 9.430, 10.430 } },
+	Xpander = { pitch = 0.98, volume = 0.5, blasts = { 0.45 }, at = { 10.640, 11.850, 10.760, 11.760 } },
+	Pajero = { pitch = 0.88, volume = 0.6, blasts = { 0.6 }, at = { 11.970, 13.180, 12.090, 13.090 } },
+	Carry = { pitch = 1.05, volume = 0.5, blasts = { 0.25, 0.1, 0.35 }, at = { 13.300, 14.510, 13.420, 14.420 } },
+	Angkot = { pitch = 0.95, volume = 0.55, blasts = { 0.15, 0.08, 0.15, 0.08, 0.35 }, at = { 14.630, 15.840, 14.750, 15.750 } },
+	Bus = { pitch = 0.6, volume = 0.7, blasts = { 0.9 }, at = { 15.960, 17.170, 16.080, 17.080 } },
+	Ambulance = { pitch = 1.45, volume = 0.3, blasts = { 4 }, at = { 17.290, 21.290, 17.290, 21.290 } },
 }
+Horns.CarrySacks, Horns.CarryTarpaulin = Horns.Carry, Horns.Carry
+Horns.Motorbike, Horns.Car = Horns.Vario125, Horns.Xenia -- for a vehicle without its own
 Horns.Reach = REACH
+Horns.Own = HORNS ~= "" -- whether the real file is in use
 
--- A new Sound for a vehicle, not playing and without a parent. It loops, so it lasts for as long as it plays.
+-- A new Sound for a vehicle, not playing and without a parent. It lasts for as long as it plays.
 function Horns.make(id)
 	local horn = Horns[id] or Horns.Motorbike
+	local at = horn.at
 	local sound = Instance.new("Sound")
 	sound.Name = "Horn"
-	sound.SoundId = horn.sound or SOUND
+	sound.SoundId = Horns.Own and HORNS or OLD
 	sound.Volume = horn.volume
-	sound.PlaybackSpeed = horn.pitch
+	sound.PlaybackSpeed = Horns.Own and 1 or horn.pitch
 	sound.Looped = true
-	if horn.loop then -- the start is heard once, then only the steady part repeats: one long honk
-		sound.PlaybackRegionsEnabled = true
-		sound.LoopRegion = NumberRange.new(horn.loop[1], horn.loop[2])
+	sound.PlaybackRegionsEnabled = true
+	if Horns.Own then
+		sound.PlaybackRegion = NumberRange.new(at[1], at[2])
+		sound.LoopRegion = NumberRange.new(at[3], at[4])
+	else
+		sound.LoopRegion = NumberRange.new(OLD_LOOP[1], OLD_LOOP[2])
 	end
 	sound.RollOffMode = Enum.RollOffMode.InverseTapered
 	sound.RollOffMinDistance = 12
