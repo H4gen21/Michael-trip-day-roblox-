@@ -27,6 +27,7 @@ local QUEUE_CUT = 60 -- the same at the other lights in those areas, on roads wi
 local ONE_CAR = 2.8 -- metres they leave free for the cars that come the other way
 local BLINKERS = 12 -- turn signals that can be seen at the same time
 -- Horns: how they sound is in ReplicatedStorage.Horns
+local WRONG_WAY = { 12, 40 } -- seconds a rider stays on the wrong side at most; sooner when it gets crowded there
 local HORN_REST = { 7, 14 } -- seconds before the same vehicle can honk again
 local HONKS_APART = 1.2 -- seconds between honks anywhere nearby, so it never becomes one long noise
 -- The big junction where everyone waiting honks as soon as it turns green, and where the crossing road honks at you
@@ -504,6 +505,7 @@ local function spawnVehicle(v, here, filling)
 	v.sneaks, v.signals = math.random() < v.habit.sneaks, math.random() < v.habit.signals
 	v.over, v.inch, v.blocked, v.through, v.lane, v.signal, v.startled = 0, 0, 0, nil, nil, 0, 0
 	v.pushed, v.turning, v.signalLeft, v.swerve, v.annoyed, v.back, v.waited = false, 0, nil, nil, 0, false, 0
+	v.wrongLeft, v.crossing = between(WRONG_WAY), false
 	if v.manner == "sidewalk" or v.manner == "lawan arah" then v.want = math.min(v.want * 0.5, 22 * KMH) elseif path.small then v.want = v.want * 0.6 end
 	v.speed, v.stuck, v.held, v.waiting, v.active = v.want * 0.7, 0, 0, false, true
 	v.bend, v.think, v.lean, v.flip, v.yaw, v.x = math.huge, math.random() * 0.4, 0, 0, nil, nil
@@ -685,11 +687,36 @@ player:GetAttributeChangedSignal("OnBus"):Connect(setSolid)
 player:GetAttributeChangedSignal("OnTrain"):Connect(setSolid)
 
 local first = true
+local onPath = {}
+for i = 1, #paths do onPath[i] = {} end
+-- A rider on the wrong side goes back to the proper lane, if it is open: no divider in between and no one just there.
+-- Returns the path, how far along it, and the place across it.
+local function properLane(v)
+	for i, path in ipairs(paths) do
+		if i ~= v.index and path.ride then
+			local s, away = project(path, v.x, v.z)
+			local x, z, dx, dz = pose(path, s, 0)
+			if away < 25 * M and (dx * v.dx + dz * v.dz) * v.dir > 0.9 and s > 15 * M and s < path.length - 40 * M then
+				local side = ((v.z - z) * dx - (v.x - x) * dz) / M
+				local _, _, hw = pointAt(path, s)
+				for _, o in ipairs(onPath[i]) do
+					local gap = o.s - s
+					if o.active and gap > -math.max(o.speed * 1.5, 6 * M) and gap < 12 * M then return end
+				end
+				-- looks across where it starts and where it will arrive
+				for k = 0, 2 do
+					local ax, az, _, _, y = pose(path, s + k * 6 * M, side * M)
+					local bx, bz = pose(path, s + k * 6 * M, (0.6 - hw) * M)
+					if workspace:Raycast(Vector3.new(ax, y + 0.2 * M, az), Vector3.new(bx - ax, 0, bz - az)) then return end
+				end
+				return i, s, side
+			end
+		end
+	end
+end
 local lastWay = 0
 local angry, angryPhase = -100, 0 -- when you last ran the red at the big junction, and which light
 local here, turn, frame = {}, 0, 0
-local onPath = {}
-for i = 1, #paths do onPath[i] = {} end
 local parts, frames = {}, {}
 RunService.Heartbeat:Connect(function(dt)
 	dt = math.min(dt, 0.1)
@@ -974,6 +1001,7 @@ RunService.Heartbeat:Connect(function(dt)
 				if v.signalLeft < 0 then v.signal, v.signalLeft = 0, nil end
 			end
 
+			v.wrongLeft = v.wrongLeft - dt
 			-- A few times a second: look at the bend ahead and for a way round
 			v.held = (free < math.max(v.speed * 1.6, 7 * M) and ahead < v.want * 0.8) and v.held + dt or 0
 			v.think = v.think - dt
@@ -981,12 +1009,29 @@ RunService.Heartbeat:Connect(function(dt)
 				v.think = 0.3 + math.random() * 0.2
 				v.bend = bendSpeed(v, v.dx, v.dz)
 				chooseGap(v, hw, two, others, me, me.speed or 0)
+				if v.manner == "lawan arah" then
+					local crowd = 0
+					for _, o in ipairs(others) do
+						local gap = v.s - o.s
+						if o.active and o.dir == 1 and gap > 0 and gap < 40 * M then crowd = crowd + 1 end
+					end
+					if crowd >= 3 or v.wrongLeft < 0 then
+						local on, at, side = properLane(v)
+						if on then
+							v.index, v.path, v.s, v.side, v.dir, v.manner = on, paths[on], at, side, 1, "normal"
+							v.place, v.home, v.crossing, v.back, v.swerve = 0.1, 0.1, true, true, nil
+							v.returns = (v.returns or 0) + 1
+							path, me, others = v.path, here[on], onPath[on]
+							_, _, hw, two = pointAt(path, at)
+						end
+					end
+				end
 			end
 
 			-- Speed: heads for the speed this driver likes here and now, and keeps a following distance that grows
 			-- with speed (the "intelligent driver model")
 			local width = two and hw or 2 * hw
-			local like = math.max(math.min(v.want * math.clamp(0.72 + width * 0.06, 0.8, 1.3) * mood(v, dt) * Crowds.Speed[crowd], v.bend, (v.manner == "cutting" and 18 or 108) * KMH), 0.1)
+			local like = math.max(math.min(v.want * math.clamp(0.72 + width * 0.06, 0.8, 1.3) * mood(v, dt) * Crowds.Speed[crowd], v.bend, (v.crossing and 12 or v.manner == "cutting" and 18 or 108) * KMH), 0.1)
 			local pickup, brake = habit.pickup * M, 3 * M
 			local change
 			if v.speed > like then change = -math.min((v.speed - like) * 1.5, brake) else change = pickup * (1 - (v.speed / like) ^ 4) end
@@ -1039,7 +1084,7 @@ RunService.Heartbeat:Connect(function(dt)
 			local to = sideFor(v, hw, two) - v.side
 			if v.swerve then to = v.swerve - v.side end
 			if dodge and v.manner == "normal" then to = math.clamp(dodge, -(hw - v.width / 2), two and -v.width / 2 or hw - v.width / 2) - v.side end
-			local most = v.kind == "Car" and (v.swerve and math.max(math.min(v.speed / M * 0.35, 1.8), 0.7) or math.min(v.speed / M * 0.2, 1.2)) or v.swerve and math.max(1.2, math.min(v.speed / M * 0.4, 2.6)) or v.manner == "cutting" and math.min(v.speed / M * 0.6, 4) or math.min(0.35 + v.speed / M * 0.25, v.rider == "Reckless" and 2.6 or 1.6)
+			local most = v.crossing and 3.2 or v.kind == "Car" and (v.swerve and math.max(math.min(v.speed / M * 0.35, 1.8), 0.7) or math.min(v.speed / M * 0.2, 1.2)) or v.swerve and math.max(1.2, math.min(v.speed / M * 0.4, 2.6)) or v.manner == "cutting" and math.min(v.speed / M * 0.6, 4) or math.min(0.35 + v.speed / M * 0.25, v.rider == "Reckless" and 2.6 or 1.6)
 			local step = math.clamp(to * math.min(dt * 2.5, 1), -most * dt, most * dt)
 			if math.abs(v.side) <= hw - v.width / 2 + 0.1 then v.back = false end
 			if v.manner == "normal" and not v.back and math.abs(v.side) > hw - v.width / 2 + 0.1 then
@@ -1050,6 +1095,10 @@ RunService.Heartbeat:Connect(function(dt)
 				step = math.clamp(leftmost - v.side, step, 0)
 			end
 			v.side = v.side + step
+			if v.crossing then
+				if math.abs(v.side) <= hw - v.width / 2 + 0.1 then v.crossing = false
+				elseif math.abs(step) < 1 * dt then v.speed = math.min(v.speed, 1 * M) end -- no room there yet: waits in the opening
+			end
 
 			local gone = v.s < 0 or v.s > path.length or close and player:GetAttribute("OnBus") == true
 			local far = math.abs(v.s - me.s)
