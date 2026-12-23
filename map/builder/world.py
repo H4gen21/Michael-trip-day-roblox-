@@ -100,7 +100,7 @@ class World:
             # a street of the road map on the ground below does not take the place of a flyover
             B.hub=hub;class_(i,x,y,col);B.hub=flat
         B.deck=deck;s.clash=[(round(l.length),B.edges[i]['r'].get('name'),round(lift[i],1),*[round(v) for v in l.centroid.coords[0]]) for i,l in enumerate(B.lines_) if lift[i]>.5 and flat.contains(l) and not hub.contains(l)]
-        s._roads(hub,flat);B.hub=hub;B.streets=s.tar;B.tarred=s.tar.buffer(.1);shapely.prepare(B.tarred);B.patches();B.path_zone=B.path_zone.difference(near.buffer(230));B.rivers()
+        s._roads(hub,flat);B.hub=hub;B.streets=s.tar;B.tarred=shapely.union_all([g.buffer(w/2+.1,cap_style='flat') for w,g in s.streets]);shapely.prepare(B.tarred);B.patches();B.path_zone=B.path_zone.difference(near.buffer(230));B.rivers()
         B.hub=shapely.union_all([hub,s.tar.buffer(1),*houses,*L.built]);shapely.prepare(B.hub);B.buildings2()
         B.hub=hub.union(near);shapely.prepare(B.hub);B.footbridges();B.gantries();B.lamps();B.plants();B.car_lanes();B.hub=hub;s._lanes(near)
         # ---- the ground: slabs under the tracks, and flat land out to the haze
@@ -127,9 +127,8 @@ class World:
             for k,v in b.f.items(): F.setdefault(k,[]).extend(v)
         folders['Ground']+=F.pop('Ground');S=Scenery()
         if not all_parts:
-            for k in('Sidewalks','Markings','Water'): folders[k]=S.take(k,folders[k])
+            for k in('Sidewalks','Markings','Water','Side streets','Buildings'): folders[k]=S.take(k,folders[k])
             folders['Roads']=[t for t in folders['Roads'] if '>Joint<' not in t[:90]]+S.take('Roads',[t for t in folders['Roads'] if '>Joint<' in t[:90]])
-            folders['Side streets']=[t for t in folders['Side streets'] if '>Joint<' not in t[:90]]+S.take('Side streets',[t for t in folders['Side streets'] if '>Joint<' in t[:90]])
             for k in F: F[k]=S.take(k,F[k])
         for k,v in[*folders.items(),*F.items()]: real[k]+=len(v)
         mod=s.modules()+(S.modules(script) if S.cells else '');srv,cli=s.scripts(lambda n:open(f'{HERE}/../../src/{n}',encoding='utf-8').read())
@@ -159,7 +158,7 @@ class Scenery:
             v=[float(q) for q in _N.findall(t)];X,Y,Z=v[:3];R=np.array(v[3:12]).reshape(3,3);size=v[12:15];g=lambda k,d='':(re.search(rf'name="{k}">([^<]*)<',t) or (0,d))[1]
             if max(size)>400: stay.append(t);continue
             shape='W' if m[1]=='WedgePart' else {'0':'S','2':'C'}.get(g('shape','1'),'B');big=max(size)>=11 and sorted(size)[1]>=1.5 or max(size)>40
-            look=(shape,int(g('Color3uint8'))&0xffffff,g('Material'),float(g('Transparency','0')),g('CanCollide')=='true');k=s.looks.setdefault(look,len(s.looks)+1)
+            look=(shape,int(g('Color3uint8'))&0xffffff,g('Material'),float(g('Transparency','0')),g('CanCollide')=='true',g('CastShadow','true')=='true');k=s.looks.setdefault(look,len(s.looks)+1)
             f=lambda v,n=2:(f'{v:.{n}f}'.rstrip('0').rstrip('.') or '0').replace('-0','0') if abs(v)<.5*10**-n else f'{v:.{n}f}'.rstrip('0').rstrip('.')
             r=[f(math.atan2(R[0,2],R[2,2]),5)]
             if abs(R[1,2])>.99999: r=[f(math.atan2(-R[2,0],R[0,0]),5),f(-math.copysign(math.pi/2,R[1,2]),5),'0']
@@ -167,7 +166,7 @@ class Scenery:
             s.cells[math.floor(X/CELL),math.floor(Z/CELL)][0 if big else 1].append(' '.join([str(k),*map(f,(X,Y,Z)),*map(f,size),*r]));s.count[name]+=1
         return stay
     def modules(s,script):
-        looks='{\n'+''.join(f'\t{{ "{a}", {b}, {c}, {d:g}, {str(e).lower()} }},\n' for a,b,c,d,e in s.looks)+'}';o=[];cur='';n=0
+        looks='{\n'+''.join(f'\t{{ "{a}", {b}, {c}, {d:g}, {str(e).lower()}, {str(h).lower()} }},\n' for a,b,c,d,e,h in s.looks)+'}';o=[];cur='';n=0
         for (i,j),(a,b) in sorted(s.cells.items()):
             for lv,v in((1,a),(2,b)):
                 for k in range(0,len(v),2500):

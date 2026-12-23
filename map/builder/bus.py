@@ -267,11 +267,13 @@ class Bus(rail.Builder):
         for q in s.buses:
             for a,b,ha,hb in zip(q['P'],q['P'][1:],q['H'],q['H'][1:]):
                 L=math.dist(a,b);u=unit(a,b);m=((a[0]+b[0])/2,(a[1]+b[1])/2)
-                if s.hub.contains(Point(m)) or any(math.dist(m,o)<1 and abs((ha+hb)/2-h)<.1 for o,h in laid): continue
-                if s.streets is not None and max(abs(z-s.high(*c)-UP) for z,c in((ha,a),(hb,b)))<.15 and s.streets.distance(Point(m))<12:
+                inside=s.hub.contains(Point(m))
+                if inside and s.streets is None or any(math.dist(m,o)<1 and abs((ha+hb)/2-h)<.1 for o,h in laid): continue
+                if s.streets is not None and max(abs(z-s.high(*c)-UP) for z,c in((ha,a),(hb,b)))<.15 and s.streets.distance(Point(m))<(1.5 if inside else 12):
                     # on or beside a street of the road map: thin tar without an edge that a motorbike could hit
                     if not s.tarred.contains(LineString([a,b]).buffer(1.3,cap_style='flat')): laid.append((m,(ha+hb)/2));s.patched+=1;s.lay('Roads','Road',a,b,3.4,.5,UP-.05,col=TAR,extend=.5)
                     continue
+                if inside: continue
                 def open_(d,t):
                     x,y=a[0]+u[0]*d-u[1]*t,a[1]+u[1]*d+u[0]*t;h=ha+(hb-ha)*d/L-s.high(x,y)-UP;p=Point(x,y)
                     for i in s.etree.query(p,predicate='dwithin',distance=8):

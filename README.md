@@ -79,7 +79,7 @@ py map/builder/build_section.py --section all --world --all-parts --out build/wo
 py map/builder/check_scenery.py places/world.rbxlx build/world-all-parts.rbxlx
 ```
 
-`world.py` puts the three builders on one shared ground. To save memory, about half of the parts (rails, wires, pavements, trees, houses along the line) are not in the place file as parts. They are lists in `ReplicatedStorage.Scenery`, and `src/client/Scenery.client.lua` builds them near the player. So they only show up after pressing Play, not in the edit view. `--all-parts` makes a map with everything as real parts, only for the checks: give that file to `check.py`, `check_ground.py`, `check_rail.py`, `check_bus.py`, `check_street.py` and `check_land.py FILE 8535 -2046`.
+`world.py` puts the three builders on one shared ground. To save memory, more than half of the parts (rails, wires, pavements, side streets, buildings, trees) are not in the place file as parts. They are lists in `ReplicatedStorage.Scenery`, and `src/client/Scenery.client.lua` builds them near the player. So they only show up after pressing Play, not in the edit view. `--all-parts` makes a map with everything as real parts, only for the checks: give that file to `check.py`, `check_ground.py`, `check_rail.py`, `check_bus.py`, `check_street.py` and `check_land.py FILE 8535 -2046`.
 
 ## Commuter line
 
