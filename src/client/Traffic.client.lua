@@ -820,7 +820,7 @@ local function soundHorn(v, dt)
 	if v.blastLeft <= 0 then
 		if not v.speaker then
 			v.speaker = Horns.make(v.horn)
-			v.speaker.PlaybackSpeed = v.speaker.PlaybackSpeed * (0.94 + math.random() * 0.12)
+			v.speaker.PlaybackSpeed = v.speaker.PlaybackSpeed * (0.98 + math.random() * 0.04)
 			v.speaker.Parent = v.big[1]
 		end
 		v.blast = v.blast + 1

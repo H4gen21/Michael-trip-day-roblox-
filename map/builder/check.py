@@ -65,7 +65,7 @@ CFrame={new=function(x,y,z) return setmetatable({p=Vector3.new(x,y,z),yaw=0,roll
 math.atan2=math.atan
 Color3={new=function(r,g,b) return {R=r,G=g,B=b} end,fromRGB=function(r,g,b) return {R=r/255,G=g/255,B=b/255} end};NumberRange={new=function(...)return{...}end};NumberSequence=NumberRange;ColorSequence=NumberRange;UDim2={new=function(...)return{...}end};UDim=UDim2;Vector2={new=function(x,y)return{X=x,Y=y}end};PhysicalProperties=UDim2
 Enum=setmetatable({},{__index=function(_,k)return setmetatable({},{__index=function(_,j)return k.."."..j end})end})
-function signal() local s={h={}} function s:Connect(f) s.h[#s.h+1]=f end function s:fire(...) for _,f in ipairs(s.h) do f(...) end end return s end
+function signal() local s={h={}} function s:Connect(f) s.h[#s.h+1]=f return {Disconnect=function() for i,g in ipairs(s.h) do if g==f then table.remove(s.h,i) break end end end} end function s:fire(...) for _,f in ipairs(s.h) do f(...) end end return s end
 local M={};local I={};I.__index=function(o,k)
  if M[k] then return M[k] end
  local s=rawget(o,"_s"); if k=="Activated" or k=="Seated" or k=="InputBegan" or k=="InputEnded" or k=="WindowFocusReleased" or k=="OnClientEvent" or k=="Heartbeat" or k=="PlayerAdded" or k=="PlayerRemoving" or k=="CharacterAdded" or k=="OnServerEvent" then s[k]=s[k] or signal() return s[k] end
@@ -140,7 +140,7 @@ for _,id in ipairs({B2.Order[2],B2.Order[1]}) do
  assert(count==1 and #looks._c==#require({Name="VehicleModels"})[id].Parts and B.Root==R and hum.SeatPart==SEAT and not card.Visible);seen[#seen+1]=B2.name(id).." "..#looks._c.." parts"
 end BIKES=table.concat(seen,", ")
 local key={KeyCode=Enum.KeyCode.H};
-local HH=require({Name="HeldHorn"});HH.Ready=true;local held=S.SoundService.Horn
+local held=S.SoundService.Horn
 S.UserInputService.InputBegan:fire(key,false);assert(player:GetAttribute("Horn")==true and held.IsPlaying and held.SoundId,"no horn")
 NOW=NOW+2;assert(held.IsPlaying,"a held horn goes quiet");S.UserInputService.InputEnded:fire(key);assert(player:GetAttribute("Horn")==false and not held.IsPlaying,"the horn stays on")
 local plays=0;for i=1,10 do S.UserInputService.InputBegan:fire(key,false);if held.IsPlaying then plays=plays+1 end;NOW=NOW+0.1;S.UserInputService.InputEnded:fire(key);assert(not held.IsPlaying) end;assert(plays==10,"taps get lost")
@@ -232,7 +232,7 @@ for _,kind in ipairs({"Car","Motorbike"}) do
  S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode.R},false);local start,yaw=R.CFrame.p,R.CFrame.yaw;local lx,lz=-math.sin(yaw),-math.cos(yaw)
  for i=1,160 do local vx,vz=step(1/20,1,0);moved(start.X+70*lz,start.Z-70*lx,vx,vz,yaw,start.Y+20) end -- gets up to speed beside the road, out of reach
  local v,best=nil,-2 for _,o in ipairs(vehicles) do if o.active and not o.crash and o.x and o.yaw and o.kind==kind and math.cos(o.yaw-yaw)>best then v,best=o,math.cos(o.yaw-yaw) end end assert(v,"nobody to hit")
- local fast=R.AssemblyLinearVelocity.Magnitude;moved(v.x-lx*16,v.z-lz*16,lx*fast,lz*fast,yaw,v.y+.4)
+ local fast=math.max(R.AssemblyLinearVelocity.Magnitude,v.speed+40);moved(v.x-lx*16,v.z-lz*16,lx*fast,lz*fast,yaw,v.y+.4)
  for i=1,30 do step(1/20,1,0);if #Crash.wrecks>0 then break end local ax,az=v.x-R.Position.X,v.z-R.Position.Z;local n=math.sqrt(ax*ax+az*az);if n>3 then lx,lz=ax/n,az/n;yaw=math.atan2(-lx,-lz) end moved(R.Position.X+lx*fast/20,R.Position.Z+lz*fast/20,lx*fast,lz*fast,yaw,v.y+.4) end -- keeps aiming, they may swerve
  assert(#Crash.wrecks>0,"no crash with the "..v.type);v=Crash.wrecks[#Crash.wrecks].v;CRASH=CRASH..kind..string.format(" hit at %.0f km/h; ",v.crash.force)
  local body,Scene=v.crash.body,require({Name="CrashScene"});local cx,cz,w,t0=v.x,v.z,v.crash,NOW;local busy,most,came,off=Scene.current()~=nil,0,nil,nil

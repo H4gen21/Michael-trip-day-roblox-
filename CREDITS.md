@@ -9,8 +9,9 @@ These credits must also appear in the published game.
 - **Names of shops and other businesses:** Overture Maps places, which combine data from Meta, Microsoft, Foursquare and others; sources and licences are on the same [attribution page](https://docs.overturemaps.org/attribution/).
 - **The Flavor Bliss:** what is in the garden and over The Broadway, from articles by [Orami](https://www.orami.co.id/magazine/the-flavor-bliss-alam-sutera) and [Popmama](https://www.popmama.com/big-kid/6-9-years-old/tempat-makan-di-broadway-area-the-flavor-bliss-yang-ramah-anak-00-yx1d8-b9rx9p); no text or picture from them is used.
 - **Street photos used as reference:** KartaView contributors, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), [kartaview.org](https://kartaview.org). They were looked at for colours and shapes; no photo is in the game or in this repository.
-- **Horns and siren:** `map/sounds/horns/`, calculated from scratch by `map/sounds/horns.py`; no recordings. Nothing to credit. They are used once they are uploaded and their ids are in `src/shared/Horns.lua`.
-- **Horns until then:** Creator Store sounds by ProSoundEffects, free to use on Roblox: 9120382641 (motorbikes), 9120382656 and 9120382947 (cars), 9112971706 (bus), 9119165140 (siren).
+- **Horns in traffic:** Roblox Creator Store sounds: 9120382947, 9120382656 and 9112971706 by ProSoundEffects, and 98887155647851 and 132801953673382 (siren), uploaded by users. A user's upload can disappear or turn out not to be theirs, so check those two before publishing.
+- **Your own horn:** asset 98887155647851 in the Roblox Creator Store.
+- **Horns not in use yet:** `map/sounds/horns/`, calculated from scratch by `map/sounds/horns.py`; no recordings. Nothing to credit.
 
 Files that contain this data: everything in `map/builder/data/`, `map/route.json`, `map/commute-route.png` and the maps in `places/`. If this repository is made public, the ODbL applies to the map databases in it.
 

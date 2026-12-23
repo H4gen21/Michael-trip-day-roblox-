@@ -9,19 +9,21 @@ import numpy as np
 RATE=44100
 # pitch in Hz of one or two membranes, brightness of the tone disc in Hz, how sharp it is, and how much it rattles.
 # From sources: factory horns of small Indonesian cars are a single low tone disc, a high and low pair is usual on
-# bigger cars, horn makers put low at about 400 and high at about 500 Hz. The exact pitch per model is a guess.
+# bigger cars. Toyota's own pair is 400 and 500 Hz, Denso's 350 and 420 Hz. The exact pitch per model is a guess, chosen
+# so that each can be told apart.
+# body: how much of the deep part there is. Motorbikes have hardly any and sound thin, cars are full.
 HORNS={
- 'Scoopy2017':((445,),3100,.95,.05),'Vario125':((425,),2900,.95,.05),'Vario150':((418,),2850,.95,.05),'NMAX':((400,),2500,.8,.04),
- 'Calya':((412,),2500,.75,.03),'Ayla':((420,),2600,.8,.04),'Brio':((435,),2600,.75,.03),
- 'Xenia':((400,),2300,.7,.03),'Xpander':((390,),2200,.65,.02),'Pajero':((405,505),2300,.6,.02),
- 'Carry':((430,),2700,.9,.08),'Angkot':((440,),2800,.95,.12),'Bus':((310,372),1300,.35,.01)}
+ 'Scoopy2017':((490,),3600,1.1,.04,.18),'Vario125':((430,),2900,1.1,.05,.22),'Vario150':((460,),2500,1.2,.03,.25),'NMAX':((390,),2100,1.1,.03,.35),
+ 'Calya':((400,),2300,.6,.03,1),'Ayla':((425,),2700,.8,.04,.8),'Brio':((455,),2000,.6,.02,1),
+ 'Xenia':((400,500),2400,.6,.02,1),'Xpander':((350,420),2000,.5,.02,1.1),'Pajero':((320,400),1700,.45,.02,1.3),
+ 'Carry':((485,),2800,.9,.1,.6),'Angkot':((365,),2900,1.1,.16,.6),'Bus':((310,372),1300,.35,.01,1.2)}
 START,STEADY,END=.12,4.2,.09
 PLAYER,LONG=('Scoopy2017','Vario125'),15.2 # your own horn: long enough that holding it hardly ever gets to the repeat
 def tone(name,t,seed):
-    pitches,disc,sharp,rattle=HORNS[name];rng=np.random.default_rng(seed);o=np.zeros(len(t))
+    pitches,disc,sharp,rattle,deep=HORNS[name];rng=np.random.default_rng(seed);o=np.zeros(len(t))
     for f in pitches:
         n=int(15000//f);k=np.arange(1,n+1);hz=k*f
-        body=1/(1+(hz/900)**2);ring=sharp*np.exp(-((hz-disc)/(disc*.32))**2)+.35*sharp*np.exp(-((hz-disc*2.1)/(disc*.5))**2)
+        body=deep/(1+(hz/900)**2);ring=sharp*np.exp(-((hz-disc)/(disc*.32))**2)+.35*sharp*np.exp(-((hz-disc*2.1)/(disc*.5))**2)
         a=(body+ring)*rng.uniform(.75,1.25,n);p=rng.uniform(-.6,.6,n)
         # the small unsteadiness of a real horn; whole numbers of waves a second keep the loop without a gap
         wob=1+rattle*(np.sin(2*np.pi*23*t+1)+.6*np.sin(2*np.pi*37*t+2)+.4*np.sin(2*np.pi*61*t))
