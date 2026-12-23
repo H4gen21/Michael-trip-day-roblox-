@@ -3,7 +3,7 @@ Called by bus.py, so it is in the bus map and in the map with everything. The ou
 restaurants are from Overture Maps. The lanterns over The Broadway, the garden with bean bags and a stage, the carousel and the slides are
 described in public articles. The looks of the fronts, the stop's surroundings, the gates and The Broadway follow notes in words, made by eye
 (The Broadway as of November 2022, the car parks as of January 2024). Exact spots, sizes, seats and parked vehicles are guesses, and so are
-the fronts without a note. No logos are copied.
+the fronts without a note. Names stand only on the building where the map data or the notes have them. No logos are copied.
 (x, y) is metres east and north of the start of route.json."""
 import json,math,os,random
 import numpy as np,shapely
@@ -11,7 +11,10 @@ from shapely.geometry import LineString,Point,Polygon
 import hills
 F='Flavor Bliss';SPM=1/.28
 PLASTIC,CONCRETE,METAL,NEON,BRICK,GRASS,WOOD=272,816,1088,288,848,1280,512;BALL,CYL=0,2
-SITE=Polygon([(2489,-452),(2494,-480),(2517,-487),(2540,-468),(2551,-466),(2591,-439),(2636,-405),(2652,-399),(2690,-368),(2708,-347),(2727,-319),(2736,-302),(2738,-172),(2751,-112),(2757,-82),(2742,-72),(2662,-50),(2652,-74),(2628,-140),(2618,-145),(2600,-146),(2594,-178),(2607,-172),(2601,-204),(2593,-228),(2589,-250),(2582,-275),(2575,-296),(2526,-296),(2521,-310),(2516,-385),(2522,-420),(2526,-446)])
+SITE=Polygon([(2489,-452),(2462,-472),(2434,-493),(2450,-514),(2461,-517),(2482,-516),(2499,-505),(2508,-493),(2517,-487),(2540,-468),(2551,-466),(2591,-439),(2636,-405),(2652,-399),(2690,-368),(2708,-347),(2727,-319),(2736,-302),(2738,-172),(2751,-112),(2757,-82),(2742,-72),(2662,-50),(2652,-74),(2628,-140),(2618,-145),(2600,-146),(2594,-178),(2607,-172),(2601,-204),(2593,-228),(2589,-250),(2582,-275),(2575,-296),(2526,-296),(2521,-310),(2516,-385),(2522,-420),(2526,-446)])
+# the whole plot in the map data, up to the boulevard: nobody else puts anything here
+AREA=SITE.union(Polygon([(2430,-493),(2449,-517),(2465,-532),(2479,-534),(2490,-535),(2498,-529),(2700,-379),(2710,-367),(2715,-354),(2721,-338),(2732,-324),(2738,-309),(2742,-290),(2741,-173),(2772,-71),(2655,-40),(2577,-306),(2522,-294),(2514,-386),(2522,-418),(2525,-434),(2523,-443),(2514,-445),(2491,-447),(2462,-472)]).buffer(0)).buffer(0)
+STOP=((2595.46,-469.48),(.8035,.5953))   # where the S61 halts, and which way it faces
 GARDEN=[(2650,-184),(2678,-190),(2679,-268),(2650,-268),(2637,-262),(2645,-240)]
 BROADWAY=[(2657,-68),(2650,-89),(2634,-142),(2629,-163),(2617,-208),(2598,-279),(2588,-312),(2583,-325)]
 WHITE,DARK,GLASS,CREAM,TILE,STEEL,WARM=(240,238,232),(46,46,50),(70,92,106),(228,214,190),(150,78,56),(150,154,158),(255,214,140)
@@ -23,7 +26,7 @@ ROWS=[
  ((2712.4,-273),(2710.7,-186.4),6.5,'row',[U('Tekko',RED,wall=GREY),U('Stevan Meat Shop',(170,206,180),RED),U('Pho 24',ORANGE,wall=(60,120,70)),U('Balboni',(196,60,40)),U('Sushi Tei',BLACK,(236,60,50),kind='slats',wall=CREAM),U("Wendy's",(200,30,40)),U('Chagee',(28,50,110)),U('Holy Smokes',BLACK,ORANGE),U('Seorae',BLACK),U('Dapur Sanjaya',BROWN,YELLOW,wall=(214,170,160))]),
  ((2681.3,-187),(2683.1,-273.6),6.5,'terrace',[None]*9),
  ((2626.1,-325.7),(2640.4,-274),8.5,'terrace',[None]*5),((2629.5,-269),(2638,-238.5),8.5,'terrace',[None]*3),((2646.3,-240.1),(2664.3,-174.9),8.5,'terrace',[None]*6),   # towards the garden
- ((2684.3,-328.5),(2698.2,-317),6.5,'row',[U('oQuarium',RED,wall=WHITE),U('Ikkudo Ichi',CREAM,GREEN,kind='terrace top',wall=CREAM)]),
+ ((2684.3,-328.5),(2698.2,-317),6.5,'row',[U(None,RED,wall=WHITE),U('Ikkudo Ichi',CREAM,GREEN,kind='terrace top',wall=CREAM)]),
  ((2698.2,-317),(2710.4,-296.5),6.5,'row',[U('Betawi Kitchen',MAROON,YELLOW,wall=MAROON),U('Nanyang Kopitiam',GREEN,wall=LIME)]),
  ((2710.4,-296.5),(2712.4,-273),6.5,'row',[U('Sutan Mangkuto',(40,110,60),wall=WHITE),U('Kwetiau 28 Aho',YELLOW,RED,wall=WHITE)]),
  ((2638,-323.7),(2672.6,-331.3),7,'row',[None,U("Nanny's Pavillon",TEAL),None]),
@@ -35,16 +38,16 @@ ROWS=[
  ((2715.1,-145.2),(2727.9,-98.8),11,'grand',[None,U('She La Vie',(222,206,178),(120,90,50)),None]),
  # The Broadway, seen from the street between the two rows
  ((2621.1,-233.1),(2597.7,-317.8),8.5,'plain',[None,None,None,None,U('GS The Fresh',(0,130,90),kind='shop'),U(None,kind='shop'),None,None]),
- ((2639.2,-168),(2621.1,-233.1),8.5,'plain',[U(None,kind='clapboard'),U('Vintage Vibes',(120,80,40),CREAM,kind='clapboard'),U(None,kind='clapboard'),U(None,kind='mural'),U(None,kind='mural'),U('BROADWAY CINEMA',WHITE,BLACK,kind='cinema')]),
- ((2583.6,-305.6),(2589.2,-280.6),8,'broadway',[U('Titik Temu',WHITE,BLACK,wall=(176,92,70)),U('Burger Jaya Abadi',YELLOW,RED,wall=WHITE),U('Hello, Nuna!',PINK,wall=(90,130,176))]),
+ ((2639.2,-168),(2621.1,-233.1),8.5,'plain',[U(None,kind='clapboard'),U('Vintage Vibes',(120,80,40),CREAM,kind='clapboard'),U(None,kind='clapboard'),U(None,kind='mural'),U(None,kind='mural'),U(None,kind='cinema')]),
+ ((2583.6,-305.6),(2589.2,-280.6),8,'broadway',[U(None,wall=(176,92,70)),U(None,YELLOW,wall=WHITE),U(None,PINK,wall=(90,130,176))]),
  ((2588.8,-277.8),(2595.2,-265.8),8.5,'broadway',[U('Papuarocks',BLACK,wall=(128,70,56))]),
  ((2596.2,-254.2),(2600,-246.6),8.5,'broadway',[U(None,wall=(90,130,176))]),
- ((2601.2,-245.2),(2606.2,-228.6),8.5,'broadway',[U('Mao Mala',RED,YELLOW,wall=(222,210,188)),U('Pat Bing Soo',PINK,wall=WHITE)]),
+ ((2601.2,-245.2),(2606.2,-228.6),8.5,'broadway',[U('Mao Mala',RED,YELLOW,wall=(222,210,188)),U(None,PINK,wall=WHITE)]),
  ((2609.4,-219.6),(2613,-206.8),9,'broadway',[U('Italian Gelato',(40,130,80),wall=(226,216,190),frames=YELLOW)]),
- ((2615.1,-202.4),(2622.3,-170.7),9,'broadway',[U('Kokku Ramen',RED,up=True,wall=(168,160,148)),None,U(None,wall=(150,76,58),frames=(60,110,80))]),
+ ((2615.1,-202.4),(2622.3,-170.7),9,'broadway',[U(None,RED,wall=(168,160,148)),None,U(None,wall=(150,76,58),frames=(60,110,80))]),
  # beside the boulevard
- ((2513.7,-464.4),(2520.2,-473.9),4.5,'row',[None]),((2500.6,-473.3),(2513.7,-464.4),4.8,'row',[U('HokBen',YELLOW,RED,wall=RED)]),((2520.2,-473.9),(2527.7,-468.8),4.8,'row',[None]),
- ((2544.5,-447.3),(2563.8,-434.2),5,'row',[U('Rumah Buah',(50,56,54),(120,220,90),wall=GLASS,awning=(40,130,60),roof=(112,88,70)),U('Total Buah Segar',(50,56,54),(120,220,90),wall=GLASS,awning=(40,130,60),roof=(112,88,70))]),
+ ((2513.7,-464.4),(2520.2,-473.9),4.5,'row',[None]),((2500.6,-473.3),(2513.7,-464.4),4.8,'row',[U('HokBen',(226,228,226),RED,wall=(226,228,226),kind='saw')]),((2520.2,-473.9),(2527.7,-468.8),4.8,'row',[None]),
+ ((2544.5,-447.3),(2563.8,-434.2),5,'row',[U('Rumah Buah',(50,56,54),(120,220,90),wall=GLASS,awning=(40,130,60),roof=(112,88,70)),U(None,(50,56,54),wall=GLASS,awning=(40,130,60),roof=(112,88,70))]),
  ((2565.4,-433),(2581.1,-422.5),5.5,'row',[U('Eastern Kopi TM',(196,198,196),(150,110,30),wall=(214,216,214),striped=NAVY),U(None,wall=(214,216,214),striped=NAVY)]),
  ((2600.7,-407.3),(2611.1,-398.3),5,'row',[U('Sarang Oci',RED,wall=WHITE,roof=(30,76,56))]),
  ((2613.9,-395),(2624.5,-387.2),5,'row',[U('The Harvest',BROWN,(236,206,140))]),
@@ -58,7 +61,7 @@ def unit(a,b): L=math.dist(a,b) or 1;return((b[0]-a[0])/L,(b[1]-a[1])/L)
 class Place:
     def __init__(s,b):
         s.b=b;s.rnd=random.Random(5);s.used=[];s.houses=[Polygon(p) for p in json.load(open(os.path.dirname(os.path.abspath(__file__))+'/data/flavor_bliss.json'))]
-        s.roads=shapely.union_all([l.buffer(e['w']/2+.6,quad_segs=2) for l,e in zip(b.lines_,b.edges) if l.distance(SITE)<30]+[Polygon(q) for q in b.stop_areas if Polygon(q).distance(SITE)<30]);shapely.prepare(s.roads)
+        s.roads=shapely.union_all([l.buffer(e['w']/2+.6,quad_segs=2) for l,e in zip(b.lines_,b.edges) if l.distance(AREA)<30]+[Polygon(q) for q in b.stop_areas if Polygon(q).distance(AREA)<30]+([b.streets.intersection(AREA.buffer(30)).buffer(.3)] if getattr(b,'streets',None) else []));shapely.prepare(s.roads)
     def p(s,name,x,y,z,size,u=(1,0),h=None,**k): s.b.part(F,name,x,y,(s.b.high(x,y) if h is None else h)+z,size,u,**k)
     def spot(s,x,y,u,L,W,where=SITE):
         """Takes a rectangle of ground if nothing stands there yet."""
@@ -88,7 +91,7 @@ class Place:
             q=dict((z,k) for z,k in (((2620,-217),'diner'),((2629,-181),'kiosk')) if g.buffer(1).contains(Point(z)))
             if q:   # the railway dining car and a red kiosk, before the long wall on the east side of The Broadway
                 m,u,L,W=frame(g.minimum_rotated_rectangle);u=u if u[1]<0 else (-u[0],-u[1]);n=(u[1],-u[0]);h=s.b.high(*m);at=lambda out,along=0:(m[0]+n[0]*(out-1.4)+u[0]*along,m[1]+n[1]*(out-1.4)+u[1]*along)
-                if 'diner' in q.values(): s.long('diner','DINER',MAROON,CREAM,at,u,n,L,3.4,h)
+                if 'diner' in q.values(): s.long('diner',None,MAROON,CREAM,at,u,n,L,3.4,h)
                 else: s.p('Kiosk',*m,1.5,(L,3,W),u,h=h,col=RED,solid=True);s.p('Kiosk roof',*m,3.05,(L+.6,.2,W+.8),u,h=h,col=DARK);s.p('Kiosk counter',*at(1.4+W/2),1.5,(L-1.5,1.2,.1),u,h=h,col=(255,232,180))
                 continue
             if row is None and g.area<45 and -418<c.y<-365:   # white kiosks of the food court
@@ -102,6 +105,15 @@ class Place:
             for z in blocks(g):
                 s.blocks.append(z)
                 m,u,L,W=frame(z);s.p('Restaurant',*m,0,(L,top-lo,W),u,h=(lo+top)/2,col=col,mat=CONCRETE,solid=True);s.p('Restaurant roof',*m,0,(L-.5,.25,W-.5),u,h=top+.1,col=(120,116,112),mat=CONCRETE)
+    def mcdonalds(s):
+        """The first building on the boulevard. The outline is from the map data, the look a guess."""
+        g=Polygon([(2480.9,-505.8),(2478.9,-502.8),(2469.6,-509.1),(2460.7,-496),(2463.8,-493.9),(2461.2,-490.1),(2479.5,-477.7),(2493,-497.6)]);s.used.append(g.buffer(1));u=unit((2461.2,-490.1),(2479.5,-477.7));n=(u[1],-u[0]);h=s.b.high(2478,-493)
+        for x,y,L,W in((2478.6,-491.6,22.1,17.5),(2468.3,-499.2,11,11.6)):
+            s.p('Restaurant',x,y,2.4,(L,5.4,W),u,h=h,col=(96,70,56),mat=CONCRETE,solid=True);s.p('Red band',x,y,4.4,(L+.1,.9,W+.1),u,h=h,col=(120,26,32));s.p('Restaurant roof',x,y,5.15,(L+.5,.3,W+.5),u,h=h,col=(52,50,50),mat=CONCRETE)
+        c=(2478.6+n[0]*8.75,-491.6+n[1]*8.75);at=lambda e,o:(c[0]+u[0]*e+n[0]*o,c[1]+u[1]*e+n[1]*o)
+        s.p('Shop glass',*at(3,.06),1.6,(14,2.9,.14),u,h=h,col=(255,232,180));s.p('Door',*at(3,.15),1.25,(2.2,2.4,.1),u,h=h,col=DARK);s.p('Canopy',*at(3,1),3.3,(15,.22,2.2),u,h=h,col=YELLOW)
+        s.p('Sign',*at(3,.25),4.3,(8,1.3,.3),u,h=h,col=RED,kids=s.b.both("McDonald's",col=WHITE));s.names+=1
+        e=(2478.6+u[0]*11.05,-491.6+u[1]*11.05);s.p('Shop glass',*e,1.6,(12,2.9,.14),n,h=h,col=(255,232,180));s.p('Sign',e[0]+u[0]*.2,e[1]+u[1]*.2,4.3,(8,1.3,.3),n,h=h,col=RED,kids=s.b.both("McDonald's",col=WHITE))
     def pavilion(s,g):
         m,u,L,W=frame(g.minimum_rotated_rectangle);n=(-u[1],u[0]);h=s.b.high(*m);at=lambda a,c:(m[0]+u[0]*a+n[0]*c,m[1]+u[1]*a+n[1]*c)
         s.p('Pavilion floor',*m,.1,(L,.3,W),u,h=h,col=(170,140,104),mat=WOOD)
@@ -151,6 +163,7 @@ class Place:
                     s.p('Front',*at(.12),top/2,(w-.15,top,.24),u,h=h,col=wall,solid=True)
                     if kind=='slats': s.p('Slat box',*at(.7),top-1.2,(w-.3,2.4,1),u,h=h,col=(160,112,62),mat=WOOD);[s.p('Slat',*at(1.24,e*w),top-1.2,(.12,2.4,.08),u,h=h,col=(110,72,40),mat=WOOD) for e in(-.4,-.2,0,.2,.4)]
                     if kind=='terrace top': s.p('Terrace opening',*at(.28),top-1.2,(w-.8,1.7,.1),u,h=h,col=(50,42,38));s.p('Terrace rail',*at(.4),top-1.8,(w-.6,.7,.1),u,h=h,col=(140,96,60),mat=WOOD)
+                    if kind=='saw': [s.p('Saw roof',*at(.5,(j-1.5)*w/4),top+.35,(w/4,.15,2.6),u,h=h,pitch=.3,col=(214,216,214)) for j in range(4)]
                     if kind=='vases':
                         for e in(-.42,.42): s.p('Vase',*at(1.6,e*w),.8,(1.1,1.1,1.1),u,h=h,col=(236,240,246),shape=BALL);s.p('Vase band',*at(1.6,e*w),.8,(1.16,.3,.8),u,h=h,col=(40,80,170));s.p('Vase neck',*at(1.6,e*w),1.5,(.45,.7,.45),u,h=h,col=(236,240,246))
                     if look.get('roof'):
@@ -179,14 +192,14 @@ class Place:
         if kind=='mural':   # a painted city: towers of many colours under a light sky
             for i in range(9): hi=s.rnd.uniform(2,5.6);s.p('Mural',*at(.27,(i-4)*w/9.4),hi/2+.3,(w/10,hi,.06),u,h=h,col=s.rnd.choice([RED,YELLOW,ORANGE,TEAL,PINK,BLUE,(130,80,160)]));s.p('Mural',*at(.31,(i-4)*w/9.4),hi*.6,(w/22,hi*.5,.05),u,h=h,col=s.rnd.choice([WHITE,YELLOW,NAVY]))
         if kind=='cinema':
-            s.p('Cinema canopy',*at(1.4),3.7,(w-.6,1.3,2.8),u,h=h,col=RED);s.p('Film titles',*at(2.84),3.75,(w-1.2,.95,.1),u,h=h,col=WHITE,kids=s.b.both(name,col=ink));s.names+=1;s.p('Shop glass',*at(.34),1.45,(w-2,2.6,.1),u,h=h,col=(255,232,180))
+            s.p('Cinema canopy',*at(1.4),3.7,(w-.6,1.3,2.8),u,h=h,col=RED);s.p('Film titles',*at(2.84),3.75,(w-1.2,.95,.1),u,h=h,col=WHITE);s.p('Shop glass',*at(.34),1.45,(w-2,2.6,.1),u,h=h,col=(255,232,180))
             for i in range(6): s.p('Bulb',*at(2.6,(i-2.5)*w/6.6),2.98,(.22,)*3,h=h,col=WARM,mat=NEON,shape=BALL)
         if kind=='shop':
             s.p('Shop glass',*at(.34),1.6,(w-.6,3,.1),u,h=h,col=(40,48,54));s.p('Glass canopy',*at(1.3),3.4,(w-.6,.1,2.2),u,h=h,col=(170,204,210),clear=.3)
             if name: sign(4.5,1.3);s.names+=1
         if kind=='diner':   # an old railway dining car
             for z,hi,c,o in((.7,1.1,(120,26,34),1.4),(1.4,.3,CREAM,1.42),(2.05,1,GLASS,1.36),(2.75,.4,STEEL,1.42)): s.p('Diner',*at(o),z,(w-.6,hi,2.4),u,h=h,col=c,mat=METAL if c==STEEL else PLASTIC,solid=True)
-            s.p('Diner roof',*at(1.4),2.95,(w-.6,1.1,2.3),u,h=h,col=STEEL,mat=METAL,pitch=0);[s.p('Diner rib',*at(2.64,e*w),2.05,(.12,1,.08),u,h=h,col=STEEL,mat=METAL) for e in(-.36,-.18,0,.18,.36)];sign(4.1,.9,2);s.names+=1
+            s.p('Diner roof',*at(1.4),2.95,(w-.6,1.1,2.3),u,h=h,col=STEEL,mat=METAL,pitch=0);[s.p('Diner rib',*at(2.64,e*w),2.05,(.12,1,.08),u,h=h,col=STEEL,mat=METAL) for e in(-.36,-.18,0,.18,.36)]
     def tent(s,x,y,u,size,up,col,posts=True):
         """A square roof on four posts that comes to a point."""
         h=s.b.high(x,y);n=(-u[1],u[0])
@@ -197,8 +210,7 @@ class Place:
         u=unit((2581,-422.5),(2600.7,-407.3));n=(u[1],-u[0]);x,y=2590,-418.5
         for e in(-3.6,3.6): s.tent(x+u[0]*e,y+u[1]*e,u,5.2,3.4,NAVY)
         h=s.b.high(x,y)
-        s.p('Gate sign',x+n[0]*2.8,y+n[1]*2.8,3.9,(9,.9,.2),u,h=h,col=NAVY,kids=s.b.both('BANDAR DJAKARTA',col=WHITE));s.names+=1
-        X,Y=2576,-397;h=s.b.high(X,Y);s.p('Mast',X,Y,5,(.3,10,.3),h=h,col=(96,66,44),mat=WOOD,solid=True);s.p('Sail',X+u[0]*2,Y+u[1]*2,7,(3.8,4.6,.15),u,h=h,col=RED);s.p('Sail',X+u[0]*1.2,Y+u[1]*1.2,9.6,(2.2,.9,.15),u,h=h,col=RED)
+        X,Y=2576,-397;h=s.b.high(X,Y);s.p('Mast',X,Y,5,(.3,10,.3),h=h,col=(96,66,44),mat=WOOD,solid=True);s.p('Sign',X+u[0]*.4,Y+u[1]*.4,4.3,(8,.9,.2),u,h=h,col=NAVY,kids=s.b.both('BANDAR DJAKARTA',col=WHITE));s.names+=1;s.p('Sail',X+u[0]*2,Y+u[1]*2,7,(3.8,4.6,.15),u,h=h,col=RED);s.p('Sail',X+u[0]*1.2,Y+u[1]*1.2,9.6,(2.2,.9,.15),u,h=h,col=RED)
         a,c=(2583,-396),(2592,-390);v=unit(a,c);h=s.b.high(*a)
         for z,o in((2.9,0),(2.9,1)):
             q=a if not o else c;s.p('Lantern frame',*q,1.7,(.2,3.4,.2),v,h=h,col=RED,solid=True)
@@ -237,7 +249,7 @@ class Place:
         g=Polygon(GARDEN).difference(shapely.union_all([q.buffer(3.6) for q in s.houses]));g=max(getattr(g,'geoms',[g]),key=lambda q:q.area).simplify(1);s.pave('Lawn',g,.08,(96,150,74),GRASS);B=s.b
         x,y=2664,-192.5;u=(1,0);h=B.high(x,y)
         if s.spot(x,y,u,11,6,g.buffer(4)):
-            s.p('Stage',x,y,.35,(10,.8,5),u,h=h,col=(70,50,40),mat=WOOD,solid=True);s.p('Stage back',x,y+2.4,2.6,(10,3.8,.25),u,h=h,col=(30,30,34),kids=B.both('THE FLAVOR BLISS',col=(255,206,110)));s.p('Stage roof',x,y,4.7,(10.8,.2,6),u,h=h,col=DARK,mat=METAL)
+            s.p('Stage',x,y,.35,(10,.8,5),u,h=h,col=(70,50,40),mat=WOOD,solid=True);s.p('Stage back',x,y+2.4,2.6,(10,3.8,.25),u,h=h,col=(30,30,34));s.p('Stage roof',x,y,4.7,(10.8,.2,6),u,h=h,col=DARK,mat=METAL)
             for e in(-5,5): s.p('Stage post',x+e,y-2.6,2.4,(.25,4.6,.25),h=h,col=STEEL,mat=METAL,solid=True)
             for e in(-3.6,3.6): s.p('Speaker',x+e,y-1.8,1.4,(.8,1.3,.7),h=h,col=(20,20,22))
         for i in range(24):
@@ -254,9 +266,10 @@ class Place:
             x,y=s.rnd.uniform(2646,2677),s.rnd.uniform(-264,-188);s.tree(x,y,1,where=g)
     def rain_tree(s,x,y,where=SITE):
         """The old trees along the boulevard: a thick trunk and a very wide, flat crown."""
-        if not s.spot(x,y,(1,0),1.7,1.7,where): return
+        if not s.spot(x,y,(1,0),1.7,1.7,where): return False
         k=s.rnd.uniform(.9,1.15);h=s.b.high(x,y);col=s.rnd.choice([(58,96,48),(66,104,50),(52,88,46)]);s.p('Tree trunk',x,y,2.6*k,(.9,5.4*k,.9),h=h,col=(92,78,62),mat=WOOD,solid=True);s.p('Tree climber',x,y,1.6*k,(1.05,1.6,1.05),h=h,col=(72,120,56),mat=GRASS)
         for i in range(4): a=i*math.pi/2+s.rnd.uniform(-.4,.4);s.p('Tree crown',x+2.7*k*math.cos(a),y+2.7*k*math.sin(a),6.8*k+s.rnd.uniform(-.3,.5),(5.2*k,)*3,h=h,col=col,mat=GRASS,shape=BALL)
+        return True
     def tree(s,x,y,k=1,palm=False,where=SITE):
         if not s.spot(x,y,(1,0),1.5,1.5,where): return False
         k*=s.rnd.uniform(.85,1.2);h=s.b.high(x,y)
@@ -291,7 +304,6 @@ class Place:
         # the grey tower beside the east gate, with a screen
         x,y=2660,-416;u=unit((2589,-447),(2638,-409));h=s.b.high(x,y);s.p('Sign tower',x,y,3.4,(4.2,6.8,1),u,h=h,col=(120,122,126),mat=CONCRETE,solid=True);s.p('Screen',x,y,5.1,(3.8,2.6,1.1),u,h=h,col=(70,150,210),mat=NEON);s.p('Ad strip',x,y,3.2,(3.8,.7,1.1),u,h=h,col=NAVY)
         s.p('Tower name',x,y,1.6,(3.9,1,1.12),u,h=h,col=(104,106,110),kids=s.b.both('The Flavor Bliss',col=(214,216,220)))
-        x,y=2566,-490;u=unit((2556,-503),(2583,-482));s.p('Sign tower',x,y,2.4,(2.6,4.8,.8),u,col=(120,122,126),mat=CONCRETE,solid=True);s.p('Screen',x,y,3.3,(2.3,2.6,.9),u,col=(210,120,60),mat=NEON)
         # the zebra with its lights beside the stop
         a,c=(2601.5,-468.5),(2619,-484);v=unit((2583,-482),(2622,-453));w=unit(a,c);B=s.b
         for l,e in zip(B.lines_,B.edges):
@@ -300,7 +312,7 @@ class Place:
             if g.is_empty: continue
             g=g.centroid;v=unit(*l.coords);m=(-v[1],v[0])
             for t in np.arange(-e['w']/2+.6,e['w']/2-.3,1): X,Y=g.x+m[0]*t,g.y+m[1]*t;B.lay(F,'Zebra',(X-v[0]*1.6,Y-v[1]*1.6),(X+v[0]*1.6,Y+v[1]*1.6),.5,.04,bus_up()+.02,col=(238,238,234))
-            for t in(-1,1): X,Y=g.x+m[0]*t*(e['w']/2+.9)+v[0]*2.2,g.y+m[1]*t*(e['w']/2+.9)+v[1]*2.2;s.p('Signal pole',X,Y,1.6,(.12,3.2,.12),col=STEEL,mat=METAL);s.p('Signal head',X,Y,3.1,(.3,.9,.3),v,col=(24,26,28));s.p('Signal light',X-v[0]*.16,Y-v[1]*.16,2.9,(.05,.24,.24),v,col=(40,220,110),mat=NEON)
+            for t in(1 if m[1]>m[0] else -1,): X,Y=g.x+m[0]*t*(e['w']/2+.9)+v[0]*2.2,g.y+m[1]*t*(e['w']/2+.9)+v[1]*2.2;s.p('Signal pole',X,Y,1.6,(.12,3.2,.12),col=STEEL,mat=METAL);s.p('Signal head',X,Y,3.1,(.3,.9,.3),v,col=(24,26,28));s.p('Signal light',X-v[0]*.16,Y-v[1]*.16,2.9,(.05,.24,.24),v,col=(40,220,110),mat=NEON)
         # a cash machine with zigzag walls
         x,y=2683,-380;s.p('Cash machine',x,y,1.4,(2.4,2.8,2.4),col=WHITE,solid=True);s.p('Cash machine roof',x,y,2.95,(2.7,.35,2.7),col=BLUE);[s.p('Cash machine stripe',x,y,z,(2.44,.22,2.44),col=BLACK) for z in(.6,1.2,1.8,2.4)]
         for x,y in((2637,-455),(2649,-446),(2662,-437)):   # fountains between the two halves of the boulevard
@@ -308,7 +320,7 @@ class Place:
             h=s.b.high(x,y);up=dict(pitch=math.pi/2,shape=CYL,h=h);s.p('Fountain rim',x,y,.3,(.7,5.4,5.4),col=(206,200,188),mat=CONCRETE,solid=True,**up);s.p('Fountain water',x,y,.4,(.6,4.8,4.8),col=(110,170,190),**up);s.p('Fountain jet',x,y,1.6,(2.6,.35,.35),col=(214,236,244),clear=.35,**up);s.fountains+=1
     def build(s):
         s.names=s.bays=s.bikes=s.fountains=s.people=0;b=s.b;out=SITE.difference(shapely.union_all([q.buffer(-1) for q in s.houses]));street=LineString(BROADWAY).buffer(5,cap_style='flat',join_style='mitre')
-        s.pave('Car park',SITE.simplify(.5),.045,(92,94,98));s.shells();s.entrance();s.broadway();s.rows()
+        s.pave('Car park',SITE.simplify(.5),.045,(92,94,98));s.shells();s.mcdonalds();s.entrance();s.broadway();s.rows()
         l=LineString(BROADWAY)
         for a,c in zip(BROADWAY,BROADWAY[1:]):
             u=unit(a,c);b.lay(F,'Broadway pavement',a,c,9,.1,.075,col=(196,192,184),mat=CONCRETE,extend=.6);b.lay(F,'Broadway street',a,c,4.4,.1,.095,col=(52,52,56),extend=.6)
@@ -326,6 +338,17 @@ class Place:
         for i in range(5):   # a clipped hedge between the stop and the service road
             a,e=(2566+i*8.2,-466.2+i*5.9),(2572.4+i*8.2,-461.6+i*5.9)
             if LineString([a,e]).distance(LineString([(x,y),(q.x,q.y)]))>2 and not s.roads.intersects(LineString([a,e]).buffer(.5)): b.lay(F,'Hedge',a,e,.8,.7,.7,col=(66,112,54),mat=GRASS)
+        # the strip between the service road and the boulevard, which is what riders see first: old rain trees on a lawn, a clipped hedge and grey lamp posts
+        front=LineString([(2490,-551),(2516,-532),(2556,-503),(2604,-467),(2649,-432),(2707,-391),(2721,-375)]);k=6
+        while k<front.length-4:
+            for o in(9.5,13,17,21):
+                p=front.interpolate(k);q=front.interpolate(k+1);X,Y=p.x-(q.y-p.y)*o,p.y+(q.x-p.x)*o
+                if AREA.contains(Point(X,Y)) and s.rain_tree(X,Y,AREA): break
+            k+=13
+        for k in np.arange(12,front.length,26):
+            p=front.interpolate(k);q=front.interpolate(k+1);o=next((o for o in(5.6,6.3,7,7.7,8.4,9.1) if not s.roads.intersects(Point(p.x-(q.y-p.y)*o,p.y+(q.x-p.x)*o).buffer(.4))),0);X,Y=p.x-(q.y-p.y)*o,p.y+(q.x-p.x)*o
+            if o and s.spot(X,Y,(1,0),.6,.6,AREA): h=b.high(X,Y);s.p('Lamp post',X,Y,4,(.18,8,.18),h=h,col=STEEL,mat=METAL);s.p('Lamp arm',X+(q.y-p.y)*.9,Y-(q.x-p.x)*.9,7.9,(.16,.12,2),(q.x-p.x,q.y-p.y),h=h,col=STEEL,mat=METAL)
+        s.parking((2452,-500),(2458,-491),1);s.parking((2497,-489),(2488,-476),-1)
         # trees and lamps along the edge and between the bays
         edge=SITE.exterior;d=3
         while d<edge.length:
@@ -334,7 +357,7 @@ class Place:
         for i in range(400):
             x,y=s.rnd.uniform(2490,2750),s.rnd.uniform(-480,-60)
             if s.near(x,y,7): (s.rain_tree if y<-420 or i%9==1 else s.tree if i%4 else lambda x,y:s.lamp(x,y,(1,0)))(x,y)
-        c=SITE.centroid;b.labels.append((2616,-425,b.high(2616,-425)+12,'The Flavor Bliss'));print('Flavor Bliss parts',len(b.f[F]),'names',s.names,'bays',s.bays,'motorbikes',s.bikes,'fountains',s.fountains,'people',s.people)
+        print('Flavor Bliss parts',len(b.f[F]),'names',s.names,'bays',s.bays,'motorbikes',s.bikes,'fountains',s.fountains,'people',s.people)
     def near(s,x,y,r): z=Point(x,y).buffer(1);return SITE.buffer(-2).contains(z) and not any(q.distance(z)<r-4 for q in s.used) and LineString(BROADWAY).distance(z)>6
 def frame(z):
     c=list(z.exterior.coords);a,b,d=c[0],c[1],c[2];L,W=math.dist(a,b),math.dist(b,d);m=z.centroid
@@ -346,3 +369,20 @@ def bus_up():
     import bus
     return bus.UP
 def build(b): Place(b).build()
+def solo(cx,cy,land,streets,road,reach=130):
+    """The part of The Flavor Bliss that can be seen from the road, with the bus stop, for a map without the buses.
+    land: the net of the ground around (cx, cy). streets: the tarmac, road: the ride. Returns folders of parts."""
+    import bus
+    class Solo(bus.Bus):
+        def __init__(s):
+            s.cx,s.cy=cx,cy;s.prefix='F';s.span=None;s.n=0;s.f={};s.labels=[];s.avoid=None;s.solid=[];s.memo={};s.land=land;s.streets=streets;s.stop_areas=[];s.places=[]
+            s.lines_=[];s.edges=[]
+            for r in json.load(open(os.path.dirname(os.path.abspath(__file__))+'/data/bus.json',encoding='utf-8'))['roads']:
+                l=LineString(r['points'])
+                if l.distance(AREA)>30 or r['kind']=='service' and SITE.contains(l): continue
+                for a,b in zip(r['points'],r['points'][1:]): s.lines_.append(LineString([a,b]));s.edges.append(dict(r=r,w=r.get('width') or 4.4))
+            (x,y),u=STOP;n=(-u[1],u[0]);o=bus.to_kerb(streets,(x-n[0]*3,y-n[1]*3),u,12)-3-1.6;x,y=x+n[0]*o,y+n[1]*o;h=s.high(x,y);P=lambda a,t,z:(x+u[0]*a+n[0]*t,y+u[1]*a+n[1]*t,h+z)
+            s.kerb_stop(dict(name='Flavor Bliss',routes=[('S61','Petamburan')]),P,u,n,dict(shelter=True));s.stop_areas.append([P(d,t,0)[:2] for d,t in((-8,1.3),(8,1.3),(8,7),(-8,7))]);s.places.append(dict(stand=P(-1,2.8,.2)))
+        def part(s,f,name,x,y,*a,**k):
+            if road.distance(Point(x,y))<reach: super().part(f,name,x,y,*a,**k)
+    b=Solo();build(b);return b.f

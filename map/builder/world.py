@@ -6,7 +6,7 @@ The land is one net for all of them, so nothing has to be fitted together afterw
     WD.settle(land,...)   every height now comes from the shared land; the buses get their course
     WD.draw(...)          draws the line and the buses, without what the road map already drew
 Positions are metres east and north of the start of route.json; build_section.py's own are measured from (cx,cy)."""
-import collections,copy,math,re
+import collections,math,re
 import numpy as np,shapely,shapely.ops
 from shapely.affinity import translate
 from shapely.geometry import LineString,Point,Polygon
@@ -49,11 +49,9 @@ class World:
     def more(s,C):
         for x,y,h in s.bus.own: C.add(x-s.cx,y-s.cy,h,15)
     def level(s,p): return s.fixed+p[len(s.fixed):]
-    def shared(s,net):
-        n=copy.copy(net);n.co=net.co+[s.cx,s.cy];n.tri=shapely.transform(net.tri,lambda q:q+[s.cx,s.cy]);n.tree=shapely.STRtree(n.tri);return n
     def settle(s,land,allr,soil):
         """land: the net without the river beds. allr: (width, line, main) of the streets the road map draws."""
-        L,B=s.line,s.bus;L.land=B.land=s.shared(land);L.memo=B.memo={};s.soil=soil
+        L,B=s.line,s.bus;L.land=B.land=hills.shift(land,s.cx,s.cy);L.memo=B.memo={};s.soil=soil
         s.streets=[(w,translate(g,s.cx,s.cy)) for w,g,_ in allr];s.tar=shapely.union_all([g.buffer(w/2,quad_segs=2) for w,g in s.streets]);shapely.prepare(s.tar)
         B.on_track=L.E.line.buffer(12).union(shapely.union_all([p.line.buffer(3) for p in L.P.values()]));shapely.prepare(B.on_track)
         # roads that pass over the railway clear the wires
@@ -61,7 +59,15 @@ class World:
         for i,l in enumerate(B.lines_):
             if B.edges[i]['lv']>0 and l.distance(L.E.line)<14 and not B.hub.contains(l): c=l.centroid;B.least.append((i,L.bed(c.x,c.y)+8.1-B.high(c.x,c.y)))
         B.steep={int(i):1.15 for j,_ in B.least for i in B.etree.query(B.lines_[j],predicate='dwithin',distance=110)}  # so that their ramps still end before the next junction
-        B.lifts();B.courses();B.make_stops();B.toll();s.stops=translate(shapely.union_all([Polygon(b).buffer(1) for b in B.stop_areas]+[LineString(q['P']).buffer(1.8) for q in B.buses]),-s.cx,-s.cy);shapely.prepare(s.stops);s.keep=shapely.union_all([s.yard,s.stops,translate(flavor_bliss.SITE.buffer(-1),-s.cx,-s.cy)]);shapely.prepare(s.keep)
+        s.widths();B.lifts();B.courses();B.make_stops();B.toll();s.stops=translate(shapely.union_all([Polygon(b).buffer(1) for b in B.stop_areas]+[LineString(q['P']).buffer(1.8) for q in B.buses]),-s.cx,-s.cy);shapely.prepare(s.stops);s.keep=shapely.union_all([s.yard,s.stops,translate(flavor_bliss.AREA.buffer(-1),-s.cx,-s.cy)]);shapely.prepare(s.keep)
+    def widths(s):
+        """The road map's streets can be wider than those of the bus map: a bus stops at the kerb that is really drawn."""
+        B=s.bus;at=[(Point(q['at']),q['hall']) for l in B.B['lines'] for q in l['stops']]
+        for l,e in zip(B.lines_,B.edges):
+            m=l.interpolate(.5,normalized=True)
+            if e['lv']>0 or not s.tar.contains(m) or not any(not hall and l.distance(p)<70 for p,hall in at): continue
+            w=2*bus.to_kerb(s.tar,(m.x,m.y),bus.unit(e['a'],e['b']))
+            if e['w']<w<17.9: e['w']=w
     def free(s,placed,shape):
         """The road map's buildings, without those that stand in a bus stop, in Flavor Bliss or where the line draws its own."""
         return [p for p in placed if not s.keep.intersects(shape(p)) and not s.hubs.contains(Point(p[:2]))]
@@ -83,7 +89,7 @@ class World:
         L,B=s.line,s.bus;houses=[translate(shape(p),s.cx,s.cy) for p in placed];net=shapely.union_all([l.buffer(e['w']/2+.5,quad_segs=2) for l,e in zip(B.lines_,B.edges) if not B.hub.contains(l)])
         track=L.E.line.buffer(22);known=s.tar.union(net).difference(track);shapely.prepare(known)
         # ---- the line: only streets that nobody else draws, and no building twice
-        L.avoid=shapely.union_all(houses+[s.tar.difference(track),net,flavor_bliss.SITE]);shapely.prepare(L.avoid);R=[];shapely.prepare(net);over=net.buffer(1)
+        L.avoid=shapely.union_all(houses+[s.tar.difference(track),net,flavor_bliss.AREA]);shapely.prepare(L.avoid);R=[];shapely.prepare(net);over=net.buffer(1)
         for r in L.R['roads']:
             l=LineString(r['points'])
             if r['bridge'] and any(LineString(b).distance(L.E.line)<4 for b in r['bridge']):
