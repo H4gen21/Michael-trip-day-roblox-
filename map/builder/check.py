@@ -157,7 +157,7 @@ if FROM:
 track=[(x,z)];yaw=G.R.CFrame.yaw;v=0;t=0;hits=touch=0;ys=[];offroad=0
 from collections import Counter,defaultdict
 snaps=0;where=[];inwhere=Counter();kinds=Counter();sp=defaultdict(list);inb=over=0;maxstuck=0;prev={};red=Counter();cars=[];waited=0
-LG=[(i,st.s,(st.start,st.green,st.cycle)) for i,p in G.ROUTE.Paths.items() for st in p.stops.values()];STEP=1/20;n=0
+LG=[(i,st.s,st) for i,p in G.ROUTE.Paths.items() for st in p.stops.values()];STEP=1/20;n=0
 import time;T0=time.time()
 while t<1500 and time.time()-T0<240:
     # rides 1.9 m left of the middle and only brakes for what is in front
@@ -184,7 +184,7 @@ while t<1500 and time.time()-T0<240:
         if i in prev and prev[i][1]==idx and 0<abs(cs-prev[i][0])<30 and d_==1:
             for pi,ss,ph in LG:
                 if pi==idx and prev[i][0]+(7.5 if k=='Car' else 3.4)<=ss<cs+(7.5 if k=='Car' else 3.4):
-                    tt=(G.NOW-ph[0])%ph[2];red['red-runner' if rr else 'normal','red' if tt>=ph[1]+3.2 else 'go']+=1
+                    tt=(G.NOW-ph.start)%ph.cycle;red['red-runner' if rr else 'normal','red' if tt>=ph.green+3.2 else 'go']+=1
         prev[i]=(cs,idx)
     if n%20==0:
         snaps+=1
