@@ -328,7 +328,7 @@ def syahdan(w,wanted):
     a,b=wanted(17429.4,4379.6),wanted(17547.2,4389.7);L=math.dist(a,b);tx,ty=(b[0]-a[0])/L,(b[1]-a[1])/L;n=ty,-tx;at=lambda s,o=0:Kit(w,a[0]+tx*s+n[0]*o,a[1]+ty*s+n[1]*o,*n)
     for i in range(int(L//4)):
         s=i*4+2;k=at(s)
-        if 9<s<L-15 and not w.paved.intersects(LineString([at(s-2).at(0,0),at(s+2).at(0,0)])):  # open at the west and the east gate
+        if 9<s<L-15 and not 28<s<40 and not w.paved.intersects(LineString([at(s-2).at(0,0),at(s+2).at(0,0)])):  # open at the west and the east gate
             k.box('Campus fence',0,0,0,4,.35,.3,(186,186,180),CONC);k.box('Campus fence',0,1.5,0,4,.06,.06,(188,192,164),METAL,False);k.box('Campus fence',2,.35,0,.07,1.2,.07,(188,192,164),METAL,False)
             k.box('Campus hedge',0,0,-.9,4.05,1.25,.8,(66,106,52),GRASS,False)
     def booth(s,o,name,ink,sheet,trim):
@@ -336,9 +336,9 @@ def syahdan(w,wanted):
         if w.paved.intersects(Point(x,y).buffer(1.3)): x,y=w.spot(x,y,1.4);k=Kit(w,x,y,*n)
         k.box('Guard post',0,0,0,2.2,2.6,2,(158,160,162),CONC);k.box('Guard post window',0,1,0,1.6,1,2.1,GLASS,SMOOTH,False);k.box('Guard post roof',0,2.6,0,3,.3,3,trim,SMOOTH,False);k.sign(0,3.3,1.1,1+.6*len(name),.9,name,ink,sheet);w.keepout.append(Point(x,y).buffer(3))
     booth(10.5,-5,'P',WHITE,(30,84,170),(150,152,154));booth(L-17,-4,'OUT',(236,120,30),(150,152,154),(236,120,30))
-    k=at(34,-3.2)  # the dark stone wall beside the flag
+    k=at(34,-.6)  # the dark stone wall beside the flag
     k.box('Sign wall',0,0,0,9,2.3,.5,(66,64,66),CONC);k.sign(0,1.35,.32,8.2,1.1,'BINUS UNIVERSITY',WHITE);w.keepout.append(LineString([k.at(-5,0),k.at(5,0)]).buffer(2.5));w.views.append(LineString([k.at(0,1),k.at(0,9)]).buffer(5))
-    k=at(44,-4);k.pillar('Flag pole',0,0,0,9,.14,(210,210,210),METAL,False);k.box('Flag',.9,8.2,0,1.7,.55,.06,(206,28,36),SMOOTH,False);k.box('Flag',.9,7.65,0,1.7,.55,.06,WHITE,SMOOTH,False)
+    k=at(41.5,-.6);k.pillar('Flag pole',0,0,0,9,.14,(210,210,210),METAL,False);k.box('Flag',.9,8.2,0,1.7,.55,.06,(206,28,36),SMOOTH,False);k.box('Flag',.9,7.65,0,1.7,.55,.06,WHITE,SMOOTH,False)
     q=wanted(17445,4387);B=[t for t in w.boxes if t[0].distance(Point(q))<6 and plot.contains(Point(t[1][:2]))]
     if B:  # the black mural on the west wing
         k,l,h=w.front(B,wanted(17447,4372));k.box('Mural',0,.3,.2,l*.9,2.9,.1,(28,28,32),SMOOTH,False)
