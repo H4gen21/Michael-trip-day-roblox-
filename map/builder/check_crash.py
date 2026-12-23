@@ -106,7 +106,7 @@ show('Xenia at 60, from behind at 70','Car','Xenia',60,70,0,.3,want='stays on, d
 show('Xenia at 40, from behind at 100, one corner','Car','Xenia',40,100,0,2.4,want='thrown off, wreck')
 show('NMAX with passenger at 40, head-on at 60','Motorbike','NMAX',40,60,0,.2,180,want='thrown off, wreck')
 show('Pajero crossing at 40, rides into its side at 60','Car','Pajero',40,60,0,0,90)
-show('Xenia at 50 drives into a standing bike','Car','Xenia',50,0,90,0)
+show('Xenia at 50 drives into a standing bike','Car','Xenia',50,0,90,0,want='stays on, dent')
 show('Riding past a standing car, 0.4 m away, at 100','Car','Xenia',0,100,0,3.0+1.1+1.4,want='nothing')
 show('Brushing along a car at 86, 4 degrees','Car','Xenia',0,86,4,4.6)
 print('back on the bike after a fall:',L.eval('backs'),'times | objects left over at the end:',L.eval('alive-(function() local n=0 local function go(x) for _,c in ipairs(x._c) do n=n+1 go(c) end end go(workspace) return n end)()'),'outside the world')

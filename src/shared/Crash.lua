@@ -7,6 +7,7 @@ local TOUCH = 5 -- softer than this nothing happens
 local FALL = 28 -- from here a motorbike falls over and a car is shoved aside; softer is a bump or a dent
 local THROWN = 42 -- from here the player flies off the bike
 local WRECK = 60 -- from here parts fly off and a car spins out
+local STANDING = 12 -- slower than this you cannot cause a crash, only get bumped
 local SCRAPE = 0.15 -- how much sliding along something adds to a hit
 local HALT = { 3, 5 } -- how long someone stands still after a bump
 local DOWN = 3.5 -- how long the player lies on the road
@@ -414,6 +415,9 @@ local function hit(v, root, going, nx, nz, closing, ox, oz)
 	local sliding = math.sqrt(tx * tx + tz * tz)
 	local force = kmh + SCRAPE * sliding / KMH
 	if kmh < 2 or force < TOUCH then return nil end
+	-- Someone who drives into you while you stand still slams on the brakes: that is never more than a bump
+	local standing = going.Magnitude < STANDING * KMH
+	if standing then force = math.min(force, FALL - 1) end
 	v.hitAt = clock
 
 	-- Action and reaction: the same push on both, shared out by weight
@@ -446,6 +450,7 @@ local function hit(v, root, going, nx, nz, closing, ox, oz)
 	elseif force < FALL then
 		-- Bumped: rocks, brakes to a halt and honks
 		v.speed = math.max(v.speed + (shove.X * v.dx + shove.Z * v.dz) * v.dir, 0)
+		if standing then v.speed = math.min(v.speed, 5 * KMH) end
 		v.halt = between(HALT[1], HALT[2])
 		if v.kind == "Motorbike" then v.lean = (cx > 0 and 1 or -1) * math.clamp(force / 60, 0.12, 0.45) end
 	else
