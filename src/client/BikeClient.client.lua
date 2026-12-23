@@ -128,6 +128,7 @@ local speed, yaw, lean, pitch = 0, 0, 0, 0
 local startedAt, finishedIn
 local skipped = false
 local rescuedAt = -10
+local pushing, stuckFor = false, 0 -- stuckFor: seconds of pushing without getting anywhere
 
 local function yawOf(cf)
 	local look = cf.LookVector
@@ -138,7 +139,7 @@ local function place(x, y, z, i, line)
 	line = line or points
 	local a, b = line[i], line[i + 1]
 	yaw = math.atan2(-(b.x - a.x), -(b.z - a.z))
-	speed, lean, pitch = 0, 0, 0
+	speed, lean, pitch, stuckFor = 0, 0, 0, 0
 	if not root or not root.Parent or (root.Position - Vector3.new(x, y, z)).Magnitude > 250 then
 		-- Off the bike, or going far: ask for a new one there. It waits until the ground has loaded.
 		event:FireServer("new bike", x, y, z, yaw)
@@ -273,7 +274,6 @@ end
 player.CharacterAdded:Connect(onCharacter)
 if player.Character then task.spawn(onCharacter, player.Character) end
 
-local pushing, stuckFor = false, 0
 RunService.Heartbeat:Connect(function(dt)
 	if not root or not root.Parent then
 		-- On foot. A station or bus stop close by has the status instead.

@@ -43,12 +43,13 @@ local MT={};local I={};local SIG={Activated=1,InputBegan=1,PreSimulation=1,OnSer
 I.__index=function(o,k) if MT[k] then return MT[k] end local s=rawget(o,"_s") if SIG[k] then s[k]=s[k] or signal() return s[k] end if o._p[k]~=nil then return o._p[k] end if k=="Position" and o._p.CFrame then return o._p.CFrame.Position end for _,c in ipairs(o._c) do if c._p.Name==k then return c end end end
 I.__newindex=function(o,k,v) o._p[k]=v if k=="Parent" and v then table.insert(v._c,o) end end
 function Obj(n,p) local o=setmetatable({_p=p or {},_c={},_s={}},I);o._p.Name=n return o end
-Instance={new=function(c) return Obj(c) end}
+Instance={new=function(c) local o=Obj(c) o._p.AbsoluteSize={X=0,Y=0} return o end}
 function MT:WaitForChild(n) return assert(self[n],"no child "..n) end
 function MT:FindFirstChild(n) return self[n] end
 function MT:GetServerTimeNow() return NOW end
 function MT:SetAttribute(k,v) self._p["attr_"..k]=v end
 function MT:GetAttribute(k) return self._p["attr_"..k] end
+function MT:GetPropertyChangedSignal(n) self._s[n]=self._s[n] or signal() return self._s[n] end
 function MT:GetChildren() return self._c end
 function MT:FireServer(...) self.OnServerEvent:fire(player,...) end
 function MT:RequestStreamAroundAsync() end
@@ -61,7 +62,7 @@ player=Obj("ran");Obj("PlayerGui").Parent=player;char=Obj("ran");hum=Obj("Humano
 ''')
 G=L.globals();G.SRC=L.table_from(src)
 L.execute(r'''script={WaitForChild=function(_,k) return k end};require=function(m) return assert(load(assert(SRC[m],"no module "..tostring(m)),m))() end
-local D=require("RailData");Obj("Hud").Parent=S.ReplicatedStorage;local hud;require=function(m) if m.Name~="Hud" then return D end hud=hud or assert(load(SRC.Hud,"Hud"))() return hud end;RAIL=D
+local D=require("RailData");Obj("Hud").Parent=S.ReplicatedStorage;game:GetService("TextService").GetTextSize=function(_,t,size,_,room) local n=0 for l in (t.."\n"):gmatch("(.-)\n") do n=n+math.max(1,math.ceil(#l*7/room.X)) end return {Y=n*size} end;local hud;require=function(m) if m.Name~="Hud" then return D end hud=hud or assert(load(SRC.Hud,"Hud"))() return hud end;RAIL=D
 assert(load(SRC.RailServer,"server"))()
 local code=SRC.Trains.."\nAPI={state=state,trains=trains,carFrame=carFrame,lines=lines,nextArrival=nextArrival,services=services,clock=clock,riding=function() return riding end,status=function() return chip.label.Text end,press=function() chip.buttons[1].Activated:fire() end,at=at,pools={detailPool,simplePool,cabPool},poses=function() return poses end}"
 assert(load(code,"trains"))()
