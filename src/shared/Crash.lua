@@ -436,7 +436,7 @@ local function goLimp(character)
 end
 
 local rise -- gets the player back on their feet
-local function throwPlayer(root, bikeVelocity, flight, force)
+local function throwPlayer(root, bikeVelocity, flight, force, other)
 	local character = player.Character
 	local humanoid = character and character:FindFirstChild("Humanoid")
 	local hrp = character and character:FindFirstChild("HumanoidRootPart")
@@ -458,7 +458,12 @@ local function throwPlayer(root, bikeVelocity, flight, force)
 
 	-- Back a bit before the crash, not in the middle of it
 	local pos, came = root.Position, flat(flight.X, flight.Z)
-	local before = came.Magnitude > 1 and pos - came.Unit * (BACK * M) or pos
+	local function before()
+		if came.Magnitude < 1 then return pos end
+		-- What you hit slides on: counted from where it lies now, or you would come back much further away
+		local on = other and other.crash and (flat(other.x - pos.X, other.z - pos.Z)):Dot(came.Unit) or 0
+		return pos + came.Unit * (math.clamp(on, 0, 40 * M) - BACK * M)
+	end
 	local getUp
 	local function mine()
 		rise, down, clearSpot = nil, false, true
@@ -488,7 +493,7 @@ local function throwPlayer(root, bikeVelocity, flight, force)
 		local along = flight.Magnitude > 1 and flight.Unit or Vector3.new(0, 0, -1)
 		hrp.AssemblyAngularVelocity = Vector3.new(along.Z, 0, -along.X) * spin + Vector3.new(0, between(-2, 2), 0)
 		task.wait(DOWN)
-		if rise == mine and mine() and Crash.back then Crash.back(before) end
+		if rise == mine and mine() and Crash.back then Crash.back(before()) end
 	end)
 end
 -- Gets the player up at once, for when they restart or skip ahead while lying down
@@ -620,7 +625,7 @@ local function hit(v, root, going, nx, nz, closing, ox, oz)
 	local after = flat(going.X - px / PLAYER_MASS, going.Z - pz / PLAYER_MASS)
 	if force > THROWN then
 		-- The rider flies on where the bike stops
-		throwPlayer(root, after, flat(going.X * 0.7 - px / PLAYER_MASS * 0.15, going.Z * 0.7 - pz / PLAYER_MASS * 0.15), force)
+		throwPlayer(root, after, flat(going.X * 0.7 - px / PLAYER_MASS * 0.15, going.Z * 0.7 - pz / PLAYER_MASS * 0.15), force, v)
 		return nil
 	end
 	local speed = math.max(after.X * look.X + after.Z * look.Z, 0)
