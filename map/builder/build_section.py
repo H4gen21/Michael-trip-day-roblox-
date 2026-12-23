@@ -150,10 +150,38 @@ def room(l):
     return best
 # widths seen on street photos where the map data has none: three lanes each way
 SEEN={'Jalan Boulevard Graha Raya':9,'Jalan Bulevar Graha Raya':9}
-OUT=1.25  # metres a road may move outwards
+OUT=2.5  # metres a road may move outwards
+def roomy(w,two,big=True):
+    # the wide end of what the sources give: full lanes plus the paved edge that motorbikes use (ran: most roads felt too narrow)
+    if two: return w if w>=9 else max(7.5 if big else 5,min(9.5,w*1.2))
+    n=1 if w<5 else 2 if w<8.5 else 3 if w<13 else 4;return max(5.5 if n==1 else n*3.5+1,min(w,15.5))
+def ease(ps,line):
+    # where two one-way roads run together into one two-way road the map data has a short kink: the road goes over gradually instead
+    c=[tuple(p) for p in line.coords];at=[0]
+    for u,v in zip(c,c[1:]): at.append(at[-1]+math.dist(u,v))
+    k=1
+    marks=[i for i in range(1,len(ps)-1) if ps[i][4]!=ps[i+1][4]]
+    groups=[]
+    for i in marks:  # changes close together count as one
+        if groups and at[i]-at[groups[-1][-1]]<45: groups[-1].append(i)
+        else: groups.append([i])
+    new=list(zip(ps,c,at))
+    for g_ in groups:
+        a_,b_=at[g_[0]]-32,at[g_[-1]]+32
+        if a_<5 or b_>at[-1]-5: continue
+        d=lambda s_:(lambda p,q:(q.x-p.x,q.y-p.y))(line.interpolate(s_-3),line.interpolate(s_+3));t0,t1=d(a_),d(b_);n0,n1=math.hypot(*t0) or 1,math.hypot(*t1) or 1
+        p0,p1=line.interpolate(a_),line.interpolate(b_);L=p0.distance(p1);way=((p1.x-p0.x)/L,(p1.y-p0.y)/L) if L else (0,0)
+        if min((t0[0]*way[0]+t0[1]*way[1])/n0,(t1[0]*way[0]+t1[1]*way[1])/n1,(t0[0]*t1[0]+t0[1]*t1[1])/n0/n1)<.8: continue  # a real turn
+        h=L/3;P=[(p0.x,p0.y),(p0.x+t0[0]/n0*h,p0.y+t0[1]/n0*h),(p1.x-t1[0]/n1*h,p1.y-t1[1]/n1*h),(p1.x,p1.y)];in_=[]
+        for j in range(0,11):
+            t=j/10;w_=((1-t)**3,3*t*(1-t)**2,3*t*t*(1-t),t**3);x,y=(sum(u*q[m] for u,q in zip(w_,P)) for m in(0,1));s_=a_+(b_-a_)*t
+            own_p=next(ps[i] for i in range(1,len(ps)) if at[i]>=s_-1e-6);in_.append(((x/LS+cx,y/LS+cy,*own_p[2:]),(x,y),s_))
+        new=[t for t in new if t[2]<a_-1] + in_ + [t for t in new if t[2]>b_+1]
+    return [t[0] for t in new],LineString([t[1] for t in new])
 def with_width(ps,line,cut=False):
     # adds the width of each piece of the ride to its points; half-metre steps keep the roads in long parts.
     # Where the two directions of a road are drawn too close together for its real width, the road moves to the outer side.
+    if not cut: ps,line=ease(ps,line)
     o=[];out_e=[]
     for p,q,a_,b_ in zip(ps,ps[1:],line.coords,line.coords[1:]):
         lone=LineString([a_,b_]) if a_!=b_ else None;w=None
@@ -162,6 +190,7 @@ def with_width(ps,line,cut=False):
             if near_ and max(near_)[0]>.5*lone.length: w=max(near_)[1]
         usual=WIDTH[q[3]] if cut else max(8,WIDTH[q[3]]) if q[4] else 7
         w=min(14,max(3 if cut else 6 if q[4] else 5.5,w)) if w else SEEN.get(q[2],usual) if not q[4] else usual
+        if not cut and not (lone and TR and TRZ.distance(lone)<45): w=roomy(w,q[4],RANK.index(q[3])<3)  # an underpass has fixed walls
         want=w
         if lone and not cut and not q[4]: w=max(4.5,min(w,room(lone)-.5))
         o.append((q,w,want));out_e.append(min(OUT,(want-w)/2))
@@ -238,6 +267,7 @@ for k,s in enumerate(SEG):
     g=LineString([loc(*p) for p in s['coords']]);g=g.intersection(corr.union(shapely.union_all(traced[k]).buffer(.3,cap_style='flat')) if k in traced and not corr.contains(g) else corr)
     if g.geom_type=='GeometryCollection': g=shapely.union_all([q for q in g.geoms if q.geom_type=='LineString'])
     w=WIDTH[s['class']];w=max(7,w*.7) if one and w>=8 else w;w=min(14,max(2.5,s['width'])) if s['width'] else w
+    if RANK.index(s['class'])<6: w=roomy(w,not one,RANK.index(s['class'])<3)
     if RANK.index(s['class'])<4:
         for q in getattr(g,'geoms',[g]):
             if q.geom_type=='LineString' and q.length>.5: (big1 if one else big2).append(q)
@@ -376,7 +406,7 @@ for fw,two,line in fr_:
 close_run()
 mline=shapely.unary_union([LineString([q[:2] for q in m]) for m in med])
 # openings: anything that crosses the median, such as a side street or a U-turn link, and every junction with lights
-holes=[q.buffer(8) for j in junc for q in j]  # the divider ends about where traffic stops for the light
+holes=[q.buffer(6) for j in junc for q in j]  # the divider ends about where traffic stops for the light
 for sg in SEG if med else []:
     g=LineString([loc(*p) for p in sg['coords']])
     if not g.intersects(mline): continue
@@ -389,8 +419,10 @@ for sg in SEG if med else []:
 for l in lines_+[l for _,l in cuts]:  # the ride itself, its way back and the shortcuts always get through
     x_=l.intersection(mline);holes+=[q.buffer(11) for q in getattr(x_,'geoms',[x_]) if q.geom_type=='Point']
 if med: holes+=[g.buffer(w/2+.5,cap_style='flat') for w,g,_ in sideok if id(g) not in used and g.distance(mline)<w]  # nor on a U-turn link that bends round the end of a divider
+if WHOLE and LS==1: shut=shapely.ops.substring(rl,25205,25330).buffer(12);holes=[h.difference(shut) for h in holes]  # after the last U-turn before the lights at Jalan Panjang the kerb runs on
 if med: holes+=[l.buffer(2.2) for l in lines_]  # nothing stands in a rider's lane where the two directions squeeze together
 if WHOLE and LS==1: holes.append(shapely.ops.substring(rl,22080,22480).buffer(8))  # Jalan Joglo Raya has no divider here
+if WHOLE and LS==1: holes.append(Point(16337,2647).buffer(9))  # the middle of the junction with Jalan Panjang
 holes=shapely.unary_union(holes) if holes else Point(0,0).buffer(0)
 # over a wide river the two directions have a bridge each when they lie well apart, with the water showing between them
 rz=[LineString([mv(p[:2]),mv(p[2:4])]).buffer(p[4]/2+11,quad_segs=3) for rv in X_['rivers'] for p in rv['pieces'] if p[4]>=16 and near_route.distance(Point(mv(p[:2])))<120]
@@ -596,15 +628,30 @@ def strip(line,start,length,w,y,col,name,mat):
     p,q=line.interpolate(start),line.interpolate(min(start+length,line.length))
     if p.distance(q)>.1: folders['Markings'].append(part(name,(p.x+q.x)/2,y,(p.y+q.y)/2,p.distance(q),.04,w,yaw(q.x-p.x,q.y-p.y),col,mat,False))
 DL,DS=(16,64) if ALL else (9,26)
-def lanes(w,two): return (4 if w>=11 else 2) if two else 1 if w<5 else 2 if w<8.5 else 3 if w<13 else 4
+def lanes(w,two): return (4 if w>=12.5 else 2) if two else 1 if w<6.5 else 2 if w<9.5 else 3 if w<13.5 else 4
+# no lines inside a junction with lights, on a crossing big road, or where a divided road runs together into one
+ends_=[Point(p) for rs in(fr0,br0) for (w0,t0,g0),(w1,t1,g1) in zip(rs,rs[1:]) if t0!=t1 for p in(g1.coords[0],)]
+bare_=shapely.union_all([q.buffer(13) for j in junc for q in j]+[p.buffer(16) for p in ends_]+[g.buffer(w/2+1.5,cap_style='flat') for w,g,_ in sideok if id(g) in bigside and g.distance(near_route)<30]);shapely.prepare(bare_)
 def lane_marks(w,two,g,phase=0):
-    # a dashed line between every two lanes; phase: how far along the ride this stretch begins, so the dashes keep their rhythm
-    n=lanes(w,two);line=LineString([(x*SPM,-y*SPM) for x,y in g.coords])
+    # one unbroken line down the middle of a two-way road, dashes between lanes in one direction; phase keeps the rhythm of the dashes
+    n=lanes(w,two)
     for k in range(1,n):
-        o=(k/n-.5)*w*SPM;q=line.offset_curve(o) if o else line
+        o=(k/n-.5)*w
+        q=g.offset_curve(-o) if o else g
         for h in getattr(q,'geoms',[q]):
-            s=-phase%DS
-            while s<h.length-DL/2: strip(h,s,DL,.5,.15,(235,235,235),'Dash',272);s+=DS
+            if h.length<1: continue
+            if two and not o:
+                h=h.difference(bare_)
+                for m in getattr(h,'geoms',[h]):
+                    if m.geom_type!='LineString' or m.length<4: continue
+                    c=[(x*SPM,-y*SPM) for x,y in m.simplify(.12).coords]
+                    for a_,b_ in zip(c,c[1:]): strip(LineString([a_,b_]),0,1e9,.5,.15,(235,235,235),'Dash',272)
+                continue
+            l_=LineString([(x*SPM,-y*SPM) for x,y in h.coords]);s=-phase%DS
+            while s<l_.length-DL/2:
+                p=l_.interpolate(s+DL/2)
+                if not bare_.contains(Point(p.x/SPM,-p.y/SPM)): strip(l_,s,DL,.5,.15,(235,235,235),'Dash',272)
+                s+=DS
 s=0
 for w,two,g in fr0: lane_marks(w,two,g,s);s+=g.length*SPM
 for w,two,g in [t for t in br_ if not t[1]]+fw_one: lane_marks(w,two,g)
@@ -621,16 +668,13 @@ if WHOLE and LS==1:  # the green lane for cycles and motorbikes on Jalan Alam Su
             c=[(x*SPM,-y*SPM) for x,y in q.offset_curve(off).simplify(.1).coords]
             for p,r in zip(c,c[1:]): strip(LineString([p,r]),0,1e9,wd*SPM,y_,col,'Bike lane',272)
 def guide(runs_):
-    # the guide line keeps to the left lane: 2 m from the middle of the road, or 3 m where there are three lanes or more
-    c=[];o=[]
-    for w,_,g in runs_:
-        d=-3*SPM if w>=8.5 else -7
-        if o and o[-1][0]==d: o[-1][1].extend(g.coords)
-        else: o.append((d,list(g.coords)))
-    for d,ps in o:
-        h=LineString([(x*SPM,-y*SPM) for x,y in ps]).simplify(.25*SPM).offset_curve(d)  # y is flipped (z = south), so the left of travel is negative here
-        for q in getattr(h,'geoms',[h]): c+=[p for p in q.coords if not c or math.dist(c[-1],p)>.5]
-    return LineString(c)
+    # the guide line keeps to the middle of the left lane and moves over gradually where the number of lanes changes
+    c=[p for _,_,g in runs_ for p in g.coords];g=LineString([p for i,p in enumerate(c) if i==0 or p!=c[i-1]]);at=np.cumsum([0]+[t[2].length for t in runs_]);n=max(2,int(g.length/2.5));S_=np.linspace(0,g.length,n+1)
+    side=np.array([w/lanes(w,two)/2-w/2 for w,two,_ in runs_])[np.clip(np.searchsorted(at,S_,'right')-1,0,len(runs_)-1)]
+    k=min(8,n//2);side=np.convolve(np.pad(side,k,'edge'),np.ones(2*k+1)/(2*k+1),'valid')
+    p,a_,b_=(shapely.get_coordinates(shapely.line_interpolate_point(g,np.clip(S_+e,0,g.length))) for e in(0,-4,4));t=b_-a_;L=np.hypot(*t.T);L[L==0]=1;t/=L[:,None]
+    q=np.c_[p[:,0]+t[:,1]*side,p[:,1]-t[:,0]*side];keep=[0]+[i for i in range(1,n) if (q[i+1]-q[i-1])@t[i]>0]+[n]
+    return LineString([(x*SPM,-y*SPM) for x,y in q[keep]])
 gl=guide(fr0)
 for q in getattr(gl,'geoms',[gl]):
     c=list(q.simplify(.3).coords)
@@ -935,8 +979,23 @@ def stops(line,phase):
         if near and min(near)>20 and line.length-max(near)>5: o.append((min(near)-7,phase))
     return o
 near=lambda line,c:line.distance(c)
-paths=[(lane(fr0),stops(rl,0),'ride'),(lane(br0),stops(bl,0),'ride')]
-for c in xpaths: l_=LineString([p for *_,g in c for p in g.coords]);paths.append((lane(c),stops(l_,0),'ride'))
+def lamp(line,s):
+    # where the pole stands: on the divider if the road has one there (metres to the right of the path), otherwise at the left as before
+    p,q=line.interpolate(max(s-4,0)),line.interpolate(s);L=p.distance(q) or 1;ux,uy=(q.x-p.x)/L,(q.y-p.y)/L
+    o=[((x-q.x)*uy-(y-q.y)*ux,abs((x-q.x)*ux+(y-q.y)*uy)) for m in med for x,y,_ in m if math.dist((x,y),(q.x,q.y))<22]
+    o=[a_ for a_,b_ in o if b_<4.5 and a_>1.5];return round(min(o),1) if o else None
+# the left turn from Jalan Pos Pengumben onto Jalan Raya Kebayoran Lama has its own lane past the lights: the pole stands on the island
+FORK=Point(16545-cx,2663.5-cy) if WHOLE and LS==1 else None
+def past(line,st_):
+    # stops as (distance, phase, pole position, whether traffic on this path may pass it freely)
+    o=[]
+    for s_,ph in st_:
+        if FORK and line is rl and line.interpolate(s_).distance(FORK)<45:
+            k=line.project(FORK);p,q=line.interpolate(k-2),line.interpolate(k+2);o.append((k,ph,round(line.distance(FORK)*(1 if (q.x-p.x)*(FORK.y-p.y)-(q.y-p.y)*(FORK.x-p.x)<0 else -1),1),True))
+        else: o.append((s_,ph,lamp(line,s_),False))
+    return o
+paths=[(lane(fr0),past(rl,stops(rl,0)),'ride'),(lane(br0),past(bl,stops(bl,0)),'ride')]
+for c in xpaths: l_=LineString([p for *_,g in c for p in g.coords]);paths.append((lane(c),past(l_,stops(l_,0)),'ride'))
 small=[]
 for ps,l in cuts:
     sp=[(p[0]*SPM,-p[1]*SPM,k[5]/2,True,k[2]) for p,k in zip(l.coords,ps[1:]+ps[-1:])]
@@ -973,7 +1032,7 @@ for j in junc:
 kept_=[]
 for _,g,tw in sorted(found,key=lambda t:-t[0]):
     if any(g.intersection(o.buffer(2)).length>.6*g.length and g.project(Point(o.coords[0]))<g.project(Point(o.coords[-1])) for o in kept_): continue
-    kept_.append(g);paths.append(([(x*SPM,-y*SPM,4 if t else 3.5,t) for (x,y),t in zip(g.coords,tw+tw[-1:])],stops(g,1),True))
+    kept_.append(g);paths.append(([(x*SPM,-y*SPM,4 if t else 3.5,t) for (x,y),t in zip(g.coords,tw+tw[-1:])],past(g,stops(g,1)),True))
 # Junctions where the crossing road shares its length with the ride, so the rule above leaves it out: here only the part
 # that is its own is kept. Traffic.client.lua lets vehicles change over where such a path starts or ends on a ride.
 BUSY=[(106.777148,-6.216124)]  # Jalan Raya Pos Pengumben meets Jalan Raya Kebayoran Lama
@@ -993,12 +1052,12 @@ for c in [Point(*loc(lo,la)) for lo,la in BUSY]:
             if g.length>100 and g.distance(c)<40:
                 d_=(g.coords[-1][1]-g.coords[0][1])>0
                 if d_ not in best or g.length>best[d_].length: best[d_]=g
-    for g in best.values(): paths.append(([(x*SPM,-y*SPM,3.5,False) for x,y in g.coords],stops(g,1),True))
+    for g in best.values(): paths.append(([(x*SPM,-y*SPM,3.5,False) for x,y in g.coords],past(g,stops(g,1)),True))
 for sp in small:
     for q_ in(sp,sp[::-1]): paths.append(([p[:4] for p in q_],[],'small'))
 tf=lambda b:str(bool(b)).lower()
-def path_src(p,st_,c): return '{ cross = '+tf(c==True)+', small = '+tf(c=='small')+', ride = '+tf(c=='ride')+', stops = { '+' '.join(f'{{ s = {a_*SPM:.1f}, phase = {ph} }},' for a_,ph in st_)+' }, points = {\n'+''.join(f'\t{{ x = {x:.1f}, y = {y:.2f}, z = {z:.1f}, hw = {h}, two = {tf(t)} }},\n' for x,z,y,h,t in p)+'} }'
-print('paths',[(round(LineString([q[:2] for q in p]).length/SPM),len(p),[round(a_) for a_,_ in st_],c or '') for p,st_,c in paths],'junctions',len(junc),'walks',len(walks))
+def path_src(p,st_,c): return '{ cross = '+tf(c==True)+', small = '+tf(c=='small')+', ride = '+tf(c=='ride')+', stops = { '+' '.join(f'{{ s = {a_*SPM:.1f}, phase = {ph}'+(f', at = {at_}' if at_ is not None else '')+(', free = true' if fr_e else '')+' },' for a_,ph,at_,fr_e in st_)+' }, points = {\n'+''.join(f'\t{{ x = {x:.1f}, y = {y:.2f}, z = {z:.1f}, hw = {h}, two = {tf(t)} }},\n' for x,z,y,h,t in p)+'} }'
+print('paths',[(round(LineString([q[:2] for q in p]).length/SPM),len(p),[(round(t[0]),*t[2:]) for t in st_],c or '') for p,st_,c in paths],'junctions',len(junc),'walks',len(walks))
 # heights: extra points go in wherever the slope changes, so a straight line between points stays on the road
 def rise(ps,hf,xz=2):
     o=[]
