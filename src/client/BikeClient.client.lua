@@ -116,7 +116,7 @@ local tiles = {}
 local function currentBike() return player:GetAttribute("Bike") or Bikes.Default end
 local bikeItem = Hud.item(3, "", function() picker.Visible = true end)
 local function showBike()
-	bikeItem.set("Motorbike: " .. Bikes.name(currentBike()) .. "  (B)")
+	bikeItem.set("Motorbike: " .. Bikes.name(currentBike()) .. Hud.key("B"))
 	for id, tile in pairs(tiles) do
 		tile.BackgroundColor3 = id == currentBike() and Color3.fromRGB(40, 110, 190) or Color3.fromRGB(60, 66, 76)
 	end
@@ -194,7 +194,7 @@ local function startOver()
 	place(points[1].x, points[1].y, points[1].z, 1)
 end
 Crash.back = returnTo
-Hud.item(1, "Back to road  (R)", backToRoad)
+Hud.item(1, "Back to road" .. Hud.key("R"), backToRoad)
 Hud.item(2, "Restart ride", startOver)
 if #rides > 1 then
 	local names = {}
@@ -282,15 +282,17 @@ end)
 UserInputService.WindowFocusReleased:Connect(function() honk(false) end)
 local hornButton
 if UserInputService.TouchEnabled then
-	-- Just left of Roblox's jump button, which is larger and higher up on tablets
-	local screen = workspace.CurrentCamera.ViewportSize
-	local small = math.min(screen.X, screen.Y) <= 500
-	local size = small and 56 or 80
-	hornButton = Hud.text("TextButton", Hud.gui("HornButton"), UDim2.new(0, size, 0, size), 13)
+	hornButton = Hud.text("TextButton", Hud.gui("HornButton"), UDim2.new(0, 56, 0, 56), 13)
 	hornButton.AnchorPoint = Vector2.new(1, 1)
-	hornButton.Position = UDim2.new(1, small and -107 or -186, 1, small and -26 or -110)
 	hornButton.Text, hornButton.Visible = "Horn", false
-	Hud.round(hornButton, size / 2)
+	-- Just left of Roblox's jump button, which is larger and higher up on tablets
+	Hud.onScreen(function()
+		local small = Hud.small()
+		local size = small and 56 or 80
+		hornButton.Size = UDim2.new(0, size, 0, size)
+		hornButton.Position = UDim2.new(1, small and -107 or -186, 1, small and -26 or -110)
+		Hud.round(hornButton, size / 2)
+	end)
 	hornButton.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.Touch then honk(true) end
 	end)
@@ -390,7 +392,7 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 	if not root or not root.Parent then
 		-- On foot. A station or bus stop close by has the status instead.
-		status.show("On foot", { filler = true }, { "Get my motorbike  (R)", backToRoad })
+		status.show("On foot", { filler = true }, { "Get my motorbike" .. Hud.key("R"), backToRoad })
 		return
 	end
 	if root.Anchored then
@@ -481,7 +483,7 @@ RunService.Heartbeat:Connect(function(dt)
 		status.show("You reached " .. rides[chosen].finish .. " in " .. clock .. (skipped and " (skipped ahead)" or ""), nil, { "Ride again", startOver })
 	else
 		status.show(string.format("%s\n%d km/h   %s   %.1f km", road, math.floor(math.abs(speed) / KMH + 0.5), clock, left / Route.StudsPerMetre / 1000),
-			nil, stuckFor > 1.5 and { "Back to road  (R)", backToRoad } or nil)
+			nil, stuckFor > 1.5 and { "Back to road" .. Hud.key("R"), backToRoad } or nil)
 	end
 end)
 
