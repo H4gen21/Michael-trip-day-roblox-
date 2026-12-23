@@ -10,6 +10,7 @@ local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Lighting = game:GetService("Lighting")
 local Bus = require(ReplicatedStorage:WaitForChild("BusData"))
+local Hud = require(ReplicatedStorage:WaitForChild("Hud"))
 local event = ReplicatedStorage:WaitForChild("BusEvent")
 local player = Players.LocalPlayer
 local M = Bus.StudsPerMetre
@@ -150,83 +151,144 @@ folder.Name = "Buses"
 folder.Parent = workspace
 local PARKED = CFrame.new(0, 9000, 0)
 local rgb = Color3.fromRGB
-local WHITE, BLUE, DARK, WINDOW = rgb(236, 240, 242), rgb(24, 92, 170), rgb(40, 44, 50), rgb(92, 116, 130)
-local FLOOR_COLOR, SEAT, RAIL, LIGHT = rgb(120, 126, 132), rgb(40, 96, 160), rgb(240, 196, 40), rgb(255, 252, 240)
+-- The bus is a 12 m high-floor city bus in white and dark blue, the kind that runs on corridor 9.
+local WHITE, NAVY, SKY, BLACK = rgb(238, 241, 243), rgb(22, 48, 112), rgb(56, 142, 206), rgb(26, 29, 34)
+local DARK, WINDOW, GRAY, INSIDE = rgb(44, 48, 54), rgb(52, 66, 76), rgb(186, 192, 196), rgb(214, 217, 214)
+local FLOOR_COLOR, SEAT, PINK, RAIL, LIGHT = rgb(112, 118, 124), rgb(34, 84, 158), rgb(222, 92, 146), rgb(240, 190, 36), rgb(255, 252, 240)
+local RED, AMBER, PLATE = rgb(196, 34, 36), rgb(240, 146, 40), rgb(236, 196, 40)
+local NEON = Enum.Material.Neon
 -- Sizes and positions in metres, measured from the road: x to the right, y up, z towards the back.
+-- o: solid, clear (transparency), material, round (cylinder along x), wedge, turn (a CFrame that turns the part),
+-- side and slide (a door leaf), sign (text that changes with the bus), label (text that doesn't)
 local shape = {}
 local function add(w, h, l, x, y, z, color, o)
-	o = o or {}
-	shape[#shape + 1] = { size = Vector3.new(w, h, l) * M, offset = Vector3.new(x, y, z) * M, color = color, solid = o.solid, clear = o.clear, side = o.side, slide = o.slide, material = o.material, round = o.round, sign = o.sign }
+	local d = table.clone(o or {})
+	d.size, d.offset, d.color = Vector3.new(w, h, l) * M, Vector3.new(x, y, z) * M, color
+	shape[#shape + 1] = d
 end
-local SOLID, GLASS = { solid = true }, { solid = true, clear = 0.55 }
+local SOLID, GLASS = { solid = true }, { solid = true, clear = 0.45 }
+local ALONG, UPRIGHT = CFrame.Angles(0, math.pi / 2, 0), CFrame.Angles(math.pi / 2, math.pi / 2, 0) -- for cylinders
 local F = Bus.Floor
 local HALF, TOP = 1.25, F + 2.2
+local NOSE = -5.84 -- where the sides end and the rounded corners of the front begin
+local SILL, HEAD = F + 0.72, F + 1.9 -- bottom and top of the side windows
 -- floor, with a well for the steps of the left door
 add(2.5, 0.12, 9.5, 0, F - 0.06, 1.25, FLOOR_COLOR, SOLID)
-add(2.5, 0.12, 1.1, 0, F - 0.06, -5.45, FLOOR_COLOR, SOLID)
+add(2.4, 0.12, 0.94, 0, F - 0.06, -5.37, FLOOR_COLOR, SOLID)
 add(1.6, 0.12, 1.4, 0.45, F - 0.06, -4.2, FLOOR_COLOR, SOLID)
 add(0.45, 0.14, 1.4, -1.025, F * 0.38 - 0.07, -4.2, RAIL, SOLID)
 add(0.45, 0.14, 1.4, -0.575, F * 0.69 - 0.07, -4.2, RAIL, SOLID)
-add(2.2, 0.4, 5, 0, F - 0.42, 0.7, DARK)
-add(2.5, 0.14, 12, 0, TOP + 0.07, 0, WHITE, SOLID)
-add(1.7, 0.22, 3, 0, TOP + 0.25, 1.5, rgb(210, 214, 216))
-add(0.3, 0.04, 9.5, 0, TOP - 0.03, 0.6, LIGHT, { material = Enum.Material.Neon })
+add(2.2, 0.4, 11, 0, F - 0.42, 0, DARK)
+-- roof with rounded edges, air conditioner, light and air duct
+add(2.16, 0.14, 11.8, 0, TOP + 0.07, 0.06, WHITE, SOLID)
+add(1.8, 0.2, 3.2, 0, TOP + 0.24, 0.6, WHITE)
+add(0.34, 0.04, 9.5, 0, TOP - 0.02, 0.6, LIGHT, { material = NEON })
 -- sides: a list of { from, to } between the doors
 local function wall(side, from, to)
 	local z, l, x = (from + to) / 2, to - from, side * (HALF - 0.04)
-	add(0.08, F + 0.5, l, x, (F + 0.5) / 2 + 0.35, z, WHITE, SOLID)
-	add(0.1, 0.35, l, x, F + 0.35, z, BLUE)
-	if l > 0.5 then add(0.05, 1.05, l, x, F + 1.375, z, WINDOW, GLASS) end
+	add(0.08, SILL - 0.35, l, x, (SILL + 0.35) / 2, z, WHITE, SOLID)
+	add(0.1, 0.42, l, x, 0.56, z, NAVY)
+	if l > 0.5 then add(0.06, HEAD - SILL, l, x, (SILL + HEAD) / 2, z, WINDOW, GLASS) else add(0.08, HEAD - SILL, l, x, (SILL + HEAD) / 2, z, BLACK, SOLID) end
 end
 local function door(side, centre, width, bottom)
 	for _, leaf in ipairs({ -1, 1 }) do
-		add(0.06, TOP - 0.3 - bottom, width / 2, side * (HALF - 0.02), (TOP - 0.3 + bottom) / 2, centre + leaf * width / 4, rgb(150, 176, 190), { solid = true, clear = 0.35, side = side, slide = leaf * (width / 2 - 0.04) * M })
+		add(0.06, HEAD - bottom, width / 2 - 0.02, side * (HALF - 0.02), (HEAD + bottom) / 2, centre + leaf * width / 4, rgb(120, 142, 154), { solid = true, clear = 0.4, side = side, slide = leaf * (width / 2 - 0.04) * M })
 	end
+	-- the body goes on under a door that is level with the platforms
+	if bottom > 0.5 then add(0.1, bottom - 0.37, width, side * (HALF - 0.04), (bottom + 0.33) / 2, centre, NAVY) end
 end
-wall(-1, -6, -4.9)
-wall(-1, -3.5, 6)
-wall(1, -6, -5)
+wall(-1, NOSE, -4.9)
+wall(-1, -3.5, 5.96)
+wall(1, NOSE, -5)
 wall(1, -3.4, -0.6)
-wall(1, 1.4, 6)
+wall(1, 1.4, 5.96)
 door(-1, -4.2, 1.4, 0.3)
 door(1, -4.2, 1.6, F - 0.1)
 door(1, 0.4, 2, F - 0.1)
 for _, side in ipairs({ -1, 1 }) do
-	add(0.08, 0.3, 12, side * (HALF - 0.04), TOP - 0.15, 0, WHITE, SOLID)
-	for _, z in ipairs({ -2.6, 3.7 }) do add(0.3, 1, 1, side * 1.08, 0.5, z, DARK, { round = true }) end
-	add(0.04, 0.04, 8.4, side * 0.5, F + 1.85, 1.6, RAIL)
+	local x = side * HALF
+	add(0.08, TOP - 0.04 - HEAD, 11.8, x - side * 0.04, (TOP - 0.04 + HEAD) / 2, 0.06, WHITE, SOLID)
+	add(11.8, 0.36, 0.36, x - side * 0.18, TOP - 0.04, 0.06, WHITE, { round = true, turn = ALONG })
+	add(0.01, 0.24, 2.6, x + side * 0.004, (TOP - 0.04 + HEAD) / 2, 3.2, WHITE, { label = "transjakarta", face = side < 0 and "Left" or "Right", ink = NAVY })
+	-- the colours climb towards the back, on both sides below the windows
+	add(0.03, SILL - 0.77, 3.7, x, (SILL + 0.77) / 2, 4.11, SKY, { wedge = true })
+	add(0.04, SILL - 0.77, 2.6, x, (SILL + 0.77) / 2, 4.66, NAVY, { wedge = true })
+	-- window posts
+	for _, z in ipairs(side < 0 and { -1.9, -0.2, 1.5, 3.2, 4.9 } or { -2, 3.1, 4.8 }) do add(0.07, HEAD - SILL, 0.1, x - side * 0.03, (SILL + HEAD) / 2, z, BLACK) end
+	-- wheels
+	for _, z in ipairs({ -2.6, 3.4 }) do
+		add(0.3, 1, 1, x - side * 0.115, 0.5, z, DARK, { round = true })
+		add(0.04, 0.54, 0.54, x + side * 0.025, 0.5, z, GRAY, { round = true })
+	end
+	-- corners of the front
+	add(F - 0.05, 0.36, 0.36, side * 1.07, (F + 0.65) / 2, -5.82, NAVY, { round = true, turn = UPRIGHT })
+	add(TOP - F - 0.35, 0.36, 0.36, side * 1.07, (TOP + F + 0.35) / 2, -5.82, BLACK, { round = true, turn = UPRIGHT })
+	-- lamps and mirrors
+	add(0.05, 0.22, 0.22, side * 0.92, 0.88, -6, LIGHT, { round = true, turn = ALONG, material = NEON })
+	add(0.05, 0.16, 0.16, side * 0.68, 0.88, -6, AMBER, { round = true, turn = ALONG })
+	add(0.06, 0.06, 0.36, side * 1.24, TOP - 0.12, -6.08, BLACK)
+	add(0.2, 0.42, 0.1, side * 1.28, TOP - 0.36, -6.24, BLACK)
+	-- lights at the back
+	add(0.16, 0.6, 0.06, side * 1.12, 1.25, 6.01, RED, { material = NEON })
 end
--- front and back
-add(2.5, F + 0.5, 0.1, 0, (F + 0.5) / 2 + 0.3, -5.97, WHITE, SOLID)
-add(2.3, 1.25, 0.06, 0, F + 1.4, -5.98, WINDOW, { solid = true, clear = 0.5 })
-add(2.5, 0.42, 0.12, 0, TOP - 0.1, -5.98, DARK, { sign = "front" })
-add(2.5, 0.3, 0.12, 0, 0.45, -5.98, BLUE)
-for _, x in ipairs({ -0.95, 0.95 }) do add(0.36, 0.2, 0.06, x, 0.75, -6.02, LIGHT, { material = Enum.Material.Neon }) end
-add(2.5, TOP - 0.3, 0.1, 0, TOP / 2 + 0.15, 5.96, WHITE, SOLID)
-add(1.9, 0.8, 0.05, 0, F + 1.55, 6.02, WINDOW)
-add(2.5, 0.35, 0.06, 0, F + 0.35, 6.02, BLUE)
-for _, x in ipairs({ -1, 1 }) do add(0.22, 0.4, 0.06, x, 0.8, 6.02, rgb(200, 40, 40), { material = Enum.Material.Neon }) end
-add(1.9, 0.3, 0.08, 0, TOP - 0.2, -5, DARK, { sign = "inside" })
-add(0.05, 0.3, 1.9, -HALF, F + 1.72, -2.2, DARK, { sign = "side" })
--- driver's place, seats and poles
-add(0.06, 1.1, 1.1, 0.35, F + 0.55, -5.4, FLOOR_COLOR, SOLID)
-add(0.5, 0.45, 0.45, 0.85, F + 0.22, -5.25, DARK, SOLID)
-for _, z in ipairs({ -2.9, -2, -1.1, -0.2, 0.7, 1.6, 2.5, 3.4, 4.3 }) do
+-- front
+add(2.16, F - 0.05, 0.1, 0, (F + 0.65) / 2, -5.95, WHITE, SOLID)
+add(2.16, 0.36, 0.12, 0, 0.5, -5.95, NAVY)
+add(2.16, 0.3, 0.12, 0, 0.88, -5.95, BLACK)
+add(2.16, 1.7, 0.06, 0, F + 1.17, -5.97, WINDOW, { solid = true, clear = 0.45 })
+add(2.16, 0.36, 0.08, 0, TOP - 0.18, -5.95, BLACK, SOLID)
+add(1.8, 0.28, 0.04, 0, TOP - 0.21, -5.99, BLACK, { sign = "front" })
+add(2.3, 0.3, 0.3, 0, TOP - 0.01, -5.84, WHITE, { round = true })
+add(0.5, 0.17, 0.02, 0, 0.5, -6.02, PLATE)
+-- back
+add(2.5, TOP - 0.36, 0.1, 0, TOP / 2 + 0.18, 5.95, WHITE, SOLID)
+add(2.52, SILL - 0.35, 0.08, 0, (SILL + 0.35) / 2, 5.97, NAVY)
+add(2, 0.9, 0.05, 0, F + 1.3, 6.01, BLACK)
+add(1.5, 0.5, 0.05, 0, 1.05, 6.01, DARK)
+add(1.1, 0.28, 0.05, 0, TOP - 0.2, 6.01, BLACK, { sign = "back" })
+add(0.5, 0.17, 0.02, 0, 0.6, 6.03, PLATE)
+-- signs inside and beside the door
+add(1.5, 0.26, 0.08, 0, TOP - 0.17, -4.95, BLACK, { sign = "inside" })
+add(0.04, 0.28, 1.7, -HALF + 0.01, HEAD - 0.16, -2.75, BLACK, { sign = "side" })
+add(0.02, 0.2, 1.7, 1.15, HEAD + 0.09, -2, PINK, { label = "AREA KHUSUS WANITA", face = "Left", ink = LIGHT })
+-- driver's place
+add(0.06, 1, 1.05, 0.2, F + 0.5, -5.4, INSIDE, SOLID)
+add(1.4, 0.8, 0.06, 0.5, F + 1.4, -4.92, WINDOW, { clear = 0.6 })
+add(2.2, 0.62, 0.3, 0, F + 0.31, -5.76, DARK, SOLID)
+add(0.5, 0.45, 0.42, 0.75, F + 0.22, -5.12, DARK, SOLID)
+add(0.5, 0.65, 0.08, 0.75, F + 0.75, -4.96, DARK)
+add(0.03, 0.44, 0.44, 0.75, F + 0.78, -5.55, BLACK, { round = true, turn = CFrame.Angles(-0.6, math.pi / 2, 0) })
+-- seats: benches along the sides in front, rows to the front at the back
+local function bench(side, from, to, color)
+	add(0.44, 0.1, to - from, side * 0.98, F + 0.42, (from + to) / 2, color, SOLID)
+	add(0.3, 0.38, to - from - 0.1, side * 1.04, F + 0.19, (from + to) / 2, GRAY, SOLID)
+	add(0.07, 0.5, to - from, side * 1.17, F + 0.72, (from + to) / 2, color)
+end
+bench(-1, -3, 1.6, SEAT)
+bench(1, -3, -1.16, PINK)
+for _, z in ipairs({ 2.3, 3.1, 3.9, 4.7 }) do
 	for _, side in ipairs({ -1, 1 }) do
-		if side == -1 or z < -1 or z > 1.7 then
-			add(0.72, 0.42, 0.45, side * 0.8, F + 0.21, z + 0.1, SEAT, SOLID)
-			add(0.72, 0.6, 0.08, side * 0.8, F + 0.72, z + 0.36, SEAT)
-		end
+		add(0.82, 0.44, 0.44, side * 0.8, F + 0.22, z, SEAT, SOLID)
+		add(0.82, 0.62, 0.08, side * 0.8, F + 0.74, z + 0.24, SEAT)
 	end
 end
-add(2.3, 0.45, 0.6, 0, F + 0.225, 5.55, SEAT, SOLID)
-for _, p in ipairs({ { 0.35, -3.3 }, { -1.12, -3.35 }, { 0.35, -0.7 }, { 0.35, 1.5 } }) do add(0.05, 2.1, 0.05, p[1], F + 1.05, p[2], RAIL) end
+add(2.3, 0.45, 0.5, 0, F + 0.225, 5.6, SEAT, SOLID)
+add(2.3, 0.6, 0.08, 0, F + 0.74, 5.86, SEAT)
+-- rails, straps, poles and the card reader at the left door
+for _, side in ipairs({ -1, 1 }) do
+	add(0.04, 0.04, 8.2, side * 0.55, F + 1.88, 0.9, RAIL)
+	for _, z in ipairs({ -2.2, -0.2, 2.6 }) do add(0.03, 0.26, 0.09, side * 0.55, F + 1.74, z, GRAY) end
+end
+for _, p in ipairs({ { 0.55, -3.2 }, { -0.7, -3.2 }, { 0.55, -0.85 }, { 0.55, 1.75 }, { -0.55, 1.85 } }) do add(0.045, 2.18, 0.045, p[1], F + 1.09, p[2], RAIL) end
+add(0.16, 0.3, 0.12, -0.7, F + 1.05, -3.3, DARK)
 
 local simple = {
-	{ size = Vector3.new(2.5, TOP - 0.3, 12) * M, offset = Vector3.new(0, TOP / 2 + 0.2, 0) * M, color = WHITE },
-	{ size = Vector3.new(2.54, 1.05, 11.6) * M, offset = Vector3.new(0, F + 1.375, 0) * M, color = WINDOW },
-	{ size = Vector3.new(2.56, 0.35, 12.04) * M, offset = Vector3.new(0, F + 0.35, 0) * M, color = BLUE },
+	{ size = Vector3.new(2.5, TOP - 0.2, 12) * M, offset = Vector3.new(0, TOP / 2 + 0.2, 0) * M, color = WHITE },
+	{ size = Vector3.new(2.54, HEAD - SILL, 12.04) * M, offset = Vector3.new(0, (SILL + HEAD) / 2, 0) * M, color = WINDOW },
+	{ size = Vector3.new(2.56, 0.42, 12.06) * M, offset = Vector3.new(0, 0.56, 0) * M, color = NAVY },
 	{ size = Vector3.new(2.3, 0.4, 9) * M, offset = Vector3.new(0, 0.3, 0) * M, color = DARK },
+	{ size = Vector3.new(1.8, 0.3, 3.2) * M, offset = Vector3.new(0, TOP + 0.24, 0.6) * M, color = WHITE },
+	{ size = Vector3.new(2.55, SILL - 0.7, 2) * M, offset = Vector3.new(0, (SILL + 0.7) / 2, 5.02) * M, color = NAVY },
 }
 local function write(part, face, color)
 	local g = Instance.new("SurfaceGui")
@@ -238,11 +300,11 @@ local function write(part, face, color)
 	g.Parent = part
 	return l
 end
-local SIGNS = { front = Enum.NormalId.Front, side = Enum.NormalId.Left, inside = Enum.NormalId.Back }
+local SIGNS = { front = Enum.NormalId.Front, side = Enum.NormalId.Left, inside = Enum.NormalId.Back, back = Enum.NormalId.Back }
 local function make(list, name)
 	local set = { parts = {}, list = list, signs = {} }
 	for i, d in ipairs(list) do
-		local p = Instance.new("Part")
+		local p = Instance.new(d.wedge and "WedgePart" or "Part")
 		p.Name = name
 		p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery, p.CastShadow = true, d.solid or false, false, d.solid or false, false
 		p.Size, p.Color, p.Transparency = d.size, d.color, d.clear or 0
@@ -251,6 +313,7 @@ local function make(list, name)
 		p.TopSurface, p.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
 		p.CFrame = PARKED
 		if d.sign then set.signs[d.sign] = write(p, SIGNS[d.sign], rgb(255, 176, 60)) end
+		if d.label then write(p, Enum.NormalId[d.face], d.ink).Text = d.label end
 		p.Parent = folder
 		set.parts[i] = p
 	end
@@ -285,7 +348,7 @@ local function put(set, frame, doors, doorSide)
 		local spot = d.offset
 		if d.slide and d.side == doorSide and doors > 0 then spot = spot + Vector3.new(d.side * 0.05 * M, 0, d.slide * doors) end
 		moveParts[#moveParts + 1] = set.parts[i]
-		moveFrames[#moveFrames + 1] = frame * CFrame.new(spot)
+		moveFrames[#moveFrames + 1] = frame * (d.turn and CFrame.new(spot) * d.turn or CFrame.new(spot))
 	end
 end
 local function tidy(pool)
@@ -347,34 +410,7 @@ local function moveCars(camera, time)
 end
 
 -- Screen -----------------------------------------------------------------------------------------
-local gui = Instance.new("ScreenGui")
-gui.Name = "BusHud"
-gui.ResetOnSpawn = false
-gui.Parent = player:WaitForChild("PlayerGui")
-local function widget(class, parent, position, size, textSize)
-	local l = Instance.new(class)
-	l.Position, l.Size = position, size
-	l.BackgroundColor3, l.BackgroundTransparency = rgb(20, 24, 30), 0.25
-	l.TextColor3, l.Font, l.TextSize = rgb(255, 255, 255), Enum.Font.GothamBold, textSize
-	l.Parent = parent
-	return l
-end
-local status = widget("TextLabel", gui, UDim2.new(0.5, -210, 1, -142), UDim2.new(0, 420, 0, 78), 16)
-local actions, choices = {}, {}
-for i = 1, 2 do
-	local b = widget("TextButton", gui, UDim2.new(0.5, i == 1 and -210 or 3, 1, -58), UDim2.new(0, 207, 0, 30), 14)
-	b.Activated:Connect(function() if choices[i] then choices[i]() end end)
-	actions[i] = b
-end
--- beside the button for the stations, when the trains are in the same map
-local LEFT = ReplicatedStorage:FindFirstChild("RailData") and 146 or 10
-local menu = widget("TextButton", gui, UDim2.new(0, LEFT, 0.5, -170), UDim2.new(0, 200, 0, 28), 14)
-menu.Text = "Stops"
-local list = Instance.new("ScrollingFrame")
-list.Position, list.Size = UDim2.new(0, LEFT, 0.5, -138), UDim2.new(0, 212, 0, 300)
-list.CanvasSize = UDim2.new(0, 0, 0, #Bus.Places * 26)
-list.BackgroundTransparency, list.BorderSizePixel, list.ScrollBarThickness, list.Visible = 1, 0, 8, false
-list.Parent = gui
+local chip = Hud.status("Bus", 3, 320)
 -- which lines stop at each place, and as which of their stops
 local calls = {}
 for i in ipairs(Bus.Places) do calls[i] = {} end
@@ -386,15 +422,11 @@ for _, line in ipairs(lines) do
 end
 local named = {}
 for _, place in ipairs(Bus.Places) do named[place.name] = (named[place.name] or 0) + 1 end
+local titles = {}
 for i, place in ipairs(Bus.Places) do
-	local b = widget("TextButton", list, UDim2.new(0, 0, 0, (i - 1) * 26), UDim2.new(0, 200, 0, 24), 12)
-	b.Text = place.name .. (named[place.name] > 1 and " (to " .. calls[i][1].line.to .. ")" or "")
-	b.Activated:Connect(function()
-		list.Visible = false
-		event:FireServer(i)
-	end)
+	titles[i] = place.name .. (named[place.name] > 1 and " (to " .. calls[i][1].line.to .. ")" or "")
 end
-menu.Activated:Connect(function() list.Visible = not list.Visible end)
+Hud.list(7, "Go to a bus stop", titles, function(i) event:FireServer(i) end)
 
 local CHANGES = {
 	s61e = { Petamburan = "Change here for the 9E to Stasiun Palmerah" },
@@ -409,16 +441,7 @@ end
 local function timeOfDay(now) return string.format("%02d:%02d", math.floor(now / 3600) % 24, math.floor(now / 60) % 60) end
 local riding -- { key, frame, o } of the bus the player stands in
 local seated = false -- on the motorbike: the panel stays away
-local function show(text, ...)
-	local buttons = { ... }
-	status.Text, status.Visible = text or "", text ~= nil
-	for i, b in ipairs(actions) do
-		local choice = buttons[i]
-		choices[i] = choice and choice[2]
-		b.Visible = choice ~= nil
-		if choice then b.Text = choice[1] end
-	end
-end
+local function show(text, ...) chip.show(text, { alone = riding ~= nil }, ...) end
 local skip = skipAhead
 -- Has the server send the ground at a spot first, then runs the skip. Goes on after 3 seconds if no answer comes.
 local waiting
@@ -562,7 +585,7 @@ RunService.PreSimulation:Connect(function(dt)
 			local inner = stop and (o.at and stop.name or "Next: " .. stop.name) or title
 			if set.title ~= title then
 				set.title = title
-				set.signs.front.Text, set.signs.side.Text = title, title
+				set.signs.front.Text, set.signs.side.Text, set.signs.back.Text = title, title, o.line.route
 			end
 			if set.inner ~= inner then
 				set.inner = inner

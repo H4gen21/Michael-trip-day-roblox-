@@ -7,6 +7,11 @@
       "$path": "src/server",
       "$ignoreUnknownInstances": true
     },
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "$path": "src/shared",
+      "$ignoreUnknownInstances": true
+    },
     "StarterPlayer": {
       "$className": "StarterPlayer",
       "StarterPlayerScripts": {

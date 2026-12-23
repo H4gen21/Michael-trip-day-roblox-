@@ -9,6 +9,7 @@ local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Lighting = game:GetService("Lighting")
 local Rail = require(ReplicatedStorage:WaitForChild("RailData"))
+local Hud = require(ReplicatedStorage:WaitForChild("Hud"))
 local event = ReplicatedStorage:WaitForChild("RailEvent")
 local player = Players.LocalPlayer
 local M = Rail.StudsPerMetre
@@ -379,41 +380,16 @@ local function moveSleepers(camera)
 end
 
 -- Screen -----------------------------------------------------------------------------------------
-local gui = Instance.new("ScreenGui")
-gui.Name = "TrainHud"
-gui.ResetOnSpawn = false
-gui.Parent = player:WaitForChild("PlayerGui")
-local function widget(class, parent, position, size, textSize)
-	local l = Instance.new(class)
-	l.Position, l.Size = position, size
-	l.BackgroundColor3, l.BackgroundTransparency = Color3.fromRGB(20, 24, 30), 0.25
-	l.TextColor3, l.Font, l.TextSize = Color3.fromRGB(255, 255, 255), Enum.Font.GothamBold, textSize
-	l.Parent = parent
-	return l
-end
-local status = widget("TextLabel", gui, UDim2.new(0.5, -245, 1, -132), UDim2.new(0, 490, 0, 68), 17)
-local action = widget("TextButton", gui, UDim2.new(0.5, -110, 1, -58), UDim2.new(0, 220, 0, 30), 14)
-local menu = widget("TextButton", gui, UDim2.new(0, 10, 0.5, -170), UDim2.new(0, 130, 0, 28), 14)
-menu.Text = "Stations"
-local list = Instance.new("Frame")
-list.Position, list.Size = UDim2.new(0, 10, 0.5, -138), UDim2.new(0, 130, 0, #Rail.Stations * 26)
-list.BackgroundTransparency, list.Visible = 1, false
-list.Parent = gui
-for i, station in ipairs(Rail.Stations) do
-	local b = widget("TextButton", list, UDim2.new(0, 0, 0, (i - 1) * 26), UDim2.new(1, 0, 0, 24), 13)
-	b.Text = station.name
-	b.Activated:Connect(function()
-		list.Visible = false
-		event:FireServer(station.name)
-	end)
-end
-menu.Activated:Connect(function() list.Visible = not list.Visible end)
+local chip = Hud.status("Train", 2, 320)
+local names = {}
+for i, station in ipairs(Rail.Stations) do names[i] = station.name end
+Hud.list(6, "Go to a train station", names, function(i) event:FireServer(names[i]) end)
 
 local riding -- { k, car, frame } of the car the player stands in
 local seated = false -- on the motorbike: the panel stays away
 local platform -- the station the player is at, and the direction of the nearer track
 local fallen -- the station whose tracks the player stands on
-action.Activated:Connect(function()
+local function act()
 	local now = clock()
 	if riding then
 		local o = state(riding.k, now)
@@ -428,7 +404,7 @@ action.Activated:Connect(function()
 		local wait = nextArrival(platform.east, platform.name, now)
 		if wait then skipAhead(wait - BRING_SECONDS) end
 	end
-end)
+end
 local function minutes(t)
 	t = math.max(0, math.floor(t))
 	if t >= 3600 then return string.format("%d h %02d min", math.floor(t / 3600), math.floor(t / 60) % 60) end
@@ -457,6 +433,7 @@ local function showBoards(station, east, west)
 		end
 	end
 end
+local ALONE = { alone = true } -- in a train its own status is the only one
 local function showStatus(now, position)
 	platform, fallen = nil, nil
 	if riding then
@@ -466,19 +443,14 @@ local function showStatus(now, position)
 		local stop = p.stops[o.next]
 		local title = string.format("%s   Train %s to %s\n", timeOfDay(now), p.number, p.to)
 		if o.at == p.last and not p.legs[#p.legs].leaves then
-			status.Text = title .. stop.name .. ", this train ends here"
-			action.Visible = false
+			chip.show(title .. stop.name .. ", this train ends here", ALONE)
 		elseif o.at then
-			status.Text = string.format("%s%s, doors close in %s", title, stop.name, minutes(o.closes))
-			action.Text, action.Visible = "Leave now", true
+			chip.show(string.format("%s%s, doors close in %s", title, stop.name, minutes(o.closes)), ALONE, { "Leave now", act })
 		elseif stop then
-			status.Text = string.format("%sNext: %s in %s   %d km/h", title, stop.name, minutes(p.arrive[o.next] - o.t), math.floor(o.speed / M * 3.6 + 0.5))
-			action.Text, action.Visible = "Skip to " .. stop.name, true
+			chip.show(string.format("%sNext: %s in %s   %d km/h", title, stop.name, minutes(p.arrive[o.next] - o.t), math.floor(o.speed / M * 3.6 + 0.5)), ALONE, { "Skip to " .. stop.name, act })
 		else
-			status.Text = title .. "This train leaves the map here"
-			action.Visible = false
+			chip.show(title .. "This train leaves the map here", ALONE)
 		end
-		status.Visible = true
 		return
 	end
 	for _, station in ipairs(seated and {} or Rail.Stations) do
@@ -509,13 +481,11 @@ local function showStatus(now, position)
 				end
 			end
 			showBoards(station.name, boards[true], boards[false])
-			status.Text = text
-			action.Text = fallen and "Climb onto the platform" or "Bring the next train"
-			status.Visible, action.Visible = true, true
+			chip.show(text, nil, { fallen and "Climb onto the platform" or "Bring the next train", act })
 			return
 		end
 	end
-	status.Visible, action.Visible = false, false
+	chip.show(nil)
 end
 
 -- Every frame ------------------------------------------------------------------------------------

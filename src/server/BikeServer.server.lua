@@ -2,32 +2,36 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Route = require(ReplicatedStorage:WaitForChild("RouteData"))
+local Bikes = require(ReplicatedStorage:WaitForChild("Bikes"))
+local GROUND = CFrame.new(0, -1.7, 0) -- the ground, from the middle of the bike's root
 local bikes = {}
 
--- The bike's script on the player's side uses this to say "the ground is here" and to ask for a new bike.
+-- The bike's script on the player's side uses this to say "the ground is here", to ask for a new bike and to pick which one.
 local event = Instance.new("RemoteEvent")
 event.Name = "BikeEvent"
 event.Parent = ReplicatedStorage
 
-local function part(model, root, props, offset)
-	local p = Instance.new(props.ClassName or "Part")
-	p.Name = props.Name
-	p.Size = props.Size
-	p.Color = props.Color or Color3.fromRGB(30, 30, 34)
-	p.Material = Enum.Material.SmoothPlastic
-	p.TopSurface = Enum.SurfaceType.Smooth
-	p.BottomSurface = Enum.SurfaceType.Smooth
-	if props.Shape then p.Shape = props.Shape end
-	p.Transparency = props.Transparency or 0
-	p.CanCollide = props.CanCollide or false
-	p.Massless = not props.CanCollide
+local function weld(root, p, offset)
 	p.CFrame = root.CFrame * offset
-	p.Parent = model
-	local w = Instance.new("WeldConstraint")
-	w.Part0 = root
-	w.Part1 = p
+	local w = Instance.new("Weld")
+	w.Name = "Hold"
+	w.Part0, w.Part1, w.C0 = root, p, offset
 	w.Parent = p
-	return p
+end
+
+-- Puts the looks of a bike on it. Works while someone rides it: what drives the bike stays as it is.
+local function dress(model, id)
+	local root = model.Root
+	local looks = model:FindFirstChild("Looks")
+	if looks then looks:Destroy() end
+	looks = Instance.new("Folder")
+	looks.Name = "Looks"
+	for _, made in ipairs(Bikes.parts(id)) do
+		weld(root, made[1], GROUND * made[2])
+		made[1].Parent = looks
+	end
+	looks.Parent = model
+	model.Seat.Hold.C0 = GROUND * Bikes.seat(id) * CFrame.new(0, -0.2, 0)
 end
 
 local function buildBike(player, cf)
@@ -47,18 +51,20 @@ local function buildBike(player, cf)
 	-- Two hidden frictionless balls carry the bike; the drive script does the rest.
 	local slick = PhysicalProperties.new(1, 0, 0, 100, 100)
 	for _, z in ipairs({ -2, 2 }) do
-		local ball = part(model, root, { Name = "Contact", Size = Vector3.new(2.2, 2.2, 2.2), Shape = Enum.PartType.Ball, Transparency = 1, CanCollide = true }, CFrame.new(0, -0.6, z))
+		local ball = Instance.new("Part")
+		ball.Name, ball.Shape, ball.Size = "Contact", Enum.PartType.Ball, Vector3.new(2.2, 2.2, 2.2)
+		ball.Transparency, ball.CanCollide = 1, true
 		ball.CustomPhysicalProperties = slick
-		part(model, root, { Name = "Wheel", Size = Vector3.new(0.5, 2.2, 2.2), Shape = Enum.PartType.Cylinder }, CFrame.new(0, -0.4, z))
+		weld(root, ball, CFrame.new(0, -0.6, z))
+		ball.Parent = model
 	end
-	local red = Color3.fromRGB(200, 40, 40)
-	part(model, root, { Name = "Body", Size = Vector3.new(0.9, 1, 2.6), Color = red }, CFrame.new(0, 0.1, 0.5))
-	part(model, root, { Name = "Floor", Size = Vector3.new(1.1, 0.3, 1.6), Color = red }, CFrame.new(0, -0.5, -0.7))
-	part(model, root, { Name = "Front", Size = Vector3.new(1.1, 2.4, 0.4), Color = red }, CFrame.new(0, 0.7, -1.7) * CFrame.Angles(math.rad(12), 0, 0))
-	part(model, root, { Name = "Handlebar", Size = Vector3.new(2.6, 0.2, 0.2) }, CFrame.new(0, 1.9, -1.4))
-	part(model, root, { Name = "Headlight", Size = Vector3.new(0.6, 0.5, 0.2), Color = Color3.fromRGB(255, 250, 220) }, CFrame.new(0, 1.4, -2))
 
-	local seat = part(model, root, { ClassName = "VehicleSeat", Name = "Seat", Size = Vector3.new(1, 0.4, 2) }, CFrame.new(0, 0.8, 0.6))
+	local seat = Instance.new("VehicleSeat")
+	seat.Name, seat.Size = "Seat", Vector3.new(1, 0.4, 2)
+	seat.Transparency, seat.CanCollide, seat.Massless = 1, false, true
+	weld(root, seat, CFrame.new(0, 0.8, 0.6))
+	seat.Parent = model
+	dress(model, player:GetAttribute("Bike") or Bikes.Default)
 	seat.HeadsUpDisplay = false
 
 	local att = Instance.new("Attachment")
@@ -135,7 +141,11 @@ end
 local lastAsked = {}
 event.OnServerEvent:Connect(function(player, what, x, y, z, yaw)
 	local model = bikes[player]
-	if what == "ground ready" then
+	if what == "choose bike" then
+		if not Bikes.valid(x) or player:GetAttribute("Bike") == x then return end
+		player:SetAttribute("Bike", x)
+		if model and model.Parent then dress(model, x) end
+	elseif what == "ground ready" then
 		local root = model and model:FindFirstChild("Root")
 		if root and root.Anchored then
 			root.Anchored = false

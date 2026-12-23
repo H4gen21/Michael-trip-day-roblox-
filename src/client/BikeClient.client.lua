@@ -12,6 +12,8 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Route = require(ReplicatedStorage:WaitForChild("RouteData"))
+local Bikes = require(ReplicatedStorage:WaitForChild("Bikes"))
+local Hud = require(ReplicatedStorage:WaitForChild("Hud"))
 local event = ReplicatedStorage:WaitForChild("BikeEvent")
 local player = Players.LocalPlayer
 
@@ -73,56 +75,53 @@ local function onShortcut(pos, away)
 	return nil
 end
 
-local gui = Instance.new("ScreenGui")
-gui.Name = "RideHud"
-gui.ResetOnSpawn = false
-gui.Parent = player:WaitForChild("PlayerGui")
--- Everything sits in the top right corner, away from the road ahead and from Roblox's touch controls below
-local function make(class, position, size, textSize)
-	local l = Instance.new(class)
-	l.AnchorPoint = Vector2.new(1, 0)
-	l.Position = position
-	l.Size = size
-	l.BackgroundColor3 = Color3.fromRGB(20, 24, 30)
-	l.BackgroundTransparency = 0.25
-	l.TextColor3 = Color3.fromRGB(255, 255, 255)
-	l.Font = Enum.Font.GothamBold
-	l.TextSize = textSize
-	l.TextWrapped = true
-	l.Parent = gui
-	return l
+local status = Hud.status("Bike", 1, 210)
+
+-- The card to pick a motorbike: shown at the start, and later from the menu or with B
+local picker = Instance.new("Frame")
+picker.Name = "Pick a bike"
+picker.AnchorPoint, picker.Position, picker.Size = Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, 6), UDim2.new(0, 324, 0, 178)
+picker.BackgroundColor3, picker.BackgroundTransparency, picker.Visible = Color3.fromRGB(20, 24, 30), 0.2, false
+Hud.round(picker)
+local tiles = {}
+local function currentBike() return player:GetAttribute("Bike") or Bikes.Default end
+local bikeItem = Hud.item(3, "", function() picker.Visible = true end)
+local function showBike()
+	bikeItem.set("Motorbike: " .. Bikes.name(currentBike()) .. "  (B)")
+	for id, tile in pairs(tiles) do
+		tile.BackgroundColor3 = id == currentBike() and Color3.fromRGB(40, 110, 190) or Color3.fromRGB(60, 66, 76)
+	end
 end
-local status = make("TextLabel", UDim2.new(1, -8, 0, 6), UDim2.new(0, 230, 0, 42), 13)
-local unstick = make("TextButton", UDim2.new(1, -84, 0, 52), UDim2.new(0, 154, 0, 34), 13)
-unstick.Text = "Back to road (R)"
-local menu = make("TextButton", UDim2.new(1, -8, 0, 52), UDim2.new(0, 72, 0, 34), 13)
-local restart = make("TextButton", UDim2.new(1, -8, 0, 90), UDim2.new(0, 230, 0, 34), 13)
-restart.Text = "Restart ride"
-local change = make("TextButton", UDim2.new(1, -8, 0, 128), UDim2.new(0, 230, 0, 46), 13)
-local skip = make("TextButton", UDim2.new(1, -8, 0, #rides > 1 and 178 or 128), UDim2.new(0, 230, 0, 34), 13)
-local open = false
-local function showButtons()
-	menu.Text = open and "Close" or "Menu"
-	change.Text = "Ride: " .. rides[chosen].name .. "  (tap to change)"
-	restart.Visible = open
-	change.Visible = open and #rides > 1
-	skip.Visible = open and #sections > 1
-end
-menu.Activated:Connect(function()
-	open = not open
-	showButtons()
-end)
-local function closeMenu()
-	open = false
-	showButtons()
-end
--- The player list would cover the same corner
-task.spawn(function()
-	pcall(function()
-		game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false)
+local heading = Hud.text("TextLabel", picker, UDim2.new(1, 0, 0, 28), 14)
+heading.Text, heading.BackgroundTransparency = "Pick your motorbike", 1
+for i, id in ipairs(Bikes.Order) do
+	local tile = Hud.text("TextButton", picker, UDim2.new(0, 152, 0, 142), 14)
+	tile.Position, tile.Text = UDim2.new(0, 8 + (i - 1) * 156, 0, 28), ""
+	tile.BackgroundTransparency = 0.2
+	local name = Hud.text("TextLabel", tile, UDim2.new(1, 0, 0, 26), 14)
+	name.Position, name.BackgroundTransparency, name.Text = UDim2.new(0, 0, 1, -28), 1, Bikes.name(id)
+	local view = Instance.new("ViewportFrame")
+	view.Size, view.BackgroundTransparency, view.Active = UDim2.new(1, 0, 1, -26), 1, false
+	view.Ambient, view.LightColor = Color3.fromRGB(170, 170, 175), Color3.fromRGB(255, 255, 255)
+	for _, made in ipairs(Bikes.parts(id)) do
+		made[1].Anchored, made[1].CFrame = true, made[2]
+		made[1].Parent = view
+	end
+	local camera = Instance.new("Camera")
+	camera.FieldOfView, camera.CFrame = 30, CFrame.lookAt(Vector3.new(9.5, 4.5, -8), Vector3.new(0, 1.8, 0))
+	camera.Parent = view
+	view.CurrentCamera = camera
+	view.Parent = tile
+	tile.Activated:Connect(function()
+		picker.Visible = false
+		event:FireServer("choose bike", id)
 	end)
-end)
-showButtons()
+	tiles[id] = tile
+end
+player:GetAttributeChangedSignal("Bike"):Connect(showBike)
+showBike()
+picker.Parent = Hud.gui("BikePicker")
+picker.Visible = true
 
 local seat, root, lv, ao
 local speed, yaw, lean, pitch = 0, 0, 0, 0
@@ -160,16 +159,16 @@ local function startOver()
 	startedAt, finishedIn, skipped, lastSegment = nil, nil, false, 1
 	place(points[1].x, points[1].y, points[1].z, 1)
 end
-restart.Activated:Connect(function()
-	closeMenu()
-	startOver()
-end)
-change.Activated:Connect(function()
-	useRide(chosen % #rides + 1)
-	closeMenu()
-	startOver()
-end)
-unstick.Activated:Connect(backToRoad)
+Hud.item(1, "Back to road  (R)", backToRoad)
+Hud.item(2, "Restart ride", startOver)
+if #rides > 1 then
+	local names = {}
+	for i, ride in ipairs(rides) do names[i] = ride.name end
+	Hud.list(4, "Change ride", names, function(n)
+		useRide(n)
+		startOver()
+	end)
+end
 
 -- Jump to the start of the next section, for testing one part without riding there
 local function nextSection()
@@ -178,16 +177,18 @@ local function nextSection()
 	end
 	return sections[2] and sections[1]
 end
-skip.Activated:Connect(function()
-	closeMenu()
+local skip = Hud.item(5, "Skip ahead", function()
 	local section = nextSection()
 	if not section then return end
 	lastSegment, skipped, finishedIn = section.point, true, nil
 	local p = points[section.point]
 	place(p.x, p.y, p.z, section.point)
 end)
+skip.set("Skip ahead", #sections > 1)
 UserInputService.InputBegan:Connect(function(input, typing)
-	if not typing and input.KeyCode == Enum.KeyCode.R then backToRoad() end
+	if typing then return end
+	if input.KeyCode == Enum.KeyCode.R then backToRoad() end
+	if input.KeyCode == Enum.KeyCode.B then picker.Visible = not picker.Visible end
 end)
 
 -- The ground or bridge under the bike: nil until it has loaded here. Looks from just above the bike,
@@ -234,13 +235,15 @@ end
 player.CharacterAdded:Connect(onCharacter)
 if player.Character then task.spawn(onCharacter, player.Character) end
 
+local pushing, stuckFor = false, 0
 RunService.Heartbeat:Connect(function(dt)
 	if not root or not root.Parent then
-		status.Text = "Press R to get your motorbike back"
+		-- On foot. A station or bus stop close by has the status instead.
+		status.show("On foot", { filler = true }, { "Get my motorbike  (R)", backToRoad })
 		return
 	end
 	if root.Anchored then
-		status.Text = "Loading the road..."
+		status.show("Loading the road...")
 		return
 	end
 	-- A bike sitting this low has sunk into the ground: lift it back out.
@@ -271,6 +274,10 @@ RunService.Heartbeat:Connect(function(dt)
 	-- Hitting something: lose the speed instead of pushing against the wall.
 	local actual = root.AssemblyLinearVelocity:Dot(look)
 	if speed > actual + 15 then speed = math.max(actual, 0) end
+	-- Riding off closes the card. Pushing without getting anywhere brings up the way back to the road.
+	if throttle > 0 and not pushing then picker.Visible = false end
+	pushing = throttle > 0
+	if math.abs(actual) > 6 then stuckFor = 0 elseif throttle ~= 0 then stuckFor = stuckFor + dt end
 
 	if throttle > 0 then
 		speed = math.min(speed + ACCELERATION * throttle * dt, TOP)
@@ -306,15 +313,16 @@ RunService.Heartbeat:Connect(function(dt)
 	local left = total - done
 	if startedAt and not finishedIn and left < 25 and side < 40 then finishedIn = os.clock() - startedAt end
 	local t = finishedIn or (startedAt and os.clock() - startedAt) or 0
-	local clock = string.format("%d:%04.1f", math.floor(t / 60), t % 60)
+	local clock = string.format("%d:%02d", math.floor(t / 60), math.floor(t % 60))
 	local line, li = onShortcut(root.Position, side)
 	local road = line and line[li].name or points[i].name
 	local following = nextSection()
-	if following then skip.Text = "Skip to " .. following.name end
+	skip.set(following and "Skip to " .. following.name or "Skip ahead", #sections > 1)
 	if finishedIn then
-		status.Text = "You reached " .. rides[chosen].finish .. " in " .. clock .. (skipped and " (skipped ahead)" or "")
+		status.show("You reached " .. rides[chosen].finish .. " in " .. clock .. (skipped and " (skipped ahead)" or ""), nil, { "Ride again", startOver })
 	else
-		status.Text = string.format("%s\n%d km/h   %s   %.1f km left", road, math.floor(math.abs(speed) / KMH + 0.5), clock, left / Route.StudsPerMetre / 1000)
+		status.show(string.format("%s\n%d km/h   %s   %.1f km", road, math.floor(math.abs(speed) / KMH + 0.5), clock, left / Route.StudsPerMetre / 1000),
+			nil, stuckFor > 1.5 and { "Back to road  (R)", backToRoad } or nil)
 	end
 end)
 
