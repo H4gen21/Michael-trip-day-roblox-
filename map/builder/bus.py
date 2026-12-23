@@ -6,7 +6,7 @@ import argparse,bisect,collections,heapq,json,math,random
 import numpy as np,networkx as nx,pyarrow.parquet as pq,shapely,shapely.ops
 from shapely.geometry import LineString,Point,Polygon
 from shapely.strtree import STRtree
-import rail,rail_areas,terrain,hills,refresh_scripts
+import rail,rail_areas,terrain,hills,refresh_scripts,flavor_bliss
 from rail import HERE,SPM,CONCRETE,GLASS,METAL,NEON,GRASS,PLASTIC,K,CX,parts_of,script
 sub=shapely.ops.substring
 WIDTH={'motorway':12,'trunk':8,'primary':8,'secondary':8,'tertiary':6.5,'unclassified':5,'residential':4.5,'living_street':3,'service':4}
@@ -67,6 +67,7 @@ class Bus(rail.Builder):
     def network(s):
         s.edges=[];s.runs=[]
         for r in s.B['roads']:
+            if r['kind']=='service' and flavor_bliss.SITE.contains(LineString(r['points'])): continue  # its car park is drawn there
             w=r.get('width') or WIDTH[r['kind']]*(.55 if r['kind']=='motorway' and r.get('link') else .8 if r.get('link') else 1);r['w']=w=min(14.5,max(2.8,w if w>3.6 or r['kind'] not in KMH else 5.5));c=[tuple(p) for p in r['points']];d=0;run=[]
             for a,b in zip(c,c[1:]):
                 L=math.dist(a,b);n=max(1,math.ceil(L/32));q=[a]+[(round(a[0]+(b[0]-a[0])*i/n,3),round(a[1]+(b[1]-a[1])*i/n,3)) for i in range(1,n)]+[b]
@@ -102,7 +103,7 @@ class Bus(rail.Builder):
                     if near.contains(Point(x,y)): continue
                     if not far and l.distance(Point(x,y))<abs(t)*.8 or far and s.axis.distance(Point(x,y))<(36 if abs(t)<110 else 90): continue
                     C.add(x,y,h if not far else float(terrain.ground(x,y)),16 if not far else 34)
-        s.path_zone=shapely.union_all([l.simplify(3).buffer(122,quad_segs=2) for l in L.values()])
+        s.path_zone=shapely.union_all([l.simplify(3).buffer(122,quad_segs=2) for l in L.values()]+[flavor_bliss.SITE.buffer(40)])
         # corners on a grid wherever those are too few, so that no triangle is so long that it is left out
         wide=s.path_zone.buffer(100);shapely.prepare(wide);x0,y0,x1,y1=wide.bounds;X,Y=(v.ravel() for v in np.meshgrid(np.arange(x0,x1,70),np.arange(y0,y1,70)));q=shapely.points(X,Y);m=shapely.contains(wide,q)&~shapely.intersects(near,q)&(shapely.distance(s.axis,q)>80)
         for x,y,h in zip(X[m],Y[m],terrain.ground(X[m],Y[m])): C.add(x,y,float(h),75)
@@ -340,7 +341,7 @@ class Bus(rail.Builder):
         T=pq.read_table(HERE+'/data/bus_buildings.parquet').to_pylist();todo=[];hub=s.hub.buffer(5);shapely.prepare(hub)
         for b in T:
             g=shapely.make_valid(shapely.from_wkb(b['geometry']));g=max(parts_of(g,'Polygon')+[z for m in parts_of(g,'MultiPolygon') for z in m.geoms],key=lambda z:z.area,default=None)
-            if g is None or hub.intersects(g): continue
+            if g is None or hub.intersects(g) or g.intersection(flavor_bliss.SITE).area>.3*g.area: continue
             todo.append((g,b))
         tr=STRtree([road]) if road.geom_type=='Polygon' else STRtree(list(road.geoms));geo=tr.geometries
         for g,b in sorted(todo,key=lambda t:-t[0].area):
@@ -370,6 +371,7 @@ class Bus(rail.Builder):
             if nm:
                 if ok and big: s.name_board(A.boxes(s,g),nm.upper(),base,H,area if cl!='hospital' else 9999,back,ink)
                 if ok or big: s.labels.append((c.x,c.y,base+H+4,nm))
+        flavor_bliss.build(s);s.built2.append(flavor_bliss.SITE)
     def name_board(s,Z,text,base,H,area,back,ink):
         # on the wall that faces the road of the bus, where no other part of the building covers it
         best=None

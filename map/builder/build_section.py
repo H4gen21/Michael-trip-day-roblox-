@@ -326,6 +326,7 @@ if under:  # streets beside an underpass stop at its walls, only the covered par
                 for S_ in(bigside,oneway,cutroads):
                     if id(g) in S_: S_.add(id(q))
     keepg+=[g for _,g,_ in sideok];sideok=o
+if a.world: q_=translate(world.flavor_bliss.SITE,-cx,-cy);sideok=[r for r in sideok if not q_.contains(r[1])]  # The Flavor Bliss draws its own lanes and car park
 allr=roads+sideok
 # sidewalks on the outer (left) side of each direction, open where a street joins
 SW=1.6;tar=shapely.unary_union([g.buffer(w/2) for w,g,_ in allr]).buffer(SW/2-.15).union(TRZ);walks=[]
@@ -952,6 +953,26 @@ kept_=[]
 for _,g,tw in sorted(found,key=lambda t:-t[0]):
     if any(g.intersection(o.buffer(2)).length>.6*g.length and g.project(Point(o.coords[0]))<g.project(Point(o.coords[-1])) for o in kept_): continue
     kept_.append(g);paths.append(([(x*SPM,-y*SPM,4 if t else 3.5,t) for (x,y),t in zip(g.coords,tw+tw[-1:])],stops(g,1),True))
+# Junctions where the crossing road shares its length with the ride, so the rule above leaves it out: here only the part
+# that is its own is kept. Traffic.client.lua lets vehicles change over where such a path starts or ends on a ride.
+BUSY=[(106.777148,-6.216124)]  # Jalan Raya Pos Pengumben meets Jalan Raya Kebayoran Lama
+for c in [Point(*loc(lo,la)) for lo,la in BUSY]:
+    if all_rl.distance(c)>40: continue
+    N=[n for n in NG if 150<math.dist(n,(c.x,c.y))<230];best={}
+    for u in N:
+        D,PP=nx.single_source_dijkstra(NG,u,weight='w',cutoff=600)
+        for v in N:
+            if v not in PP or math.dist(u,v)<250 or D[v]>1.25*math.dist(u,v): continue
+            g=LineString(PP[v])
+            if g.distance(c)>15: continue
+            # drops what lies on a ride at either end, but for 12 m to change over on; crossing one in between is fine
+            own_=g.difference(shapely.union_all([l.buffer(1) for l in lines_ if l.distance(c)<40]));own_=[q_ for q_ in getattr(own_,'geoms',[own_]) if q_.length>15]
+            if not own_: continue
+            ends=[g.project(Point(p)) for q_ in own_ for p in(q_.coords[0],q_.coords[-1])];g=shapely.ops.substring(g,max(0,min(ends)-12),max(ends)+12)
+            if g.length>100 and g.distance(c)<40:
+                d_=(g.coords[-1][1]-g.coords[0][1])>0
+                if d_ not in best or g.length>best[d_].length: best[d_]=g
+    for g in best.values(): paths.append(([(x*SPM,-y*SPM,3.5,False) for x,y in g.coords],stops(g,1),True))
 for sp in small:
     for q_ in(sp,sp[::-1]): paths.append(([p[:4] for p in q_],[],'small'))
 tf=lambda b:str(bool(b)).lower()

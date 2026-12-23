@@ -37,7 +37,7 @@ A Roblox game about riding a motorbike from Gading Serpong to BINUS Anggrek befo
 1. In the repository folder, run `rojo serve` and leave the window open.
 2. In Roblox Studio, open `places/world.rbxlx` for everything in one map, or a smaller map if the PC runs short of memory: `places/full-route.rbxlx` (Sektor 1D Gading Serpong to BINUS Anggrek), `places/gading-serpong-to-cisauk.rbxlx` for the ride to Stasiun Cisauk, or `places/pos-pengumben-to-binus.rbxlx` for only the last section.
 3. On the **Plugins** tab, open **Rojo** and press **Connect**.
-4. Press Play to ride: W and S to go and brake, A and D to steer, R to get back on the road, B to pick the Scoopy or the Vario, M for the menu.
+4. Press Play to ride: W and S to go and brake, A and D to steer, R to get back on the road, B to pick the Scoopy or the Vario, H for the horn, M for the menu.
 
 While Rojo is connected, saving a file in `src/` updates the script in Studio. Edit scripts in the files, not in Studio: Rojo replaces a script changed only in Studio. The map is not managed by Rojo, so it stays as it is in the place file.
 
@@ -75,6 +75,10 @@ The scripts in `map/builder/sources/` made the route and data files. They are ke
 ## Traffic
 
 The looks of all vehicles and riders are plain data in `src/shared/VehicleModels.lua`; how they behave is in `src/client/Traffic.client.lua`, with the numbers to tune at the top. There are three kinds of motorbike riders: normal, ojol (green jacket) and reckless (no helmet, fast, squeezes between lanes). Riding against traffic, on the sidewalk or through red lights only happens in the sections named in `WILD_SECTIONS` (Joglo, Pos Pengumben) and on the rides in `WILD_RIDES` (Palmerah). If the PC is slow, lower `CARS` and `MOTORBIKES` first.
+
+Drivers honk when something right in front nearly makes them crash: you, someone cutting in, or a rider coming the wrong way. At the big crossing of Jalan Raya Pos Pengumben and Jalan Panjang (`HONK_SECTION` and `HONK_LIGHT`), everyone waiting honks as soon as it turns green, and the crossing road honks at you if you run the red. Crossing roads that share part of their length with the ride are added by `BUSY` in `build_section.py`. The horn sounds are in `src/shared/Horns.lua`. There each side has its own green in turn, riders use the other side of the road from the last U-turn on (`LAST_U_TURN`), and they leave one car's width free (`ONE_CAR`).
+
+At red lights many riders wait past the line. In the areas above some then inch on and go through the red when nothing comes. Drivers signal before they turn or change lane, brake and honk when you push in, and go round you when you block the way. The shares per kind of rider are in `RIDERS`. How crowded each stretch is, by km and direction, is one table in `src/shared/Crowds.lua`; its numbers are guesses for a weekday morning.
 
 Vehicle names are the real model names and have no logos. They are only shown to players through `Name` in the data, so they can be changed there before publishing.
 
@@ -116,6 +120,7 @@ py map/builder/check_bus.py places/transjakarta.rbxlx
 - **From the official Transjakarta feed:** the two routes, the stops and their names, the first and last bus, and the time between buses (S61 every 20 minutes, 9E about every 18, from 05:00 to 22:00).
 - **Worked out by us:** the time between two stops, from the speeds at the top of `bus.py`. The 9E's times are moved by up to a minute so that its buses do not drive into those of the S61.
 - **The bus:** a 12 m high-floor bus in Transjakarta's blue and white. The S61 is the diesel Mercedes-Benz with a Laksana Cityline type of body, and the 9E is the electric VKTR bus of DAMRI, which has nearly the same shape, so both share one model with other colours inside and other words outside. It follows notes in words on photos and videos of both routes ([inside an S61 bus](https://www.merahputih.com/post/read/mengintip-rute-baru-bus-transjakarta-koridor-s61-dengan-rute-alam-sutera-blok-m), [the electric bus](https://investortrust.id/business/82619/vktr-dan-laksana-kolaborasi-hadirkan-80-bus-listrik-transjakarta)). Other types run on both routes as well. No logos are copied.
+- **The Flavor Bliss:** the restaurant area behind the first stop can be walked: the restaurant rows, the food court, The Broadway, the garden and the car parks. It is made by `map/builder/flavor_bliss.py` and is also in the map with everything. Building outlines and most restaurant names and places are from Overture Maps. The looks follow notes in words made by eye, The Broadway as it was in November 2022 and the car parks in January 2024, so some restaurants may have changed. Guesses are the seats, parked vehicles, people, the exact place of the stage, carousel, slides and signs, the spots of Kokku Ramen, Pat Bing Soo and Hello Nuna, and every front without a note.
 - **Guesses:** the sizes of the bus apart from its length, the exact shape of its stripes, the number of seats, the look of stops and stations, lane positions, colours, heights of ramps and footbridges, names on the toll gates and overhead signs, and the ramp where the S61 leaves the toll road at Slipi.
 
 ## Credits

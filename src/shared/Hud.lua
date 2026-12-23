@@ -18,7 +18,7 @@ function Hud.gui(name)
 	return gui
 end
 function Hud.round(object, radius)
-	local corner = Instance.new("UICorner")
+	local corner = object:FindFirstChildOfClass("UICorner") or Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0, radius or 8)
 	corner.Parent = object
 end

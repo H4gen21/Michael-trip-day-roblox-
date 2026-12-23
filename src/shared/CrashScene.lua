@@ -1,0 +1,526 @@
+-- What happens around a serious crash: people walk over, two drag the wreck to the roadside, one calls an ambulance,
+-- the ambulance comes through the traffic, takes the victim along and leaves. Meanwhile everyone who passes slows
+-- down to look, so a jam builds up. One scene at a time. Crash.lua starts it and moves it along.
+--
+-- Everything here is placed along the road: s is the distance along the traffic path in studs, side is metres from
+-- its middle, negative on the left. Change these numbers to tune it. Times in seconds, distances in metres.
+local SETTLE = 2.5 -- before anyone comes over, so that everything has stopped rolling
+local WALK, HURRY, DRAG = 1.5, 2.6, 0.9 -- metres per second
+local CALL = 5 -- how long the phone call takes
+local AMBULANCE_FROM, AMBULANCE_KMH = 130, 45
+local LOOK_FROM, LOOK_KMH = 30, { 7, 14 } -- where drivers start slowing down, and to what
+local STOP_SHARE, STOP_TIME = 0.15, { 1.5, 3.5 } -- some stop altogether for a moment
+local IMPATIENT = 6 -- how long the ambulance waits behind someone before it squeezes through
+local LONGEST = 150 -- the scene never lasts longer than this
+local LEAVE = 320 -- studs: when the player is this far away the scene ends
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Players = game:GetService("Players")
+local Route = require(ReplicatedStorage:WaitForChild("RouteData"))
+local Horns = require(ReplicatedStorage:WaitForChild("Horns"))
+local M = Route.StudsPerMetre
+local KMH = M / 3.6
+local player = Players.LocalPlayer
+
+local Scene = {}
+local now -- the scene going on, or nil
+local pose, pointAt, vehicles -- from Traffic
+
+local function between(a, b) return a + math.random() * (b - a) end
+local function part(name, sx, sy, sz, color, shape)
+	local p = Instance.new("Part")
+	p.Name, p.Size, p.Color = name, Vector3.new(sx, sy, sz) * M, Color3.fromRGB(color[1], color[2], color[3])
+	if shape then p.Shape = Enum.PartType[shape] end
+	p.Material, p.Transparency = Enum.Material.SmoothPlastic, 0
+	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+	p.CFrame = CFrame.new(0, 2100, 0)
+	p.Parent = now.folder
+	return p
+end
+local parts, frames, count = {}, {}, 0
+local function move(p, cf)
+	count = count + 1
+	parts[count], frames[count] = p, cf
+end
+
+-- The road at a spot: where it is, and which way it goes
+local function road(s, side)
+	local x, z, dx, dz, y = pose(now.path, math.clamp(s, 0, now.path.length), side * M)
+	local _, _, hw = pointAt(now.path, math.clamp(s, 0, now.path.length))
+	return x, y + (side < -hw and 0.45 or 0.35), z, dx, dz, hw
+end
+-- The other way round, for spots close to the crash
+local function onRoad(at)
+	local x, z, dx, dz = pose(now.path, now.s, 0)
+	local mx, mz = at.X - x, at.Z - z
+	return now.s + mx * dx + mz * dz, (mz * dx - mx * dz) / M
+end
+
+-- People -----------------------------------------------------------------------
+local SHIRTS = { { 200, 60, 50 }, { 60, 90, 150 }, { 235, 232, 224 }, { 70, 110, 80 }, { 225, 170, 60 }, { 90, 70, 110 } }
+local MEDIC = { 235, 240, 240 }
+local function person(s, side, shirt, trousers)
+	local who = { s = s, side = side, yaw = 0, step = math.random() * 6, stride = 0, pose = "stand", age = 0 }
+	who.torso = part("Torso", 0.42, 0.58, 0.24, shirt)
+	who.head = part("Head", 0.24, 0.24, 0.24, { 158, 112, 82 }, "Ball")
+	who.hair = part("Hair", 0.25, 0.25, 0.25, { 26, 21, 19 }, "Ball")
+	who.arms = { part("Arm", 0.11, 0.56, 0.11, shirt), part("Arm", 0.11, 0.56, 0.11, shirt) }
+	who.legs = { part("Leg", 0.16, 0.82, 0.16, trousers or { 48, 52, 66 }), part("Leg", 0.16, 0.82, 0.16, trousers or { 48, 52, 66 }) }
+	who.all = { who.torso, who.head, who.hair, who.arms[1], who.arms[2], who.legs[1], who.legs[2] }
+	for _, p in ipairs(who.all) do p.Transparency = 1 end
+	table.insert(now.people, who)
+	return who
+end
+local function say(who, text, time)
+	if not who.bubble then
+		local gui = Instance.new("BillboardGui")
+		gui.Size, gui.StudsOffset, gui.MaxDistance = UDim2.new(0, 170, 0, 26), Vector3.new(0, 3.2, 0), 150
+		local label = Instance.new("TextLabel")
+		label.Name, label.Size, label.BackgroundTransparency = "Words", UDim2.new(1, 0, 1, 0), 0.25
+		label.BackgroundColor3, label.TextColor3 = Color3.fromRGB(255, 255, 255), Color3.fromRGB(25, 25, 28)
+		label.Font, label.TextSize = Enum.Font.GothamBold, 13
+		label.Parent = gui
+		gui.Parent = who.head
+		who.bubble, who.words = gui, label
+	end
+	who.words.Text, who.bubble.Enabled, who.quiet = text, true, time
+end
+local function walkTo(who, s, side, speed)
+	who.toS, who.toSide, who.speed = s, side, speed or WALK
+end
+local function there(who) return who.toS == nil end
+local function facing(who, s, side)
+	local x, _, z = road(who.s, who.side)
+	local x2, _, z2 = road(s, side)
+	who.wantYaw = math.atan2(-(x2 - x), -(z2 - z))
+end
+
+local function stepPerson(who, dt)
+	who.age = who.age + dt
+	local clear = who.gone and math.min(who.gone / 0.6, 1) or math.max(1 - who.age / 0.6, 0)
+	if who.gone then who.gone = who.gone + dt end
+	if clear ~= who.clear then
+		who.clear = clear
+		for _, p in ipairs(who.all) do p.Transparency = clear end
+	end
+	if who.quiet then
+		who.quiet = who.quiet - dt
+		if who.quiet < 0 then who.quiet, who.bubble.Enabled = nil, false end
+	end
+	local walking = false
+	if who.toS then
+		local ds, dside = (who.toS - who.s) / M, who.toSide - who.side
+		local left, go = math.sqrt(ds * ds + dside * dside), who.speed * dt
+		if left <= go then
+			who.s, who.side, who.toS = who.toS, who.toSide, nil
+		else
+			facing(who, who.toS, who.toSide)
+			who.s, who.side = who.s + ds / left * go * M, who.side + dside / left * go
+			walking = true
+		end
+	end
+	who.stride = who.stride + ((walking and 1 or 0) - who.stride) * math.min(dt * 8, 1)
+	who.step = who.step + dt * (who.speed or WALK) * 4.2
+	if who.wantYaw then who.yaw = who.yaw + ((who.wantYaw - who.yaw + math.pi) % (2 * math.pi) - math.pi) * math.min(dt * 8, 1) end
+	local x, y, z = road(who.s, who.side)
+	local cf = who.at or CFrame.new(x, y, z) * CFrame.Angles(0, who.yaw, 0)
+	local swing = math.sin(who.step) * 0.6 * who.stride
+	local sit = who.pose == "sit"
+	if sit then cf = cf * CFrame.new(0, -0.62 * M, 0) end
+	local bend = who.pose == "drag" and -0.5 or 0
+	local upper = cf * CFrame.new(0, 0.82 * M, 0) * CFrame.Angles(bend, 0, 0)
+	move(who.torso, upper * CFrame.new(0, 0.3 * M, 0))
+	move(who.head, upper * CFrame.new(0, 0.71 * M, 0))
+	move(who.hair, upper * CFrame.new(0, 0.745 * M, 0.02 * M))
+	for i, way in ipairs({ -1, 1 }) do
+		local arm = -swing * way
+		if who.pose == "drag" or who.pose == "carry" then arm = who.pose == "drag" and 1.3 or 0.5 end
+		if sit then arm = 0.6 end
+		local at = upper * CFrame.new(way * 0.27 * M, 0.55 * M, 0)
+		if who.pose == "phone" and way == 1 then
+			move(who.arms[i], at * CFrame.Angles(2.6, 0, 0.35) * CFrame.new(0, -0.22 * M, 0))
+		elseif who.pose == "film" then -- holds a phone up to film
+			move(who.arms[i], at * CFrame.Angles(1.5, 0, 0) * CFrame.new(0, -0.24 * M, 0))
+		else
+			move(who.arms[i], at * CFrame.Angles(arm, 0, 0) * CFrame.new(0, -0.25 * M, 0))
+		end
+		local leg = sit and 1.4 or swing * way
+		move(who.legs[i], cf * CFrame.new(way * 0.1 * M, 0.82 * M, 0) * CFrame.Angles(leg, 0, 0) * CFrame.new(0, -0.41 * M, 0))
+	end
+end
+
+-- The ambulance --------------------------------------------------------------------
+local WHITE, RED, GLASS, DARK, TYRE = { 240, 241, 240 }, { 205, 30, 35 }, { 38, 45, 54 }, { 44, 45, 49 }, { 24, 24, 25 }
+local LONG, WIDE = 4.7, 1.75
+local function lettering(p, face)
+	local gui = Instance.new("SurfaceGui")
+	gui.Face, gui.CanvasSize = face, Vector2.new(400, 80)
+	local label = Instance.new("TextLabel")
+	label.Size, label.BackgroundTransparency = UDim2.new(1, 0, 1, 0), 1
+	label.Text, label.TextScaled, label.Font, label.TextColor3 = "AMBULANS", true, Enum.Font.GothamBlack, Color3.fromRGB(RED[1], RED[2], RED[3])
+	label.Parent = gui
+	gui.Parent = p
+end
+local function makeAmbulance()
+	local a = { parts = {}, at = {}, wait = 0, think = 0, speed = AMBULANCE_KMH * KMH * 0.7, width = WIDE, long = LONG }
+	local function add(name, sx, sy, sz, color, x, y, z, rx, shape)
+		local p = part(name, sx, sy, sz, color, shape)
+		table.insert(a.parts, p)
+		table.insert(a.at, CFrame.new(x * M, y * M, z * M) * CFrame.Angles(math.rad(rx or 0), 0, 0))
+		return p
+	end
+	a.body = add("Body", WIDE, 0.75, LONG - 0.1, WHITE, 0, 0.68, 0)
+	a.body.CastShadow = true
+	local box = add("Box", WIDE - 0.06, 1.0, 3.3, WHITE, 0, 1.52, 0.6)
+	lettering(box, Enum.NormalId.Left)
+	lettering(box, Enum.NormalId.Right)
+	add("Windscreen", WIDE - 0.12, 1.0, 0.08, GLASS, 0, 1.42, -1.42, 32)
+	add("Cab roof", WIDE - 0.1, 0.08, 0.6, WHITE, 0, 1.98, -0.85)
+	add("Side windows", WIDE - 0.02, 0.5, 0.8, GLASS, 0, 1.4, -0.75)
+	add("Back window", WIDE - 0.5, 0.45, 0.05, GLASS, 0, 1.6, 2.26)
+	add("Stripe", WIDE + 0.02, 0.18, LONG - 0.08, RED, 0, 0.9, 0)
+	add("Bumpers", WIDE - 0.02, 0.2, LONG, DARK, 0, 0.36, 0)
+	for _, z in ipairs({ -1.45, 1.4 }) do add("Wheels", WIDE + 0.02, 0.62, 0.62, TYRE, 0, 0.31, z, 0, "Cylinder") end
+	for i, x in ipairs({ -0.4, 0.4 }) do
+		a[i] = add("Flashing light", 0.7, 0.14, 0.25, i == 1 and { 220, 30, 30 } or { 40, 80, 230 }, x, 2.1, -0.8)
+		add("Headlight", 0.3, 0.18, 0.06, { 244, 246, 240 }, x * 1.5, 0.8, -LONG / 2 + 0.04).Material = Enum.Material.Neon
+	end
+	-- One plain box to bump into, as with the other vehicles
+	a.solid = part("Solid", WIDE, 1.9, LONG, DARK)
+	a.solid.Transparency, a.solid.CanCollide = 1, true
+	-- A two-tone siren out of the horn sound
+	a.siren = Horns.make("Car")
+	a.siren.Volume, a.siren.RollOffMaxDistance = 0.3, 500
+	a.siren.Parent = a.body
+	return a
+end
+
+-- Free road ahead of the ambulance if it drove at this place on the road, in metres
+local function freeFor(a, side, squeeze)
+	local free = 60
+	local x, _, z, dx, dz = road(a.s, 0)
+	local function see(ox, oz, wide, long, comes)
+		local mx, mz = ox - x, oz - z
+		local forward, at = (mx * dx + mz * dz) / M, (mz * dx - mx * dz) / M
+		if forward > 0 and forward < 45 and math.abs(at - side) < (wide + WIDE) / 2 + 0.15 then
+			free = math.min(free, (forward - (long + LONG) / 2) * (comes and 0.4 or 1))
+		end
+	end
+	if not squeeze then
+		for _, v in ipairs(vehicles) do
+			if v.active and v.x and math.abs(v.y - a.y) < 4 * M then
+				see(v.x, v.z, v.width, v.long, (v.dx * dx + v.dz * dz) * v.dir < -0.3 and v.speed > 1)
+			end
+		end
+	end
+	local character = player.Character
+	local hrp = character and character:FindFirstChild("HumanoidRootPart")
+	if hrp and not (squeeze and a.tries > 2) and math.abs(hrp.Position.Y - a.y) < 4 * M then see(hrp.Position.X, hrp.Position.Z, 0.9, 2, false) end
+	return free
+end
+
+local function driveAmbulance(a, dt, stopAt)
+	local x, y, z, dx, dz, hw = road(a.s, a.side)
+	local _, _, _, two = pointAt(now.path, a.s)
+	a.y = y
+	a.think = a.think - dt
+	a.squeeze = a.squeeze and a.squeeze > dt and a.squeeze - dt or nil
+	if a.think < 0 then
+		a.think = 0.4
+		-- Its own lanes, the middle of the road, or the other side while nobody comes there
+		local places = two and { -hw / 2, -hw + 1.1, -0.4, hw / 2 } or { 0, -hw + 1.2, hw - 1.2, -hw / 2, hw / 2 }
+		local best = -math.huge
+		for i, side in ipairs(places) do
+			local score = freeFor(a, side, a.squeeze) - math.abs(side - a.side) * 2 - (i - 1) * 1.5
+			if score > best then best, a.goal = score, side end
+		end
+		-- Whoever is in front moves over to the kerb
+		for _, v in ipairs(vehicles) do
+			if v.active and v.path == now.path and not v.crash and v.s > a.s and v.s < a.s + 45 * M then v.place = 0 end
+		end
+	end
+	if stopAt and stopAt - a.s < 14 * M then a.goal = two and -hw / 2 or a.goal end
+	local free = freeFor(a, a.side, a.squeeze)
+	local most = a.squeeze and 14 * KMH or AMBULANCE_KMH * KMH
+	local target = math.min(most, math.sqrt(2 * 4 * M * math.max(free - 1.5, 0) * M))
+	if a.parked and stopAt then target = 0 end
+	if stopAt then target = math.min(target, math.sqrt(2 * 3 * M * math.max(stopAt - a.s, 0))) end
+	a.speed = math.max(a.speed + math.clamp(target - a.speed, -7 * M * dt, 3 * M * dt), 0)
+	a.s = a.s + a.speed * dt
+	local arrived = stopAt ~= nil and (stopAt - a.s < 0.5 * M or a.parked)
+	a.wait = (a.speed < 0.6 * M and not arrived) and a.wait + dt or 0
+	if a.wait > IMPATIENT then
+		-- Close enough to walk: stops right here. Otherwise it squeezes through, in the end past you as well.
+		if stopAt and stopAt - a.s < 30 * M then
+			a.parked, arrived = true, true
+		else
+			a.wait, a.squeeze, a.tries = 0, 4, (a.tries or 0) + 1
+			if a.tries > 2 then a.solid.CanCollide = false end
+		end
+	end
+	local slide = math.clamp((a.goal or a.side) - a.side, -1.6 * dt, 1.6 * dt) * math.clamp(a.speed / (2 * M), 0.3, 1)
+	a.side = a.side + slide
+	local cf = CFrame.new(x, y, z) * CFrame.Angles(0, math.atan2(-dx, -dz) - math.atan(slide / dt * M / math.max(a.speed, 4 * M)), 0)
+	a.x, a.z, a.dx, a.dz, a.cf = x, z, dx, dz, cf
+	for i, p in ipairs(a.parts) do move(p, cf * a.at[i]) end
+	move(a.solid, cf * CFrame.new(0, 1.05 * M, 0))
+	-- Lights and siren
+	local beat = math.floor(now.age * 5) % 2 + 1
+	if beat ~= a.beat then
+		a.beat = beat
+		a[beat].Material, a[3 - beat].Material = Enum.Material.Neon, Enum.Material.SmoothPlastic
+	end
+	local loud = not arrived
+	if a.siren.Playing ~= loud then a.siren.Playing = loud end
+	a.siren.PlaybackSpeed = math.floor(now.age * 1.6) % 2 == 0 and 1.45 or 1.95
+	return arrived
+end
+
+-- The scene --------------------------------------------------------------------------
+local function kerbFor(wreck)
+	local _, _, hw = pointAt(now.path, now.s)
+	return -(hw + (wreck.v.kind == "Car" and 0.95 or 0.7))
+end
+
+-- traffic: { vehicles, pose, pointAt } from Traffic
+function Scene.traffic(all, poseFrom, pointFrom) vehicles, pose, pointAt = all, poseFrom, pointFrom end
+function Scene.current() return now end
+
+-- wreck: from Crash.lua. victims: the bodies of the riders who fell. finish(wreck, soon): Crash clears the wreck, right away or a bit later.
+function Scene.start(wreck, victims, finish)
+	if now or not pose then return false end
+	local v = wreck.v
+	now = { wreck = wreck, victims = victims, finish = finish, path = v.path, s = v.s, age = 0, people = {}, stage = "settle", drag = 0 }
+	now.folder = Instance.new("Folder")
+	now.folder.Name = "Crash scene"
+	now.folder.Parent = workspace
+	now.x, now.z = v.x, v.z
+	now.y = v.y
+	wreck.scene = true
+	return true
+end
+
+function Scene.stop(soon)
+	local was = now
+	if not was then return end
+	now = nil
+	for _, v in ipairs(vehicles) do v.looked = nil end
+	was.folder:Destroy()
+	was.wreck.scene = nil
+	was.finish(was.wreck, soon)
+end
+
+local function leave(who)
+	who.pose, who.at = "stand", nil
+	walkTo(who, who.homeS, who.homeSide)
+	who.leaving = true
+end
+
+local function bodySpot(wreck) return onRoad(wreck.body.CFrame.Position) end
+
+function Scene.step(dt)
+	if not now then return end
+	now.age = now.age + dt
+	count = 0
+	local wreck, body = now.wreck, now.wreck.body
+	local character = player.Character
+	local hrp = character and character:FindFirstChild("HumanoidRootPart")
+	local gone = hrp and (hrp.Position.X - now.x) ^ 2 + (hrp.Position.Z - now.z) ^ 2 > LEAVE ^ 2
+	if now.age > LONGEST or gone or wreck.v.crash ~= wreck then
+		Scene.stop(true)
+		return
+	end
+	local _, _, hw = pointAt(now.path, now.s)
+	wreck.v.waiting = true -- so nobody in the queue behind it gives up and vanishes
+
+	if now.stage == "settle" and now.age > SETTLE then
+		now.stage = "coming"
+		local s, side = bodySpot(wreck)
+		local walkway = -(hw + 1.5)
+		local function helper(from, toS, toSide)
+			local who = person(math.clamp(now.s + from * M, 0, now.path.length), walkway, SHIRTS[math.random(#SHIRTS)])
+			who.homeS, who.homeSide = who.s, who.side
+			walkTo(who, toS, toSide, HURRY)
+			return who
+		end
+		now.draggers = { helper(-13, s - 1.1 * M, side), helper(-16, s + 1.1 * M, side + 0.2) }
+		now.caller = helper(14, 0, 0)
+		now.filmer = helper(17, now.s + 5 * M, -(hw + 0.6)) -- there is always one
+		local victim = now.victims[1]
+		if victim then
+			now.vs, now.vside = onRoad(victim.Position)
+		else -- a car: the driver gets out and sits down at the roadside
+			local driver = person(s, side + 1.3, SHIRTS[math.random(#SHIRTS)])
+			now.driver, now.vs, now.vside = driver, s - 4 * M, -(hw + 0.5)
+			walkTo(driver, now.vs, now.vside, 1)
+		end
+		walkTo(now.caller, now.vs + 0.9 * M, now.vside - 0.5, HURRY)
+	end
+
+	if now.draggers then
+		local a, b = now.draggers[1], now.draggers[2]
+		if now.stage == "coming" and there(a) and there(b) then
+			now.stage = "dragging"
+			-- Up on its wheels if it is a motorbike, and over to the kerb
+			body.Anchored = true
+			now.from = body.CFrame
+			local s = bodySpot(wreck)
+			now.kerbS, now.kerb = s + 1.5 * M, kerbFor(wreck)
+			local x, y, z, dx, dz = road(now.kerbS, now.kerb)
+			now.to = CFrame.new(x, y, z) * CFrame.Angles(0, math.atan2(-dx, -dz) + 0.12, 0) * CFrame.new(0, body.Size.Y / 2, 0)
+			if wreck.v.kind == "Motorbike" then now.to = now.to * CFrame.Angles(0, 0, 0.14) end -- leans on its stand
+			now.time = math.max((now.to.Position - now.from.Position).Magnitude / M / DRAG, 2)
+			say(a, "Pinggirin dulu, pinggirin!", 3)
+		elseif now.stage == "dragging" then
+			now.drag = math.min(now.drag + dt / now.time, 1)
+			body.CFrame = now.from:Lerp(now.to, now.drag)
+			local s, side = bodySpot(wreck)
+			local reach = wreck.v.kind == "Car" and 2.6 or 1.15
+			for i, who in ipairs(now.draggers) do
+				who.pose, who.stride = "drag", 1
+				who.s, who.side, who.toS = s + (i == 1 and -reach or reach) * M, side + 0.3, nil
+				facing(who, s, side)
+			end
+			if now.drag >= 1 then
+				now.stage = "aside"
+				for i, who in ipairs(now.draggers) do
+					who.pose = "stand"
+					walkTo(who, now.vs - (0.4 + i) * M, now.vside - 0.7)
+				end
+			end
+		elseif there(a) and there(b) and now.stage == "aside" and not a.leaving then
+			facing(a, now.vs, now.vside)
+			facing(b, now.vs, now.vside)
+		end
+	end
+	if now.caller and there(now.caller) and not now.called then
+		now.called = now.age
+		now.caller.pose = "phone"
+		facing(now.caller, now.vs, now.vside)
+		say(now.caller, "Halo, ambulans? Ada kecelakaan!", CALL)
+	end
+	if now.filmer and there(now.filmer) and not now.filmer.leaving then
+		now.filmer.pose = "film"
+		facing(now.filmer, now.vs, now.vside)
+	end
+	if now.driver and there(now.driver) and not now.carried then
+		now.driver.pose = "sit"
+		now.driver.wantYaw = nil
+	end
+
+	-- The ambulance is called, comes, and stops just before the victim
+	if now.called and now.age > now.called + CALL and not now.ambulance then
+		now.caller.pose = "stand"
+		local a = makeAmbulance()
+		a.s = math.max(now.s - AMBULANCE_FROM * M, 0)
+		a.side = -hw / 2
+		a.y = select(2, road(a.s, a.side))
+		now.ambulance = a
+	end
+	local a = now.ambulance
+	if a then
+		local arrived = driveAmbulance(a, dt, not now.loaded and math.max(now.vs - 7 * M, 2 * M) or nil)
+		if arrived and not now.medics then
+			local back = a.s - (LONG / 2 + 0.6) * M
+			now.medics = { person(back, a.side - 0.4, MEDIC, { 180, 40, 40 }), person(back, a.side + 0.4, MEDIC, { 180, 40, 40 }) }
+			walkTo(now.medics[1], now.vs - 1 * M, now.vside, HURRY)
+			walkTo(now.medics[2], now.vs + 1 * M, now.vside, HURRY)
+		elseif now.medics and not now.carried and there(now.medics[1]) and there(now.medics[2]) then
+			now.tending = (now.tending or 0) + dt
+			for _, who in ipairs(now.medics) do
+				who.pose = "drag"
+				facing(who, now.vs, now.vside)
+			end
+			if now.tending > 2.5 then
+				now.carried = 0
+				now.stretcher = part("Stretcher", 0.55, 0.06, 1.9, { 230, 120, 30 })
+				now.carryS, now.carrySide = a.s - (LONG / 2 + 1.4) * M, a.side
+			end
+		elseif now.carried and not now.loaded then
+			local far = math.sqrt(((now.carryS - now.vs) / M) ^ 2 + (now.carrySide - now.vside) ^ 2)
+			now.carried = math.min(now.carried + dt * WALK / math.max(far, 0.5), 1)
+			local s, side = now.vs + (now.carryS - now.vs) * now.carried, now.vside + (now.carrySide - now.vside) * now.carried
+			for i, who in ipairs(now.medics) do
+				who.s, who.side, who.toS, who.pose, who.stride = s + (i == 1 and -1.25 or 1.25) * M, side, nil, "carry", 1
+				facing(who, now.carryS - 5 * M, now.carrySide)
+			end
+			local x, y, z, dx, dz = road(s, side)
+			local flat = CFrame.new(x, y + 0.75 * M, z) * CFrame.Angles(0, math.atan2(-dx, -dz), 0)
+			move(now.stretcher, flat)
+			local lying = flat * CFrame.new(0, 0.18 * M, 0) * CFrame.Angles(math.pi / 2, 0, 0)
+			if now.driver then
+				now.driver.pose, now.driver.at = "stand", lying * CFrame.new(0, -0.85 * M, 0)
+			else
+				now.victims[1].Anchored = true
+				now.victims[1].CFrame = lying
+			end
+			if now.carried >= 1 then -- into the ambulance, and off it goes
+				now.loaded = now.age
+				now.stretcher.Transparency = 1
+				if now.driver then now.driver.gone = 0 end
+				wreck.hideRider = true
+				for _, who in ipairs(now.medics) do who.gone, who.pose = 0, "stand" end
+				for _, who in ipairs({ now.draggers[1], now.draggers[2], now.caller, now.filmer }) do leave(who) end
+			end
+		end
+		if now.loaded and (a.s - now.s > 180 * M or a.s >= now.path.length - 3 * M) then
+			Scene.stop(false)
+			return
+		end
+	end
+
+	for i = #now.people, 1, -1 do
+		local who = now.people[i]
+		stepPerson(who, dt)
+		if who.leaving and there(who) and not who.gone then who.gone = 0 end
+		if who.gone and who.gone > 0.7 then
+			for _, p in ipairs(who.all) do p.CFrame = CFrame.new(0, 2100, 0) end
+			table.remove(now.people, i)
+		end
+	end
+	for i = #parts, count + 1, -1 do parts[i], frames[i] = nil, nil end
+	if count > 0 then workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged) end
+end
+
+-- How traffic sees it ------------------------------------------------------------------
+-- Calls see(x, z, width, long) for everything of the scene that stands on the road
+function Scene.inTheWay(see)
+	if not now then return end
+	for _, body in ipairs(now.victims) do
+		if not now.loaded then see(body.Position.X, body.Position.Z, 0.9, 0.9) end
+	end
+	for _, who in ipairs(now.people) do
+		local _, _, hw = pointAt(now.path, math.clamp(who.s, 0, now.path.length))
+		if who.side > -hw and not who.gone then
+			local x, _, z = road(who.s, who.side)
+			see(x, z, 0.6, 0.6)
+		end
+	end
+	local a = now.ambulance
+	if a and a.x then see(a.x, a.z, WIDE, LONG) end
+end
+
+-- The most a driver likes to drive here: past a crash everyone slows down to look, and some stop for a moment.
+-- The second answer is where the crash is, for turning heads.
+function Scene.look(v, dt)
+	if not now or now.loaded or math.abs(v.y - now.y) > 4 * M then return math.huge end
+	local x, z = now.x - v.x, now.z - v.z
+	local away = math.sqrt(x * x + z * z)
+	if away > LOOK_FROM * M then return math.huge end
+	local forward = (x * v.dx + z * v.dz) * v.dir
+	if forward < -6 * M then return math.huge end
+	-- Those between the ambulance and the crash hurry up instead
+	local a = now.ambulance
+	if a and v.path == now.path and v.s > a.s and a.s > now.s - 60 * M and v.s < now.s + 10 * M then return math.huge, x, z end
+	if not v.looked then
+		v.looked = { kmh = between(LOOK_KMH[1], LOOK_KMH[2]), stop = math.random() < STOP_SHARE and between(STOP_TIME[1], STOP_TIME[2]) or 0 }
+	end
+	if v.looked.stop > 0 and forward < 4 * M then
+		v.looked.stop = v.looked.stop - dt
+		return 0, x, z
+	end
+	-- Slows down bit by bit on the way there
+	return v.looked.kmh * KMH + math.max(away - 12 * M, 0) * 0.5, x, z
+end
+
+return Scene

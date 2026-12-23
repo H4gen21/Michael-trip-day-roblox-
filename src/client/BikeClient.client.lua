@@ -14,6 +14,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Route = require(ReplicatedStorage:WaitForChild("RouteData"))
 local Bikes = require(ReplicatedStorage:WaitForChild("Bikes"))
 local Hud = require(ReplicatedStorage:WaitForChild("Hud"))
+local Crash = require(ReplicatedStorage:WaitForChild("Crash"))
 local event = ReplicatedStorage:WaitForChild("BikeEvent")
 local player = Players.LocalPlayer
 
@@ -137,6 +138,7 @@ end
 
 local function place(x, y, z, i, line)
 	line = line or points
+	Crash.standUp()
 	local a, b = line[i], line[i + 1]
 	yaw = math.atan2(-(b.x - a.x), -(b.z - a.z))
 	speed, lean, pitch, stuckFor = 0, 0, 0, 0
@@ -149,17 +151,21 @@ local function place(x, y, z, i, line)
 	root.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
 	root.Parent:PivotTo(CFrame.new(x, y + 2.4, z) * CFrame.Angles(0, yaw, 0))
 end
-local function backToRoad()
-	local body = root and root.Parent and root or (player.Character and player.Character:FindFirstChild("HumanoidRootPart"))
-	if not body then return end
-	local _, away, i, x, z, y = locate(body.Position)
-	local line, li, lx, lz, ly = onShortcut(body.Position, away)
+local function returnTo(pos)
+	local _, away, i, x, z, y = locate(pos)
+	local line, li, lx, lz, ly = onShortcut(pos, away)
 	if line then place(lx, ly, lz, li, line) else place(x, y, z, i) end
+end
+local function backToRoad()
+	if Crash.isDown() then return end -- lying on the road: Crash brings the player back
+	local body = root and root.Parent and root or (player.Character and player.Character:FindFirstChild("HumanoidRootPart"))
+	if body then returnTo(body.Position) end
 end
 local function startOver()
 	startedAt, finishedIn, skipped, lastSegment = nil, nil, false, 1
 	place(points[1].x, points[1].y, points[1].z, 1)
 end
+Crash.back = returnTo
 Hud.item(1, "Back to road  (R)", backToRoad)
 Hud.item(2, "Restart ride", startOver)
 if #rides > 1 then
@@ -191,6 +197,66 @@ UserInputService.InputBegan:Connect(function(input, typing)
 	if input.KeyCode == Enum.KeyCode.R then backToRoad() end
 	if input.KeyCode == Enum.KeyCode.B then picker.Visible = not picker.Visible end
 end)
+
+-- The horn: H, or the round button on a touch screen. It sounds as long as it is held.
+-- Horns.make(id) gives the sound of a bike. The attribute "Horn" on the player tells the traffic about it.
+local function hornOn(body, id)
+	local horn = body:FindFirstChild("Horn")
+	if horn and horn:GetAttribute("Bike") == id then return horn end
+	if horn then horn:Destroy() end
+	local module = ReplicatedStorage:FindFirstChild("Horns")
+	horn = module and require(module).make(id)
+	if not horn then return nil end
+	horn.Name = "Horn"
+	horn:SetAttribute("Bike", id)
+	horn.Parent = body
+	return horn
+end
+local function sound(body, id, on)
+	local horn = hornOn(body, id)
+	if not horn then return end
+	if on then horn:Play() elseif horn.Looped then horn:Stop() end
+end
+local honking = false
+local function honk(on)
+	on = on and root ~= nil and root.Parent ~= nil
+	if on == honking then return end
+	honking = on
+	player:SetAttribute("Horn", on)
+	if root and root.Parent then sound(root, currentBike(), on) end
+	event:FireServer("horn", on)
+end
+-- Other players' horns
+event.OnClientEvent:Connect(function(what, who, on)
+	local bike = what == "horn" and who ~= player and workspace:FindFirstChild(who.Name .. "_Motor")
+	local body = bike and bike:FindFirstChild("Root")
+	if body then sound(body, who:GetAttribute("Bike") or Bikes.Default, on) end
+end)
+UserInputService.InputBegan:Connect(function(input, typing)
+	if not typing and input.KeyCode == Enum.KeyCode.H then honk(true) end
+end)
+UserInputService.InputEnded:Connect(function(input)
+	if input.KeyCode == Enum.KeyCode.H then honk(false) end
+end)
+UserInputService.WindowFocusReleased:Connect(function() honk(false) end)
+local hornButton
+if UserInputService.TouchEnabled then
+	-- Just left of Roblox's jump button, which is larger and higher up on tablets
+	local screen = workspace.CurrentCamera.ViewportSize
+	local small = math.min(screen.X, screen.Y) <= 500
+	local size = small and 56 or 80
+	hornButton = Hud.text("TextButton", Hud.gui("HornButton"), UDim2.new(0, size, 0, size), 13)
+	hornButton.AnchorPoint = Vector2.new(1, 1)
+	hornButton.Position = UDim2.new(1, small and -107 or -186, 1, small and -26 or -110)
+	hornButton.Text, hornButton.Visible = "Horn", false
+	Hud.round(hornButton, size / 2)
+	hornButton.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.Touch then honk(true) end
+	end)
+	hornButton.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.Touch then honk(false) end
+	end)
+end
 
 -- The ground or bridge under the bike: nil until it has loaded here. Looks from just above the bike,
 -- so the road over an underpass does not count.
@@ -256,6 +322,7 @@ local function onSeated(humanoid, active, seatPart)
 			task.wait(0.25)
 		end
 	elseif not active then
+		honk(false)
 		if lv then lv.VectorVelocity = Vector3.new(0, 0, 0) end
 		seat, root, lv, ao = nil, nil, nil, nil
 	end
@@ -275,6 +342,11 @@ player.CharacterAdded:Connect(onCharacter)
 if player.Character then task.spawn(onCharacter, player.Character) end
 
 RunService.Heartbeat:Connect(function(dt)
+	if hornButton then hornButton.Visible = root ~= nil and root.Parent ~= nil end
+	if Crash.isDown() then
+		status.show(string.format("You crashed at %d km/h", math.floor(Crash.lastHit + 0.5)))
+		return
+	end
 	if not root or not root.Parent then
 		-- On foot. A station or bus stop close by has the status instead.
 		status.show("On foot", { filler = true }, { "Get my motorbike  (R)", backToRoad })
@@ -310,6 +382,10 @@ RunService.Heartbeat:Connect(function(dt)
 	local look = Vector3.new(-math.sin(yaw), 0, -math.cos(yaw))
 
 	local late = carry(ground, look)
+	-- Hitting traffic: how hard decides what happens to both.
+	local hit = Crash.ride(dt, root, look * speed)
+	if Crash.isDown() then return end
+	if hit and hit.speed then speed = math.min(speed, hit.speed) end
 
 	-- Hitting something: lose the speed instead of pushing against the wall.
 	local actual = root.AssemblyLinearVelocity:Dot(look)
@@ -348,8 +424,8 @@ RunService.Heartbeat:Connect(function(dt)
 	pitch = pitch + (wantPitch - pitch) * math.min(dt * 10, 1)
 	local force = root.AssemblyMass * 400
 	lv.MaxAxesForce = Vector3.new(force, 0, force)
-	lv.VectorVelocity = look * speed
-	ao.CFrame = CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch, 0, lean)
+	lv.VectorVelocity = hit and look * speed + hit.push or look * speed
+	ao.CFrame = CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch, 0, hit and lean + hit.lean or lean)
 
 	local done, side, i = locate(root.Position)
 	local left = total - done
