@@ -1,53 +1,76 @@
--- The horns of all vehicles, by the ids of VehicleModels, for the traffic, the player's own bike, the bus and the ambulance.
--- All of them are in one sound file, map/sounds/horns.wav, made by map/sounds/horns.py. After it is uploaded to Roblox,
--- put its id in HORNS. Until then every horn is one sound from Roblox's documentation at another pitch.
--- at: where a horn starts and ends in the file, and the steady part in it that repeats for as long as it is held (seconds;
--- horns.py prints them). pitch: only for the sound used until then. blasts: seconds on, off, on and so on, for one normal
--- honk in traffic.
-local HORNS = "" -- "rbxassetid://..."
-local OLD = "rbxassetid://9120386436"
-local OLD_LOOP = { 0.1, 0.3 } -- the steady part of the old sound
+-- The horns of all vehicles, by the ids of VehicleModels, for the traffic, the bus and the ambulance. The horn you hold
+-- down yourself is in HeldHorn.lua.
+-- They are sounds from Roblox's Creator Store, tuned with the playback speed (pitch) to the tone of the real horn:
+-- Toyota's own pair is 400 and 500 Hz, and small cars only have the low one (Denso). Motorbikes have one thin tone, cars a
+-- full one or two. How the models differ within that is a guess, so that each can be told apart. tone: how many dB louder the low, middle and high part is.
+-- blasts: seconds on, off, on and so on, for one normal honk in traffic.
+-- from and to: seconds between which a clip is steady, as measured in Studio. gain: makes up for a quiet clip.
+local THIN = { id = 98887155647851, from = 0.15, to = 4.8, gain = 3.3 } -- 3, 4 and 6 times 427 Hz
+local SINGLE = { id = 9120382947, from = 0.6, to = 1.35, gain = 1.2 } -- 370 Hz
+local PAIR = { id = 9120382656, from = 1.35, to = 1.8, gain = 1 } -- 355 and 440 Hz
+local AIR = { id = 9112971706, gain = 1 } -- an air horn
+local SIREN = { id = 132801953673382, gain = 1 } -- an Indonesian ambulance
+-- Horns made to measure, one file each in map/sounds/horns/, by map/sounds/horns.py. If they are ever uploaded to Roblox,
+-- put the ids here and they are used instead.
+local IDS = {
+	Scoopy2017 = "", Vario125 = "", Vario150 = "", NMAX = "",
+	Calya = "", Ayla = "", Brio = "", Xenia = "", Xpander = "", Pajero = "",
+	Carry = "", Angkot = "", Bus = "", Ambulance = "",
+}
+-- The steady part of the new files, in seconds: it repeats for as long as the horn is held
+local LOOP, LOOPS = { 1, 4 }, { Scoopy2017 = { 1, 15 }, Vario125 = { 1, 15 }, Ambulance = { 0, 4 } }
 local REACH = 260 -- studs: how far a horn is heard
 local Horns = {
-	Scoopy2017 = { pitch = 1.68, volume = 0.35, blasts = { 0.1, 0.07, 0.14 }, at = { 0.000, 1.210, 0.120, 1.120 } },
-	Vario125 = { pitch = 1.5, volume = 0.4, blasts = { 0.12, 0.08, 0.18 }, at = { 1.330, 2.540, 1.450, 2.450 } },
-	Vario150 = { pitch = 1.46, volume = 0.4, blasts = { 0.12, 0.08, 0.16 }, at = { 2.660, 3.870, 2.780, 3.780 } },
-	NMAX = { pitch = 1.35, volume = 0.42, blasts = { 0.14, 0.08, 0.2 }, at = { 3.990, 5.200, 4.110, 5.110 } },
-	Calya = { pitch = 1.08, volume = 0.48, blasts = { 0.35 }, at = { 5.320, 6.530, 5.440, 6.440 } },
-	Ayla = { pitch = 1.12, volume = 0.45, blasts = { 0.18, 0.1, 0.25 }, at = { 6.650, 7.860, 6.770, 7.770 } },
-	Brio = { pitch = 1.15, volume = 0.48, blasts = { 0.2, 0.1, 0.3 }, at = { 7.980, 9.190, 8.100, 9.100 } },
-	Xenia = { pitch = 1.02, volume = 0.5, blasts = { 0.45 }, at = { 9.310, 10.520, 9.430, 10.430 } },
-	Xpander = { pitch = 0.98, volume = 0.5, blasts = { 0.45 }, at = { 10.640, 11.850, 10.760, 11.760 } },
-	Pajero = { pitch = 0.88, volume = 0.6, blasts = { 0.6 }, at = { 11.970, 13.180, 12.090, 13.090 } },
-	Carry = { pitch = 1.05, volume = 0.5, blasts = { 0.25, 0.1, 0.35 }, at = { 13.300, 14.510, 13.420, 14.420 } },
-	Angkot = { pitch = 0.95, volume = 0.55, blasts = { 0.15, 0.08, 0.15, 0.08, 0.35 }, at = { 14.630, 15.840, 14.750, 15.750 } },
-	Bus = { pitch = 0.6, volume = 0.7, blasts = { 0.9 }, at = { 15.960, 17.170, 16.080, 17.080 } },
-	Ambulance = { pitch = 1.45, volume = 0.3, blasts = { 4 }, at = { 17.290, 21.290, 17.290, 21.290 } },
+	Scoopy2017 = { store = THIN, pitch = 1.15, volume = 0.9, blasts = { 0.1, 0.07, 0.14 } },
+	Vario125 = { store = THIN, pitch = 1, volume = 1, blasts = { 0.12, 0.08, 0.18 } },
+	Vario150 = { store = THIN, pitch = 1.07, volume = 1, tone = { 0, 3, -4 }, blasts = { 0.12, 0.08, 0.16 } },
+	NMAX = { store = THIN, pitch = 0.9, volume = 1.05, tone = { 0, 4, -6 }, blasts = { 0.14, 0.08, 0.2 } },
+	Calya = { store = SINGLE, pitch = 1.08, volume = 1.1, blasts = { 0.35 } },
+	Ayla = { store = SINGLE, pitch = 1.15, volume = 1.1, tone = { -5, 0, 3 }, blasts = { 0.18, 0.1, 0.25 } },
+	Brio = { store = SINGLE, pitch = 1.23, volume = 1.1, tone = { -2, 2, 0 }, blasts = { 0.2, 0.1, 0.3 } },
+	Xenia = { store = PAIR, pitch = 1.13, volume = 1.2, blasts = { 0.45 } },
+	Xpander = { store = PAIR, pitch = 1.02, volume = 1.25, tone = { 2, 0, -2 }, blasts = { 0.45 } },
+	Pajero = { store = PAIR, pitch = 0.92, volume = 1.4, tone = { 4, 0, -3 }, blasts = { 0.6 } },
+	Carry = { store = SINGLE, pitch = 1.32, volume = 1.2, tone = { -7, 1, 4 }, blasts = { 0.25, 0.1, 0.35 } },
+	Angkot = { store = SINGLE, pitch = 0.98, volume = 1.3, tone = { -7, 4, 3 }, blasts = { 0.15, 0.08, 0.15, 0.08, 0.35 } },
+	Bus = { store = AIR, pitch = 1, volume = 1.75, blasts = { 0.9 } },
+	Ambulance = { store = SIREN, pitch = 1, volume = 0.75, blasts = { 4 } },
 }
 Horns.CarrySacks, Horns.CarryTarpaulin = Horns.Carry, Horns.Carry
 Horns.Motorbike, Horns.Car = Horns.Vario125, Horns.Xenia -- for a vehicle without its own
 Horns.Reach = REACH
-Horns.Own = HORNS ~= "" -- whether the real file is in use
+for name, id in pairs(IDS) do
+	if id ~= "" then Horns[name].sound, Horns[name].loop = "rbxassetid://" .. id, LOOPS[name] or LOOP end
+end
+Horns.Own = true -- the ambulance has a real siren, not one made out of a horn
 
 -- A new Sound for a vehicle, not playing and without a parent. It lasts for as long as it plays.
 function Horns.make(id)
 	local horn = Horns[id] or Horns.Motorbike
-	local at = horn.at
+	local store = horn.store
 	local sound = Instance.new("Sound")
 	sound.Name = "Horn"
-	sound.SoundId = Horns.Own and HORNS or OLD
-	sound.Volume = horn.volume
-	sound.PlaybackSpeed = Horns.Own and 1 or horn.pitch
+	sound.SoundId = horn.sound or "rbxassetid://" .. store.id
+	sound.Volume = horn.volume * (horn.sound and 1 or store.gain)
+	sound.PlaybackSpeed = horn.sound and 1 or horn.pitch
 	sound.Looped = true
-	sound.PlaybackRegionsEnabled = true
-	if Horns.Own then
-		sound.PlaybackRegion = NumberRange.new(at[1], at[2])
-		sound.LoopRegion = NumberRange.new(at[3], at[4])
+	if horn.sound then
+		sound.PlaybackRegionsEnabled = true
+		sound.LoopRegion = NumberRange.new(horn.loop[1], horn.loop[2])
 	else
-		sound.LoopRegion = NumberRange.new(OLD_LOOP[1], OLD_LOOP[2])
+		if store.from then
+			sound.PlaybackRegionsEnabled = true
+			sound.PlaybackRegion = NumberRange.new(store.from, store.to)
+			sound.LoopRegion = sound.PlaybackRegion
+		end
+		if horn.tone then
+			local tone = Instance.new("EqualizerSoundEffect")
+			tone.LowGain, tone.MidGain, tone.HighGain = horn.tone[1], horn.tone[2], horn.tone[3]
+			tone.Parent = sound
+		end
 	end
 	sound.RollOffMode = Enum.RollOffMode.InverseTapered
-	sound.RollOffMinDistance = 12
+	sound.RollOffMinDistance = 30
 	sound.RollOffMaxDistance = REACH
 	return sound
 end
