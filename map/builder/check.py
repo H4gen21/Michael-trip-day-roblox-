@@ -57,12 +57,13 @@ Vector3={new=function(x,y,z) return setmetatable({X=x or 0,Y=y or 0,Z=z or 0},V)
 V.__sub=function(a,b)return Vector3.new(a.X-b.X,a.Y-b.Y,a.Z-b.Z)end; V.__add=function(a,b)return Vector3.new(a.X+b.X,a.Y+b.Y,a.Z+b.Z)end; V.__mul=function(a,s)return Vector3.new(a.X*s,a.Y*s,a.Z*s)end; V.__div=function(a,s)return a*(1/s)end
 function V.Dot(a,b)return a.X*b.X+a.Y*b.Y+a.Z*b.Z end
 local C={} -- upright frames only: position + yaw
-C.__index=function(c,k) if k=="LookVector" then return Vector3.new(-math.sin(c.yaw),0,-math.cos(c.yaw)) elseif k=="Rotation" then return CFrame.Angles(0,c.yaw,0) end end
+C.__index=function(c,k) if k=="LookVector" then return Vector3.new(-math.sin(c.yaw),0,-math.cos(c.yaw)) elseif k=="Rotation" then return CFrame.Angles(0,c.yaw,0) elseif k=="Position" then return c.p end return C[k] end
+function C:Inverse() return CFrame.Angles(0,-self.yaw,0)*CFrame.new(-self.p.X,-self.p.Y,-self.p.Z) end;function C:PointToWorldSpace(v) return (self*CFrame.new(v.X,v.Y,v.Z)).p end;function C:PointToObjectSpace(v) return self:Inverse():PointToWorldSpace(v) end
 C.__mul=function(a,b) local s,c=math.sin(a.yaw),math.cos(a.yaw);return setmetatable({p=a.p+Vector3.new(b.p.X*c+b.p.Z*s,b.p.Y,-b.p.X*s+b.p.Z*c),yaw=a.yaw+b.yaw,roll=b.roll},C) end
 CFrame={new=function(x,y,z) return setmetatable({p=Vector3.new(x,y,z),yaw=0,roll=0},C) end,Angles=function(x,y,z) return setmetatable({p=Vector3.new(),yaw=y,roll=z},C) end,
  lookAt=function(a,b) local d=b+a*-1 return setmetatable({p=a,yaw=math.atan(-d.X,-d.Z),roll=0},C) end}
 math.atan2=math.atan
-Color3={fromRGB=function(...)return{...}end};UDim2={new=function(...)return{...}end};UDim=UDim2;Vector2={new=function(x,y)return{X=x,Y=y}end};PhysicalProperties=UDim2
+Color3={new=function(r,g,b) return {R=r,G=g,B=b} end,fromRGB=function(r,g,b) return {R=r/255,G=g/255,B=b/255} end};NumberRange={new=function(...)return{...}end};NumberSequence=NumberRange;ColorSequence=NumberRange;UDim2={new=function(...)return{...}end};UDim=UDim2;Vector2={new=function(x,y)return{X=x,Y=y}end};PhysicalProperties=UDim2
 Enum=setmetatable({},{__index=function(_,k)return setmetatable({},{__index=function(_,j)return k.."."..j end})end})
 function signal() local s={h={}} function s:Connect(f) s.h[#s.h+1]=f end function s:fire(...) for _,f in ipairs(s.h) do f(...) end end return s end
 local M={};local I={};I.__index=function(o,k)
@@ -83,6 +84,9 @@ function M:GetAttribute(k) return self._p["attr_"..k] end
 function M:SetAttribute(k,v) self._p["attr_"..k]=v self:GetPropertyChangedSignal("attr_"..k):fire() end
 function M:GetAttributeChangedSignal(k) return self:GetPropertyChangedSignal("attr_"..k) end
 function M:PivotTo(cf) if self.PrimaryPart then self.PrimaryPart.CFrame=cf self.PrimaryPart.Position=cf.p end end
+function M:GetChildren() return {table.unpack(self._c)} end
+function M:GetDescendants() return {} end;function M:SetStateEnabled() end;function M:ChangeState() end;function M:Emit() end
+function M:RegisterCollisionGroup() end;function M:CollisionGroupSetCollidable() end
 function M:SetNetworkOwner(p) owner=p end
 function M:GetPlayers() return self._c end
 function M:GetPlayerFromCharacter(c) return player end
@@ -107,7 +111,7 @@ L.execute('''script={WaitForChild=function(_,k) return k end}
 require=function(m) return assert(load(assert(SRC[m],"no module"),m))() end
 local D=require("RouteData");local ready={RouteData=D};require=function(m) local n=m.Name if not ready[n] then ready[n]=assert(load(assert(SRC[n],"no module "..tostring(n)),n))() end return ready[n] end;ROUTE=D
 game:GetService("TextService").GetTextSize=function(_,t,size,_,room) local n=0 for l in (t.."\\n"):gmatch("(.-)\\n") do n=n+math.max(1,math.ceil(#l*7/room.X)) end return {Y=n*size} end
-for _,n in ipairs({"Hud","Bikes","VehicleModels"}) do Obj(n).Parent=S.ReplicatedStorage or game:GetService("ReplicatedStorage") end
+for _,n in ipairs({"Hud","Bikes","VehicleModels","Crash"}) do Obj(n).Parent=S.ReplicatedStorage or game:GetService("ReplicatedStorage") end
 assert(load(SRC.BikeServer,"server"))();assert(load(SRC.BikeClient,"client"))()
 math.randomseed(SEED)
 do local src=SRC.Traffic:gsub("local vehicles = {}","vehicles = {}",1) assert(load(src,"traffic"))() end
@@ -207,6 +211,18 @@ L.execute('''local p=R.CFrame.p;R.AssemblyMass=20;local gy=RAY(p.X,p.Z,p.Y+7);R.
 local old=B;B:Destroy();hum.SeatPart=nil;hum.Seated:fire(false,nil);HRP.Position=p;S.RunService.Heartbeat:fire(1/60);owner=nil;NOW=NOW+5
 S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode.R},false);grab();assert(B~=old);R.Position=R.CFrame.p;R.AssemblyMass=20;R.AssemblyLinearVelocity=Vector3.new();step(1/20,1,0);newspeed=R.Velocity.VectorVelocity''')
 p=G.R.CFrame.p;print('sunk bike lifted to height',round(G.lifted,1),'| R after losing the bike gives a new one',round(rl.distance(Point(p.X,p.Z)),2),'studs from the road, moves on W:',math.hypot(G.newspeed.X,G.newspeed.Z)>0)
+# riding into traffic at full speed: a wreck that the others queue behind, the player gets a bike back, and it all clears up
+L.execute("""local Crash=require({Name="Crash"});CRASH=""
+for _,kind in ipairs({"Car","Motorbike"}) do
+ S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode.R},false);local start,yaw=R.CFrame.p,R.CFrame.yaw;local lx,lz=-math.sin(yaw),-math.cos(yaw)
+ for i=1,160 do local vx,vz=step(1/20,1,0);moved(start.X+70*lz,start.Z-70*lx,vx,vz,yaw,start.Y+20) end -- gets up to speed beside the road, out of reach
+ local v for _,o in ipairs(vehicles) do if not v and o.active and not o.crash and o.x and o.yaw and o.kind==kind then v=o end end assert(v,"nobody to hit")
+ local fast=R.AssemblyLinearVelocity.Magnitude;local hit=false;moved(v.x-lx*16,v.z-lz*16,lx*fast,lz*fast,yaw,v.y+.4);Crash.lastHit=nil
+ for i=1,30 do local vx,vz=step(1/20,1,0);if Crash.lastHit then break end moved(R.Position.X+vx/20,R.Position.Z+vz/20,vx,vz,yaw,v.y+.4) end
+ assert(Crash.lastHit and v.crash,"no crash");CRASH=CRASH..kind..string.format(" hit at %.0f km/h; ",Crash.lastHit)
+ local body=v.crash.body;for i=1,12*20 do step(1/20,0,0) end;assert(v.crash and v.active,"cleared too soon");for i=1,40 do step(1/20,0,0) end;assert(#Crash.wrecks==0 and body.Parent==nil and not (v.x and v.crash),"wreck stays")
+ local worst=0 for _,o in ipairs(vehicles) do if o.active then worst=math.max(worst,o.stuck) end end;CRASH=CRASH..string.format("longest wait after it cleared %.0f s; ",worst)
+end""");print('crashes:',G.CRASH)
 # is any road buried in the land, or floating above it?
 gap=[]
 for c,r,z in RD:

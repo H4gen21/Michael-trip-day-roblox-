@@ -117,7 +117,7 @@ local function dent(v, x, z, nx, nz, force)
 	local wide = math.clamp(0.4 + deep * 0.7, 0.4, 1.1) * M
 	local scar = Instance.new("Part")
 	scar.Name, scar.Size, scar.Color = "Dent", Vector3.new(along and 0.5 or wide, 0.32 * M, along and wide or 0.5), Color3.fromRGB(38, 38, 41)
-	scar.Material = Enum.Material.CorrodedMetal
+	scar.Material, scar.Transparency = Enum.Material.CorrodedMetal, 0
 	scar.Anchored, scar.CanCollide, scar.CanQuery, scar.CanTouch, scar.CastShadow = true, false, false, false, false
 	scar.Parent = v.solid.Parent
 	hurt.scar = scar
