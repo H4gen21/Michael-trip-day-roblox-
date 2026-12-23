@@ -49,6 +49,7 @@ function MT:FindFirstChild(n) return self[n] end
 function MT:GetServerTimeNow() return NOW end
 function MT:SetAttribute(k,v) self._p["attr_"..k]=v end
 function MT:GetAttribute(k) return self._p["attr_"..k] end
+function MT:FindFirstChildOfClass(n) for _,c in ipairs(self._c) do if c._p.Name==n then return c end end end
 function MT:GetPropertyChangedSignal(n) self._s[n]=self._s[n] or signal() return self._s[n] end
 function MT:GetChildren() return self._c end
 function MT:FireServer(...) self.OnServerEvent:fire(player,...) end

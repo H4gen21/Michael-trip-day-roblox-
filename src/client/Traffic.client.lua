@@ -18,18 +18,30 @@ local DRIVER = { kmh = { 26, 46 }, pickup = 1.6, gap = 1.3, patience = 5, runsRe
 local BIKE_TYPES = { Vario125 = 30, Vario150 = 20, Scoopy2017 = 28, NMAX = 22 }
 local CAR_TYPES = { Xpander = 16, Xenia = 17, Pajero = 9, Calya = 15, Ayla = 12, Brio = 12, Carry = 4, CarrySacks = 3, CarryTarpaulin = 3, Angkot = 9 }
 local GREEN, YELLOW, ALL_RED = 20, 3, 2
+-- Horns: how they sound is in ReplicatedStorage.Horns
+local HORN_REST = { 7, 14 } -- seconds before the same vehicle can honk again
+local HONKS_APART = 1.2 -- seconds between honks anywhere nearby, so it never becomes one long noise
+-- The big junction where everyone waiting honks as soon as it turns green, and where the crossing road honks at you
+-- if you run the red: a section of the commute, and which of its lights
+local HONK_SECTION, HONK_LIGHT = "Pos Pengumben", 1 -- the crossing with Jalan Panjang
+local HONK_SHARE = { Motorbike = 0.9, Car = 0.5 } -- how many join in
+local MOST_HORNS = 8 -- sounding at the same time
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Route = require(ReplicatedStorage:WaitForChild("RouteData"))
 local Models = require(ReplicatedStorage:WaitForChild("VehicleModels"))
+local Horns = require(ReplicatedStorage:WaitForChild("Horns"))
 local player = Players.LocalPlayer
 local M = Route.StudsPerMetre
 local KMH = M / 3.6
 local BRAKE = 7 * M
 local NEAR, FAR, GONE = 350, 600, 700 -- studs along the road from the player
-local DETAIL = 260 -- studs: closer than this a vehicle has all its parts, further away only the big ones
+local DETAIL = 200 -- studs: closer than this a vehicle has all its parts, further away only the big ones
+local SOLID = 90 -- studs: only this close can the player bump into a vehicle
+-- Work that is spread over frames, because a lot of it in one frame shows as a hitch
+local SPAWN_TRIES, DETAIL_CHANGES = 4, 2
 
 local folder = Instance.new("Folder")
 folder.Name = "Traffic"
@@ -73,19 +85,20 @@ local function pose(path, s, side)
 	return x - dz * side, z + dx * side, dx, dz, y, slope
 end
 
-local function project(path, x, z)
-	local best, bs = math.huge, 0
-	for i = 1, #path.points - 1 do
+-- Closest spot on a path: distance along it, distance from it, segment. from and to limit the search.
+local function project(path, x, z, from, to)
+	local best, bs, at = math.huge, 0, 1
+	for i = math.max(from or 1, 1), math.min(to or math.huge, #path.points - 1) do
 		local a, b = path.points[i], path.points[i + 1]
 		local dx, dz = b.x - a.x, b.z - a.z
 		local len2 = dx * dx + dz * dz
 		if len2 > 0 then
 			local t = math.clamp(((x - a.x) * dx + (z - a.z) * dz) / len2, 0, 1)
 			local d = (x - a.x - dx * t) ^ 2 + (z - a.z - dz * t) ^ 2
-			if d < best then best, bs = d, path.along[i] + math.sqrt(len2) * t end
+			if d < best then best, bs, at = d, path.along[i] + math.sqrt(len2) * t, i end
 		end
 	end
-	return bs, math.sqrt(best)
+	return bs, math.sqrt(best), at
 end
 
 -- Where people ride wild: each point of the traffic paths takes the answer of the closest point of the rides
@@ -141,6 +154,70 @@ local function markWild()
 	end
 end
 markWild()
+
+-- Where a crossing road starts or ends on a ride, vehicles change over from one path to the other
+for index, path in ipairs(paths) do
+	path.leave = path.leave or {}
+	if path.cross then
+		local function on(s) -- the ride going the same way at this spot
+			local x, z, dx, dz = pose(path, s, 0)
+			for i, ride in ipairs(paths) do
+				if ride.ride then
+					local at, away = project(ride, x, z)
+					local _, _, ex, ez = pose(ride, at, 0)
+					if away < 1.5 * M and dx * ex + dz * ez > 0.9 then return i, at end
+				end
+			end
+		end
+		local from, at = on(0)
+		if from then
+			path.fed = true
+			paths[from].leave = paths[from].leave or {}
+			table.insert(paths[from].leave, { index = index, s = at })
+		end
+		path.last = path.length - 11 * M -- the last bit already lies on the ride
+		path.into, path.intoAt = on(path.last)
+	end
+end
+
+-- The lights of the junction where everyone honks
+local busy
+local function markBusy()
+	local start
+	for _, section in ipairs(Route.Sections or {}) do
+		if section.name == HONK_SECTION then start = Route.Points[section.point] end
+	end
+	if not start then return end
+	local from, count = project(paths[1], start.x, start.z), 0
+	for _, stop in ipairs(paths[1].stops) do
+		if stop.s > from then
+			count = count + 1
+			if count == HONK_LIGHT then
+				local x, z = pointAt(paths[1], stop.s)
+				busy = { x = x, z = z }
+			end
+		end
+	end
+	if not busy then return end
+	for _, path in ipairs(paths) do
+		for _, stop in ipairs(path.stops) do
+			local x, z = pointAt(path, stop.s)
+			if (x - busy.x) ^ 2 + (z - busy.z) ^ 2 < (60 * M) ^ 2 then
+				stop.busy, path.busy = true, true
+				-- Where the road gets narrow just before the light, everyone waits before that, side by side
+				local _, _, hw = pointAt(path, stop.s)
+				for back = 2, 40 do
+					local _, _, wide = pointAt(path, stop.s - back * M)
+					if wide > hw + 0.5 then
+						stop.s = stop.s - (back + 3) * M
+						break
+					end
+				end
+			end
+		end
+	end
+end
+markBusy()
 
 -- Traffic lights -----------------------------------------------------------
 local HALF = GREEN + YELLOW + ALL_RED
@@ -203,10 +280,10 @@ local function draw(weights) -- a random key, by weight; sorted so that a seed a
 end
 
 local vehicles = {}
-local PARKED = CFrame.new(0, 2000, 0) -- out of sight
 -- Adds the parts of a model to a vehicle. Small parts are left out and only big ones cast a shadow, to stay light.
 local function dress(v, model, shift)
 	local paint = model.Paints[math.random(#model.Paints)]
+	local PARKED = v.parked
 	for _, d in ipairs(model.Parts) do
 		if not d.Fine then
 			local c = d.Slot and paint[d.Slot] or { d.r, d.g, d.b }
@@ -224,6 +301,7 @@ local function dress(v, model, shift)
 end
 local function newVehicle(kind, rider)
 	local v = { kind = kind, big = {}, bigAt = {}, small = {}, smallAt = {}, active = false }
+	v.parked = CFrame.new(#vehicles * 40, 2000, 0) -- out of sight, each in a place of its own
 	local bike = kind == "Motorbike"
 	v.type = draw(bike and BIKE_TYPES or CAR_TYPES)
 	local model = Models[v.type]
@@ -244,11 +322,12 @@ local function newVehicle(kind, rider)
 	local solid = block("Solid", Vector3.new(bike and 0.6 or v.width, tall, v.long * (bike and 0.85 or 1)) * M, Color3.fromRGB(0, 0, 0), folder)
 	solid.Transparency = 1
 	solid.CastShadow = false
-	solid.CFrame = PARKED
+	solid.CFrame = v.parked
 	solid.CanCollide = true
 	v.solid = solid
-	table.insert(v.small, solid)
-	table.insert(v.smallAt, CFrame.new(0, (tall / 2 + 0.1) * M, 0))
+	v.solidAt = CFrame.new(0, (tall / 2 + 0.1) * M, 0)
+	v.horn = Horns[v.type] and v.type or kind
+	v.rest = 0
 	v.phase = math.random() * 100
 	table.insert(vehicles, v)
 end
@@ -275,13 +354,14 @@ local function sideFor(v, hw, two, place)
 	return left + (right - left) * place
 end
 
+local nearBusy = false -- more vehicles on the crossing road there
 local function spawnVehicle(v, here, filling)
 	-- A direction of a ride, or a crossing road or shortcut, close to the player
 	local main, close = {}, {}
 	for i, path in ipairs(paths) do
-		if here[i].away < (path.ride and 300 or 700) and (v.kind == "Motorbike" or not path.small) then table.insert(path.ride and main or close, i) end
+		if not path.fed and here[i].away < (path.ride and 300 or path.busy and 1400 or 700) and (v.kind == "Motorbike" or not path.small) then table.insert(path.ride and main or close, i) end
 	end
-	local from = #main > 0 and (#close == 0 or math.random() < 0.85) and main or close
+	local from = #main > 0 and (#close == 0 or math.random() < (nearBusy and 0.7 or 0.85)) and main or close
 	if #from == 0 then return end
 	local index = from[math.random(#from)]
 	local path, me = paths[index], here[index]
@@ -289,6 +369,10 @@ local function spawnVehicle(v, here, filling)
 	v.manner, v.dir = "normal", 1
 	if path.cross then
 		s = 0
+		-- further on when you are too far away to see it appear, so the road is not empty when you get there
+		local further = math.random() * path.length * 0.7
+		local x, z = pointAt(path, further)
+		if (x - me.x) ^ 2 + (z - me.z) ^ 2 > NEAR ^ 2 then s = further end
 	else
 		local gap = (filling and 70 or NEAR) + math.random() * (FAR - (filling and 70 or NEAR))
 		s = me.s + (math.random() < 0.65 and gap or -gap)
@@ -390,10 +474,61 @@ end
 -- Fastest comfortable speed for the bend ahead
 local function bendSpeed(v, dx, dz)
 	local look = math.max(v.speed * 1.1, 6 * M)
-	local _, _, x2, z2 = pose(v.path, v.s + look * v.dir, 0)
+	local _, _, x2, z2 = pose(v.path, math.clamp(v.s + look * v.dir, 0, v.path.length), 0)
 	local turn = math.acos(math.clamp(dx * x2 + dz * z2, -1, 1))
 	if turn < 0.12 then return math.huge end
 	return math.max(math.sqrt((v.rider == "Reckless" and 4.5 or 2.6) * M * look / turn), 9 * KMH)
+end
+
+-- Honking: pressed by a driver who is about to hit something in front, unless they honked a moment ago
+local quiet = 0
+local loud, sounding = 0, 0 -- horns sounding in the last frame, and so far in this one
+local function honk(v, away, atPlayer)
+	if v.rest > 0 or v.blast or away > Horns.Reach or (quiet > 0 and not (atPlayer and quiet < HONKS_APART - 0.3)) then return end
+	quiet = HONKS_APART
+	v.rest = between(HORN_REST)
+	v.blast, v.blasts, v.blastLeft = 0, Horns[v.horn].blasts, 0.1 + math.random() * 0.2 -- the time to react
+	v.honks = (v.honks or 0) + 1
+end
+-- Honking away, for the junction: short and long, and everyone in their own rhythm
+local SPAM = {
+	{ 0.1, 0.07, 0.1, 0.07, 0.1, 0.07, 0.3 },
+	{ 0.12, 0.1, 0.12, 0.5, 0.12, 0.1, 0.12 },
+	{ 0.5, 0.15, 0.8 },
+	{ 0.15, 0.1, 0.15, 0.1, 0.6 },
+	{ 0.25, 0.3, 0.25, 0.3, 0.25, 0.3, 0.4 },
+	{ 0.08, 0.06, 0.08, 0.06, 0.08, 0.06, 0.08, 0.4, 0.5 },
+}
+local function spam(v, within)
+	if v.blast or math.random() > HONK_SHARE[v.kind] then return end
+	v.rest = between(HORN_REST)
+	v.blast, v.blasts, v.blastLeft = 0, SPAM[math.random(#SPAM)], math.random() * within
+	v.spams = (v.spams or 0) + 1
+end
+local function soundHorn(v, dt)
+	v.rest = v.rest - dt
+	if not v.blast then return end
+	v.blastLeft = v.blastLeft - dt
+	if v.blastLeft <= 0 then
+		if not v.speaker then
+			v.speaker = Horns.make(v.horn)
+			v.speaker.PlaybackSpeed = v.speaker.PlaybackSpeed * (0.94 + math.random() * 0.12)
+			v.speaker.Parent = v.big[1]
+		end
+		v.blast = v.blast + 1
+		local length = v.blasts[v.blast]
+		local on = length ~= nil and v.blast % 2 == 1 and math.max(loud, sounding) < MOST_HORNS
+		if v.speaker.Playing ~= on then v.speaker.Playing = on end
+		if length then v.blastLeft = length else v.blast = nil end
+	end
+	if v.speaker and v.speaker.Playing then sounding = sounding + 1 end
+end
+-- Would v hit this if nobody braked hard? gap in studs to it, closing speed, sideways distance now and how fast that
+-- changes (studs), and how far apart the two have to pass
+local function nearMiss(gap, closing, aside, drift, room)
+	if closing < 4 * M or gap < 0 then return false end
+	local time = gap / closing
+	return time < 1.5 and closing * closing / (2 * math.max(gap, 1)) > 4.5 * M and math.abs(aside + drift * time) < room
 end
 
 -- In a bus or a train the traffic cannot push the player about, and it makes way for the bus.
@@ -406,7 +541,11 @@ player:GetAttributeChangedSignal("OnBus"):Connect(setSolid)
 player:GetAttributeChangedSignal("OnTrain"):Connect(setSolid)
 
 local first, clock = true, 0
+local angry, angryPhase = -100, 0 -- when you last ran the red at the big junction, and which light
 local here, turn, frame = {}, 0, 0
+local onPath = {}
+for i = 1, #paths do onPath[i] = {} end
+local parts, frames = {}, {}
 RunService.Heartbeat:Connect(function(dt)
 	dt = math.min(dt, 0.1)
 	clock = clock + dt
@@ -420,6 +559,7 @@ RunService.Heartbeat:Connect(function(dt)
 	for _, l in ipairs(lights) do
 		local now = lightColor(l.stop.phase, clock)
 		if l.now ~= now then
+			if now == "Green" and l.now and l.stop.busy then l.stop.turned = clock end
 			l.now = now
 			for name, lamp in pairs(l.lamps) do
 				lamp.Color = name == now and LIT[name] or DARK
@@ -428,12 +568,24 @@ RunService.Heartbeat:Connect(function(dt)
 		end
 	end
 
-	-- Paths far away are looked up one per frame, near ones every frame
+	-- One path per frame is looked up from end to end, the near ones every frame around the last spot
 	turn = turn % #paths + 1
 	for i, path in ipairs(paths) do
-		if not here[i] or here[i].away < 1500 or i == turn then
-			local s, away = project(path, pos.X, pos.Z)
-			here[i] = { s = s, away = away }
+		local me = here[i]
+		if not me or me.away < 1500 or i == turn then
+			local s, away, at
+			if me and i ~= turn then s, away, at = project(path, pos.X, pos.Z, me.at - 12, me.at + 12) else s, away, at = project(path, pos.X, pos.Z) end
+			-- You run the red at the big junction: whoever has green there lets you know
+			if me and away < 12 * M and s > me.s and s - me.s < 8 * M then
+				for _, stop in ipairs(path.stops) do
+					if stop.busy and me.s < stop.s and s >= stop.s and lightColor(stop.phase, clock) == "Red" and not passenger() then
+						angry, angryPhase = clock, stop.phase
+					end
+				end
+			end
+			here[i] = me or {}
+			here[i].s, here[i].away, here[i].at, here[i].side, here[i].speed = s, away, at, nil, nil
+			here[i].x, here[i].z = pos.X, pos.Z
 			if away < 12 * M then
 				local x, z, dx, dz, y = pose(path, s, 0)
 				if math.abs(pos.Y - y) < 4 * M then
@@ -444,22 +596,30 @@ RunService.Heartbeat:Connect(function(dt)
 		end
 	end
 
-	local onPath = {}
-	for i = 1, #paths do onPath[i] = {} end
+	for i = 1, #paths do
+		local list = onPath[i]
+		for k = #list, 1, -1 do list[k] = nil end
+	end
 	for _, v in ipairs(vehicles) do
 		if v.active then table.insert(onPath[v.index], v) end
 	end
 
-	local parts, frames = {}, {}
-	local function park(list)
-		for _, p in ipairs(list) do
-			table.insert(parts, p)
-			table.insert(frames, PARKED)
-		end
+	quiet = quiet - dt
+	loud, sounding = sounding, 0
+	nearBusy = busy and (pos.X - busy.x) ^ 2 + (pos.Z - busy.z) ^ 2 < (400 * M) ^ 2
+	local riding = passenger()
+	local count, tries, changes = 0, first and math.huge or SPAWN_TRIES, first and math.huge or DETAIL_CHANGES
+	local function move(p, cf)
+		count = count + 1
+		parts[count], frames[count] = p, cf
+	end
+	local function park(v, list)
+		for _, p in ipairs(list) do move(p, v.parked) end
 	end
 	for number, v in ipairs(vehicles) do
-		if not v.active then
-			for _ = 1, first and 12 or 1 do
+		if not v.active and tries > 0 and (first or (frame + number) % 4 == 0) then
+			tries = tries - 1
+			for _ = 1, first and 12 or 2 do
 				spawnVehicle(v, here, first)
 				if v.active then break end
 			end
@@ -472,9 +632,15 @@ RunService.Heartbeat:Connect(function(dt)
 				v.x, v.z, v.dx, v.dz, v.y = pose(path, v.s, v.side * M)
 			end
 			local _, _, hw, two = pointAt(path, v.s)
+			local merging
+			if path.into and path.last - v.s < 50 * M then
+				local _, _, wide = pointAt(paths[path.into], path.intoAt + 3 * M)
+				merging = math.min(hw, wide)
+			end
 
 			-- Free road ahead, in studs, and how fast whoever is there goes
 			local free, ahead, waiting = math.huge, 0, false
+			local danger, atPlayer = false, false
 			local leftmost, rightmost = -math.huge, math.huge -- as far as v can move sideways past those beside it
 			for _, o in ipairs(others) do
 				if o ~= v and o.active and math.abs(o.s - v.s) < (o.long + v.long) / 2 * M + 0.3 * M then
@@ -485,8 +651,23 @@ RunService.Heartbeat:Connect(function(dt)
 				if o ~= v and o.active and o.dir == v.dir and math.min(math.abs(o.side - v.side), math.abs(o.goal - v.goal)) < (o.width + v.width) / 2 then
 					local gap = (o.s - v.s) * v.dir
 					if gap > 0 then
+						if not v.blast and gap < 40 * M and nearMiss(gap - (o.long + v.long) / 2 * M, v.speed - o.speed, (o.side - v.side) * M, 0, (o.width + v.width) / 2 * M) then danger = true end
 						gap = gap - (o.long + v.long) / 2 * M - 1.2 * M
 						if gap < free then free, ahead, waiting = gap, o.speed, o.waiting and gap < 15 * M end
+					end
+				elseif o ~= v and o.active and o.dir ~= v.dir and v.dir == 1 and o.s > v.s then -- someone against traffic
+					if nearMiss(o.s - v.s - (o.long + v.long) / 2 * M, v.speed + o.speed, (o.side - v.side) * M, 0, ((o.width + v.width) / 2 + 0.15) * M) then danger = true end
+				end
+			end
+			-- Close to where its road runs into a ride: those already there are ahead too
+			if path.into and path.last - v.s < 40 * M then
+				for _, o in ipairs(onPath[path.into]) do
+					if o.active and o.dir == 1 and math.abs(o.side - v.side) < (o.width + v.width) / 2 then
+						local gap = o.s - path.intoAt + path.last - v.s
+						if gap > 0 then
+							gap = gap - (o.long + v.long) / 2 * M - 1.2 * M
+							if gap < free then free, ahead, waiting = gap, o.speed, o.waiting and gap < 15 * M end
+						end
 					end
 				end
 			end
@@ -494,6 +675,27 @@ RunService.Heartbeat:Connect(function(dt)
 			local forward = (px * v.dx + pz * v.dz) * v.dir
 			local across = math.abs(pz * v.dx - px * v.dz)
 			local level = math.abs(pos.Y - v.y) < 4 * M
+			local away = math.sqrt(px * px + pz * pz)
+			if forward > 0 and level and not riding and v.rest <= 0 then
+				local aside, drift = pz * v.dx - px * v.dz, velocity.Z * v.dx - velocity.X * v.dz
+				local closing = v.speed - (velocity.X * v.dx + velocity.Z * v.dz) * v.dir
+				atPlayer = nearMiss(forward - (v.long / 2 + 1) * M, closing, aside, drift, (v.width / 2 + 0.7) * M)
+			end
+			if danger or atPlayer then honk(v, away, atPlayer) end
+			if nearBusy and away < Horns.Reach then
+				for _, stop in ipairs(path.stops) do
+					if stop.busy and v.dir == 1 then
+						local gap = stop.s - v.s
+						if stop.turned and clock - stop.turned < dt * 1.5 and gap > 0 and gap < 70 * M and v.speed < 3 * M then spam(v, 1.8) end
+						-- not all in the same moment: whoever comes up in the next seconds joins in
+						if clock - angry < 4 and stop.phase ~= angryPhase and math.abs(gap) < 80 * M and v.angry ~= angry then
+							v.angry = angry
+							spam(v, 1.2)
+						end
+					end
+				end
+			end
+			soundHorn(v, dt)
 			local close = level and across < 2.4 * M and math.abs(forward) < 12 * M
 			if forward > 0 and level and across < (v.width / 2 + 0.6) * M then
 				local gap = forward - (v.long / 2 + 1.5) * M
@@ -533,7 +735,21 @@ RunService.Heartbeat:Connect(function(dt)
 			-- Whatever happens, able to stop before what is ahead
 			v.speed = math.min(v.speed, math.sqrt(2 * BRAKE * 1.4 * math.max(free, 0)) + ahead)
 			if free < math.huge then v.speed = math.min(v.speed, math.max(free, 0) / dt) end
+			local before = v.s
 			v.s = v.s + v.speed * v.dir * dt
+			-- Changes over to or from a crossing road
+			local on, at
+			if path.into and v.s >= path.last then on, at = path.into, path.intoAt + v.s - path.last end
+			if v.dir == 1 and v.manner == "normal" then
+				for _, way in ipairs(path.leave) do
+					if before < way.s and v.s >= way.s and math.random() < 0.5 then on, at = way.index, v.s - way.s end
+				end
+			end
+			if on then
+				v.index, v.path, v.s = on, paths[on], at
+				path, me = v.path, here[on]
+				_, _, hw, two = pointAt(path, at)
+			end
 			v.stuck = (v.speed < 1 and not waiting and v.mood > 0) and v.stuck + dt or 0
 
 			-- Sideways, no faster than a real vehicle could
@@ -543,6 +759,7 @@ RunService.Heartbeat:Connect(function(dt)
 			elseif v.manner == "sidewalk" and not wildAhead then
 				v.manner, v.place, v.home = "normal", 0, 0
 			end
+			if merging and v.path == path and path.into then hw, nextHw = merging, merging end
 			v.goal = sideFor(v, nextHw, nextTwo)
 			local to = sideFor(v, hw, two) - v.side
 			local most = v.kind == "Car" and math.min(v.speed / M * 0.2, 1.2) or math.min(0.35 + v.speed / M * 0.25, v.rider == "Reckless" and 2.6 or 1.6)
@@ -575,31 +792,35 @@ RunService.Heartbeat:Connect(function(dt)
 				end
 				-- Far vehicles move every other frame and only have their big parts
 				local detailed = far < DETAIL
-				if detailed or far < NEAR or (frame + number) % 2 == 0 or not v.shown then
+				if v.detailed and far < DETAIL + 25 then detailed = true end
+				if detailed ~= (v.detailed or false) then
+					if changes > 0 then changes = changes - 1 else detailed = v.detailed or false end
+				end
+				if detailed or (frame + number) % 2 == 0 or not v.shown then
 					local lift = v.side < -hw - 0.2 and 0.45 or 0.35
 					local cf = CFrame.new(x, y + lift, z) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(math.atan(slope) * v.dir, 0, v.lean)
-					for i, p in ipairs(v.big) do
-						table.insert(parts, p)
-						table.insert(frames, cf * v.bigAt[i])
-					end
+					for i, p in ipairs(v.big) do move(p, cf * v.bigAt[i]) end
 					if detailed then
-						for i, p in ipairs(v.small) do
-							table.insert(parts, p)
-							table.insert(frames, cf * v.smallAt[i])
-						end
+						for i, p in ipairs(v.small) do move(p, cf * v.smallAt[i]) end
 					elseif v.detailed ~= false then
-						park(v.small)
+						park(v, v.small)
 					end
-					v.detailed, v.shown = detailed, true
+					local solid = away < SOLID
+					if solid then move(v.solid, cf * v.solidAt) elseif v.solidOut ~= false then move(v.solid, v.parked) end
+					v.detailed, v.shown, v.solidOut = detailed, true, solid
 				end
 			end
 		end
 		if not v.active and v.shown ~= false then
-			park(v.big)
-			park(v.small)
-			v.shown, v.detailed = false, false
+			park(v, v.big)
+			park(v, v.small)
+			move(v.solid, v.parked)
+			if v.speaker then v.speaker.Playing = false end
+			v.blasts = nil
+			v.shown, v.detailed, v.solidOut, v.blast = false, false, false, nil
 		end
 	end
 	first = false
+	for i = #parts, count + 1, -1 do parts[i], frames[i] = nil, nil end
 	workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
 end)

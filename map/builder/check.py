@@ -67,7 +67,7 @@ Enum=setmetatable({},{__index=function(_,k)return setmetatable({},{__index=funct
 function signal() local s={h={}} function s:Connect(f) s.h[#s.h+1]=f end function s:fire(...) for _,f in ipairs(s.h) do f(...) end end return s end
 local M={};local I={};I.__index=function(o,k)
  if M[k] then return M[k] end
- local s=rawget(o,"_s"); if k=="Activated" or k=="Seated" or k=="InputBegan" or k=="Heartbeat" or k=="PlayerAdded" or k=="PlayerRemoving" or k=="CharacterAdded" or k=="OnServerEvent" then s[k]=s[k] or signal() return s[k] end
+ local s=rawget(o,"_s"); if k=="Activated" or k=="Seated" or k=="InputBegan" or k=="InputEnded" or k=="WindowFocusReleased" or k=="OnClientEvent" or k=="Heartbeat" or k=="PlayerAdded" or k=="PlayerRemoving" or k=="CharacterAdded" or k=="OnServerEvent" then s[k]=s[k] or signal() return s[k] end
  if o._p[k]~=nil then return o._p[k] end
  if k=="Position" and o._p.CFrame then return o._p.CFrame.p end
  for _,c in ipairs(o._c) do if c._p.Name==k then return c end end end
@@ -86,6 +86,10 @@ function M:PivotTo(cf) if self.PrimaryPart then self.PrimaryPart.CFrame=cf self.
 function M:SetNetworkOwner(p) owner=p end
 function M:GetPlayers() return self._c end
 function M:GetPlayerFromCharacter(c) return player end
+function M:FindFirstChildOfClass(n) for _,c in ipairs(self._c) do if c._p.ClassName==n then return c end end end
+function M:FireAllClients(...) self.OnClientEvent:fire(...) end
+function M:Play() self._p.IsPlaying=true end
+function M:Stop() self._p.IsPlaying=false end
 function M:Destroy() local p=self.Parent; if p then for i,c in ipairs(p._c) do if c==self then table.remove(p._c,i) break end end end self._p.Parent=nil end
 function M:FireServer(...) self.OnServerEvent:fire(player,...) end
 function M:Raycast(from,dir) if not GROUND then return nil end local y,nx,ny,nz=RAY(from.X,from.Z,from.Y) if not y or y<from.Y+dir.Y then return nil end return {Position=Vector3.new(from.X,y,from.Z),Normal=Vector3.new(nx,ny,nz)} end
@@ -103,7 +107,7 @@ L.execute('''script={WaitForChild=function(_,k) return k end}
 require=function(m) return assert(load(assert(SRC[m],"no module"),m))() end
 local D=require("RouteData");local ready={RouteData=D};require=function(m) local n=m.Name if not ready[n] then ready[n]=assert(load(assert(SRC[n],"no module "..tostring(n)),n))() end return ready[n] end;ROUTE=D
 game:GetService("TextService").GetTextSize=function(_,t,size,_,room) local n=0 for l in (t.."\\n"):gmatch("(.-)\\n") do n=n+math.max(1,math.ceil(#l*7/room.X)) end return {Y=n*size} end
-for _,n in ipairs({"Hud","Bikes","VehicleModels"}) do Obj(n).Parent=S.ReplicatedStorage or game:GetService("ReplicatedStorage") end
+for _,n in ipairs({"Hud","Bikes","VehicleModels","Horns"}) do Obj(n).Parent=S.ReplicatedStorage or game:GetService("ReplicatedStorage") end
 assert(load(SRC.BikeServer,"server"))();assert(load(SRC.BikeClient,"client"))()
 math.randomseed(SEED)
 do local src=SRC.Traffic:gsub("local vehicles = {}","vehicles = {}",1) assert(load(src,"traffic"))() end
@@ -131,6 +135,9 @@ for _,id in ipairs({B2.Order[2],B2.Order[1]}) do
  assert(player:GetAttribute("Bike")==id,"not picked");local looks,count=nil,0 for _,c in ipairs(B._c) do if c.Name=="Looks" then looks=c;count=count+1 end end
  assert(count==1 and #looks._c==#require({Name="VehicleModels"})[id].Parts and B.Root==R and hum.SeatPart==SEAT and not card.Visible);seen[#seen+1]=B2.name(id).." "..#looks._c.." parts"
 end BIKES=table.concat(seen,", ")
+local key={KeyCode=Enum.KeyCode.H};
+S.UserInputService.InputBegan:fire(key,false);assert(player:GetAttribute("Horn")==true and R.Horn.IsPlaying and R.Horn.SoundId,"no horn")
+S.UserInputService.InputEnded:fire(key);assert(player:GetAttribute("Horn")==false and not R.Horn.IsPlaying,"the horn stays on")
 S.ReplicatedStorage.BikeEvent:FireServer("choose bike","nonsense");assert(player:GetAttribute("Bike")==B2.Order[1])""");print('motorbikes:',G.BIKES)
 L.execute('step(1/20,1,0)');L.execute("""for i=1,40 do step(1/20,1,0) end local b=CHIP.Frame.TextButton;assert(b.Visible,"no way back while stuck")
 S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode.R},false);step(1/20,0,0);assert(not b.Visible,"the button stays after R")""");print('status box height',L.eval('CHIP.TextLabel.Size[4]'),'for',repr(G.status()));assert L.eval('CHIP.TextLabel.Size[4]')>=12+13*len(G.status().split(chr(10)))
@@ -171,7 +178,7 @@ while t<1500 and time.time()-T0<100:
         if i in prev and prev[i][1]==idx and 0<abs(cs-prev[i][0])<30 and d_==1:
             for pi,ss,ph in LG:
                 if pi==idx and prev[i][0]+(7.5 if k=='Car' else 3.4)<=ss<cs+(7.5 if k=='Car' else 3.4):
-                    tt=(t-ph*25)%50;red['red-runner' if rr else 'normal','red' if tt>=23.2 else 'go']+=1
+                    tt=(G.NOW-ph*25)%50;red['red-runner' if rr else 'normal','red' if tt>=23.2 else 'go']+=1
         prev[i]=(cs,idx)
     if n%20==0:
         snaps+=1
