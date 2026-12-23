@@ -18,6 +18,7 @@ BRAND=[('indomaret',(0,84,166),(255,221,0)),('alfamart',(206,17,38),(255,240,240
  ('bca',(0,94,170),(255,255,255)),('mandiri',(0,48,107),(255,184,28)),('bri',(0,82,156),(255,255,255)),('bni',(0,106,113),(255,130,60)),('honda',(200,16,46),(255,255,255)),('ahass',(200,16,46),(255,255,255)),
  ('yamaha',(20,40,140),(255,255,255)),('starbucks',(0,98,65),(255,255,255)),('pizza hut',(200,16,46),(255,255,255)),('burger king',(190,60,20),(255,240,210)),('kimia farma',(0,70,140),(255,150,40)),('apotek',(0,120,80),(255,255,255)),
  ('janji jiwa',(30,30,30),(255,255,255)),('kopi kenangan',(170,30,40),(255,255,255)),('hokben',(200,16,46),(255,215,0)),('solaria',(200,90,20),(255,255,255)),('jne',(20,40,110),(255,255,255)),('j&t',(210,20,30),(255,255,255))]
+MISPLACED={'Kodaigiri'}  # the open data puts this shop inside the BINUS Anggrek campus; it stands on its own by the road
 KIND={'food':[(176,42,34),(224,150,30),(36,96,60),(60,44,36)],'shop':[(26,86,156),(196,40,48),(240,190,40),(40,120,90)],'motor':[(30,34,44),(190,30,36),(24,70,150)],'money':[(20,70,140),(0,100,90)],'service':[(60,70,90),(110,50,110),(20,110,130)],'public':[(30,90,70),(60,70,80)]}
 def colours(name,kind,rnd):
     n=name.lower()
@@ -132,6 +133,7 @@ def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid
     # buildings: which side faces the street, what kind of building, and which real businesses are in it
     names={};loose=[]
     for nm,x,y,kind,cat in json.load(open(os.path.join(here,'data/places.json'),encoding='utf-8')):
+        if nm in MISPLACED: continue
         p=Point(x-S.origin[0],y-S.origin[1])
         if kind=='fuel' or not any(l.distance(p)<70 for _,l in lines): continue
         i=bt.nearest(p)
