@@ -43,6 +43,13 @@ local EAGER = { roads = { "Dokter Sutomo", "Dr. Sutomo" }, free = 3.5, back = 2.
 local WEAVE = { out = { 3, 7 }, rest = { 1.5, 6 }, start = 3, stay = 1.7, tight = 0.15, over = 0.75 }
 -- A driver honks when a motorbike slips past with less room than this (metres), this often
 local TIGHT, TIGHT_SHARE = 0.25, 0.5
+-- U-turns through the openings in the dividers (ReplicatedStorage.UTurns): the part of all vehicles that turns at each one,
+-- how many metres before it they signal and move over, speed in the turn, how far they ride before they may turn again (m),
+-- and the seconds to the next vehicle they want on the other side: at first, and after waiting a while
+local U_TURN = { share = 0.16, from = 90, kmh = 13, again = 400, free = 3.4, pushy = 1.4, wait = 5 }
+-- Stretches of the commute, there, with many more cars: from and to in km, and how many cars there are for this only.
+-- share: part of them at each U-turn there, so the road stays full up to the light.
+local JAMS = { { from = 3.52, to = 5.95, cars = 26, share = 0.04 } } -- Raya Serpong, from the U-turn to the light at the roundabout
 local ONE_CAR = 2.8 -- metres they leave free for the cars that come the other way
 -- Nobody drives onto a crossing that is still full: metres behind the line that count, at the big crossing and elsewhere,
 -- and how many slow cars there are too many (a motorbike counts for 0.4 and squeezes on for longer)
@@ -69,6 +76,7 @@ local Models = require(ReplicatedStorage:WaitForChild("VehicleModels"))
 local Crash = require(ReplicatedStorage:WaitForChild("Crash"))
 local Horns = require(ReplicatedStorage:WaitForChild("Horns"))
 local Engines = require(ReplicatedStorage:WaitForChild("Engines"))
+local Openings = require(ReplicatedStorage:WaitForChild("UTurns"))
 local Crowds = require(ReplicatedStorage:WaitForChild("Crowds")) -- how crowded each stretch is
 local player = Players.LocalPlayer
 local M = Route.StudsPerMetre
@@ -104,7 +112,7 @@ local function pointAt(path, s)
 	local a, b = path.points[lo], path.points[lo + 1]
 	local len = path.along[lo + 1] - path.along[lo]
 	local t = len > 0 and (s - path.along[lo]) / len or 0
-	return a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, a.hw, a.two, a.y + (b.y - a.y) * t, a.wild, a.crowd, a.eager
+	return a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, a.hw, a.two, a.y + (b.y - a.y) * t, a.wild, a.crowd, a.eager, a.keep
 end
 
 -- Position beside the path, with the direction smoothed so vehicles do not snap round bends
@@ -240,6 +248,22 @@ do
 	end
 end
 
+-- Around the spots where a one-way road becomes a two-way one or the other way round, cars already keep to the left half:
+-- keep is half the width of the two-way road, for points up to 45 m before it and 25 m after it
+for _, path in ipairs(paths) do
+	for i, p in ipairs(path.points) do
+		if p.two then
+			for way = -1, 1, 2 do
+				local k = i + way
+				while path.points[k] and not path.points[k].two and math.abs(path.along[k + (way < 0 and 1 or 0)] - path.along[i]) < (way < 0 and 45 or 25) * M do
+					path.points[k].keep = math.min(path.points[k].keep or math.huge, p.hw)
+					k = k + way
+				end
+			end
+		end
+	end
+end
+
 -- Where a crossing road starts or ends on a ride, vehicles change over from one path to the other
 for index, path in ipairs(paths) do
 	path.leave = path.leave or {}
@@ -262,6 +286,122 @@ for index, path in ipairs(paths) do
 		end
 		path.last = path.length - 11 * M -- the last bit already lies on the ride
 		path.into, path.intoAt = on(path.last)
+	end
+end
+
+-- U-turns: a short one-way path through each opening, from the lane at the divider to the other road. They are not in
+-- paths, because nobody appears on them; their numbers go on after those of the paths.
+local turns, NONE, BUCKET = {}, {}, 100
+local onPath, here = {}, {}
+for i = 1, #paths do onPath[i] = {} end
+local jams = {}
+if #(Route.Sections or {}) > 1 then
+	for _, jam in ipairs(JAMS) do table.insert(jams, { from = jam.from * 1000 * M, to = jam.to * 1000 * M, cars = jam.cars, share = jam.share }) end
+end
+local function jamAt(index, s)
+	for _, jam in ipairs(index == 1 and jams or NONE) do if s >= jam.from and s < jam.to then return jam end end
+end
+-- points: x, z, y. from, side: where it leaves the road; to, exit: where it joins the other one
+local function addTurn(points, from, s, side, to, at, exit, share)
+	local path = { points = {}, along = { 0 }, stops = {}, shown = {}, zones = {}, leave = {}, cross = true, turn = true, fed = true }
+	for i, p in ipairs(points) do
+		path.points[i] = { x = p[1], z = p[2], y = p[3], hw = 1.4, two = false, wild = false, crowd = Crowds.Other }
+		if i > 1 then path.along[i] = path.along[i - 1] + math.sqrt((p[1] - points[i - 1][1]) ^ 2 + (p[2] - points[i - 1][2]) ^ 2) end
+	end
+	path.length = path.along[#points]
+	path.last, path.into, path.intoAt, path.exit = path.length - 1, to, at, exit
+	table.insert(turns, path)
+	local index = #paths + #turns
+	onPath[index], here[index] = {}, { s = 0, away = 0, at = 1 }
+	local way = { index = index, path = path, s = s, side = side, from = math.max(s - U_TURN.from * M, 1), share = share }
+	local ride = paths[from]
+	ride.turnsAt = ride.turnsAt or {}
+	local bucket = math.floor(way.from / BUCKET)
+	ride.turnsAt[bucket] = ride.turnsAt[bucket] or {}
+	table.insert(ride.turnsAt[bucket], way)
+end
+-- The rides on both sides of a spot that go opposite ways
+local function sidesOf(x, z)
+	local near = {}
+	for i, path in ipairs(paths) do
+		if path.ride then
+			-- a ride can pass here twice, there and back
+			local step, s = 1, -math.huge
+			while step < #path.points do
+				local a = path.points[step]
+				if math.abs(a.x - x) + math.abs(a.z - z) < 150 * M and path.along[step] > s + 60 * M then
+					local last = step
+					while last < #path.points and path.along[last] < path.along[step] + 250 * M do last = last + 1 end
+					local at, away = project(path, x, z, step, last)
+					if away < 16 * M and at > s + 60 * M then
+						local px, pz, dx, dz, y = pose(path, at, 0)
+						local _, _, hw, two = pointAt(path, at)
+						if not two then table.insert(near, { index = i, s = at, away = away, dx = dx, dz = dz, y = y, hw = hw, right = (z - pz) * dx - (x - px) * dz }) end
+						s = at
+					end
+				end
+				step = step + 1
+			end
+		end
+	end
+	table.sort(near, function(a, b) return a.away < b.away end)
+	for i, a in ipairs(near) do
+		for k = i + 1, #near do
+			local b = near[k]
+			-- the opening is to the right of both, because everyone keeps left
+			if a.dx * b.dx + a.dz * b.dz < -0.9 and a.right > 0 and b.right > 0 then return a, b end
+		end
+	end
+end
+local function layTurn(opening)
+	local ox, oz = paths[1].points[1].x, paths[1].points[1].z
+	if opening.line then
+		local points = {}
+		for i, p in ipairs(opening.line) do
+			local x, z = ox + p[1] * M, oz + p[2] * M
+			points[i] = { x, z }
+		end
+		local function on(p, q) -- the ride there that goes the way of the line, and the place across it
+			for i, path in ipairs(paths) do
+				if path.ride then
+					local s, away = project(path, p[1], p[2])
+					local x, z, dx, dz, y = pose(path, s, 0)
+					if away < 5 * M and dx * (q[1] - p[1]) + dz * (q[2] - p[2]) > 0 then return i, s, ((p[2] - z) * dx - (p[1] - x) * dz) / M, y end
+				end
+			end
+		end
+		local n = #points
+		local from, s, side, y = on(points[1], points[2])
+		local to, at, exit, y2 = on(points[n], { 2 * points[n][1] - points[n - 1][1], 2 * points[n][2] - points[n - 1][2] })
+		if not from or not to then return end
+		for i, p in ipairs(points) do p[3] = y + (y2 - y) * (i - 1) / (n - 1) end
+		addTurn(points, from, s, side, to, at - 1 * M, exit, opening.share)
+		return
+	end
+	local a, b = sidesOf(ox + opening.x * M, oz + opening.z * M)
+	if not a then return end
+	for _ = 1, 2 do
+		local apart = (a.right + b.right) / M
+		local out = a.hw - 1.2 -- the lane at the divider
+		-- wide enough for a car: into the lane at the divider, or further to the kerb where the roads are close together
+		local exit = math.clamp(apart - out - 8.5, 1.2 - b.hw, b.hw - 1.2)
+		local wide = apart - out - exit
+		local r = math.min(wide / 2, 6)
+		-- each way keeps to its own half of the opening
+		local shift = math.min(opening.gap / 2 - 1.8, 1.7)
+		local s = a.s - (r + shift) * M
+		local x, z = pose(paths[a.index], a.s, out * M)
+		local points = {}
+		local function put(forward, right)
+			table.insert(points, { x + (a.dx * forward - a.dz * right) * M, z + (a.dz * forward + a.dx * right) * M, a.y + (b.y - a.y) * right / wide })
+		end
+		for k = 0, 5 do local t = k * math.pi / 10 put(r * math.sin(t) - r - shift, r - r * math.cos(t)) end
+		for k = wide > 2 * r + 0.1 and 0 or 1, 5 do local t = k * math.pi / 10 put(r * math.cos(t) - r - shift, wide - r + r * math.sin(t)) end
+		put(-r - shift - 4, wide)
+		local last = points[#points]
+		local at = project(paths[b.index], last[1], last[2], 1)
+		if math.abs(at - b.s) < 60 * M then addTurn(points, a.index, s, out, b.index, at - 1, exit) end
+		a, b = b, a
 	end
 end
 
@@ -517,6 +657,10 @@ local function newVehicle(kind, rider)
 	table.insert(vehicles, v)
 end
 for _ = 1, CARS do newVehicle("Car") end
+for _ = 1, jams[1] and jams[1].cars or 0 do -- only for the stretches of JAMS; the same cars serve all of them
+	newVehicle("Car")
+	vehicles[#vehicles].extra = true
+end
 local ojol = math.floor(MOTORBIKES * RIDERS.Ojol.share + 0.5)
 local reckless = math.floor(MOTORBIKES * RIDERS.Reckless.share + 0.5)
 for i = 1, MOTORBIKES do newVehicle("Motorbike", i <= ojol and "Ojol" or i <= ojol + reckless and "Reckless" or "Normal") end
@@ -525,6 +669,11 @@ for i = 1, MOTORBIKES do newVehicle("Motorbike", i <= ojol and "Ojol" or i <= oj
 -- place runs from 0, the kerb, to 1, the middle line or the far side of a one-way road.
 -- On a two-way road two rows of cars fit side by side in 4.7 m, tighter than elsewhere
 local function lanes(hw, two) return math.max(1, math.floor(two and hw / 2.35 or 2 * hw / 2.75)) end
+-- The half width and kind of road a car goes by; see keep
+local function roadFor(v, hw, two, keep)
+	if keep and v.kind == "Car" and not two then return math.min(hw, keep), true end
+	return hw, two
+end
 local function sideFor(v, hw, two, place)
 	place = place or v.place
 	if v.manner == "sidewalk" then return -(hw + 1.1) end
@@ -550,6 +699,7 @@ local function cutQueue(v, zone, s)
 	v.zone = zone
 	if cutSide(v, s) then v.manner, v.lane = "cutting", nil end
 end
+local nearJam -- the stretch of JAMS you are on or close to
 local nearBusy = false -- more vehicles on the crossing road there
 local function spawnVehicle(v, here, filling)
 	-- A direction of a ride, or a crossing road or shortcut, close to the player
@@ -557,9 +707,11 @@ local function spawnVehicle(v, here, filling)
 	for i, path in ipairs(paths) do
 		if not path.fed and here[i].away < (path.ride and 300 or path.busy and 1400 or 700) and (v.kind == "Motorbike" or not path.small) then table.insert(path.ride and main or close, i) end
 	end
+	local jam = v.kind == "Car" and nearJam or nil
 	local from = #main > 0 and (#close == 0 or math.random() < (nearBusy and 0.7 or 0.85)) and main or close
 	if #from == 0 then return end
 	local index = from[math.random(#from)]
+	if jam and (v.extra or math.random() < 0.5) then index = 1 else jam = nil end
 	local path, me = paths[index], here[index]
 	local s
 	v.manner, v.dir = "normal", 1
@@ -573,9 +725,10 @@ local function spawnVehicle(v, here, filling)
 		local gap = (filling and 70 or NEAR) + math.random() * (FAR - (filling and 70 or NEAR))
 		s = me.s + (math.random() < 0.65 and gap or -gap)
 	end
-	if s < 0 or s > path.length then return end
-	local _, _, hw, two, _, wild, crowd = pointAt(path, s)
-	if v.rank > Crowds.Share[crowd] then return end
+	if s < 0 or s > path.length or jam and (s < jam.from or s > jam.to) then return end
+	local _, _, hw, two, _, wild, crowd, _, keep = pointAt(path, s)
+	hw, two = roadFor(v, hw, two, keep)
+	if not jam and v.rank > Crowds.Share[crowd] then return end
 	if v.kind == "Motorbike" and wild and not path.cross and not path.small then
 		local m = math.random()
 		local wrong = v.habit.wrongWay * Crowds.WrongWay[crowd] -- they stay away from crowded roads
@@ -609,6 +762,7 @@ local function spawnVehicle(v, here, filling)
 	v.wrongLeft, v.crossing = between(WRONG_WAY), false
 	v.around, v.stopped, v.hindered, v.slide, v.tight, v.away = nil, 0, 0, 1, nil, 0
 	v.keepLeft, v.keepRight = -math.huge, math.huge
+	v.uturn, v.turnWait, v.rested = nil, 0, math.huge
 	v.weaves, v.weave, v.weaveRest = math.random() < v.habit.weaves, nil, between(WEAVE.rest)
 	if v.manner == "sidewalk" or v.manner == "lawan arah" then v.want = math.min(v.want * 0.5, 22 * KMH) elseif path.small then v.want = v.want * 0.6 end
 	v.speed, v.stuck, v.held, v.waiting, v.active = v.want * 0.7, 0, 0, false, true
@@ -929,6 +1083,23 @@ local function clear(v)
 	return true
 end
 
+-- Is there room to make this U-turn now: in the opening, and on the other side?
+local function turnFree(v, way)
+	for _, o in ipairs(onPath[way.index]) do if o.active and o.s < 9 * M then return false end end
+	local turn = way.path
+	local pushing = v.turnWait > U_TURN.wait
+	local seconds, least = pushing and U_TURN.pushy or U_TURN.free, (pushing and 2 or 5) * M
+	local function inWay(s, side, speed, long)
+		local gap = turn.intoAt - s
+		return side > turn.exit - 2.2 and gap > -(long / 2 + v.long) * M and gap - long / 2 * M < math.max(speed, 0) * seconds + least
+	end
+	for _, o in ipairs(onPath[turn.into]) do
+		if o ~= v and o.active and inWay(o.s, o.side, o.speed, o.long) then return false end
+	end
+	local me = here[turn.into]
+	return not (me.side and inWay(me.s, me.side, me.speed or 0, 2))
+end
+
 -- In a bus or a train the traffic cannot push the player about, and it makes way for the bus.
 local function passenger() return player:GetAttribute("OnBus") or player:GetAttribute("OnTrain") or false end
 local function setSolid()
@@ -939,8 +1110,6 @@ player:GetAttributeChangedSignal("OnBus"):Connect(setSolid)
 player:GetAttributeChangedSignal("OnTrain"):Connect(setSolid)
 
 local first = true
-local onPath = {}
-for i = 1, #paths do onPath[i] = {} end
 -- A rider on the wrong side goes back to the proper lane, if it is open: no divider in between and no one just there.
 -- Returns the path, how far along it, and the place across it.
 local function properLane(v)
@@ -968,7 +1137,7 @@ local function properLane(v)
 end
 local lastWay = 0
 local angry, angryPhase = -100, 0 -- when you last ran the red at the big junction, and which light
-local here, turn, frame = {}, 0, 0
+local turn, frame, laid = 0, 0, 0
 local parts, frames = {}, {}
 local soundEngines = Engines.traffic()
 RunService.Heartbeat:Connect(function(dt)
@@ -1036,7 +1205,12 @@ RunService.Heartbeat:Connect(function(dt)
 		end
 	end
 
-	for i = 1, #paths do
+	-- The U-turns are laid out one by one, because each has to find its roads
+	if laid < #Openings and #(Route.Sections or {}) > 1 then
+		laid = laid + 1
+		layTurn(Openings[laid])
+	end
+	for i = 1, #paths + #turns do
 		local list = onPath[i]
 		for k = #list, 1, -1 do list[k] = nil end
 	end
@@ -1072,6 +1246,10 @@ RunService.Heartbeat:Connect(function(dt)
 	lastWay, wayCount = wayCount, 0
 	local blinking = 0
 	loud, sounding = sounding, 0
+	nearJam = nil
+	for _, jam in ipairs(here[1].away < 300 and jams or NONE) do
+		if here[1].s > jam.from - FAR and here[1].s < jam.to + FAR then nearJam = jam end
+	end
 	nearBusy = busy and (pos.X - busy.x) ^ 2 + (pos.Z - busy.z) ^ 2 < (400 * M) ^ 2
 	local riding = passenger()
 	local count, tries, changes = 0, first and math.huge or SPAWN_TRIES, first and math.huge or DETAIL_CHANGES
@@ -1083,7 +1261,7 @@ RunService.Heartbeat:Connect(function(dt)
 		for _, p in ipairs(list) do move(p, v.parked) end
 	end
 	for number, v in ipairs(vehicles) do
-		if not v.active and tries > 0 and (first or (frame + number) % 4 == 0) then
+		if not v.active and tries > 0 and (nearJam or not v.extra) and (first or (frame + number) % 4 == 0) then
 			tries = tries - 1
 			for _ = 1, first and 12 or 2 do
 				spawnVehicle(v, here, first)
@@ -1099,7 +1277,10 @@ RunService.Heartbeat:Connect(function(dt)
 			if not v.x then
 				v.x, v.z, v.dx, v.dz, v.y = pose(path, v.s, v.side * M)
 			end
-			local _, _, hw, two, _, _, crowd, eager = pointAt(path, v.s)
+			local _, _, hw, divided, _, _, crowd, eager, keep = pointAt(path, v.s)
+			divided = not divided
+			local two
+			hw, two = roadFor(v, hw, not divided, keep)
 			eager = eager and v.kind == "Motorbike"
 			local merging
 			if path.into and path.last - v.s < 50 * M then
@@ -1165,7 +1346,7 @@ RunService.Heartbeat:Connect(function(dt)
 			-- Close to where its road runs into a ride: those already there are ahead too
 			if path.into and path.last - v.s < 40 * M then
 				for _, o in ipairs(onPath[path.into]) do
-					if o.active and o.dir == 1 and math.abs(o.side - v.side) < (o.width + v.width) / 2 then
+					if o.active and o.dir == 1 and math.abs(o.side - v.side - (path.exit or 0)) < (o.width + v.width) / 2 then
 						local gap = o.s - path.intoAt + path.last - v.s
 						if gap > 0 then
 							gap = gap - (o.long + v.long) / 2 * M - 1.2 * M
@@ -1244,7 +1425,24 @@ RunService.Heartbeat:Connect(function(dt)
 					end
 				end
 			end
-			if (past or v.manner == "lawan arah" or v.manner == "cutting" or two and v.kind == "Motorbike" and v.side > -0.1 or two and math.max(v.swerve or -9, v.around or -9) + v.width / 2 > 0.2) and v.x and away < 260 * M then
+			local way, toTurn = v.uturn, nil
+			if way then
+				local left = way.s - v.s
+				if left < 45 * M and divided then toTurn = way.side end
+				local gap = left - v.long / 2 * M
+				if gap < 25 * M and gap > v.speed * v.speed / (2 * BRAKE) - 4 then
+					local a, b = way.path.points[6], way.path.points[7]
+					if gap < 5 * M and v.turnWait == 0 and way.path.along[7] and not way.share and workspace:Raycast(Vector3.new(a.x, a.y + 0.2 * M, a.z), Vector3.new(b.x - a.x, 0, b.z - a.z)) then
+						way = nil -- no opening here any more
+					elseif not turnFree(v, way) then
+						if gap < free then free, ahead, waiting = gap, 0, true end
+						if gap < 3 * M then v.turnWait = v.turnWait + dt end
+						if v.turnWait > 40 then way = nil end
+					end
+				end
+				if not way then v.uturn, v.place, v.signal, toTurn = nil, v.home, 0, nil end
+			end
+			if (past or path.turn or v.manner == "lawan arah" or v.manner == "cutting" or two and v.kind == "Motorbike" and v.side > -0.1 or two and math.max(v.swerve or -9, v.around or -9) + v.width / 2 > 0.2) and v.x and away < 260 * M then
 				wayCount = wayCount + 1
 				inTheWay[wayCount] = v
 			end
@@ -1363,11 +1561,11 @@ RunService.Heartbeat:Connect(function(dt)
 			if v.think < 0 then
 				v.think = 0.3 + math.random() * 0.2
 				v.bend = bendSpeed(v, v.dx, v.dz)
-				if v.weaves or v.weave or eager then
+				if (v.weaves or v.weave or eager) and not v.uturn then
 					weave(v, hw, two, others, pos, velocity, eager)
 					if v.weave then v.think = 0.15 end
 				end
-				if not v.weave then chooseGap(v, hw, two, others, me, me.speed or 0) end
+				if not v.weave and not v.uturn and not path.turn then chooseGap(v, hw, two, others, me, me.speed or 0) end
 				if v.manner == "lawan arah" then
 					local crowd = 0
 					for _, o in ipairs(others) do
@@ -1392,6 +1590,7 @@ RunService.Heartbeat:Connect(function(dt)
 			local width = two and hw or 2 * hw
 			local like = math.max(math.min(v.want * math.clamp(0.72 + width * 0.06, 0.8, 1.3) * mood(v, dt) * Crowds.Speed[crowd], v.bend, (v.crossing and 12 or v.manner == "cutting" and 18 or 108) * KMH), 0.1)
 			like = math.max(math.min(like, Crash.look(v, dt), slip, calm, v.weave and 42 * KMH or math.huge), 0.1) -- slows down to look at a crash
+			if v.uturn then like = math.min(like, math.sqrt((U_TURN.kmh * KMH) ^ 2 + 3.2 * M * math.max(v.uturn.s - v.s, 0))) elseif path.turn then like = math.min(like, U_TURN.kmh * KMH) end
 			-- Wants back in but someone is right beside: drops back until there is a gap
 			if two and not v.weave and not v.swerve and v.dir == 1 and v.manner == "normal" and v.kind == "Motorbike" and v.side > -0.15 and leftmost > v.side - 0.1 then like = math.min(like, 7 * KMH) end
 			local pickup, brake = habit.pickup * M, 3 * M
@@ -1430,18 +1629,50 @@ RunService.Heartbeat:Connect(function(dt)
 			if path.into and v.s >= path.last then on, at = path.into, path.intoAt + v.s - path.last end
 			if v.dir == 1 and v.manner == "normal" then
 				for _, way in ipairs(path.leave) do
-					if before < way.s and v.s >= way.s and math.random() < 0.5 then on, at = way.index, v.s - way.s end
+					if before < way.s and v.s >= way.s and math.random() < 0.5 and (v.kind ~= "Car" or v.side < -v.width / 2 or not select(4, pointAt(paths[way.index], 0))) then on, at = way.index, v.s - way.s end
+				end
+			end
+			v.rested = v.rested + v.speed * dt
+			if on and path.turn then -- on the other road now
+				v.side = v.side + path.exit
+				local _, _, wide = pointAt(paths[on], at)
+				v.place = math.clamp((v.side + wide) / (2 * wide), 0.05, 0.95)
+				v.home, v.rested, v.signal = v.place, 0, 0
+				v.uturns = (v.uturns or 0) + 1
+			end
+			if v.uturn and not on and v.s >= v.uturn.s then
+				if v.manner == "normal" and math.abs(v.side - v.uturn.side) < 0.8 then
+					on, at = v.uturn.index, v.s - v.uturn.s
+					v.side = v.side - v.uturn.side
+					v.weave, v.swerve, v.around, v.lane, v.signalLeft = nil, nil, nil, nil, nil
+				else
+					v.place, v.signal = v.home, 0 -- did not get over in time: rides on
+				end
+				v.uturn = nil
+			elseif on then
+				v.uturn = nil
+			elseif path.turnsAt and v.dir == 1 and v.manner == "normal" and not v.uturn then
+				for _, w in ipairs(path.turnsAt[math.floor(v.s / BUCKET)] or NONE) do
+					if before < w.from and v.s >= w.from and (v.rested > U_TURN.again * M or w.share) then
+						local jam = jamAt(v.index, w.s)
+						if math.random() < (w.share or jam and jam.share or U_TURN.share) then
+							v.uturn, v.turnWait, v.place, v.lane, v.signal, v.signalLeft = w, 0, 1, nil, 1, nil
+							break
+						end
+					end
 				end
 			end
 			if on then
-				v.index, v.path, v.s = on, paths[on], at
+				v.index, v.path, v.s = on, paths[on] or turns[on - #paths], at
 				path, me = v.path, here[on]
-				_, _, hw, two = pointAt(path, at)
+				_, _, hw, two, _, _, _, _, keep = pointAt(path, at)
+				hw, two = roadFor(v, hw, two, keep)
 			end
 			v.stuck = (v.speed < 1 and not waiting and v.mood > 0) and v.stuck + dt or 0
 
 			-- Sideways, no faster than a real vehicle could
-			local _, _, nextHw, nextTwo, _, wildAhead = pointAt(path, v.s + 15 * M * v.dir)
+			local _, _, nextHw, nextTwo, _, wildAhead, _, _, nextKeep = pointAt(path, v.s + 15 * M * v.dir)
+			nextHw, nextTwo = roadFor(v, nextHw, nextTwo, nextKeep)
 			if v.manner == "lawan arah" and not wildAhead then
 				v.manner, v.dir, v.flip, v.place, v.home = "normal", 1, math.pi, 0, 0 -- turns round where the calm part begins
 			elseif v.manner == "sidewalk" and not wildAhead then
@@ -1449,7 +1680,8 @@ RunService.Heartbeat:Connect(function(dt)
 			end
 			if merging and v.path == path and path.into then hw, nextHw = merging, merging end
 			v.goal = v.around or v.swerve or v.weave and v.weaveTo or sideFor(v, nextHw, nextTwo)
-			local to = (v.weave and v.weaveTo or sideFor(v, hw, two)) - v.side
+			if toTurn and not v.around and not v.swerve then v.goal = toTurn end
+			local to = (v.weave and v.weaveTo or toTurn or sideFor(v, hw, two)) - v.side
 			if v.swerve then -- not further than the road is wide here
 				local edge = v.kind == "Motorbike" and v.dir == 1 and wildAhead and 1.1 or 0.5
 				to = math.clamp(v.swerve, v.width / 2 - math.min(hw, nextHw) - edge, math.max((two or nextTwo) and v.kind == "Car" and -v.width / 2 or math.min(hw, nextHw) - v.width / 2 + (two and nextTwo and 0.4 or -0.2), v.width / 2 - math.min(hw, nextHw))) - v.side
@@ -1495,9 +1727,10 @@ RunService.Heartbeat:Connect(function(dt)
 			end
 
 			local gone = v.s < 0 or v.s > path.length or close and player:GetAttribute("OnBus") == true
-			local far = math.abs(v.s - me.s)
+			local far = path.turn and away or math.abs(v.s - me.s)
 			-- a vehicle that cannot get past you gives up after a while, so a queue never locks up
 			if not path.cross and (far > GONE or me.away > 900 or v.stuck > (far > 250 and 45 or 20)) then gone = true end
+			if path.turn and v.stuck > 25 then gone = true end
 			if gone then
 				v.active = false
 			else
