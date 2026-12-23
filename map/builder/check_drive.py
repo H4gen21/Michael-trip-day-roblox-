@@ -44,7 +44,7 @@ for k,q in enumerate(road): cells.setdefault((int(q[0]//60),int(q[2]//60)),[]).a
 L.execute(r'''
 assert(load(SRC.BikeServer,"server"))()
 Obj("BusEvent").Parent=S.ReplicatedStorage;S.ReplicatedStorage.BusEvent.FireClient=function() end
-assert(load(SRC.BikeClient.."\nAPI={speed=function() return speed end,setSpeed=function(v) speed=v end,yaw=function() return yaw end,busRides=busRides,ride=function() return ride end,served=served,status=status,doors=useDoors,back=backToRoad,arrive=arrive,rides=rides}","client"))()
+assert(load(SRC.BikeClient.."\nAPI={speed=function() return speed end,setSpeed=function(v) speed=v end,yaw=function() return yaw end,setYaw=function(v) yaw=v end,busRides=busRides,ride=function() return ride end,served=served,status=status,doors=useDoors,back=backToRoad,arrive=arrive,rides=rides}","client"))()
 math.randomseed(1)
 do local s=SRC.Traffic:gsub("local vehicles = {}","vehicles = {}",1) assert(load(s,"traffic"))() end
 assert(load(SRC.Bus.."\nTOLL={held=held,lanes=lanes,at=at,cars=carPool,folder=folder}","bus"))()
@@ -135,10 +135,23 @@ follow(35,150);say(inside/frames<.02,f'35 km/h for 150 s, {s/M/1000:.2f} km: {cl
 inside=frames=close=0;L.execute('HITS={}')
 for _ in range(1200): G.step(1/20,-1 if G.API.speed()>1 else 0,0);i,c=G.near(M);inside+=i;close+=c;frames+=1
 say(inside/frames<.05,f'standing still for 60 s: {close/frames:.1f} vehicles within 30 m, {inside} inside the bus over {frames} frames, bumps {len(list(G.HITS.values()))}')
-# into a car and a motorbike at speed: they are wrecks, the driver stays in the seat and the bus goes on
+# into cars and motorbikes at speed, at 75 km/h, up to six of each: they are wrecks, the driver stays in the seat and the bus goes on
+# Only vehicles with nobody else within 30 m: the bus is put down right behind them, and would stand in someone else.
+L.execute('''function ram(kind) for try=1,60 do NOW=NOW+3
+ for i=1,20 do step(1/20,1,0) end;V=nil
+ for _,v in ipairs(vehicles) do if v.active and v.x and v.yaw and not v.crash and v.kind==kind and not v.uturn and not v.rammed then local alone=true
+  for _,o in ipairs(vehicles) do if o~=v and o.active and o.x and (o.x-v.x)^2+(o.z-v.z)^2<(30/.28)^2 then alone=false break end end
+  if alone then V=v break end end end
+ if V then break end end
+if not V then return nil end
+V.rammed=true;local back=(6+V.long/2+3)/.28;local dx,dz=-math.sin(V.yaw),-math.cos(V.yaw)
+local fast=75/3.6/.28;API.setYaw(V.yaw);API.setSpeed(fast);R.Position=Vector3.new(V.x-dx*back,V.y+1.7,V.z-dz*back);R.CFrame=CFrame.new(R.Position.X,R.Position.Y,R.Position.Z)*CFrame.Angles(0,V.yaw,0);R.AssemblyLinearVelocity=Vector3.new(dx*fast,0,dz*fast);HRP.Position=R.Position;HRP.AssemblyLinearVelocity=R.AssemblyLinearVelocity;B.Body.Position=R.Position;B.Body.CFrame=R.CFrame
+local was=V.speed;HITS={};local t,before=0,0
+while t<4 and not V.crash and V.active do before=API.speed()*.28*3.6;step(1/60,1,0);t=t+1/60 end
+local f=((V.x-R.Position.X)*dx+(V.z-R.Position.Z)*dz)*.28;local a=math.abs((V.z-R.Position.Z)*dx-(V.x-R.Position.X)*dz)*.28
+local through=not V.crash and V.active and f<0 and a<1 -- behind the front of the bus and in its way, unhurt
+local out={V.crash~=nil,through,was*.28*3.6,before-API.speed()*.28*3.6,not Crash.isDown() and hum.SeatPart~=nil,f,a,#HITS};for i=1,40 do step(1/20,-1,0) end;return table.unpack(out) end''')
 for kind in('Car','Motorbike'):
-    L.execute('''NOW=NOW+3;for i=1,20 do step(1/20,1,0) end;API.setSpeed(50/3.6/.28);local y=R.CFrame.yaw;V=nil;for _,v in ipairs(vehicles) do if v.active and v.x and v.yaw and not v.crash and v.kind=="'''+kind+'''" and not v.uturn then V=v break end end
-R.Position=Vector3.new(V.x+math.sin(V.yaw)*(6+V.long/2+3)/.28,V.y+1.7,V.z+math.cos(V.yaw)*(6+V.long/2+3)/.28);local g=Vector3.new(-math.sin(V.yaw),0,-math.cos(V.yaw))*(50/3.6/.28+V.speed);R.CFrame=CFrame.new(R.Position.X,R.Position.Y,R.Position.Z)*CFrame.Angles(0,V.yaw,0);B.Body.Position=R.Position;B.Body.CFrame=R.CFrame
-for i=1,60 do NOW=NOW+1/60;S.RunService.Heartbeat:fire(0);OUT=Crash.ride(1/60,R,g,Crash.BUS);if OUT then break end;R.Position=R.Position+(g-Vector3.new(V.dx*V.dir*V.speed,0,V.dz*V.dir*V.speed))*(1/60);R.CFrame=CFrame.new(R.Position.X,R.Position.Y,R.Position.Z)*CFrame.Angles(0,V.yaw,0) end''')
-    say(G.OUT and G.V.crash and not G.Crash.isDown() and G.hum.SeatPart is not None,'hits a',kind,'50 km/h faster: a wreck',G.V.crash is not None,', bus goes on at',round(G.OUT.speed*.28*3.6) if G.OUT else None,'km/h')
+    got=[q for q in (G.ram(kind) for _ in range(6)) if q]
+    say(got and any(q[0] for q in got) and not any(q[1] for q in got) and all(q[4] and (not q[0] or q[3]<15) for q in got),f'drives at {len(got)} of kind {kind} at 75 km/h: {sum(q[0] for q in got)} wrecks, {sum(q[1] for q in got)} driven through; their km/h, km/h the bus lost in the hit, m ahead, m aside, hits:',[tuple(round(v,1) for v in(q[2],q[3],q[5],q[6],q[7])) for q in got])
 print('ALL OK' if ok else 'SOMETHING FAILED');sys.exit(not ok)
