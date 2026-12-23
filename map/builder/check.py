@@ -227,8 +227,26 @@ function ROOM(c) local w,p=c.wreck.v,c.path;local T;for i=1,#p.points-1 do if p.
  local reach={} local a=from while a<=to do reach[#reach+1]=free(-20,a) a=a+.25 end
  for f=-19.5,20,.5 do local new={} for i=1,#reach do new[i]=free(f,from+(i-1)*.25) and (reach[i] or reach[i-1] or reach[i+1]) or false end for i=2,#new do if new[i-1] and not new[i] and free(f,from+(i-1)*.25) then new[i]=true end end for i=#new-1,1,-1 do if new[i+1] and not new[i] and free(f,from+(i-1)*.25) then new[i]=true end end reach=new end
  local ok=false for _,q in ipairs(reach) do ok=ok or q end;ROOMS=(ROOMS or 0)+1;if ok then ROOMY=(ROOMY or 0)+1;NARROW=0 else NARROW=(NARROW or 0)+1;TIGHT=math.max(TIGHT or 0,NARROW) end end
+-- does anyone who drives stand in a thing on the road, 10 cm or more? Counts each vehicle once for each crash
+function OVER(seen) for _,q in ipairs(Crash.obstacles) do for _,o in ipairs(vehicles) do if o.active and not o.crash and o.x and o.speed>1/.28 and not seen[o] and math.abs(o.y-q.y)<9 then
+ local x,z=q.x-o.x,q.z-o.z;local f,a=math.abs(x*o.dx+z*o.dz)*.28,math.abs(z*o.dx-x*o.dz)*.28;local c=math.abs(q.dx*o.dx+q.dz*o.dz);local n=math.sqrt(math.max(1-c*c,0))
+ if f<(o.long+q.long*c+q.width*n)/2-.1 and a<(o.width+q.width*c+q.long*n)/2-.1 then seen[o]=q.what..string.format(" %.1fx%.1f",q.width,q.long).." at "..math.floor(o.speed*.28*3.6).." by "..o.kind.." "..tostring(o.manner)..string.format(" f%.1f a%.1f",f,a) end end end end end
+-- pushes cars sideways until one loses control, then watches who crashes into it
+do local tries,slid=0,nil;local yaw=R.CFrame.yaw
+ local home=R.Position
+ while tries<40 and not slid do tries=tries+1
+  for i=1,tries==1 and 100 or 30 do local vx,vz=step(1/20,1,0);moved(home.X+70*math.cos(yaw),home.Z-70*math.sin(yaw),vx,vz,yaw,home.Y+20) end -- gets up to speed out of reach
+  local v,best=nil,0 for _,o in ipairs(vehicles) do if o.active and not o.crash and o.x and o.yaw and o.kind=="Car" and o.speed>best then v,best=o,o.speed end end
+  local way=tries%2==0 and 1 or -1;local dx,dz=v.dx*v.dir,v.dz*v.dir;local sx,sz=-dz*way,dx*way;local push,off=20/3.6/.28,v.width/2/.28+5
+  for i=1,14 do local fast=math.max(R.AssemblyLinearVelocity.Magnitude,push*1.2);local turn=v.yaw-way*math.asin(push/fast);off=off-push/20
+   moved(v.x-sx*off,v.z-sz*off,-math.sin(turn)*fast,-math.cos(turn)*fast,turn,v.y+.4);step(1/20,1,0);if v.crash or (v.hitAt or 0)>0 and off<v.width/2/.28 then break end end
+  if v.crash and v.crash.slipped then slid=v end;moved(home.X+70*math.cos(yaw),home.Z-70*math.sin(yaw),0,0,yaw,home.Y+20) end
+ if not slid then error("nobody loses control") end;WAY=slid.crash.slipped
+local seen,most,t0,slow={},0,NOW,0;Crash.pileups=0
+ while NOW-t0<200 and (#Crash.wrecks>0 or require({Name="CrashScene"}).current()) do step(1/20,0,0);OVER(seen);most=math.max(most,#Crash.wrecks) end;local n,ex=0,"" for _,e in pairs(seen) do n=n+1;ex=e end
+ CRASH=CRASH..string.format("lost control after %d pushes, slid %s, %d others hit something, %d wrecks, clear after %.0f s, %d drove over something %s; ",tries,WAY,Crash.pileups,most,NOW-t0,n,ex);assert(most<=4 and #Crash.wrecks==0) end
 for _,kind in ipairs({"Car","Motorbike"}) do
- S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode.R},false);local start,yaw=R.CFrame.p,R.CFrame.yaw;local lx,lz=-math.sin(yaw),-math.cos(yaw)
+ local seen={};S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode.R},false);local start,yaw=R.CFrame.p,R.CFrame.yaw;local lx,lz=-math.sin(yaw),-math.cos(yaw)
  for i=1,160 do local vx,vz=step(1/20,1,0);moved(start.X+70*lz,start.Z-70*lx,vx,vz,yaw,start.Y+20) end -- gets up to speed beside the road, out of reach
  local v,best=nil,-2 for _,o in ipairs(vehicles) do if o.active and not o.crash and o.x and o.yaw and o.kind==kind and math.cos(o.yaw-yaw)>best then v,best=o,math.cos(o.yaw-yaw) end end assert(v,"nobody to hit")
  local fast=R.AssemblyLinearVelocity.Magnitude;moved(v.x-lx*16,v.z-lz*16,lx*fast,lz*fast,yaw,v.y+.4)
@@ -237,12 +255,12 @@ for _,kind in ipairs({"Car","Motorbike"}) do
  local body,Scene=v.crash.body,require({Name="CrashScene"});local cx,cz,w,t0=v.x,v.z,v.crash,NOW;local busy,most,came,off=Scene.current()~=nil,0,nil,nil
  -- waits 15 m before the crash and watches: with people and an ambulance the jam has to build up and go away again
  while (v.crash==w or Scene.current()) and NOW-t0<240 do HRP.Position=R.Position;step(1/20,0,0);local n=0
-  for _,o in ipairs(vehicles) do if o.active and not o.crash and o.x and (o.x-cx)^2+(o.z-cz)^2<(60/.28)^2 and o.speed<15/3.6/.28 then n=n+1 end end;most=math.max(most,n);crowd=math.max(crowd or 0,Scene.current() and #Scene.current().people or 0);if NOW-t0>15 and NOW-t0-(asked or 0)>2 and Scene.current() then asked=NOW-t0;ROOM(Scene.current()) end
+  for _,o in ipairs(vehicles) do if o.active and not o.crash and o.x and (o.x-cx)^2+(o.z-cz)^2<(60/.28)^2 and o.speed<15/3.6/.28 then n=n+1 end end;OVER(seen);most=math.max(most,n);crowd=math.max(crowd or 0,Scene.current() and #Scene.current().people or 0);if NOW-t0>15 and NOW-t0-(asked or 0)>2 and Scene.current() then asked=NOW-t0;ROOM(Scene.current()) end
   local c=Scene.current();if c then if c.medics and not came then came=c.age end if c.loaded and not off then off=NOW-t0 end end end
  assert(v.crash~=w and not Scene.current() and body.Parent==nil,"never cleared")
  CRASH=CRASH..(busy and string.format("ambulance there %.0f s after its crash, off at %.0f s, ",came or -1,off or -1) or "no scene, ")..string.format("all over at %.0f s, at most %d slow or waiting, %d people, room to squeeze past %d of %d times, longest wait for it %d s; ",NOW-t0,most,crowd,ROOMY or 0,ROOMS or 0,(TIGHT or 0)*2);crowd,asked,ROOMY,ROOMS,TIGHT,NARROW=nil,nil,nil,nil,nil,nil
  for i=1,30*20 do HRP.Position=R.Position;step(1/20,0,0) end;for _,o in ipairs(Crash.wrecks) do if o.v.crash and o.scene then error("scene stays") end end
- local worst=0 for _,o in ipairs(vehicles) do if o.active then worst=math.max(worst,o.stuck) end end;CRASH=CRASH..string.format("longest wait after it cleared %.0f s; ",worst)
+ local worst=0 for _,o in ipairs(vehicles) do if o.active then worst=math.max(worst,o.stuck) end end;local over,ex=0,"" for _,e in pairs(seen) do over=over+1;ex=ex..e.."/" end;CRASH=CRASH..string.format("%d drove over something %s, ",over,ex)..string.format("longest wait after it cleared %.0f s; ",worst)
 end""");print('crashes:',G.CRASH)
 # is any road buried in the land, or floating above it?
 gap=[]
