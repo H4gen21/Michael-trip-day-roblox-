@@ -15708,6 +15708,14 @@ RunService.Heartbeat:Connect(function(dt)
 			local level = math.abs(pos.Y - v.y) &lt; 4 * M
 			local away = math.sqrt(px * px + pz * pz)
 			v.away = away
+			-- You are right beside: never moves over into you
+			local yourLeft, yourRight = -math.huge, math.huge
+			local alongside = level and not riding and math.abs(forward) &lt; (v.long / 2 + 1.2) * M
+			if alongside and across &lt; (v.width / 2 + 3) * M then
+				local aside = (pz * v.dx - px * v.dz) / M
+				local apart = v.width / 2 + 0.6
+				if aside &gt; 0 then yourRight = v.side + aside - apart else yourLeft = v.side + aside + apart end
+			end
 			if forward &gt; 0 and level and not riding and v.rest &lt;= 0 then
 				local aside, drift = pz * v.dx - px * v.dz, velocity.Z * v.dx - velocity.X * v.dz
 				local closing = v.speed - (velocity.X * v.dx + velocity.Z * v.dz) * v.dir
@@ -15733,7 +15741,9 @@ RunService.Heartbeat:Connect(function(dt)
 			local yours = (velocity.X * v.dx + velocity.Z * v.dz) * v.dir -- your speed in their direction
 			local touch = (v.width / 2 + 0.5) * M -- closer than this sideways, v can't pass
 			local slip, near, calm = math.huge, nil, math.huge
-			if forward &gt; 0 and level and across &lt; touch then
+			if alongside and across &lt; touch and forward &lt; v.long * 0.35 * M then
+				slip = 5 * KMH -- against each other already: rolls on slowly, so neither gets stuck
+			elseif forward &gt; 0 and level and across &lt; touch then
 				local gap = forward - (v.long / 2 + 1.1) * M
 				if v.swerve and v.hindered &lt; 0.3 then
 					near = gap
@@ -16057,6 +16067,7 @@ RunService.Heartbeat:Connect(function(dt)
 			if hurdles[1] then
 				if step &gt; 0 then step = math.clamp(v.keepRight - v.side, 0, step) else step = math.clamp(v.keepLeft - v.side, step, 0) end
 			end
+			if step &gt; 0 then step = math.clamp(yourRight - v.side, 0, step) else step = math.clamp(yourLeft - v.side, step, 0) end
 			-- Back from the other side of the road, but not through a divider: rides on to where it ends
 			if v.back and step ~= 0 then
 				local ax, az, _, _, ay = pose(path, v.s, v.side * M)
