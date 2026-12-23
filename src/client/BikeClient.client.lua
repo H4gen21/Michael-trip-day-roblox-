@@ -15,6 +15,7 @@ local Route = require(ReplicatedStorage:WaitForChild("RouteData"))
 local Bikes = require(ReplicatedStorage:WaitForChild("Bikes"))
 local Hud = require(ReplicatedStorage:WaitForChild("Hud"))
 local Crash = require(ReplicatedStorage:WaitForChild("Crash"))
+local HeldHorn = require(ReplicatedStorage:WaitForChild("HeldHorn"))
 local event = ReplicatedStorage:WaitForChild("BikeEvent")
 local player = Players.LocalPlayer
 
@@ -198,40 +199,13 @@ UserInputService.InputBegan:Connect(function(input, typing)
 	if input.KeyCode == Enum.KeyCode.B then picker.Visible = not picker.Visible end
 end)
 
--- The horn: H, or the round button on a touch screen. Held it is one long honk, tapped it beeps
--- as fast as you can tap.
--- Horns.make(id) gives the sound of a bike. The attribute "Horn" on the player tells the traffic about it.
-local function hornOn(body, id)
-	local horn = body:FindFirstChild("Horn")
-	if horn and horn:GetAttribute("Bike") == id then return horn end
-	if horn then horn:Destroy() end
-	local module = ReplicatedStorage:FindFirstChild("Horns")
-	horn = module and require(module).make(id)
-	if not horn then return nil end
-	horn.Name = "Horn"
-	horn:SetAttribute("Bike", id)
-	horn.Parent = body
-	-- Loaded beforehand, or the first honk comes late
-	task.spawn(function() pcall(function() game:GetService("ContentProvider"):PreloadAsync({ horn }) end) end)
-	return horn
-end
-local SHORTEST = 0.09 -- seconds: even the quickest tap gives a beep you can hear
-local pressed = setmetatable({}, { __mode = "k" }) -- when each horn was last pressed
-local function sound(body, id, on)
-	local horn = hornOn(body, id)
-	if not horn then return end
-	if on then
-		pressed[horn] = os.clock()
-		horn:Play()
-		return
-	end
-	local at = pressed[horn]
-	local rest = at and SHORTEST - (os.clock() - at) or 0
-	if rest <= 0 then
-		horn:Stop()
-	else
-		task.delay(rest, function() if pressed[horn] == at then horn:Stop() end end) -- unless pressed again by then
-	end
+-- The horn: H, or the round button on a touch screen. Held it is one long honk, tapped it beeps as fast as you can tap.
+-- The attribute "Horn" on the player tells the traffic about it.
+local myHorn
+local function readyHorn()
+	if myHorn and myHorn.id == currentBike() then return end
+	if myHorn then myHorn.destroy() end
+	myHorn = HeldHorn.new(currentBike(), nil, true)
 end
 local honking = false
 local function honk(on)
@@ -239,19 +213,39 @@ local function honk(on)
 	if on == honking then return end
 	honking = on
 	player:SetAttribute("Horn", on)
-	if root and root.Parent then sound(root, currentBike(), on) end
+	if on then
+		readyHorn()
+		myHorn.press()
+	else
+		myHorn.release()
+	end
 	event:FireServer("horn", on)
 end
--- The horn of the bike just picked
 player:GetAttributeChangedSignal("Bike"):Connect(function()
-	if root and root.Parent and not honking then hornOn(root, currentBike()) end
+	honk(false)
+	readyHorn()
 end)
+task.spawn(readyHorn)
 -- Other players' horns
+local theirs = {}
 event.OnClientEvent:Connect(function(what, who, on)
-	local bike = what == "horn" and who ~= player and workspace:FindFirstChild(who.Name .. "_Motor")
+	if what ~= "horn" or who == player then return end
+	local bike = workspace:FindFirstChild(who.Name .. "_Motor")
 	local body = bike and bike:FindFirstChild("Root")
-	if body then sound(body, who:GetAttribute("Bike") or Bikes.Default, on) end
+	local id, horn = who:GetAttribute("Bike") or Bikes.Default, theirs[who]
+	if horn and (horn.id ~= id or horn.sound.Parent ~= body or not body) then
+		horn.destroy()
+		horn, theirs[who] = nil, nil
+	end
+	if on and body then
+		horn = horn or HeldHorn.new(id, body, false)
+		theirs[who] = horn
+		horn.press()
+	elseif horn then
+		horn.release()
+	end
 end)
+Players.PlayerRemoving:Connect(function(who) theirs[who] = nil end)
 UserInputService.InputBegan:Connect(function(input, typing)
 	if not typing and input.KeyCode == Enum.KeyCode.H then honk(true) end
 end)
@@ -337,7 +331,6 @@ local function onSeated(humanoid, active, seatPart)
 		if not v or not u or humanoid.SeatPart ~= seatPart or root == r then return end
 		seat, root, lv, ao = seatPart, r, v, u
 		speed, lean, pitch, yaw = 0, 0, 0, yawOf(r.CFrame)
-		hornOn(r, currentBike())
 		while r.Parent and r.Anchored do
 			if groundUnder(r.Position) then event:FireServer("ground ready") end
 			task.wait(0.25)
