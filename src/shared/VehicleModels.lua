@@ -4,7 +4,7 @@
 -- Sizes and places are in studs at true scale (1 stud = 0.28 m). The origin is on the ground, midway between
 -- the wheels. Forward is -Z and up is +Y. A part goes at CFrame.new(x, y, z) * CFrame.Angles(rx, ry, rz), in degrees.
 -- Part fields: Name, Shape ("Block", "Cylinder", "Ball" or "Wedge"), sx, sy, sz, r, g, b, x, y, z, rx, ry, rz and, if set:
---   Slot      "paint", "accent", "seat" or "wheel": takes that colour of another entry in Paints; r, g, b already hold
+--   Slot      "paint", "accent", "seat", "wheel", "sleeve" or "shoulder": takes that colour of another entry in Paints; r, g, b already hold
 --             the first one
 --   Fine      small detail for the player's own bike, left out in traffic
 --   Core      still drawn when the vehicle is far away
@@ -23,7 +23,7 @@ local function kit(paints)
 	local function add(name, shape, sx, sy, sz, color, x, y, z, rx, ry, rz, flags)
 		flags = flags or ""
 		local slot
-		for _, name in ipairs({ "paint", "accent", "seat", "wheel" }) do if flags:find(name) then slot = name end end
+		for _, name in ipairs({ "paint", "accent", "seat", "wheel", "sleeve", "shoulder" }) do if flags:find(name) then slot = name end end
 		local c = slot and paints[1][slot] or color
 		local p = {
 			Name = name, Shape = shape, sx = sx * STUDS, sy = sy * STUDS, sz = sz * STUDS,
@@ -465,13 +465,15 @@ end
 
 -- Riders -------------------------------------------------------------------
 -- Placed like the bikes: the origin is on the ground between the wheels, the rider sits on a seat 0.77 m high.
--- Slot is "paint" for the jacket and "accent" for the helmet.
+-- Slot is "paint" for the jacket and "accent" for the helmet; ojol jackets also have "sleeve" and "shoulder".
 local SKIN, HAIR, TROUSERS = { 158, 112, 82 }, { 24, 20, 18 }, { 42, 46, 60 }
-local function rider(kind, paints)
+local function rider(kind, paints, ojol)
 	local parts, add, pair = kit(paints)
 	local helmet = kind ~= "Reckless"
 	add("Torso", "Block", 0.4, 0.54, 0.24, nil, 0, 1.08, 0.19, helmet and -6 or -14, 0, 0, "paint core")
-	pair("Arm", "Block", 0.1, 0.1, 0.58, nil, 0.235, 1.1, -0.1, -20, 5, 0, "paint")
+	pair("Arm", "Block", 0.1, 0.1, 0.58, nil, 0.235, 1.1, -0.1, -20, 5, 0, ojol and "sleeve" or "paint")
+	if ojol then add("Shoulders", "Block", 0.415, 0.13, 0.255, nil, 0, 1.3, 0.165, -6, 0, 0, "shoulder") end
+	if ojol == "stripes" then pair("Helmet stripe", "Block", 0.022, 0.03, 0.13, WHITE, 0.03, 1.635, 0.11, 24, 0, 0) end
 	pair("Thigh", "Block", 0.14, 0.15, 0.46, TROUSERS, 0.12, 0.79, 0.0, 0, -4, 0)
 	pair("Shin", "Block", 0.11, 0.46, 0.13, TROUSERS, 0.13, 0.56, -0.2, 6, 0, 0)
 	local z = helmet and 0.15 or 0.08
@@ -486,9 +488,9 @@ local function rider(kind, paints)
 end
 local function passenger()
 	local paints = {
-		{ Name = "Blue", paint = { 66, 96, 140 }, accent = { 0, 142, 62 } },
-		{ Name = "White", paint = { 214, 212, 206 }, accent = { 0, 142, 62 } },
-		{ Name = "Maroon", paint = { 122, 48, 56 }, accent = { 0, 142, 62 } },
+		{ Name = "Blue", paint = { 66, 96, 140 }, accent = { 20, 150, 60 } },
+		{ Name = "White", paint = { 214, 212, 206 }, accent = { 20, 150, 60 } },
+		{ Name = "Maroon", paint = { 122, 48, 56 }, accent = { 20, 150, 60 } },
 	}
 	local parts, add, pair = kit(paints)
 	add("Passenger", "Block", 0.38, 0.52, 0.22, nil, 0, 1.12, 0.56, 0, 0, 0, "paint core")
@@ -504,6 +506,7 @@ local function box()
 end
 
 local function outfit(jacket, helmet) return { Name = "Outfit", paint = jacket, accent = helmet } end
+local function uniform(jacket, sleeve, shoulder, helmet) return { Name = "Uniform", paint = jacket, sleeve = sleeve, shoulder = shoulder, accent = helmet } end
 
 return {
 	Scoopy2017 = scoopy(),
@@ -537,7 +540,13 @@ return {
 			outfit({ 52, 54, 60 }, { 26, 26, 28 }), outfit({ 40, 58, 98 }, { 232, 232, 230 }), outfit({ 92, 62, 46 }, { 150, 30, 34 }),
 			outfit({ 128, 130, 134 }, { 44, 60, 96 }), outfit({ 196, 190, 178 }, { 26, 26, 28 }), outfit({ 112, 34, 42 }, { 200, 200, 198 }),
 		}),
-		Ojol = rider("Ojol", { outfit({ 0, 142, 62 }, { 0, 142, 62 }), outfit({ 0, 128, 56 }, { 24, 26, 26 }), outfit({ 0, 142, 62 }, { 0, 120, 52 }) }),
+-- Two kinds of ojol jacket, by colour only: green with black shoulders and sleeves, and darker green with a grey
+		-- band over the shoulders and two white stripes on the helmet. Some wear a helmet of their own.
+		Ojol = rider("Ojol", {
+			uniform({ 70, 185, 50 }, BLACK, BLACK, { 20, 150, 60 }), uniform({ 70, 185, 50 }, BLACK, BLACK, { 20, 150, 60 }),
+			uniform({ 70, 185, 50 }, BLACK, BLACK, BLACK), uniform({ 235, 200, 30 }, { 235, 200, 30 }, BLACK, { 235, 200, 30 }),
+		}, "plain"),
+		OjolBand = rider("Ojol", { uniform({ 0, 150, 85 }, { 0, 150, 85 }, { 150, 154, 156 }, { 20, 160, 80 }) }, "stripes"),
 		Reckless = rider("Reckless", {
 			outfit({ 226, 224, 218 }, SKIN), outfit({ 30, 30, 34 }, SKIN), outfit({ 186, 62, 44 }, SKIN), outfit({ 74, 104, 82 }, SKIN), outfit({ 214, 170, 60 }, SKIN),
 		}),
