@@ -23,7 +23,12 @@ random.seed(7)
 R=json.load(open(HERE+'/../route.json',encoding='utf-8'))
 R['areas']=[q for q in R.get('areas',[]) if a.world or q.get('only')!='world']  # Gading Serpong as a whole is too much for the smaller map
 ORG=R['origin_lonlat'];CX=math.cos(math.radians(6.22));K=111320
-unpack=lambda ds:[(p[0],p[1],d['name'] or 'Unnamed road',d['road_class'],d['two_way']) for d in ds for p in d['points']]
+def nudge(x,y,by=-2.5):
+    # ran, who rides there: Jalan Joglo Raya comes in a bit further south at Jalan Haji Muchtar than the map data says. The middle of the
+    # road moves by up to 2.5 m, smoothly over the last 160 m before the junction and back to nothing just past it
+    if not(12000<x<12200 and abs(y-2219)<5): return x,y
+    ease=lambda t:(lambda t:t*t*(3-2*t))(min(1,max(0,t)));return x,y+by*ease((x-12005)/105)*ease((12200-x)/35)
+unpack=lambda ds:[(*nudge(p[0],p[1]),d['name'] or 'Unnamed road',d['road_class'],d['two_way']) for d in ds for p in d['points']]
 def join(parts):
     # chain sections; where one ended on the wrong side of a divided road, drop the U-turns at the joint
     o=[]
@@ -61,7 +66,7 @@ for i in range(1,len(raw)-1):
 xs=[p[0] for p in raw];ys=[p[1] for p in raw];cx,cy=(min(xs)+max(xs))/2,(min(ys)+max(ys))/2
 if WHOLE: more=[p for k in R.get('rides',[]) if k['id'] not in APART for d in k['roads'] for p in d['points']];xs+=[p[0] for p in more];ys+=[p[1] for p in more]  # the middle of the map stays where it was
 if a.world: import world;cx,cy=world.CENTRE
-def loc(lo,la): return (((lo-ORG[0])*K*CX-cx)*LS,((la-ORG[1])*K-cy)*LS)
+def loc(lo,la): x,y=nudge((lo-ORG[0])*K*CX,(la-ORG[1])*K);return ((x-cx)*LS,(y-cy)*LS)
 rl=LineString([((p[0]-cx)*LS,(p[1]-cy)*LS) for p in raw]);bl=LineString([((p[0]-cx)*LS,(p[1]-cy)*LS) for p in back])
 rl0=rl
 def now(s):
@@ -71,7 +76,7 @@ stretch=lambda u,v:shapely.ops.substring(rl,now(u),now(v))
 # shortcuts (jalan tikus) that lie fully inside this map
 cuts=[]
 for k in R.get('shortcuts',[]):
-    if WHOLE: cuts.append((unpack(k['roads']),LineString([((x-cx)*LS,(y-cy)*LS) for d in k['roads'] for x,y in d['points']])))
+    if WHOLE: cuts.append((unpack(k['roads']),LineString([((x-cx)*LS,(y-cy)*LS) for d in k['roads'] for p in d['points'] for x,y in [nudge(*p)]])))
 # the other rides a player can pick; only what the commute does not already cover is drawn for them
 def trim(ps,l,near_):
     # the longest stretch of a way back that stays beside its ride
@@ -167,7 +172,7 @@ def round_(c):
 if rings and LS==1:
     for s in SEG:
         c=[loc(*p) for p in s['coords']];n_=round_(c)
-        if any(math.dist(u[:2],v)>1e-6 for u,v in zip(n_,c)) or len(n_)!=len(c): s['coords']=[(p[0]/(K*CX)+cx/(K*CX)+ORG[0],(p[1]+cy)/K+ORG[1]) for p in n_]
+        if any(math.dist(u[:2],v)>1e-6 for u,v in zip(n_,c)) or len(n_)!=len(c): s['coords']=[(x/(K*CX)+ORG[0],y/K+ORG[1]) for p in n_ for x,y in [nudge(p[0]+cx,p[1]+cy,2.5)]]
         q=next((q for q in rings if all(abs(math.dist(p[:2],q[:2])-q[2])<.3 for p in n_)),None)
         if q: s['width']=RINGW(q);s['ring']=True
     def rounded(ps,l): n_=round_(l.coords);on=[next((q for q in rings if abs(math.dist(p[:2],q[:2])-q[2])<.2),None) for p in n_];return [(p[0]+cx,p[1]+cy,*ps[p[2]][2:4],ps[p[2]][4] and not (k and on[k] and on[k] is on[k-1])) for k,p in enumerate(n_)],LineString([p[:2] for p in n_])
@@ -1154,7 +1159,7 @@ PLACED=[((1,.1),(16278,2641),[(16286.5,2647.2,'low'),(16334,2653.4,4.5)]),  # Ja
  ((-1,-.1),(16347,2646),[(16343.6,2640,'low'),(16290,2629.2,4.5)]),  # from Kebayoran Lama
  ((.72,-.69),(16298,2666.5),[(16305,2667.8,'low'),(16340.8,2637.6,5)]),  # Jalan Panjang from Kebon Jeruk
  ((-.77,.64),(16327,2622),[(16316.6,2626.6,'low'),(16282,2652.6,5)]),  # the arterial road from Permata Hijau
- ((1,0),(12166,2222),[(12170.3,2226.6,4.5),(12168.6,2226.6,'low'),(12191,2219.1,None)]),  # Jalan Joglo Raya at Jalan Haji Muchtar
+ ((1,0),(12166,2219.6),[(12170.3,2224.3,4.5),(12168.6,2224.3,'low'),(12191,2219.1,None)]),  # Jalan Joglo Raya at Jalan Haji Muchtar
  ((-1,0),(12194,2213.5),[(12192.6,2208.4,4.5),(12191,2219.1,None)]),
  ((.1,1),(12175.6,2205),[(12172.2,2208,3.5)])]
 def looked_up(line,s):
@@ -1393,5 +1398,5 @@ xml='<roblox version="4">'+item('Workspace',st('Name','Workspace')+st('Streaming
  +item('ReplicatedStorage',st('Name','ReplicatedStorage'),script('ModuleScript','RouteData',data,''.join(script('ModuleScript',k,v) for k,v in mods.items()))+(wtree_[1] if WD else '')+''.join(script('ModuleScript',n,rd(f'shared/{n}.lua')) for n in refresh_scripts.shared()))\
  +item('ServerScriptService',st('Name','ServerScriptService'),script('Script','BikeServer',rd('server/BikeServer.server.lua'))+(wtree_[2] if WD else ''))\
  +item('StarterPlayer',st('Name','StarterPlayer')+(st('DevCameraOcclusionMode',1,'token') if WD else ''),item('StarterPlayerScripts',st('Name','StarterPlayerScripts'),script('LocalScript','BikeClient',rd('client/BikeClient.client.lua'))+script('LocalScript','Traffic',rd('client/Traffic.client.lua'))+script('LocalScript','Street',rd('client/Street.client.lua'))+(wtree_[3] if WD else '')))+'</roblox>'
-open(a.out,'w',encoding='utf-8',newline='\n').write(brandnames.rename(xml))
+open(a.out,'w',encoding='utf-8',newline='\n').write(brandnames.apply(xml))
 print('median',len(med),'runs',round(mline.length),'m, divider',round(divider.length),'m');print(f'scale {LS}: route {RP.length/SPM:.0f} m, main {len(roads)}, side streets {len(sideok)}, buildings {len(placed)}, parts',{k:len(v) for k,v in folders.items()},f'{len(xml)/1e6:.1f} MB')
