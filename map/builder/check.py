@@ -120,7 +120,7 @@ function snap() local o={} for i,v in ipairs(vehicles) do if v.active and v.x th
 assert(anchoredWithoutGround,"bike let go before the ground was there")
 function grab() B=workspace["ran_Motor"];R=B.Root;SEAT=hum.SeatPart;assert(owner==player and not R.Anchored and SEAT.Parent==B) end
 grab();R.Position=R.CFrame.p;HRP.Position=R.Position;R.AssemblyMass=20;R.AssemblyLinearVelocity=Vector3.new()
-function step(dt,th,st) NOW=NOW+dt;SEAT.ThrottleFloat=th;SEAT.SteerFloat=st;S.RunService.Heartbeat:fire(dt) local v=R.Velocity.VectorVelocity; return v.X,v.Z,R.Upright.CFrame.yaw end
+function step(dt,th,st) NOW=NOW+dt;SEAT.ThrottleFloat=th;SEAT.SteerFloat=st;local new=hum.SeatPart;if new and not new.ThrottleFloat then new.ThrottleFloat=0;new.SteerFloat=0 end;S.RunService.Heartbeat:fire(dt) local v=R.Velocity.VectorVelocity; return v.X,v.Z,R.Upright.CFrame.yaw end
 function moved(x,z,vx,vz,y,h) h=(h or RAY(x,z,R.Position.Y+7) or R.Position.Y-1.7)+1.7 R.Position=Vector3.new(x,h,z);HRP.Position=R.Position;R.AssemblyLinearVelocity=Vector3.new(vx,0,vz) R.CFrame=CFrame.new(x,h,z)*CFrame.Angles(0,y,0) end
 HUD=require({Name="Hud"});function row(t) for _,r in ipairs(HUD.rows) do if r.button.Text:find(t,1,true) then return r.button end end end
 CHIP=player.PlayerGui.Hud.Status.Bike;function status() return CHIP.TextLabel.Text end''')
