@@ -74,7 +74,7 @@ local M={};local I={};I.__index=function(o,k) if (k=="AssemblyLinearVelocity" or
  for _,c in ipairs(o._c) do if c._p.Name==k then return c end end end
 I.__newindex=function(o,k,v) o._p[k]=v; if k=="Parent" and v then table.insert(v._c,o) end end
 function Obj(n,cls,p) local o=setmetatable({_p=p or {},_c={},_s={}},I);o._p.Name=n;o._p.ClassName=cls return o end
-Instance={new=function(c) local o=Obj(c,c) o._p.AbsoluteSize={X=0,Y=0} return o end}
+Instance={new=function(c) local o=Obj(c,c) o._p.AbsoluteSize={X=0,Y=0} o._p.AbsolutePosition={X=0,Y=0} return o end}
 function M:WaitForChild(n) return assert(self[n],"no child "..n) end
 function M:FindFirstChild(n) return self[n] end
 function M:IsA(c) return self.ClassName==c end
@@ -144,7 +144,13 @@ local held=S.SoundService.Horn
 S.UserInputService.InputBegan:fire(key,false);assert(player:GetAttribute("Horn")==true and held.IsPlaying and held.SoundId,"no horn")
 NOW=NOW+2;assert(held.IsPlaying,"a held horn goes quiet");S.UserInputService.InputEnded:fire(key);assert(player:GetAttribute("Horn")==false and not held.IsPlaying,"the horn stays on")
 local plays=0;for i=1,10 do S.UserInputService.InputBegan:fire(key,false);if held.IsPlaying then plays=plays+1 end;NOW=NOW+0.1;S.UserInputService.InputEnded:fire(key);assert(not held.IsPlaying) end;assert(plays==10,"taps get lost")
-S.ReplicatedStorage.BikeEvent:FireServer("choose bike","nonsense");assert(player:GetAttribute("Bike")==B2.Order[1])""");print('motorbikes:',G.BIKES)
+local U,gui=S.UserInputService,player.PlayerGui;U.TouchEnabled=true -- the open menu ends above the jump button, also after the screen changes
+local touch=Obj("TouchGui");touch.Parent=gui;local jump=Obj("JumpButton","ImageButton",{AbsoluteSize={X=70,Y=70}});jump.Parent=touch
+local M={KeyCode=Enum.KeyCode.M};gui.Hud.Menu.AbsolutePosition={X=0,Y=-50}
+for _,h in ipairs({{375,227},{338,190},{810,542}}) do gui.ScreenSize.Screen.AbsoluteSize={X=900,Y=h[1]-58};jump.AbsolutePosition={X=0,Y=h[2]}
+U.InputBegan:fire(M,false);local high=gui.Hud.Panel.Size[4];assert(-6+high<=h[2]-8 and high>=120,"the menu covers the jump button");MENU=(MENU or "")..h[1]..":"..high.." ";U.InputBegan:fire(M,false) end
+U.TouchEnabled=nil;touch:Destroy()
+S.ReplicatedStorage.BikeEvent:FireServer("choose bike","nonsense");assert(player:GetAttribute("Bike")==B2.Order[1])""");print('motorbikes:',G.BIKES,'| menu height by screen height:',G.MENU)
 L.execute('step(1/20,1,0)');L.execute("""for i=1,40 do step(1/20,1,0) end local b=CHIP.Frame.TextButton;assert(b.Visible,"no way back while stuck")
 S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode.R},false);step(1/20,0,0);assert(not b.Visible,"the button stays after R")""");print('status box height',L.eval('CHIP.TextLabel.Size[4]'),'for',repr(G.status()));assert L.eval('CHIP.TextLabel.Size[4]')>=12+13*len(G.status().split(chr(10)))
 if 'shortcut' in sys.argv:  # ride from 200 m before the shortcut, through it, and on along the route
@@ -233,19 +239,20 @@ function OVER(seen) for _,q in ipairs(Crash.obstacles) do for _,o in ipairs(vehi
  local x,z=q.x-o.x,q.z-o.z;local f,a=math.abs(x*o.dx+z*o.dz)*.28,math.abs(z*o.dx-x*o.dz)*.28;local c=math.abs(q.dx*o.dx+q.dz*o.dz);local n=math.sqrt(math.max(1-c*c,0))
  if f<(o.long+q.long*c+q.width*n)/2-.1 and a<(o.width+q.width*c+q.long*n)/2-.1 then seen[o]=q.what..string.format(" %.1fx%.1f",q.width,q.long).." at "..math.floor(o.speed*.28*3.6).." by "..o.kind.." "..tostring(o.manner)..string.format(" f%.1f a%.1f",f,a) end end end end end
 -- pushes cars sideways until one loses control, then watches who crashes into it
+local rides,GO=Crash.ride,nil;Crash.ride=function(dt,root,going) return rides(dt,root,GO or going) end -- GO: the way the bike goes, whatever way the client steers
 do local tries,slid=0,nil;local yaw=R.CFrame.yaw
  local home=R.Position
- while tries<40 and not slid do tries=tries+1
+ while tries<40 and not slid do tries=tries+1;Crash.pileups=0
   if Crash.isDown() then for i=1,100 do step(1/20,0,0);if not Crash.isDown() then break end end end
   grab();R.Position=R.Position or R.CFrame.p;R.AssemblyMass=20
   for i=1,tries==1 and 100 or 30 do local vx,vz=step(1/20,1,0);moved(home.X+70*math.cos(yaw),home.Z-70*math.sin(yaw),vx,vz,yaw,home.Y+20) end -- gets up to speed out of reach
   local v,best=nil,0 for _,o in ipairs(vehicles) do if o.active and not o.crash and o.x and o.yaw and o.kind=="Car" and o.speed>best then v,best=o,o.speed end end
   local way=tries%2==0 and 1 or -1;local dx,dz=v.dx*v.dir,v.dz*v.dir;local sx,sz=-dz*way,dx*way;local push,off=20/3.6/.28,v.width/2/.28+5
   for i=1,14 do local fast=math.max(R.AssemblyLinearVelocity.Magnitude,push*1.2);local turn=v.yaw-way*math.asin(push/fast);off=off-push/20
-   moved(v.x-sx*off,v.z-sz*off,-math.sin(turn)*fast,-math.cos(turn)*fast,turn,v.y+.4);step(1/20,1,0);if v.crash or (v.hitAt or 0)>0 and off<v.width/2/.28 then break end end
+   moved(v.x-sx*off,v.z-sz*off,-math.sin(turn)*fast,-math.cos(turn)*fast,turn,v.y+.4);GO=Vector3.new(-math.sin(turn)*fast,0,-math.cos(turn)*fast);step(1/20,1,0);GO=nil;if v.crash or (v.hitAt or 0)>0 and off<v.width/2/.28 then break end end
   if v.crash and v.crash.slipped then slid=v end;moved(home.X+70*math.cos(yaw),home.Z-70*math.sin(yaw),0,0,yaw,home.Y+20) end
  if not slid then error("nobody loses control") end;WAY=slid.crash.slipped
-local seen,most,t0,slow={},0,NOW,0;Crash.pileups=0
+local seen,most,t0,slow={},0,NOW,0
  while NOW-t0<200 and (#Crash.wrecks>0 or require({Name="CrashScene"}).current()) do step(1/20,0,0);OVER(seen);most=math.max(most,#Crash.wrecks) end;local n,ex=0,"" for _,e in pairs(seen) do n=n+1;ex=e end
  CRASH=CRASH..string.format("lost control after %d pushes, slid %s, %d others hit something, %d wrecks, clear after %.0f s, %d drove over something %s; ",tries,WAY,Crash.pileups,most,NOW-t0,n,ex);assert(most<=4 and #Crash.wrecks==0) end
 for _,kind in ipairs({"Car","Motorbike"}) do

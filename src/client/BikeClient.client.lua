@@ -77,6 +77,33 @@ local function onShortcut(pos, away)
 	return nil
 end
 
+-- The name of the street under the bike when it has left the route: the streets come with the street detail, cell by cell
+local streetCell, streets, streetName, namedAt = nil, {}, nil, 0
+local function sideStreet(pos)
+	local cells, size = Route.Street, Route.StreetCell
+	if not cells or os.clock() - namedAt < 0.4 then return streetName end
+	namedAt = os.clock()
+	local ci, cj = math.floor(pos.X / size), math.floor(pos.Z / size)
+	if streetCell ~= ci .. "," .. cj then
+		streetCell, streets = ci .. "," .. cj, {}
+		for i = ci - 1, ci + 1 do
+			for j = cj - 1, cj + 1 do
+				local cell = cells[i .. "," .. j]
+				for x, z, u, v, half, name in string.gmatch(cell and cell[2] or "", "Q (%S+) %S+ (%S+) (%S+) (%S+) (%S+) |([^\n]*)") do
+					table.insert(streets, { { x = tonumber(x), y = 0, z = tonumber(z) }, { x = tonumber(u), y = 0, z = tonumber(v) }, half = tonumber(half), name = name })
+				end
+			end
+		end
+	end
+	local best = 6
+	streetName = nil
+	for _, s in ipairs(streets) do
+		local _, d = closest(s, pos)
+		if d - s.half < best then best, streetName = d - s.half, s.name end
+	end
+	return streetName
+end
+
 local status = Hud.status("Bike", 1, 210)
 
 -- The card to pick a motorbike: shown at the start, and later from the menu or with B
@@ -89,7 +116,7 @@ local tiles = {}
 local function currentBike() return player:GetAttribute("Bike") or Bikes.Default end
 local bikeItem = Hud.item(3, "", function() picker.Visible = true end)
 local function showBike()
-	bikeItem.set("Motorbike: " .. Bikes.name(currentBike()) .. "  (B)")
+	bikeItem.set("Motorbike: " .. Bikes.name(currentBike()) .. Hud.key("B"))
 	for id, tile in pairs(tiles) do
 		tile.BackgroundColor3 = id == currentBike() and Color3.fromRGB(40, 110, 190) or Color3.fromRGB(60, 66, 76)
 	end
@@ -167,7 +194,7 @@ local function startOver()
 	place(points[1].x, points[1].y, points[1].z, 1)
 end
 Crash.back = returnTo
-Hud.item(1, "Back to road  (R)", backToRoad)
+Hud.item(1, "Back to road" .. Hud.key("R"), backToRoad)
 Hud.item(2, "Restart ride", startOver)
 if #rides > 1 then
 	local names = {}
@@ -255,15 +282,17 @@ end)
 UserInputService.WindowFocusReleased:Connect(function() honk(false) end)
 local hornButton
 if UserInputService.TouchEnabled then
-	-- Just left of Roblox's jump button, which is larger and higher up on tablets
-	local screen = workspace.CurrentCamera.ViewportSize
-	local small = math.min(screen.X, screen.Y) <= 500
-	local size = small and 56 or 80
-	hornButton = Hud.text("TextButton", Hud.gui("HornButton"), UDim2.new(0, size, 0, size), 13)
+	hornButton = Hud.text("TextButton", Hud.gui("HornButton"), UDim2.new(0, 56, 0, 56), 13)
 	hornButton.AnchorPoint = Vector2.new(1, 1)
-	hornButton.Position = UDim2.new(1, small and -107 or -186, 1, small and -26 or -110)
 	hornButton.Text, hornButton.Visible = "Horn", false
-	Hud.round(hornButton, size / 2)
+	-- Just left of Roblox's jump button, which is larger and higher up on tablets
+	Hud.onScreen(function()
+		local small = Hud.small()
+		local size = small and 56 or 80
+		hornButton.Size = UDim2.new(0, size, 0, size)
+		hornButton.Position = UDim2.new(1, small and -107 or -186, 1, small and -26 or -110)
+		Hud.round(hornButton, size / 2)
+	end)
 	hornButton.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.Touch then honk(true) end
 	end)
@@ -363,7 +392,7 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 	if not root or not root.Parent then
 		-- On foot. A station or bus stop close by has the status instead.
-		status.show("On foot", { filler = true }, { "Get my motorbike  (R)", backToRoad })
+		status.show("On foot", { filler = true }, { "Get my motorbike" .. Hud.key("R"), backToRoad })
 		return
 	end
 	if root.Anchored then
@@ -447,14 +476,14 @@ RunService.Heartbeat:Connect(function(dt)
 	local t = finishedIn or (startedAt and os.clock() - startedAt) or 0
 	local clock = string.format("%d:%02d", math.floor(t / 60), math.floor(t % 60))
 	local line, li = onShortcut(root.Position, side)
-	local road = line and line[li].name or points[i].name
+	local road = line and line[li].name or side > 6 * Route.StudsPerMetre and sideStreet(root.Position) or points[i].name
 	local following = nextSection()
 	skip.set(following and "Skip to " .. following.name or "Skip ahead", #sections > 1)
 	if finishedIn then
 		status.show("You reached " .. rides[chosen].finish .. " in " .. clock .. (skipped and " (skipped ahead)" or ""), nil, { "Ride again", startOver })
 	else
 		status.show(string.format("%s\n%d km/h   %s   %.1f km", road, math.floor(math.abs(speed) / KMH + 0.5), clock, left / Route.StudsPerMetre / 1000),
-			nil, stuckFor > 1.5 and { "Back to road  (R)", backToRoad } or nil)
+			nil, stuckFor > 1.5 and { "Back to road" .. Hud.key("R"), backToRoad } or nil)
 	end
 end)
 

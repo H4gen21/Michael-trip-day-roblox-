@@ -12,6 +12,8 @@ for f in('land_use','land'):
         if r['class'] not in KIND or not AREA.intersects(g) or r['class']=='university' and not any(a.contains(g.centroid) for a in areas()): continue
         for p in getattr(g,'geoms',[g]):
             if p.geom_type=='Polygon' and p.area>60: o.append({'kind':KIND[r['class']],'name':(r['names'] or {}).get('primary'),'outline':[[round(float(v),1) for v in c] for c in p.simplify(.4).exterior.coords]})
+# the football field of Kopkamtib: the open data has its name but only a small court; it fills the open block between the streets there
+o=[q for q in o if not(q['kind']=='pitch' and shapely.Polygon(q['outline']).distance(shapely.Point(11019,2109))<3)]+[{'kind':'pitch','name':'Lapangan Bola Kopkamtib','size':'full','trees':True,'outline':[[11007,2097],[11033,2097],[11033,2138],[11005,2138]]}]
 for r,g in zip(*load('infrastructure',['class','names','height'])):
     if r['class']=='communication_tower' and AREA.intersects(g): c=g.centroid;masts.append([round(c.x,1),round(c.y,1),r['height'] or 60])
 json.dump({'greens':o,'masts':masts},open(HERE+'/../data/parks.json','w',encoding='utf-8',newline='\n'),ensure_ascii=False,separators=(',',':'));print(len(o),'greens',masts)

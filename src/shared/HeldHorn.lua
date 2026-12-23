@@ -7,58 +7,94 @@ local HeldHorn = {}
 -- A long horn from Roblox's Creator Store, for bikes without their own sound in Horns.lua. from and to: seconds in the clip
 -- between which the tone is steady; it starts right there, so that taps sound at once. A hold longer than the clip goes on
 -- in the steady part. It is a recording, so its ends do not fit each other: near the end a second copy fades in while the
--- first fades out. gain: the clip is quiet, about a third of a loud horn.
+-- first fades out. GAIN: the thin clip is quiet, about a third of a loud horn.
 -- Its tones, 1280, 1710 and 2565 Hz, are 3, 4 and 6 times 427 Hz: about the pitch of a scooter's horn.
-local LONG = { id = "rbxassetid://98887155647851", from = 0.15, to = 4.75, fade = 0.3, gain = 3.3 }
-local PITCH = { Scoopy2017 = 1.05, Vario125 = 1.016 } -- 448 Hz, measured on a Scoopy, and 434 Hz, a guess from a Vario 160; the same as in traffic
+local THIN = { id = "rbxassetid://98887155647851", from = 0.15, to = 4.75, fade = 0.3 }
+local BASE = { id = "rbxassetid://9120382947", from = 0.6, to = 1.35, fade = 0.12 } -- a loud car horn, for the base tone
+local GAIN = 3.3
+-- What each horn is made of, clips played together: { clip, speed, loudness }. The first is the tone, 448 Hz measured on a
+-- Scoopy and 434 Hz guessed from a Vario 160. The second, at twice the pitch, gives the sharp edge of a real horn. The
+-- third, very soft, adds the base tone that the thin clip hardly has. The same as in traffic.
+local LAYERS = {
+	Scoopy2017 = { { THIN, 1.05, 0.58 }, { THIN, 2.1, 0.58 * 1.4 }, { BASE, 1.212, 0.041 } },
+	Vario125 = { { THIN, 1.016, 0.64 }, { THIN, 2.032, 0.64 * 1.2 }, { BASE, 1.173, 0.039 } },
+}
 local OWN, OTHERS = 1.6, 1 -- loudness of your own horn, and of other players' horns close by. Traffic is at about 0.4.
 local SHORTEST = 0.09 -- seconds: even the quickest tap gives a beep you can hear
 
--- mine: your own horn is equally loud wherever the camera is; others are heard from their bike
-function HeldHorn.new(id, parent, mine)
-	local own = (Horns[id] and Horns[id].sound) ~= nil
-	local loudness = (mine and OWN or OTHERS) * (own and 0.7 or LONG.gain) -- own files are at full level already
+-- One sound that goes on until it is stopped. clip and speed are nil for a bike's own file, which repeats without a gap by itself.
+local function layer(id, parent, loudness, clip, speed)
 	local copies = {}
-	for i = 1, own and 1 or 2 do
-		local sound = Horns.make(id) -- an own file repeats without a gap by itself
-		if not own then
-			sound.SoundId, sound.PlaybackSpeed = LONG.id, PITCH[id] or 1
+	for i = 1, clip and 2 or 1 do
+		local sound = Horns.make(id)
+		if clip then
+			sound.SoundId, sound.PlaybackSpeed = clip.id, speed
 			sound.PlaybackRegionsEnabled, sound.Looped = false, false
 		end
-		sound.Name, sound.Volume = "Horn", loudness
-		sound.Parent = mine and game:GetService("SoundService") or parent
+		sound.Name, sound.Volume, sound.Parent = "Horn", loudness, parent
 		copies[i] = sound
+	end
+	local this, first, second = { copies = copies }, copies[1], copies[2]
+	local fade = clip and clip.fade * speed or 0 -- seconds of the clip, so that every layer fades equally long
+	function this.start()
+		first.TimePosition, first.Volume = clip and clip.from or 0, loudness
+		first:Play()
+	end
+	function this.goOn()
+		local over = second and (first.TimePosition or 0) - (clip.to - fade) or -1
+		if over < 0 then return end
+		if not second.IsPlaying then
+			second.TimePosition, second.Volume = clip.from, 0
+			second:Play()
+		end
+		local part = math.clamp(over / fade, 0, 1) * math.pi / 2
+		first.Volume, second.Volume = loudness * math.cos(part), loudness * math.sin(part)
+		if over >= fade then
+			first:Stop()
+			first, second = second, first
+		end
+	end
+	return this
+end
+
+-- mine: your own horn is equally loud wherever the camera is; others are heard from their bike
+function HeldHorn.new(id, parent, mine)
+	local loudness = mine and OWN or OTHERS
+	parent = mine and game:GetService("SoundService") or parent
+	local layers, copies = {}, {}
+	if Horns[id] and Horns[id].sound then
+		layers[1] = layer(id, parent, loudness * 0.7) -- own files are at full level already
+	else
+		for i, l in ipairs(LAYERS[id] or LAYERS.Vario125) do
+			layers[i] = layer(id, parent, loudness * GAIN * l[3], l[1], l[2])
+			if i > 1 then
+				-- The equalizer of the horn is for its tone only
+				for _, sound in ipairs(layers[i].copies) do
+					local equalizer = sound:FindFirstChildOfClass("EqualizerSoundEffect")
+					if equalizer then equalizer:Destroy() end
+				end
+			end
+		end
+	end
+	for _, l in ipairs(layers) do
+		for _, sound in ipairs(l.copies) do copies[#copies + 1] = sound end
 	end
 	-- Loaded beforehand, or the first honk comes late
 	task.spawn(function() pcall(function() game:GetService("ContentProvider"):PreloadAsync(copies) end) end)
 
 	local horn, at, running = { id = id, sound = copies[1] }, nil, nil
-	local first, second = copies[1], copies[2]
 	local function stop()
 		if running then running:Disconnect() end
 		running = nil
 		for _, sound in ipairs(copies) do sound:Stop() end
 	end
-	local function goOn()
-		local over = (first.TimePosition or 0) - (LONG.to - LONG.fade)
-		if over < 0 then return end
-		if not second.IsPlaying then
-			second.TimePosition, second.Volume = LONG.from, 0
-			second:Play()
-		end
-		local part = math.clamp(over / LONG.fade, 0, 1) * math.pi / 2
-		first.Volume, second.Volume = loudness * math.cos(part), loudness * math.sin(part)
-		if over >= LONG.fade then
-			first:Stop()
-			first, second = second, first
-		end
-	end
 	function horn.press()
 		at = os.clock()
 		stop()
-		first.TimePosition, first.Volume = own and 0 or LONG.from, loudness
-		first:Play()
-		if second then running = RunService.Heartbeat:Connect(goOn) end
+		for _, l in ipairs(layers) do l.start() end
+		running = RunService.Heartbeat:Connect(function()
+			for _, l in ipairs(layers) do l.goOn() end
+		end)
 	end
 	function horn.release()
 		if not at then return end

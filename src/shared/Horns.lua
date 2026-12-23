@@ -5,10 +5,12 @@
 -- (less sure), Brio 376, Xenia 353 and 420, Xpander 362 and 419, Pajero Sport 366 and 419, Carry 399 Hz. Motorbikes have
 -- one thin tone, its overtones much louder than the tone itself: NMAX 380 (another clip has 418), Scoopy 448 Hz, year not
 -- known. The Varios are a guess near a Vario 160 (434), and so is the angkot. tone: how many dB louder the low, middle and high part is.
+-- bright: how loud its overtones between 2000 and 4200 Hz are next to the rest. Real horns have them about as loud as the
+-- tone, the clips hardly have any, so THIN plays along at twice the pitch: that puts it at 6, 8 and 12 times the tone.
 -- blasts: seconds on, off, on and so on, for one normal honk in traffic.
 -- from and to: seconds between which a clip is steady, as measured in Studio. gain: makes up for a quiet clip.
-local THIN = { id = 98887155647851, from = 0.15, to = 4.8, gain = 3.3 } -- 3, 4 and 6 times 427 Hz
-local SINGLE = { id = 9120382947, from = 0.6, to = 1.35, gain = 1.2 } -- 370 Hz
+local THIN = { id = 98887155647851, hz = 427, from = 0.15, to = 4.8, gain = 3.3 } -- 3, 4 and 6 times 427 Hz
+local SINGLE = { id = 9120382947, hz = 370, from = 0.6, to = 1.35, gain = 1.2 } -- 370 Hz
 local AIR = { id = 9112971706, gain = 1 } -- an air horn
 local SIREN = { id = 132801953673382, gain = 1 } -- an Indonesian ambulance
 -- Horns made to measure, one file each in map/sounds/horns/, by map/sounds/horns.py. If they are ever uploaded to Roblox,
@@ -20,20 +22,23 @@ local IDS = {
 }
 -- The steady part of the new files, in seconds: it repeats for as long as the horn is held
 local LOOP, LOOPS = { 1, 4 }, { Scoopy2017 = { 1, 15 }, Vario125 = { 1, 15 }, Ambulance = { 0, 4 } }
+-- THIN hardly has its own tone, only the overtones. SINGLE plays it along, this loud next to the bright layer: that puts the
+-- strongest overtone about 14 dB above the tone, as on a real NMAX (10 to 17 dB).
+local BASE = 0.14
 local REACH = 260 -- studs: how far a horn is heard
 local Horns = {
-	Scoopy2017 = { store = THIN, pitch = 1.05, volume = 0.9, tone = { -4, -2, 5 }, blasts = { 0.1, 0.07, 0.14 } },
-	Vario125 = { store = THIN, pitch = 1.016, volume = 1, blasts = { 0.12, 0.08, 0.18 } },
-	Vario150 = { store = THIN, pitch = 0.98, volume = 1, tone = { 0, 4, -6 }, blasts = { 0.12, 0.08, 0.16 } },
-	NMAX = { store = THIN, pitch = 0.89, volume = 1.05, tone = { -6, 4, 3 }, blasts = { 0.14, 0.08, 0.2 } },
-	Calya = { store = SINGLE, pitch = 0.94, volume = 1.1, tone = { 0, 3, 3 }, blasts = { 0.35 } },
-	Ayla = { store = SINGLE, pitch = 0.935, second = 1.346, volume = 1.1, tone = { -4, 2, 4 }, blasts = { 0.18, 0.1, 0.25 } },
-	Brio = { store = SINGLE, pitch = 1.016, volume = 1.1, tone = { -2, 4, 1 }, blasts = { 0.2, 0.1, 0.3 } },
-	Xenia = { store = SINGLE, pitch = 0.954, second = 1.135, volume = 1.2, tone = { 0, 2, 3 }, blasts = { 0.45 } },
-	Xpander = { store = SINGLE, pitch = 0.978, second = 1.132, volume = 1.25, tone = { 2, 3, 1 }, blasts = { 0.45 } },
-	Pajero = { store = SINGLE, pitch = 0.989, second = 1.132, volume = 1.4, tone = { 5, 1, 2 }, blasts = { 0.6 } },
-	Carry = { store = SINGLE, pitch = 1.078, volume = 1.2, tone = { -6, 3, 5 }, blasts = { 0.25, 0.1, 0.35 } },
-	Angkot = { store = SINGLE, pitch = 0.98, volume = 1.3, tone = { -7, 4, 3 }, blasts = { 0.15, 0.08, 0.15, 0.08, 0.35 } },
+	Scoopy2017 = { store = THIN, pitch = 1.05, volume = 0.9, bright = 1.4, tone = { -4, -2, 5 }, blasts = { 0.1, 0.07, 0.14 } },
+	Vario125 = { store = THIN, pitch = 1.016, volume = 1, bright = 1.2, blasts = { 0.12, 0.08, 0.18 } },
+	Vario150 = { store = THIN, pitch = 0.98, volume = 1, bright = 0.8, tone = { 0, 4, -6 }, blasts = { 0.12, 0.08, 0.16 } },
+	NMAX = { store = THIN, pitch = 0.89, volume = 1.05, bright = 1.3, tone = { -6, 4, 3 }, blasts = { 0.14, 0.08, 0.2 } },
+	Calya = { store = SINGLE, pitch = 0.94, volume = 1.1, bright = 0.9, tone = { 0, 3, 3 }, blasts = { 0.35 } },
+	Ayla = { store = SINGLE, pitch = 0.935, second = 1.346, volume = 1.1, bright = 1.1, tone = { -4, 2, 4 }, blasts = { 0.18, 0.1, 0.25 } },
+	Brio = { store = SINGLE, pitch = 1.016, volume = 1.1, bright = 0.9, tone = { -2, 4, 1 }, blasts = { 0.2, 0.1, 0.3 } },
+	Xenia = { store = SINGLE, pitch = 0.954, second = 1.135, volume = 1.2, bright = 1, tone = { 0, 2, 3 }, blasts = { 0.45 } },
+	Xpander = { store = SINGLE, pitch = 0.978, second = 1.132, volume = 1.25, bright = 0.9, tone = { 2, 3, 1 }, blasts = { 0.45 } },
+	Pajero = { store = SINGLE, pitch = 0.989, second = 1.132, volume = 1.4, bright = 0.8, tone = { 5, 1, 2 }, blasts = { 0.6 } },
+	Carry = { store = SINGLE, pitch = 1.078, volume = 1.2, bright = 1.2, tone = { -6, 3, 5 }, blasts = { 0.25, 0.1, 0.35 } },
+	Angkot = { store = SINGLE, pitch = 0.98, volume = 1.3, bright = 1.2, tone = { -7, 4, 3 }, blasts = { 0.15, 0.08, 0.15, 0.08, 0.35 } },
 	Bus = { store = AIR, pitch = 1, volume = 1.75, blasts = { 0.9 } },
 	Ambulance = { store = SIREN, pitch = 1, volume = 0.75, blasts = { 4 } },
 }
@@ -45,35 +50,58 @@ for name, id in pairs(IDS) do
 end
 Horns.Own = true -- the ambulance has a real siren, not one made out of a horn
 
--- A new Sound for a vehicle, not playing and without a parent. It lasts for as long as it plays.
--- other: the second tone, for those that have horn.second. Play both together.
-function Horns.make(id, other)
-	local horn = Horns[id] or Horns.Motorbike
-	local store = horn.store
+-- A new Sound that lasts for as long as it plays, not playing and without a parent
+local function newSound(id, volume, speed, region)
 	local sound = Instance.new("Sound")
-	sound.Name = "Horn"
-	sound.SoundId = horn.sound or "rbxassetid://" .. store.id
-	sound.Volume = horn.volume * (horn.sound and 1 or store.gain)
-	sound.PlaybackSpeed = horn.sound and 1 or other and horn.second or horn.pitch
+	sound.Name, sound.SoundId = "Horn", id
+	sound.Volume, sound.PlaybackSpeed = volume, speed
 	sound.Looped = true
-	if horn.sound then
+	if region then
 		sound.PlaybackRegionsEnabled = true
-		sound.LoopRegion = NumberRange.new(horn.loop[1], horn.loop[2])
-	else
-		if store.from then
-			sound.PlaybackRegionsEnabled = true
-			sound.PlaybackRegion = NumberRange.new(store.from, store.to)
-			sound.LoopRegion = sound.PlaybackRegion
-		end
-		if horn.tone then
-			local tone = Instance.new("EqualizerSoundEffect")
-			tone.LowGain, tone.MidGain, tone.HighGain = horn.tone[1], horn.tone[2], horn.tone[3]
-			tone.Parent = sound
-		end
+		sound.LoopRegion = NumberRange.new(region[1], region[2])
 	end
 	sound.RollOffMode = Enum.RollOffMode.InverseTapered
 	sound.RollOffMinDistance = 30
 	sound.RollOffMaxDistance = REACH
 	return sound
+end
+local function newClip(store, volume, speed)
+	local sound = newSound("rbxassetid://" .. store.id, volume * store.gain, speed, store.from and { store.from, store.to })
+	if store.from then sound.PlaybackRegion = sound.LoopRegion end
+	return sound
+end
+local function tuned(horn, pitch, volume)
+	local sound = newClip(horn.store, volume, pitch)
+	if horn.tone then
+		local tone = Instance.new("EqualizerSoundEffect")
+		tone.LowGain, tone.MidGain, tone.HighGain = horn.tone[1], horn.tone[2], horn.tone[3]
+		tone.Parent = sound
+	end
+	return sound
+end
+
+-- The horn of a vehicle as one Sound
+function Horns.make(id)
+	local horn = Horns[id] or Horns.Motorbike
+	if horn.sound then return newSound(horn.sound, horn.volume, 1, horn.loop) end
+	return tuned(horn, horn.pitch, horn.volume)
+end
+-- The whole horn as a list of Sounds to play together: its tone, the second one if it has two, the bright overtones, and for
+-- motorbikes the deep tone.
+-- Together they are about as loud as the one of Horns.make.
+function Horns.voices(id)
+	local horn = Horns[id] or Horns.Motorbike
+	if horn.sound then return { Horns.make(id) } end
+	local bright = horn.bright or 0
+	local volume = horn.volume / math.sqrt((horn.second and 2 or 1) + bright ^ 2)
+	local voices = { tuned(horn, horn.pitch, volume) }
+	if horn.second then table.insert(voices, tuned(horn, horn.second, volume)) end
+	if bright > 0 then
+		table.insert(voices, newClip(THIN, volume * bright, 2 * horn.pitch * horn.store.hz / THIN.hz))
+	end
+	if horn.store == THIN then
+		table.insert(voices, newClip(SINGLE, volume * bright * BASE, horn.pitch * THIN.hz / SINGLE.hz))
+	end
+	return voices
 end
 return Horns

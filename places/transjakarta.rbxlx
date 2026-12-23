@@ -419,14 +419,15 @@ local SERIOUS = 50 -- from here people come over and an ambulance is called, see
 local STAYS = 12 -- how long a wreck stays
 local MOST = 4 -- wrecks at once
 -- A car or motorbike that is pushed sideways at speed can lose control: it slides to the roadside or across the road
-local SLIP_FROM = 20 -- slower than this a driver always keeps control
-local SLIP = 0.85 -- the chance at high speed and a hard push from the side; less speed or a softer push is less
-local STARTLED = 0.2 -- the chance that a fast driver loses control from fright when you cut in, without a touch
-local ACROSS = { 0.25, 0.65 } -- the chance to slide across the road instead of to the roadside: pushed left, pushed right
+local SLIP_FROM = 15 -- slower than this a driver always keeps control
+local SLIP = 1 -- the chance at high speed and a hard push from the side; less speed or a softer push is less
+local STARTLED = 0.5 -- the chance that a fast driver loses control from fright when you cut in, without a touch
+local ACROSS = { 0.45, 0.75 } -- the chance to slide across the road instead of to the roadside: pushed left, pushed right
 -- Whoever is right behind can be too late to brake and crash into it
-local LATE = 0.75 -- the chance that a driver who is too close to stop reacts late
-local REACTS = { 0.4, 0.9 } -- after how long they brake
+local LATE = 0.9 -- the chance that a driver who is too close to stop reacts late
+local REACTS = { 0.6, 1.2 } -- after how long they brake
 local DEBRIS = 0.3 -- metres: traffic goes round loose parts longer than this
+local DREAMS = 0.95 -- the chance that the next driver further back is not paying attention and crashes into it too
 local BRAKES = 7 -- how hard they brake then, m/s2
 local WRITTEN_OFF = 40 -- from here a car that another car crashes into is a wreck too; softer is a dent
 local ANGRY = 25 -- how long everyone in the jam keeps honking after a crash
@@ -950,9 +951,10 @@ local function slip(v, way, force)
 	local across = math.random() &lt; ACROSS[way &gt; 0 and 2 or 1]
 	local side = across and 1 or -1 -- they drive on the left, so the roadside is there
 	local angle = math.rad(across and between(12, 24) or between(8, 16))
-	local along, aside = math.cos(angle) * v.speed * 0.92, math.sin(angle) * v.speed * side
+	local speed = math.max(v.speed, (v.lately or 0) * 0.8)
+	local along, aside = math.cos(angle) * speed * 0.92, math.sin(angle) * speed * side
 	local velocity = flat(tx * along - tz * aside, tz * along + tx * aside)
-	local strength = math.clamp(math.max(force, v.speed / KMH * 0.7), FALL + 1, SERIOUS - 1)
+	local strength = math.clamp(math.max(force, speed / KMH * 0.7), FALL + 1, SERIOUS - 1)
 	sound("skid", Vector3.new(v.x, v.y + 2, v.z), 1)
 	startWreck(v, velocity, -side * between(2, 4.5), velocity * 0.9, strength)
 	v.crash.slipped = across and "across" or "roadside"
@@ -988,10 +990,12 @@ local function hit(v, root, going, nx, nz, closing, ox, oz)
 	local inX, inZ = nx * -fz + nz * fx, -(nx * fx + nz * fz)
 	if v.kind == "Car" or force &gt; FALL then dent(v, cx, cz, inX, inZ, force) end
 	-- Pushed sideways at speed: can lose control, more often the faster it goes and the harder the push
-	local ownKmh = v.speed / KMH
+	local ownKmh = (v.lately or v.speed) / KMH -- the brakes were slammed on just before, and that is when it skids
 	local aside = (nz * v.dx - nx * v.dz) * v.dir * kmh -- the push to its right, km/h
-	local slips = not v.crash and not standing and force &lt; WRECK and #wrecks &lt; MOST and ownKmh &gt; SLIP_FROM and math.abs(aside) &gt; 4
-		and math.random() &lt; SLIP * math.clamp((ownKmh - SLIP_FROM) / 30, 0.25, 1) * math.min(math.abs(aside) / 18, 1)
+	-- You cut in and it runs into you with its nose: that throws it off as well, only less
+	local unsettled = math.max(math.abs(aside), cz &lt; -halfLong * 0.7 and ownKmh &gt; going.Magnitude / KMH and kmh * 0.6 or 0)
+	local slips = not v.crash and not standing and force &lt; WRECK and #wrecks &lt; MOST and ownKmh &gt; SLIP_FROM and unsettled &gt; 4
+		and math.random() &lt; SLIP * math.clamp((ownKmh - SLIP_FROM) / 20, 0.3, 1) * math.min(unsettled / 12, 1)
 	local own = Vector3.new(ox, 0, oz)
 	local shove = flat(px / other, pz / other)
 	if v.crash then
@@ -1236,14 +1240,20 @@ local function clash(a, b, soon)
 	struck(a, x, z, -nx, -nz, push, force)
 end
 
+-- How far v is from o in studs, if it is about to drive into it
+local function wayTo(v, o)
+	local tx, tz = v.dx * v.dir, v.dz * v.dir
+	local x, z = o.x - v.x, o.z - v.z
+	local gap = x * tx + z * tz - (o.long + v.long) / 2 * M
+	if gap &lt; 0 or math.abs(z * tx - x * tz) &gt; (o.width + v.width) / 2 * M then return nil end
+	return gap, tx, tz
+end
 -- Is v too close to the wreck to stop in time? The wreck still slides on a little itself.
 local function tooClose(v, wreck)
 	local o = wreck.v
 	if math.abs(o.y - v.y) &gt; 4 * M then return false end
-	local tx, tz = v.dx * v.dir, v.dz * v.dir
-	local x, z = o.x - v.x, o.z - v.z
-	local gap = x * tx + z * tz - (o.long + v.long) / 2 * M
-	if gap &lt; 0 or math.abs(z * tx - x * tz) &gt; (o.width + v.width) / 2 * M then return false end
+	local gap, tx, tz = wayTo(v, o)
+	if not gap then return false end
 	local wx, wz = velocityOf(o)
 	local onward = wx * tx + wz * tz
 	if onward &gt; 0 then gap = gap + onward * onward / (2 * 6 * M) end
@@ -1283,6 +1293,24 @@ local function others(dt)
 				end
 			end
 			if choice then honk(choice) end
+			-- The next one who comes along looks at the phone: brakes only when it is too late
+			if wreck.slipped and not wreck.dreamer and age &gt; 0.6 and age &lt; 7 and #wrecks &lt; MOST then
+				local nearest, room = nil, 100 * M
+				for _, v in ipairs(vehicles) do
+					if v.active and v.x and not v.crash and not v.late and v.speed &gt; 20 * KMH and math.abs(v.y - o.y) &lt; 4 * M then
+						local gap = wayTo(v, o)
+						if gap and gap &lt; room then nearest, room = v, gap end
+					end
+				end
+				if nearest then
+					wreck.dreamer = true
+					if math.random() &lt; DREAMS then
+						local stop = nearest.speed * nearest.speed / (2 * BRAKES * M)
+						nearest.late = { speed = nearest.speed, wait = math.max((room - stop * 0.5) / nearest.speed, 0), age = 0 }
+						table.insert(lateOnes, nearest)
+					end
+				end
+			end
 		end
 	end
 	for i = #lateOnes, 1, -1 do
@@ -1300,7 +1328,7 @@ local function others(dt)
 			end
 			-- never over someone who lies there, or over a part: then even a late driver stops in time
 			late.speed = math.min(late.speed, math.sqrt(2 * 12 * M * math.max(Crash.clear(v), 0)))
-			if late.speed &lt; 1 * M or late.age &gt; 5 then
+			if late.speed &lt; 1 * M or late.age &gt; 9 then
 				v.late = nil
 			else
 				-- Traffic braked for it in time; this driver did not
@@ -1319,8 +1347,10 @@ local function others(dt)
 	-- You cut in so close that a fast driver gets a fright and loses control without a touch
 	if lastRoot and lastRoot.Parent and not down then
 		for _, v in ipairs(vehicles) do
+			-- the speed it had a moment ago: follows a rise at once, a fall slowly
+			v.lately = v.active and math.max(v.speed, (v.lately or 0) - 3 * M * dt) or nil
 			local startled = v.active and not v.crash and (v.startled or 0) &gt; 0
-			if startled and not v.frightened and v.speed &gt; 45 * KMH and #wrecks &lt; MOST and math.random() &lt; STARTLED then
+			if startled and not v.frightened and (v.lately or v.speed) &gt; 35 * KMH and #wrecks &lt; MOST and math.random() &lt; STARTLED then
 				local p = lastRoot.Position
 				slip(v, ((p.Z - v.z) * v.dx - (p.X - v.x) * v.dz) * v.dir &gt; 0 and -1 or 1, FALL)
 			end
@@ -2075,58 +2105,94 @@ local HeldHorn = {}
 -- A long horn from Roblox's Creator Store, for bikes without their own sound in Horns.lua. from and to: seconds in the clip
 -- between which the tone is steady; it starts right there, so that taps sound at once. A hold longer than the clip goes on
 -- in the steady part. It is a recording, so its ends do not fit each other: near the end a second copy fades in while the
--- first fades out. gain: the clip is quiet, about a third of a loud horn.
+-- first fades out. GAIN: the thin clip is quiet, about a third of a loud horn.
 -- Its tones, 1280, 1710 and 2565 Hz, are 3, 4 and 6 times 427 Hz: about the pitch of a scooter's horn.
-local LONG = { id = "rbxassetid://98887155647851", from = 0.15, to = 4.75, fade = 0.3, gain = 3.3 }
-local PITCH = { Scoopy2017 = 1.05, Vario125 = 1.016 } -- 448 Hz, measured on a Scoopy, and 434 Hz, a guess from a Vario 160; the same as in traffic
+local THIN = { id = "rbxassetid://98887155647851", from = 0.15, to = 4.75, fade = 0.3 }
+local BASE = { id = "rbxassetid://9120382947", from = 0.6, to = 1.35, fade = 0.12 } -- a loud car horn, for the base tone
+local GAIN = 3.3
+-- What each horn is made of, clips played together: { clip, speed, loudness }. The first is the tone, 448 Hz measured on a
+-- Scoopy and 434 Hz guessed from a Vario 160. The second, at twice the pitch, gives the sharp edge of a real horn. The
+-- third, very soft, adds the base tone that the thin clip hardly has. The same as in traffic.
+local LAYERS = {
+	Scoopy2017 = { { THIN, 1.05, 0.58 }, { THIN, 2.1, 0.58 * 1.4 }, { BASE, 1.212, 0.041 } },
+	Vario125 = { { THIN, 1.016, 0.64 }, { THIN, 2.032, 0.64 * 1.2 }, { BASE, 1.173, 0.039 } },
+}
 local OWN, OTHERS = 1.6, 1 -- loudness of your own horn, and of other players' horns close by. Traffic is at about 0.4.
 local SHORTEST = 0.09 -- seconds: even the quickest tap gives a beep you can hear
 
--- mine: your own horn is equally loud wherever the camera is; others are heard from their bike
-function HeldHorn.new(id, parent, mine)
-	local own = (Horns[id] and Horns[id].sound) ~= nil
-	local loudness = (mine and OWN or OTHERS) * (own and 0.7 or LONG.gain) -- own files are at full level already
+-- One sound that goes on until it is stopped. clip and speed are nil for a bike's own file, which repeats without a gap by itself.
+local function layer(id, parent, loudness, clip, speed)
 	local copies = {}
-	for i = 1, own and 1 or 2 do
-		local sound = Horns.make(id) -- an own file repeats without a gap by itself
-		if not own then
-			sound.SoundId, sound.PlaybackSpeed = LONG.id, PITCH[id] or 1
+	for i = 1, clip and 2 or 1 do
+		local sound = Horns.make(id)
+		if clip then
+			sound.SoundId, sound.PlaybackSpeed = clip.id, speed
 			sound.PlaybackRegionsEnabled, sound.Looped = false, false
 		end
-		sound.Name, sound.Volume = "Horn", loudness
-		sound.Parent = mine and game:GetService("SoundService") or parent
+		sound.Name, sound.Volume, sound.Parent = "Horn", loudness, parent
 		copies[i] = sound
+	end
+	local this, first, second = { copies = copies }, copies[1], copies[2]
+	local fade = clip and clip.fade * speed or 0 -- seconds of the clip, so that every layer fades equally long
+	function this.start()
+		first.TimePosition, first.Volume = clip and clip.from or 0, loudness
+		first:Play()
+	end
+	function this.goOn()
+		local over = second and (first.TimePosition or 0) - (clip.to - fade) or -1
+		if over &lt; 0 then return end
+		if not second.IsPlaying then
+			second.TimePosition, second.Volume = clip.from, 0
+			second:Play()
+		end
+		local part = math.clamp(over / fade, 0, 1) * math.pi / 2
+		first.Volume, second.Volume = loudness * math.cos(part), loudness * math.sin(part)
+		if over &gt;= fade then
+			first:Stop()
+			first, second = second, first
+		end
+	end
+	return this
+end
+
+-- mine: your own horn is equally loud wherever the camera is; others are heard from their bike
+function HeldHorn.new(id, parent, mine)
+	local loudness = mine and OWN or OTHERS
+	parent = mine and game:GetService("SoundService") or parent
+	local layers, copies = {}, {}
+	if Horns[id] and Horns[id].sound then
+		layers[1] = layer(id, parent, loudness * 0.7) -- own files are at full level already
+	else
+		for i, l in ipairs(LAYERS[id] or LAYERS.Vario125) do
+			layers[i] = layer(id, parent, loudness * GAIN * l[3], l[1], l[2])
+			if i &gt; 1 then
+				-- The equalizer of the horn is for its tone only
+				for _, sound in ipairs(layers[i].copies) do
+					local equalizer = sound:FindFirstChildOfClass("EqualizerSoundEffect")
+					if equalizer then equalizer:Destroy() end
+				end
+			end
+		end
+	end
+	for _, l in ipairs(layers) do
+		for _, sound in ipairs(l.copies) do copies[#copies + 1] = sound end
 	end
 	-- Loaded beforehand, or the first honk comes late
 	task.spawn(function() pcall(function() game:GetService("ContentProvider"):PreloadAsync(copies) end) end)
 
 	local horn, at, running = { id = id, sound = copies[1] }, nil, nil
-	local first, second = copies[1], copies[2]
 	local function stop()
 		if running then running:Disconnect() end
 		running = nil
 		for _, sound in ipairs(copies) do sound:Stop() end
 	end
-	local function goOn()
-		local over = (first.TimePosition or 0) - (LONG.to - LONG.fade)
-		if over &lt; 0 then return end
-		if not second.IsPlaying then
-			second.TimePosition, second.Volume = LONG.from, 0
-			second:Play()
-		end
-		local part = math.clamp(over / LONG.fade, 0, 1) * math.pi / 2
-		first.Volume, second.Volume = loudness * math.cos(part), loudness * math.sin(part)
-		if over &gt;= LONG.fade then
-			first:Stop()
-			first, second = second, first
-		end
-	end
 	function horn.press()
 		at = os.clock()
 		stop()
-		first.TimePosition, first.Volume = own and 0 or LONG.from, loudness
-		first:Play()
-		if second then running = RunService.Heartbeat:Connect(goOn) end
+		for _, l in ipairs(layers) do l.start() end
+		running = RunService.Heartbeat:Connect(function()
+			for _, l in ipairs(layers) do l.goOn() end
+		end)
 	end
 	function horn.release()
 		if not at then return end
@@ -2153,10 +2219,12 @@ return HeldHorn
 -- (less sure), Brio 376, Xenia 353 and 420, Xpander 362 and 419, Pajero Sport 366 and 419, Carry 399 Hz. Motorbikes have
 -- one thin tone, its overtones much louder than the tone itself: NMAX 380 (another clip has 418), Scoopy 448 Hz, year not
 -- known. The Varios are a guess near a Vario 160 (434), and so is the angkot. tone: how many dB louder the low, middle and high part is.
+-- bright: how loud its overtones between 2000 and 4200 Hz are next to the rest. Real horns have them about as loud as the
+-- tone, the clips hardly have any, so THIN plays along at twice the pitch: that puts it at 6, 8 and 12 times the tone.
 -- blasts: seconds on, off, on and so on, for one normal honk in traffic.
 -- from and to: seconds between which a clip is steady, as measured in Studio. gain: makes up for a quiet clip.
-local THIN = { id = 98887155647851, from = 0.15, to = 4.8, gain = 3.3 } -- 3, 4 and 6 times 427 Hz
-local SINGLE = { id = 9120382947, from = 0.6, to = 1.35, gain = 1.2 } -- 370 Hz
+local THIN = { id = 98887155647851, hz = 427, from = 0.15, to = 4.8, gain = 3.3 } -- 3, 4 and 6 times 427 Hz
+local SINGLE = { id = 9120382947, hz = 370, from = 0.6, to = 1.35, gain = 1.2 } -- 370 Hz
 local AIR = { id = 9112971706, gain = 1 } -- an air horn
 local SIREN = { id = 132801953673382, gain = 1 } -- an Indonesian ambulance
 -- Horns made to measure, one file each in map/sounds/horns/, by map/sounds/horns.py. If they are ever uploaded to Roblox,
@@ -2168,20 +2236,23 @@ local IDS = {
 }
 -- The steady part of the new files, in seconds: it repeats for as long as the horn is held
 local LOOP, LOOPS = { 1, 4 }, { Scoopy2017 = { 1, 15 }, Vario125 = { 1, 15 }, Ambulance = { 0, 4 } }
+-- THIN hardly has its own tone, only the overtones. SINGLE plays it along, this loud next to the bright layer: that puts the
+-- strongest overtone about 14 dB above the tone, as on a real NMAX (10 to 17 dB).
+local BASE = 0.14
 local REACH = 260 -- studs: how far a horn is heard
 local Horns = {
-	Scoopy2017 = { store = THIN, pitch = 1.05, volume = 0.9, tone = { -4, -2, 5 }, blasts = { 0.1, 0.07, 0.14 } },
-	Vario125 = { store = THIN, pitch = 1.016, volume = 1, blasts = { 0.12, 0.08, 0.18 } },
-	Vario150 = { store = THIN, pitch = 0.98, volume = 1, tone = { 0, 4, -6 }, blasts = { 0.12, 0.08, 0.16 } },
-	NMAX = { store = THIN, pitch = 0.89, volume = 1.05, tone = { -6, 4, 3 }, blasts = { 0.14, 0.08, 0.2 } },
-	Calya = { store = SINGLE, pitch = 0.94, volume = 1.1, tone = { 0, 3, 3 }, blasts = { 0.35 } },
-	Ayla = { store = SINGLE, pitch = 0.935, second = 1.346, volume = 1.1, tone = { -4, 2, 4 }, blasts = { 0.18, 0.1, 0.25 } },
-	Brio = { store = SINGLE, pitch = 1.016, volume = 1.1, tone = { -2, 4, 1 }, blasts = { 0.2, 0.1, 0.3 } },
-	Xenia = { store = SINGLE, pitch = 0.954, second = 1.135, volume = 1.2, tone = { 0, 2, 3 }, blasts = { 0.45 } },
-	Xpander = { store = SINGLE, pitch = 0.978, second = 1.132, volume = 1.25, tone = { 2, 3, 1 }, blasts = { 0.45 } },
-	Pajero = { store = SINGLE, pitch = 0.989, second = 1.132, volume = 1.4, tone = { 5, 1, 2 }, blasts = { 0.6 } },
-	Carry = { store = SINGLE, pitch = 1.078, volume = 1.2, tone = { -6, 3, 5 }, blasts = { 0.25, 0.1, 0.35 } },
-	Angkot = { store = SINGLE, pitch = 0.98, volume = 1.3, tone = { -7, 4, 3 }, blasts = { 0.15, 0.08, 0.15, 0.08, 0.35 } },
+	Scoopy2017 = { store = THIN, pitch = 1.05, volume = 0.9, bright = 1.4, tone = { -4, -2, 5 }, blasts = { 0.1, 0.07, 0.14 } },
+	Vario125 = { store = THIN, pitch = 1.016, volume = 1, bright = 1.2, blasts = { 0.12, 0.08, 0.18 } },
+	Vario150 = { store = THIN, pitch = 0.98, volume = 1, bright = 0.8, tone = { 0, 4, -6 }, blasts = { 0.12, 0.08, 0.16 } },
+	NMAX = { store = THIN, pitch = 0.89, volume = 1.05, bright = 1.3, tone = { -6, 4, 3 }, blasts = { 0.14, 0.08, 0.2 } },
+	Calya = { store = SINGLE, pitch = 0.94, volume = 1.1, bright = 0.9, tone = { 0, 3, 3 }, blasts = { 0.35 } },
+	Ayla = { store = SINGLE, pitch = 0.935, second = 1.346, volume = 1.1, bright = 1.1, tone = { -4, 2, 4 }, blasts = { 0.18, 0.1, 0.25 } },
+	Brio = { store = SINGLE, pitch = 1.016, volume = 1.1, bright = 0.9, tone = { -2, 4, 1 }, blasts = { 0.2, 0.1, 0.3 } },
+	Xenia = { store = SINGLE, pitch = 0.954, second = 1.135, volume = 1.2, bright = 1, tone = { 0, 2, 3 }, blasts = { 0.45 } },
+	Xpander = { store = SINGLE, pitch = 0.978, second = 1.132, volume = 1.25, bright = 0.9, tone = { 2, 3, 1 }, blasts = { 0.45 } },
+	Pajero = { store = SINGLE, pitch = 0.989, second = 1.132, volume = 1.4, bright = 0.8, tone = { 5, 1, 2 }, blasts = { 0.6 } },
+	Carry = { store = SINGLE, pitch = 1.078, volume = 1.2, bright = 1.2, tone = { -6, 3, 5 }, blasts = { 0.25, 0.1, 0.35 } },
+	Angkot = { store = SINGLE, pitch = 0.98, volume = 1.3, bright = 1.2, tone = { -7, 4, 3 }, blasts = { 0.15, 0.08, 0.15, 0.08, 0.35 } },
 	Bus = { store = AIR, pitch = 1, volume = 1.75, blasts = { 0.9 } },
 	Ambulance = { store = SIREN, pitch = 1, volume = 0.75, blasts = { 4 } },
 }
@@ -2193,36 +2264,59 @@ for name, id in pairs(IDS) do
 end
 Horns.Own = true -- the ambulance has a real siren, not one made out of a horn
 
--- A new Sound for a vehicle, not playing and without a parent. It lasts for as long as it plays.
--- other: the second tone, for those that have horn.second. Play both together.
-function Horns.make(id, other)
-	local horn = Horns[id] or Horns.Motorbike
-	local store = horn.store
+-- A new Sound that lasts for as long as it plays, not playing and without a parent
+local function newSound(id, volume, speed, region)
 	local sound = Instance.new("Sound")
-	sound.Name = "Horn"
-	sound.SoundId = horn.sound or "rbxassetid://" .. store.id
-	sound.Volume = horn.volume * (horn.sound and 1 or store.gain)
-	sound.PlaybackSpeed = horn.sound and 1 or other and horn.second or horn.pitch
+	sound.Name, sound.SoundId = "Horn", id
+	sound.Volume, sound.PlaybackSpeed = volume, speed
 	sound.Looped = true
-	if horn.sound then
+	if region then
 		sound.PlaybackRegionsEnabled = true
-		sound.LoopRegion = NumberRange.new(horn.loop[1], horn.loop[2])
-	else
-		if store.from then
-			sound.PlaybackRegionsEnabled = true
-			sound.PlaybackRegion = NumberRange.new(store.from, store.to)
-			sound.LoopRegion = sound.PlaybackRegion
-		end
-		if horn.tone then
-			local tone = Instance.new("EqualizerSoundEffect")
-			tone.LowGain, tone.MidGain, tone.HighGain = horn.tone[1], horn.tone[2], horn.tone[3]
-			tone.Parent = sound
-		end
+		sound.LoopRegion = NumberRange.new(region[1], region[2])
 	end
 	sound.RollOffMode = Enum.RollOffMode.InverseTapered
 	sound.RollOffMinDistance = 30
 	sound.RollOffMaxDistance = REACH
 	return sound
+end
+local function newClip(store, volume, speed)
+	local sound = newSound("rbxassetid://" .. store.id, volume * store.gain, speed, store.from and { store.from, store.to })
+	if store.from then sound.PlaybackRegion = sound.LoopRegion end
+	return sound
+end
+local function tuned(horn, pitch, volume)
+	local sound = newClip(horn.store, volume, pitch)
+	if horn.tone then
+		local tone = Instance.new("EqualizerSoundEffect")
+		tone.LowGain, tone.MidGain, tone.HighGain = horn.tone[1], horn.tone[2], horn.tone[3]
+		tone.Parent = sound
+	end
+	return sound
+end
+
+-- The horn of a vehicle as one Sound
+function Horns.make(id)
+	local horn = Horns[id] or Horns.Motorbike
+	if horn.sound then return newSound(horn.sound, horn.volume, 1, horn.loop) end
+	return tuned(horn, horn.pitch, horn.volume)
+end
+-- The whole horn as a list of Sounds to play together: its tone, the second one if it has two, the bright overtones, and for
+-- motorbikes the deep tone.
+-- Together they are about as loud as the one of Horns.make.
+function Horns.voices(id)
+	local horn = Horns[id] or Horns.Motorbike
+	if horn.sound then return { Horns.make(id) } end
+	local bright = horn.bright or 0
+	local volume = horn.volume / math.sqrt((horn.second and 2 or 1) + bright ^ 2)
+	local voices = { tuned(horn, horn.pitch, volume) }
+	if horn.second then table.insert(voices, tuned(horn, horn.second, volume)) end
+	if bright &gt; 0 then
+		table.insert(voices, newClip(THIN, volume * bright, 2 * horn.pitch * horn.store.hz / THIN.hz))
+	end
+	if horn.store == THIN then
+		table.insert(voices, newClip(SINGLE, volume * bright * BASE, horn.pitch * THIN.hz / SINGLE.hz))
+	end
+	return voices
 end
 return Horns
 </ProtectedString></Properties></Item><Item class="ModuleScript" referent="L51295"><Properties><string name="Name">Hud</string><ProtectedString name="Source">-- The one screen layout for the bike, the trains and the buses, so that they never cover each other or the road.
@@ -2369,6 +2463,20 @@ Hud.round(panel)
 stacked(panel, 2)
 panel.Parent = gui
 
+-- Covers the whole usable screen, only to know its size
+local screen = Instance.new("Frame")
+screen.Name, screen.Size, screen.BackgroundTransparency = "Screen", UDim2.new(1, 0, 1, 0), 1
+screen.Parent = Hud.gui("ScreenSize")
+-- A phone, where Roblox's touch buttons are smaller than on a tablet
+function Hud.small() return math.min(screen.AbsoluteSize.X, screen.AbsoluteSize.Y) &lt;= 500 end
+-- Runs now and whenever the screen changes size
+function Hud.onScreen(action)
+	screen:GetPropertyChangedSignal("AbsoluteSize"):Connect(action)
+	action()
+end
+-- The key for something, for a button's text; nothing on a touch screen
+function Hud.key(name) return UserInputService.TouchEnabled and "" or "  (" .. name .. ")" end
+
 local rows, page = {}, nil -- page: the list that is open, nil for the first page
 Hud.rows = rows
 local function draw()
@@ -2380,12 +2488,19 @@ local function draw()
 		r.button.Visible = r.page == page and r.shown
 		if r.button.Visible then count = count + 1 end
 	end
-	-- Never as low as Roblox's jump button, which is larger on tablets
-	local camera = workspace.CurrentCamera
-	local screen = camera and camera.ViewportSize or Vector2.new(1280, 720)
-	local below = 12
-	if UserInputService.TouchEnabled then below = math.min(screen.X, screen.Y) &lt;= 500 and 100 or 220 end
-	panel.Size = UDim2.new(0, MENU_WIDTH, 0, math.min(count * (ROW + 2), math.max(screen.Y - 60 - below, 120)))
+	-- Down to Roblox's jump button on a touch screen, measured each time because screens turn and change
+	local top = button.AbsolutePosition.Y + 44
+	local bottom = screen.AbsolutePosition.Y + screen.AbsoluteSize.Y - 12
+	if UserInputService.TouchEnabled then
+		local touch = Players.LocalPlayer.PlayerGui:FindFirstChild("TouchGui")
+		local jump = touch and touch:FindFirstChild("JumpButton", true)
+		if jump and jump.AbsoluteSize.Y &gt; 0 then
+			bottom = jump.AbsolutePosition.Y - 8
+		else
+			bottom = bottom - (Hud.small() and 88 or 208)
+		end
+	end
+	panel.Size = UDim2.new(0, MENU_WIDTH, 0, math.min(count * (ROW + 2), math.max(bottom - top, 120)))
 	panel.CanvasPosition = Vector2.new(0, 0)
 end
 function Hud.closeMenu()
@@ -2441,7 +2556,7 @@ button.Activated:Connect(toggle)
 UserInputService.InputBegan:Connect(function(input, typing)
 	if not typing and input.KeyCode == Enum.KeyCode.M then toggle() end
 end)
-draw()
+Hud.onScreen(draw)
 
 return Hud
 </ProtectedString></Properties></Item><Item class="ModuleScript" referent="L51296"><Properties><string name="Name">VehicleModels</string><ProtectedString name="Source">-- The looks of all vehicles and riders, as plain data. Nothing here makes parts: BikeServer and Traffic do that.
