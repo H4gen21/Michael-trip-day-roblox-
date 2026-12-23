@@ -249,9 +249,11 @@ local seen,most,t0,slow={},0,NOW,0;Crash.pileups=0
 for _,kind in ipairs({"Car","Motorbike"}) do
  local seen={};S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode.R},false);local start,yaw=R.CFrame.p,R.CFrame.yaw;local lx,lz=-math.sin(yaw),-math.cos(yaw)
  for i=1,160 do local vx,vz=step(1/20,1,0);moved(start.X+70*lz,start.Z-70*lx,vx,vz,yaw,start.Y+20) end -- gets up to speed beside the road, out of reach
- local v,best=nil,-2 for _,o in ipairs(vehicles) do if o.active and not o.crash and o.x and o.yaw and o.kind==kind and math.cos(o.yaw-yaw)>best then v,best=o,math.cos(o.yaw-yaw) end end assert(v,"nobody to hit")
+ local v,best=nil,nil
+ for try=1,4 do v,best=nil,-2 for _,o in ipairs(vehicles) do if o.active and not o.crash and o.x and o.yaw and o.kind==kind and math.cos(o.yaw-yaw)>best then v,best=o,math.cos(o.yaw-yaw) end end assert(v,"nobody to hit")
  local fast=R.AssemblyLinearVelocity.Magnitude;moved(v.x-lx*16,v.z-lz*16,lx*fast,lz*fast,yaw,v.y+.4)
  for i=1,30 do local vx,vz=step(1/20,1,0);if #Crash.wrecks>0 then break end moved(R.Position.X+vx/20,R.Position.Z+vz/20,vx,vz,yaw,v.y+.4) end
+ if #Crash.wrecks>0 then break end end -- whoever it aims at can also get out of the way
  assert(#Crash.wrecks>0,"no crash with the "..v.type);v=Crash.wrecks[#Crash.wrecks].v;CRASH=CRASH..kind..string.format(" hit at %.0f km/h; ",v.crash.force)
  local body,Scene=v.crash.body,require({Name="CrashScene"});local cx,cz,w,t0=v.x,v.z,v.crash,NOW;local busy,most,came,off=Scene.current()~=nil,0,nil,nil
  -- waits 15 m before the crash and watches: with people and an ambulance the jam has to build up and go away again
