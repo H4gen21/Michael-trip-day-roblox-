@@ -231,7 +231,7 @@ local function newVehicle(kind, rider)
 	dress(v, model)
 	if bike then
 		v.rider, v.habit = rider, RIDERS[rider]
-		dress(v, Models.Riders[v.rider])
+		dress(v, Models.Riders[v.rider == "Ojol" and math.random() < 0.45 and "OjolBand" or v.rider])
 		if v.rider == "Ojol" then
 			local r = math.random()
 			if r < 0.35 then dress(v, Models.Riders.Passenger) elseif r < 0.6 then dress(v, Models.Riders.Box) end
