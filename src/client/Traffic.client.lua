@@ -29,7 +29,7 @@ local GREEN, YELLOW, ALL_RED = 20, 3, 2
 local GREEN_BIG, GREEN_CROSS = 20, 9
 -- While you are in the queue there, its green stays on for up to this many seconds more, until you are across
 local GREEN_MORE, GREEN_FROM = 22, 110 -- and how far back the queue counts, in metres
-local LAST_U_TURN = 170 -- metres before the light of the big crossing: from here riders use the other side
+local LAST_U_TURN = 185 -- metres before the light of the big crossing: from here riders use the other side
 local QUEUE_CUT = 60 -- the same at the other lights in those areas, on roads without a divider
 -- Going round you when you stand or crawl in their way: how far ahead they see it (metres at least, or seconds), and
 -- after how many seconds a car and a motorbike start to steer
@@ -330,6 +330,7 @@ local function addTurn(points, from, s, side, to, at, exit, share)
 	local bucket = math.floor(way.from / BUCKET)
 	ride.turnsAt[bucket] = ride.turnsAt[bucket] or {}
 	table.insert(ride.turnsAt[bucket], way)
+	return path
 end
 -- The rides on both sides of a spot that go opposite ways
 local function sidesOf(x, z)
@@ -391,15 +392,15 @@ local function layTurn(opening)
 	end
 	local a, b = sidesOf(ox + opening.x * M, oz + opening.z * M)
 	if not a then return end
-	for _ = 1, 2 do
+	local pair = {}
+	for i = 1, 2 do
 		local apart = (a.right + b.right) / M
-		local out = a.hw - 1.2 -- the lane at the divider
+		local out = a.hw - opening.inset -- the lane at the divider
 		-- wide enough for a car: into the lane at the divider, or further to the kerb where the roads are close together
-		local exit = math.clamp(apart - out - 8.5, 1.2 - b.hw, b.hw - 1.2)
+		local exit = math.clamp(apart - out - 8.5, 1.2 - b.hw, b.hw - opening.inset)
 		local wide = apart - out - exit
 		local r = math.min(wide / 2, 6)
-		-- each way keeps to its own half of the opening
-		local shift = math.min(opening.gap / 2 - 1.8, 1.7)
+		local shift = opening.shift -- each way keeps to its own half of the opening
 		local s = a.s - (r + shift) * M
 		local x, z = pose(paths[a.index], a.s, out * M)
 		local points = {}
@@ -411,9 +412,10 @@ local function layTurn(opening)
 		put(-r - shift - 4, wide)
 		local last = points[#points]
 		local at = project(paths[b.index], last[1], last[2], 1)
-		if math.abs(at - b.s) < 60 * M then addTurn(points, a.index, s, out, b.index, at - 1, exit) end
+		if math.abs(at - b.s) < 60 * M then pair[i] = addTurn(points, a.index, s, out, b.index, at - 1, exit) end
 		a, b = b, a
 	end
+	if opening.shift < 1.2 and pair[1] and pair[2] then pair[1].facing, pair[2].facing = #paths + #turns, #paths + #turns - 1 end
 end
 
 -- The lights of the junction where everyone honks
@@ -490,6 +492,7 @@ for index, path in ipairs(paths) do
 		local main = stop.busy and index == 1
 		if stop.wild and (main or two) then
 			local zone = { stop = stop, from = math.max(stop.s - (main and LAST_U_TURN or QUEUE_CUT) * M, 0), to = stop.s + (main and 45 or 8) * M, near = {}, far = {} }
+			zone.start = zone.from
 			for step = 0, math.floor((zone.to - zone.from) / (5 * M)) + 1 do
 				local s = zone.from + step * 5 * M
 				local dx, dz, wide
@@ -516,6 +519,18 @@ for index, path in ipairs(paths) do
 					end
 				end
 			end
+			-- they get over through the opening of the last U-turn, not through the divider
+			for _, o in ipairs(main and not two and Openings or NONE) do
+				if o.x then
+					local s, away = project(path, path.points[1].x + o.x * M, path.points[1].z + o.z * M)
+					if away < 12 * M and s > zone.from - 25 * M and s < stop.s - 60 * M and (not zone.open or s < zone.middle) then
+						local _, _, wide = pointAt(path, s)
+						zone.middle, zone.edge = s, wide - o.inset
+						zone.open, zone.shut = s - (o.gap / 2 - 1) * M, s + (o.gap / 2 - 5) * M
+						zone.from = s - 40 * M
+					end
+				end
+			end
 			table.insert(path.zones, zone)
 		end
 	end
@@ -523,7 +538,13 @@ end
 -- Sideways place of someone who cuts the queue, or nil where there is no other side
 local function cutSide(v, s)
 	local zone = v.zone
-	local step = math.floor((s - zone.from) / (5 * M) + 0.5)
+	if zone.open and v.side and v.side < zone.edge + 0.3 then
+		if s < zone.open then return zone.edge end
+		if s > zone.shut then return end -- too late
+	elseif zone.open and not v.side and s < zone.shut then -- it appears here, still on its own side
+		return zone.edge
+	end
+	local step = math.floor((s - zone.start) / (5 * M) + 0.5)
 	local near = zone.near[step]
 	return near and s <= zone.to and near + (zone.far[step] - near) * v.cutAt
 end
@@ -760,6 +781,7 @@ local function spawnVehicle(v, here, filling)
 	if v.kind == "Motorbike" and math.random() < (v.rider == "Reckless" and 0.2 or 0.65) then v.place = v.place * 0.3 end
 	v.home = v.place
 	v.cutDice, v.cutAt = math.random(), math.random()
+	v.side = nil
 	if v.manner == "normal" then
 		for _, zone in ipairs(path.zones) do
 			if s > zone.from and s < zone.stop.s then cutQueue(v, zone, s) end
@@ -1107,6 +1129,7 @@ end
 local function turnFree(v, way)
 	for _, o in ipairs(onPath[way.index]) do if o.active and o.s < 9 * M then return false end end
 	local turn = way.path
+	if turn.facing and onPath[turn.facing][1] then return false end -- no room for two
 	local pushing = v.turnWait > U_TURN.wait
 	local seconds, least = pushing and U_TURN.pushy or U_TURN.free, (pushing and 2 or 5) * M
 	local function inWay(s, side, speed, long)
