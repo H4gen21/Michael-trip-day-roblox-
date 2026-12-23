@@ -171,7 +171,7 @@ while t<1500 and time.time()-T0<100:
         if i in prev and prev[i][1]==idx and 0<abs(cs-prev[i][0])<30 and d_==1:
             for pi,ss,ph in LG:
                 if pi==idx and prev[i][0]+(7.5 if k=='Car' else 3.4)<=ss<cs+(7.5 if k=='Car' else 3.4):
-                    tt=(t-ph*25)%50;red['red-runner' if rr else 'normal','red' if tt>=23.2 else 'go']+=1
+                    tt=(G.NOW-ph*25)%50;red['red-runner' if rr else 'normal','red' if tt>=23.2 else 'go']+=1
         prev[i]=(cs,idx)
     if n%20==0:
         snaps+=1

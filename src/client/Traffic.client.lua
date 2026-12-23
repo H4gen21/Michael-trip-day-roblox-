@@ -23,7 +23,7 @@ local HORN_REST = { 7, 14 } -- seconds before the same vehicle can honk again
 local HONKS_APART = 1.2 -- seconds between honks anywhere nearby, so it never becomes one long noise
 -- The big junction where everyone waiting honks as soon as it turns green, and where the crossing road honks at you
 -- if you run the red: a section of the commute, and which of its lights
-local HONK_SECTION, HONK_LIGHT = "Pos Pengumben", 2
+local HONK_SECTION, HONK_LIGHT = "Pos Pengumben", 1 -- the crossing with Jalan Panjang
 local HONK_SHARE = { Motorbike = 0.9, Car = 0.5 } -- how many join in
 local MOST_HORNS = 8 -- sounding at the same time
 
@@ -632,6 +632,11 @@ RunService.Heartbeat:Connect(function(dt)
 				v.x, v.z, v.dx, v.dz, v.y = pose(path, v.s, v.side * M)
 			end
 			local _, _, hw, two = pointAt(path, v.s)
+			local merging
+			if path.into and path.last - v.s < 50 * M then
+				local _, _, wide = pointAt(paths[path.into], path.intoAt + 3 * M)
+				merging = math.min(hw, wide)
+			end
 
 			-- Free road ahead, in studs, and how fast whoever is there goes
 			local free, ahead, waiting = math.huge, 0, false
@@ -754,6 +759,7 @@ RunService.Heartbeat:Connect(function(dt)
 			elseif v.manner == "sidewalk" and not wildAhead then
 				v.manner, v.place, v.home = "normal", 0, 0
 			end
+			if merging and v.path == path and path.into then hw, nextHw = merging, merging end
 			v.goal = sideFor(v, nextHw, nextTwo)
 			local to = sideFor(v, hw, two) - v.side
 			local most = v.kind == "Car" and math.min(v.speed / M * 0.2, 1.2) or math.min(0.35 + v.speed / M * 0.25, v.rider == "Reckless" and 2.6 or 1.6)
