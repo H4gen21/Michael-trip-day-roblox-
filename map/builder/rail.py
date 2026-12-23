@@ -8,7 +8,7 @@ from shapely.geometry import LineString,Point,Polygon
 from shapely.strtree import STRtree
 from xml.sax.saxutils import escape
 HERE=os.path.dirname(os.path.abspath(__file__));sys.path.insert(0,HERE)
-import rail_stations,rail_areas,timetable,terrain,hills,refresh_scripts,names
+import rail_stations,rail_areas,timetable,terrain,hills,refresh_scripts,brandnames
 import numpy as np
 SPM=1/0.28;K=111320;CX=math.cos(math.radians(6.22))
 PLASTIC,CONCRETE,PEBBLE,GLASS,METAL,NEON,BRICK,GRASS=272,816,864,1568,1088,288,848,1280
@@ -731,4 +731,4 @@ if __name__=='__main__':
      +b.item('Lighting',P('Lighting','<string name="TimeOfDay">07:00:00</string><float name="Brightness">2</float>'),b.item('Atmosphere',P('Haze','<float name="Density">0.36</float><float name="Offset">0.1</float><float name="Haze">1.8</float><Color3 name="Color"><R>0.78</R><G>0.8</G><B>0.82</B></Color3><Color3 name="Decay"><R>0.55</R><G>0.57</G><B>0.6</B></Color3>')))+b.item('ReplicatedStorage',P('ReplicatedStorage'),d+''.join(script(b,'ModuleScript',n,rd(f'shared/{n}.lua')) for n in refresh_scripts.shared()))\
      +b.item('ServerScriptService',P('ServerScriptService'),script(b,'Script','RailServer',rd('server/RailServer.server.lua')))\
      +b.item('StarterPlayer',P('StarterPlayer','<token name="DevCameraOcclusionMode">1</token>'),b.item('StarterPlayerScripts',P('StarterPlayerScripts'),script(b,'LocalScript','Trains',rd('client/Trains.client.lua'))))+'</roblox>'
-    open(a.out,'w',encoding='utf-8',newline='\n').write(names.rename(xml));print('parts',sum(cnt.values()),cnt,'crossings',len(b.cross),'buildings',b.count,f'{len(xml)/1e6:.1f} MB')
+    open(a.out,'w',encoding='utf-8',newline='\n').write(brandnames.rename(xml));print('parts',sum(cnt.values()),cnt,'crossings',len(b.cross),'buildings',b.count,f'{len(xml)/1e6:.1f} MB')

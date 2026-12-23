@@ -90,7 +90,7 @@ Vehicle names are the real model names and have no logos. They are only shown to
 
 ## Brand names
 
-`map/builder/names.py` lists the real brand names that players do not get to see and the name the game shows instead. The builders and `refresh_scripts.py` apply it when they write a place file; the map data itself keeps the real names. To rename one more brand, add it there and run `refresh_scripts.py` on the maps.
+`map/builder/brandnames.py` lists the real brand names that players do not get to see and the name the game shows instead. The builders and `refresh_scripts.py` apply it when they write a place file; the map data itself keeps the real names. To rename one more brand, add it there and run `refresh_scripts.py` on the maps.
 
 ## Everything in one map
 
