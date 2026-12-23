@@ -7,7 +7,7 @@ A Roblox game about riding a motorbike from Gading Serpong to BINUS Anggrek befo
 | Path | What it is |
 | --- | --- |
 | `src/server/` | Script that gives each player a motorbike |
-| `src/client/` | Bike controls and on-screen display (`BikeClient`), traffic and traffic lights (`Traffic`), commuter trains (`Trains`), Transjakarta buses (`Bus`) |
+| `src/client/` | Bike controls and on-screen display (`BikeClient`), traffic and traffic lights (`Traffic`), commuter trains (`Trains`), Transjakarta buses (`Bus`), small things of the merged map near the player (`Scenery`) |
 | `places/` | Ready-made maps to open in Roblox Studio |
 | `map/route.json` | The whole route, in five sections |
 | `map/builder/` | Python code and map data that generate the maps |
@@ -34,7 +34,7 @@ A Roblox game about riding a motorbike from Gading Serpong to BINUS Anggrek befo
 ## Every time you work
 
 1. In the repository folder, run `rojo serve` and leave the window open.
-2. In Roblox Studio, open `places/full-route.rbxlx` (Sektor 1D Gading Serpong to BINUS Anggrek), `places/gading-serpong-to-cisauk.rbxlx` for the ride to Stasiun Cisauk, or `places/pos-pengumben-to-binus.rbxlx` for only the last section.
+2. In Roblox Studio, open `places/world.rbxlx` for everything in one map, or a smaller map if the PC runs short of memory: `places/full-route.rbxlx` (Sektor 1D Gading Serpong to BINUS Anggrek), `places/gading-serpong-to-cisauk.rbxlx` for the ride to Stasiun Cisauk, or `places/pos-pengumben-to-binus.rbxlx` for only the last section.
 3. On the **Plugins** tab, open **Rojo** and press **Connect**.
 4. Press Play to ride: W and S to go and brake, A and D to steer, R to get back on the road.
 
@@ -68,6 +68,18 @@ Studio cuts parts longer than 2048 studs without a warning, which leaves holes. 
 `--length-scale 0.25` shortens distances to a quarter; the default is real length. The Jalan Basoka Raya shortcut is only in the full route. The full route keeps side streets and buildings to a narrower strip so it stays light. To check it faster, give `check.py` a part of the route, such as `check.py FILE PNG 1 5 9.5` for kilometres 5 to 9.5.
 
 The scripts in `map/builder/sources/` made the route and data files. They are kept for reference, use scratch folders under `/tmp`, and need extra packages (`pyproj`, `rasterio`).
+
+## Everything in one map
+
+`places/world.rbxlx` holds all motorbike rides, the commuter line and the Transjakarta buses at the same time, at real length. You start on the motorbike. **Stations** and **Stops** on the left take you to the trains and the buses, and the trains and buses share one clock.
+
+```powershell
+py map/builder/build_section.py --section all --world --out places/world.rbxlx
+py map/builder/build_section.py --section all --world --all-parts --out build/world-all-parts.rbxlx
+py map/builder/check_scenery.py places/world.rbxlx build/world-all-parts.rbxlx
+```
+
+`world.py` puts the three builders on one shared ground. To save memory, about half of the parts (rails, wires, pavements, trees, houses along the line) are not in the place file as parts. They are lists in `ReplicatedStorage.Scenery`, and `src/client/Scenery.client.lua` builds them near the player. So they only show up after pressing Play, not in the edit view. `--all-parts` makes a map with everything as real parts, only for the checks: give that file to `check.py`, `check_ground.py`, `check_rail.py`, `check_bus.py`, `check_street.py` and `check_land.py FILE 8535 -2046`.
 
 ## Commuter line
 

@@ -1,10 +1,10 @@
 """Everything in one place: the road map (all rides), the commuter line and the Transjakarta buses.
-build_section.py --section all --world calls this file; the hooks there are marked with W.
+build_section.py --section all --world calls this file; the hooks there use WD, the World.
 The land is one net for all of them, so nothing has to be fitted together afterwards:
-    W=World(cx,cy)       lays out the line and the buses and hands over their corners of the land
-    W.level(corners)     keeps the ground under the tracks level
-    W.settle(land,...)   every height now comes from the shared land; the buses get their course
-    W.draw(...)          draws the line and the buses, without what the road map already drew
+    WD=World(cx,cy)      lays out the line and the buses and hands over their corners of the land
+    WD.level(corners)     keeps the ground under the tracks level
+    WD.settle(land,...)   every height now comes from the shared land; the buses get their course
+    WD.draw(...)          draws the line and the buses, without what the road map already drew
 Positions are metres east and north of the start of route.json; build_section.py's own are measured from (cx,cy)."""
 import collections,copy,math,re
 import numpy as np,shapely,shapely.ops
