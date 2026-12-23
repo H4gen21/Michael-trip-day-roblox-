@@ -10,6 +10,7 @@ from shapely.geometry import LineString,Point
 from shapely.strtree import STRtree
 from shapely.affinity import translate
 import shapely.ops,shapely.affinity
+import rows as hind,sights
 import numpy as np
 from xml.sax.saxutils import escape
 A=argparse.ArgumentParser();A.add_argument('--section',default='5',help='1 to 5, all, or the id of an extra ride that gets its own map, such as cisauk');A.add_argument('--length-scale',type=float,default=1)
@@ -21,7 +22,12 @@ SPM=1/0.28;ROAD_REACH=45 if ALL else 60;BUILD_REACH=38 if ALL else 55
 random.seed(7)
 R=json.load(open(HERE+'/../route.json',encoding='utf-8'))
 ORG=R['origin_lonlat'];CX=math.cos(math.radians(6.22));K=111320
-unpack=lambda ds:[(p[0],p[1],d['name'] or 'Unnamed road',d['road_class'],d['two_way']) for d in ds for p in d['points']]
+def nudge(x,y,by=-2.5):
+    # ran, who rides there: Jalan Joglo Raya comes in a bit further south at Jalan Haji Muchtar than the map data says. The middle of the
+    # road moves by up to 2.5 m, smoothly over the last 160 m before the junction and back to nothing just past it
+    if not(12000<x<12200 and abs(y-2219)<5): return x,y
+    ease=lambda t:(lambda t:t*t*(3-2*t))(min(1,max(0,t)));return x,y+by*ease((x-12005)/105)*ease((12200-x)/35)
+unpack=lambda ds:[(*nudge(p[0],p[1]),d['name'] or 'Unnamed road',d['road_class'],d['two_way']) for d in ds for p in d['points']]
 def join(parts):
     # chain sections; where one ended on the wrong side of a divided road, drop the U-turns at the joint
     o=[]
@@ -59,7 +65,7 @@ for i in range(1,len(raw)-1):
 xs=[p[0] for p in raw];ys=[p[1] for p in raw];cx,cy=(min(xs)+max(xs))/2,(min(ys)+max(ys))/2
 if WHOLE: more=[p for k in R.get('rides',[]) if k['id'] not in APART for d in k['roads'] for p in d['points']];xs+=[p[0] for p in more];ys+=[p[1] for p in more]  # the middle of the map stays where it was
 if a.world: import world;cx,cy=world.CENTRE
-def loc(lo,la): return (((lo-ORG[0])*K*CX-cx)*LS,((la-ORG[1])*K-cy)*LS)
+def loc(lo,la): x,y=nudge((lo-ORG[0])*K*CX,(la-ORG[1])*K);return ((x-cx)*LS,(y-cy)*LS)
 rl=LineString([((p[0]-cx)*LS,(p[1]-cy)*LS) for p in raw]);bl=LineString([((p[0]-cx)*LS,(p[1]-cy)*LS) for p in back])
 rl0=rl
 def now(s):
@@ -69,7 +75,7 @@ stretch=lambda u,v:shapely.ops.substring(rl,now(u),now(v))
 # shortcuts (jalan tikus) that lie fully inside this map
 cuts=[]
 for k in R.get('shortcuts',[]):
-    if WHOLE: cuts.append((unpack(k['roads']),LineString([((x-cx)*LS,(y-cy)*LS) for d in k['roads'] for x,y in d['points']])))
+    if WHOLE: cuts.append((unpack(k['roads']),LineString([((x-cx)*LS,(y-cy)*LS) for d in k['roads'] for p in d['points'] for x,y in [nudge(*p)]])))
 # the other rides a player can pick; only what the commute does not already cover is drawn for them
 def trim(ps,l,near_):
     # the longest stretch of a way back that stays beside its ride
@@ -163,7 +169,7 @@ def round_(c):
 if rings and LS==1:
     for s in SEG:
         c=[loc(*p) for p in s['coords']];n_=round_(c)
-        if any(math.dist(u[:2],v)>1e-6 for u,v in zip(n_,c)) or len(n_)!=len(c): s['coords']=[(p[0]/(K*CX)+cx/(K*CX)+ORG[0],(p[1]+cy)/K+ORG[1]) for p in n_]
+        if any(math.dist(u[:2],v)>1e-6 for u,v in zip(n_,c)) or len(n_)!=len(c): s['coords']=[(x/(K*CX)+ORG[0],y/K+ORG[1]) for p in n_ for x,y in [nudge(p[0]+cx,p[1]+cy,2.5)]]
         q=next((q for q in rings if all(abs(math.dist(p[:2],q[:2])-q[2])<.3 for p in n_)),None)
         if q: s['width']=RINGW(q);s['ring']=True
     def rounded(ps,l): n_=round_(l.coords);on=[next((q for q in rings if abs(math.dist(p[:2],q[:2])-q[2])<.2),None) for p in n_];return [(p[0]+cx,p[1]+cy,*ps[p[2]][2:4],ps[p[2]][4] and not (k and on[k] and on[k] is on[k-1])) for k,p in enumerate(n_)],LineString([p[:2] for p in n_])
@@ -490,7 +496,7 @@ for l in lines_ if med else []:  # room to turn round, also where the divider st
 if WHOLE and LS==1: shut=stretch(25205,25330).buffer(12);holes=[h.difference(shut) for h in holes]  # after the last U-turn before the lights at Jalan Panjang the kerb runs on
 if med: holes+=[l.buffer(2.2) for l in lines_]  # nothing stands in a rider's lane where the two directions squeeze together
 if WHOLE and LS==1: holes.append(stretch(22080,22480).buffer(8))  # Jalan Joglo Raya has no divider here
-if WHOLE and LS==1: holes.append(Point(16337,2647).buffer(9))  # the middle of the junction with Jalan Panjang
+if WHOLE and LS==1: holes.append(Point(16337-cx,2647-cy).buffer(16))  # the junction with Jalan Panjang: no divider on its east side
 holes=shapely.unary_union(holes) if holes else Point(0,0).buffer(0)
 # over a wide river the two directions have a bridge each when they lie well apart, with the water showing between them
 rz=[LineString([mv(p[:2]),mv(p[2:4])]).buffer(p[4]/2+11,quad_segs=3) for rv in X_['rivers'] for p in rv['pieces'] if p[4]>=16 and near_route.distance(Point(mv(p[:2])))<120]
@@ -517,7 +523,7 @@ def pieces(m,depth=0):
 def along_branch(g,area):  # buildings also line the roads that lead away from the ride
     return any(area>least and not b.is_empty and b.distance(g)<far_ for b,far_,least in zip(branch,(24,13),(50,50)))
 monuments=[((l['at'][0]-cx)*LS,(l['at'][1]-cy)*LS) for l in R.get('landmarks',[]) if l['kind']=='rotunda']
-bs=[];bigs=[];named=[];roofs=[];roofid=set();mosques=[]
+behind=[];bs=[];bigs=[];named=[];roofs=[];roofid=set();mosques=[]
 for b in load('building',['height','num_floors','names','measured_height','class']):
     g=shapely.from_wkb(b['geometry']);c=g.centroid;gx,gy=loc(c.x,c.y)
     home_=AREA.contains(Point(gx,gy))
@@ -525,7 +531,9 @@ for b in load('building',['height','num_floors','names','measured_height','class
     real=shapely.make_valid(shapely.transform(g,lambda q:(q-[c.x,c.y])*[K*CX,K]))
     # measured from the wall, so a mall counts as near even though its middle is far; big ones show from further away
     d=near_route.distance(translate(real,gx,gy))
-    if d>(BUILD_REACH+120 if real.area>800 else (8 if real.area>120 else -12 if ALL else 0)+BUILD_REACH if real.area>60 else BUILD_REACH-(20 if ALL else 8)) and not home_ and not along_branch(translate(real,gx,gy),real.area): continue
+    if d>(BUILD_REACH+120 if real.area>800 else (8 if real.area>120 else -12 if ALL else 0)+BUILD_REACH if real.area>60 else BUILD_REACH-(20 if ALL else 8)) and not home_ and not along_branch(translate(real,gx,gy),real.area):
+        if real.area>18 and b['class']!='roof': behind.append((translate(real,gx,gy),b))  # drawn as whole rows, see rows.py
+        continue
     if any(math.dist((gx,gy),m)<20 for m in monuments): continue
     if b['class']=='mosque': mosques.append(id(b))
     if real.area>400: bigs.append((translate(real,gx,gy),id(b)))
@@ -1034,6 +1042,7 @@ for fb in X_['footbridges']:
 landmarks.name_buildings(MARK,[(nm,g,[p for p in placed if owner.get(p[:2])==i],c) for nm,g,i,c in named])
 PARKS=json.load(open(HERE+'/data/parks.json',encoding='utf-8')) if not AREA.is_empty else {'greens':[],'masts':[]}
 for x,y,h in PARKS['masts']: landmarks.mast(MARK,*wanted(x,y),h)
+if WHOLE and LS==1: sights.build(MARK,json.load(open(HERE+'/data/power.json')),wanted)
 for i in mosques: landmarks.mosque(MARK,[p for p in placed if owner.get(p[:2])==i])
 folders['Landmarks']=MARK.parts;keepout=MARK.keepout+([STOP['ground'].buffer(1.5)] if STOP else [])+([plot_] if BLISS else []);print('landmarks',len(MARK.parts),'parts',MARK.notes)
 for l in R.get('landmarks',[]):
@@ -1124,10 +1133,32 @@ def lamp(line,s):
     o=[a_ for a_,b_ in o if b_<4.5 and a_>1.5];return round(min(o),1) if o else None
 # the left turn from Jalan Pos Pengumben onto Jalan Raya Kebayoran Lama has its own lane past the lights: the pole stands on the island
 FORK=Point(16545-cx,2663.5-cy) if WHOLE and LS==1 else None
+# Junctions whose lights were looked up: riding direction there, middle of the stop line, and the poles as (x, y, metres the arm
+# reaches over the road, or 'low' for the small pole at the kerb, or None for a plain pole). All lights of one direction change together.
+PLACED=[((1,.1),(16278,2641),[(16286.5,2647.2,'low'),(16334,2653.4,4.5)]),  # Jalan Pos Pengumben at Jalan Panjang: from Joglo
+ ((-1,-.1),(16347,2646),[(16343.6,2640,'low'),(16290,2629.2,4.5)]),  # from Kebayoran Lama
+ ((.72,-.69),(16298,2666.5),[(16305,2667.8,'low'),(16340.8,2637.6,5)]),  # Jalan Panjang from Kebon Jeruk
+ ((-.77,.64),(16327,2622),[(16316.6,2626.6,'low'),(16282,2652.6,5)]),  # the arterial road from Permata Hijau
+ ((1,0),(12166,2219.6),[(12170.3,2224.3,4.5),(12168.6,2224.3,'low'),(12191,2219.1,None)]),  # Jalan Joglo Raya at Jalan Haji Muchtar
+ ((-1,0),(12194,2213.5),[(12192.6,2208.4,4.5),(12191,2219.1,None)]),
+ ((.1,1),(12175.6,2205),[(12172.2,2208,3.5)])]
+def looked_up(line,s):
+    p,q=line.interpolate(s-3),line.interpolate(s+3)
+    for (ux,uy),at_,poles in PLACED if WHOLE and LS==1 else []:
+        P_=Point(at_[0]-cx,at_[1]-cy)
+        if q.distance(P_)>45 or line.distance(P_)>6 or ((q.x-p.x)*ux+(q.y-p.y)*uy)/6/math.hypot(ux,uy)<.7: continue
+        s_=line.project(P_);o=[]
+        for x,y,arm_ in poles:
+            x,y=x-cx,y-cy;k=s_+line_ahead(line,s_,Point(x,y));a_,b_=line.interpolate(k-1),line.interpolate(k+1);L=a_.distance(b_);c_=line.interpolate(k)
+            o.append((round(((x-c_.x)*(b_.y-a_.y)-(y-c_.y)*(b_.x-a_.x))/L,1),round(k-s_,1),arm_))
+        return s_,o
+line_ahead=lambda line,s,p:shapely.ops.substring(line,max(s-15,0),min(s+90,line.length)).project(p)-min(s,15)
 def past(line,st_):
-    # stops as (distance, phase, pole position, whether traffic on this path may pass it freely)
+    # stops as (distance, phase, pole position, whether traffic on this path may pass it freely, arm over the road, and the poles where they were looked up)
     o=[]
     for s_,ph in st_:
+        t=looked_up(line,s_)
+        if t: o.append((t[0],ph,None,False,False,t[1]));continue
         if FORK and line is rl and line.interpolate(s_).distance(FORK)<45:
             k=line.project(FORK);p,q=line.interpolate(k-2),line.interpolate(k+2);o.append((k,ph,round(line.distance(FORK)*(1 if (q.x-p.x)*(FORK.y-p.y)-(q.y-p.y)*(FORK.x-p.x)<0 else -1),1),True,False))
         else: o.append((s_,ph,lamp(line,s_),False,armed(line,s_)))
@@ -1191,10 +1222,31 @@ for c in [Point(*loc(lo,la)) for lo,la in BUSY]:
                 d_=(g.coords[-1][1]-g.coords[0][1])>0
                 if d_ not in best or g.length>best[d_].length: best[d_]=g
     for g in best.values(): paths.append(([(x*SPM,-y*SPM,3.5,False) for x,y in g.coords],past(g,stops(g,1)),True))
+# Junctions where ran asked for crossing traffic and the crossing road is too small for the rules above: from one named road,
+# over the ride, into the other. The part of Jalan Meruya Selatan next to Jalan Joglo Raya is one way, away from it.
+CROSS=[((106.737458,-6.220075),'Jalan Haji Muchtar','Jalan Meruya Selatan')]
+for at_,from_,to_ in CROSS:
+    c=Point(*loc(*at_))
+    if all_rl.distance(c)>40: continue
+    def leg(name):
+        # the road by that name from the junction outwards, 230 m of it, with whether both directions share it
+        L_=[(LineString([loc(*p) for p in s['coords']]),any(r['access_type']=='denied' and (r['when'] or {}).get('heading') and not (r['when'] or {}).get('mode') for r in s['access_restrictions'] or [])) for s in SEG if (s['names'] or {}).get('primary')==name]
+        o=[];e=c;run=0
+        while run<230:
+            n=min(((min(e.distance(Point(g.coords[0])),e.distance(Point(g.coords[-1]))),i) for i,(g,_) in enumerate(L_)),default=(99,0))
+            if n[0]>(12 if run==0 else 1): break
+            g,one=L_.pop(n[1]);p=list(g.coords)
+            if e.distance(Point(p[0]))>e.distance(Point(p[-1])): p=p[::-1]
+            if g.length>230-run: p=list(shapely.ops.substring(LineString(p),0,230-run).coords)
+            o+=[(*q_,not one) for q_ in p[bool(o):]];run+=g.length;e=Point(p[-1])
+        return o
+    a_,b_=leg(from_),leg(to_);p=a_[::-1]+b_[1:]
+    if len(a_)<2 or len(b_)<2: print('no crossing at',from_);continue
+    g=LineString([q_[:2] for q_ in p]);paths.append(([(x*SPM,-y*SPM,3.3 if i<len(a_) else 4 if t else 3.5,t) for i,(x,y,t) in enumerate(p)],past(g,stops(g,1)),True))
 for sp in small:
     for q_ in(sp,sp[::-1]): paths.append(([p[:4] for p in q_],[],'small'))
 tf=lambda b:str(bool(b)).lower()
-def path_src(p,st_,c): return '{ cross = '+tf(c==True)+', small = '+tf(c=='small')+', ride = '+tf(c=='ride')+', stops = { '+' '.join(f'{{ s = {a_*SPM:.1f}, phase = {ph}'+(f', at = {at_}' if at_ is not None else '')+(', free = true' if fr_e else '')+(', arm = true' if ar_ else '')+' },' for a_,ph,at_,fr_e,ar_ in st_)+' }, points = {\n'+''.join(f'\t{{ x = {x:.1f}, y = {y:.2f}, z = {z:.1f}, hw = {h}, two = {tf(t)} }},\n' for x,z,y,h,t in p)+'} }'
+def path_src(p,st_,c): return '{ cross = '+tf(c==True)+', small = '+tf(c=='small')+', ride = '+tf(c=='ride')+', stops = { '+' '.join(f'{{ s = {a_*SPM:.1f}, phase = {ph}'+(f', at = {at_}' if at_ is not None else '')+(', free = true' if fr_e else '')+(', arm = true' if ar_ else '')+(', poles = { '+' '.join(f'{{ at = {u}, ahead = {v}'+(', low = true' if w=='low' else f', reach = {w}' if w else '')+' },' for u,v,w in po_[0])+' }' if po_ else '')+' },' for a_,ph,at_,fr_e,ar_,*po_ in st_)+' }, points = {\n'+''.join(f'\t{{ x = {x:.1f}, y = {y:.2f}, z = {z:.1f}, hw = {h}, two = {tf(t)} }},\n' for x,z,y,h,t in p)+'} }'
 stray=[(n_,round(p.x+cx),round(p.y+cy)) for n_,L_ in(('sidewalk',walks),('kerb',kerbs)) for g in L_ for h in [g.intersection(lane_)] if h.length>1.5 for p in [h.centroid]]
 print('lying in a lane:',len(stray),stray[:40]);print('roundabouts',[tuple(round(v+o) for v,o in zip(q,(cx,cy,0))) for q in rings])
 print('paths',[(round(LineString([q[:2] for q in p]).length/SPM),len(p),[(round(t[0]),*t[2:]) for t in st_],c or '') for p,st_,c in paths],'junctions',len(junc),'walks',len(walks))
@@ -1236,6 +1288,25 @@ for s_ in SS:
 wetland=[g.buffer(w/2+6) for w,g in wet]+[TRZ.buffer(5)];overhead_=[LineString([mv(p) for p in q]) for q in X_['footbridges']]+[LineString([mv(p) for p in q['points']]).buffer(6) for q in X_['overpasses']]
 none_=Point(0,0).buffer(0);street.build(STREET,HERE,high,[('main' if WHOLE or a.section.isdigit() else a.section,rl)]+[(r['id'],r['rl']) for r in rides],[l for _,l in cuts],fr_,br_,walks,med,divider,paved,placed,allr,
  shapely.union_all(wetland),shapely.union_all([q.buffer(2) for q in overhead_]) if overhead_ else none_,covered,MARK.colour,shapely.union_all(MARK.views) if MARK.views else none_,shapely.union_all(MARK.clear) if MARK.clear else none_,islands,PAINT,AREA,[(w,True,g) for w,g,_ in sideok if AREA.contains(g) and w>=4 and g.length>12],plant)
+# the houses behind the first row, as whole rows, and big trees on the open land between them and along the rivers
+wet_=shapely.union_all(wetland);shapely.prepare(wet_);keep_=shapely.union_all([covered.buffer(4)]+[c_.buffer(1) for c_ in MARK.clear]);shapely.prepare(keep_)
+def taken_(b):
+    c_=b.buffer(-1);return paved.intersects(c_) or wet_.intersects(c_) or keep_.intersects(c_) or any(homes[i].intersection(b).area>.12*b.area for i in htree.query(b,predicate='intersects'))
+height_=lambda b:b['height'] or (b['num_floors'] and b['num_floors']*3.5) or b['measured_height'] or 5
+back_rows=hind.rows([(g,height_(b)) for g,b in behind],taken_) if ALL else []
+for x,y,l1,l2,t,h in back_rows: STREET.put(True,'V',x,y,float(high(x,y)[0]) if np.ndim(high(x,y)) else float(high(x,y)),street.turn(-math.sin(t),math.cos(t)),l1,l2,h,int(x*7+y*13)%997)
+full_=STRtree(homes+[shapely.affinity.translate(shapely.affinity.rotate(shapely.box(-a_/2,-b_/2,a_/2,b_/2),t,origin=(0,0),use_radians=True),x,y) for x,y,a_,b_,t,_ in back_rows]);rough=random.Random(5);crowns=0
+sides=shapely.union_all([l.simplify(3) for l in lines_]);belt=sides.buffer(190,quad_segs=3).difference(sides.buffer(38,quad_segs=3)).difference(AREA) if ALL else none_;shapely.prepare(belt)
+if ALL:
+    x0,y0,x1,y1=belt.bounds
+    for i_ in range(int((x1-x0)/19)):
+        for j_ in range(int((y1-y0)/19)):
+            q_=Point(x0+19*(i_+rough.random()),y0+19*(j_+rough.random()))
+            if not belt.contains(q_): continue
+            river=wet_.distance(q_);r_=rough.uniform(6,10)
+            if river<3 or rough.random()>(.85 if river<45 else .4) or paved.intersects(q_.buffer(r_*.6)) or keep_.distance(q_)<8 or len(full_.query(q_.buffer(r_*.75),predicate='intersects')): continue
+            h_=high(q_.x,q_.y);STREET.put(True,'W',q_.x,q_.y,float(h_[0]) if np.ndim(h_) else float(h_),0,round(r_,1),rough.randint(1,999));crowns+=1
+print('rows of houses behind the first',len(back_rows),'of',len(behind),'houses, big trees',crowns)
 # the names of the small streets, for the line at the top of the screen
 for s in SEG:
     g=LineString([loc(*p) for p in s['coords']]) if s['class'] in WIDTH else None
@@ -1307,5 +1378,5 @@ xml='<roblox version="4">'+item('Workspace',st('Name','Workspace')+st('Streaming
  +item('ReplicatedStorage',st('Name','ReplicatedStorage'),script('ModuleScript','RouteData',data,''.join(script('ModuleScript',k,v) for k,v in mods.items()))+(wtree_[1] if WD else '')+''.join(script('ModuleScript',n,rd(f'shared/{n}.lua')) for n in refresh_scripts.shared()))\
  +item('ServerScriptService',st('Name','ServerScriptService'),script('Script','BikeServer',rd('server/BikeServer.server.lua'))+(wtree_[2] if WD else ''))\
  +item('StarterPlayer',st('Name','StarterPlayer')+(st('DevCameraOcclusionMode',1,'token') if WD else ''),item('StarterPlayerScripts',st('Name','StarterPlayerScripts'),script('LocalScript','BikeClient',rd('client/BikeClient.client.lua'))+script('LocalScript','Traffic',rd('client/Traffic.client.lua'))+script('LocalScript','Street',rd('client/Street.client.lua'))+(wtree_[3] if WD else '')))+'</roblox>'
-open(a.out,'w',encoding='utf-8',newline='\n').write(brandnames.rename(xml))
+open(a.out,'w',encoding='utf-8',newline='\n').write(brandnames.apply(xml))
 print('median',len(med),'runs',round(mline.length),'m, divider',round(divider.length),'m');print(f'scale {LS}: route {RP.length/SPM:.0f} m, main {len(roads)}, side streets {len(sideok)}, buildings {len(placed)}, parts',{k:len(v) for k,v in folders.items()},f'{len(xml)/1e6:.1f} MB')

@@ -288,6 +288,17 @@ for index, path in ipairs(paths) do
 		path.into, path.intoAt = on(path.last)
 	end
 end
+-- A shortcut that runs into the start of a crossing road hands its riders over there, so they wait for the light as well
+for _, path in ipairs(paths) do
+	for i, cross in ipairs(path.small and paths or {}) do
+		if cross.cross then
+			local x, z, dx, dz = pose(cross, 1 * M, 0)
+			local at, away = project(path, x, z)
+			local _, _, ex, ez = pose(path, at, 0)
+			if away < 1.5 * M and dx * ex + dz * ez > 0.9 then path.last, path.into, path.intoAt = at, i, 1 * M end
+		end
+	end
+end
 
 -- U-turns: a short one-way path through each opening, from the lane at the divider to the other road. They are not in
 -- paths, because nobody appears on them; their numbers go on after those of the paths.
@@ -549,30 +560,39 @@ local DARK = Color3.fromRGB(45, 45, 45)
 local lights = {}
 local clock = 0 -- seconds since the start, for the lights
 -- The pole stands left of the road, or where the map says (stop.at, metres to the right of the path). With stop.arm the
--- lamps hang over the middle of the lanes.
+-- lamps hang over the middle of the lanes. Junctions that were looked up list all their poles (stop.poles): each with its
+-- own place, metres past the stop line, and a low pole or how far its arm reaches to the right. They change together.
 local function lightAt(path, stop)
+	local function pole(s, at, reach, low)
+		local x, z, dx, dz, y = pose(path, s, at * M)
+		local face = CFrame.new(x, y, z) * CFrame.Angles(0, math.atan2(-dx, -dz), 0)
+		local gray = Color3.fromRGB(70, 70, 74)
+		local head = face
+		if reach then
+			block("Pole", Vector3.new(0.7, 22, 0.7), gray, folder).CFrame = face * CFrame.new(0, 11, 0)
+			block("Arm", Vector3.new(math.abs(reach) * M, 0.4, 0.4), gray, folder).CFrame = face * CFrame.new(reach * M / 2, 21.6, 0)
+			head = face * CFrame.new(reach * M, 3, 0) -- 4.8 m free below the lamps
+		else
+			local high = low and 7.5 or 15
+			block("Pole", Vector3.new(0.6, high, 0.6), gray, folder).CFrame = face * CFrame.new(0, high / 2, 0)
+			if low then head = face * CFrame.new(0, -7.5, 0) end
+		end
+		block("Head", Vector3.new(2, 5.4, 1), Color3.fromRGB(25, 25, 28), folder).CFrame = head * CFrame.new(0, 17, 0)
+		local lamps = {}
+		for i, name in ipairs({ "Red", "Yellow", "Green" }) do
+			local lamp = block(name, Vector3.new(1.3, 1.3, 0.3), DARK, folder)
+			lamp.CFrame = head * CFrame.new(0, 20.4 - i * 1.7, 0.6)
+			lamps[name] = lamp
+		end
+		table.insert(lights, { stop = stop, lamps = lamps })
+	end
+	if stop.poles then
+		for _, p in ipairs(stop.poles) do pole(stop.pole + p.ahead * M, p.at, p.reach, p.low) end
+		return
+	end
 	local _, _, hw, two = pointAt(path, stop.pole)
 	local at = stop.at or -(hw + 1.7)
-	local x, z, dx, dz, y = pose(path, stop.at and stop.pole or stop.s, at * M)
-	local face = CFrame.new(x, y, z) * CFrame.Angles(0, math.atan2(-dx, -dz), 0)
-	local gray = Color3.fromRGB(70, 70, 74)
-	local head = face
-	if stop.arm then
-		local reach = ((two and -hw / 2 or 0) - at) * M
-		block("Pole", Vector3.new(0.7, 22, 0.7), gray, folder).CFrame = face * CFrame.new(0, 11, 0)
-		block("Arm", Vector3.new(math.abs(reach), 0.4, 0.4), gray, folder).CFrame = face * CFrame.new(reach / 2, 21.6, 0)
-		head = face * CFrame.new(reach, 3, 0) -- 4.8 m free below the lamps
-	else
-		block("Pole", Vector3.new(0.6, 15, 0.6), gray, folder).CFrame = face * CFrame.new(0, 7.5, 0)
-	end
-	block("Head", Vector3.new(2, 5.4, 1), Color3.fromRGB(25, 25, 28), folder).CFrame = head * CFrame.new(0, 17, 0)
-	local lamps = {}
-	for i, name in ipairs({ "Red", "Yellow", "Green" }) do
-		local lamp = block(name, Vector3.new(1.3, 1.3, 0.3), DARK, folder)
-		lamp.CFrame = head * CFrame.new(0, 20.4 - i * 1.7, 0.6)
-		lamps[name] = lamp
-	end
-	table.insert(lights, { stop = stop, lamps = lamps })
+	pole(stop.at and stop.pole or stop.s, at, stop.arm and (two and -hw / 2 or 0) - at or nil)
 end
 for _, path in ipairs(paths) do
 	for _, stop in ipairs(path.shown) do lightAt(path, stop) end

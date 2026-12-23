@@ -164,7 +164,7 @@ local function scoopy()
 	add("Rear fender", "Block", 0.13, 0.26, 0.03, BLACK, 0, 0.44, 0.9, -24, 0, 0, "fine")
 	plates(add, 0.45, 0.93)
 	add("Reflector", "Block", 0.07, 0.03, 0.014, RED, 0, 0.35, 0.965, -18, 0, 0, "fine")
-	return finish("Scoopy 2017", "Motorbike", 0.69, 1.847, 1.06, { 0, 0.745, 0.22 }, paints, parts)
+	return finish("Skupi", "Motorbike", 0.69, 1.847, 1.06, { 0, 0.745, 0.22 }, paints, parts)
 end
 
 -- Honda Vario: all wedges, nose down and tail up, black below the painted parts. Two light strips like eyebrows over
@@ -509,7 +509,7 @@ local function uniform(jacket, sleeve, shoulder, helmet) return { Name = "Unifor
 
 return {
 	Scoopy2017 = scoopy(),
-	Vario125 = vario("Vario 125 2022", {
+	Vario125 = vario("Varia 125", {
 		{ Name = "Matte blue", paint = { 34, 50, 88 }, accent = { 24, 24, 27 }, wheel = GOLD },
 		{ Name = "Matte black", paint = { 45, 46, 48 }, accent = { 22, 22, 24 }, wheel = GOLD },
 		{ Name = "Red", paint = { 200, 20, 28 }, accent = { 24, 24, 27 }, wheel = DARK },
