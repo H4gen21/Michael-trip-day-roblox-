@@ -92,6 +92,7 @@ function M:GetPlayers() return self._c end
 function M:GetPlayerFromCharacter(c) return player end
 function M:FindFirstChildOfClass(n) for _,c in ipairs(self._c) do if c._p.ClassName==n then return c end end end
 function M:FireAllClients(...) self.OnClientEvent:fire(...) end
+function M:PreloadAsync(list,f) if f then for _,o in ipairs(list) do f(o.SoundId,"AssetFetchStatus.Success") end end end
 function M:Play() self._p.IsPlaying=true end
 function M:Stop() self._p.IsPlaying=false end
 function M:Destroy() local p=self.Parent; if p then for i,c in ipairs(p._c) do if c==self then table.remove(p._c,i) break end end end self._p.Parent=nil end
@@ -100,9 +101,9 @@ function M:Raycast(from,dir) if dir.Y==0 then return ACROSS(from.X,from.Z,dir.X,
 RaycastParams={new=function() return {} end}
 function M:Sit(h) self.Occupant=h; self:GetPropertyChangedSignal("Occupant"):fire(); h.Seated:fire(true,nil); h.SeatPart=self; h:GetPropertyChangedSignal("SeatPart"):fire() end -- as when the bike loads late: seated first, seat after
 function M:BulkMoveTo(ps,cs) for i,p in ipairs(ps) do p.CFrame=cs[i] end end
-os.clock=function() return NOW end; NOW=0
+os.clock=function() return NOW end; NOW=0;warn=print
 WAITS=0;GROUND=nil;task={wait=function() WAITS=WAITS+1; if WAITS==50 then anchoredWithoutGround=workspace["ran_Motor"].Root.Anchored; GROUND=Obj("Ground");GROUND.Parent=workspace end end,spawn=function(f,...) f(...) end}
-S={};game={GetService=function(_,n) S[n]=S[n] or Obj(n,n) return S[n] end};workspace=Obj("workspace")
+S={};game={GetService=function(_,n) S[n]=S[n] or Obj(n,n) return S[n] end};workspace=Obj("workspace");Obj("Terrain").Parent=workspace
 Obj("RouteData").Parent=game:GetService("ReplicatedStorage");workspace.CurrentCamera=Obj("Camera","Camera",{ViewportSize=Vector2.new(844,390)})
 player=Obj("ran","Player",{UserId=5});Obj("PlayerGui").Parent=player;char=Obj("ran","Model");hum=Obj("Humanoid","Humanoid",{Health=100});hum.Parent=char;HRP=Obj("HumanoidRootPart");HRP.Parent=char;char.Parent=workspace;player.Character=char;player.Parent=game:GetService("Players");S.Players._p.LocalPlayer=player
 ''')
@@ -111,7 +112,7 @@ L.execute('''script={WaitForChild=function(_,k) return k end}
 require=function(m) return assert(load(assert(SRC[m],"no module"),m))() end
 local D=require("RouteData");local ready={RouteData=D};require=function(m) local n=m.Name if not ready[n] then ready[n]=assert(load(assert(SRC[n],"no module "..tostring(n)),n))() end return ready[n] end;ROUTE=D
 game:GetService("TextService").GetTextSize=function(_,t,size,_,room) local n=0 for l in (t.."\\n"):gmatch("(.-)\\n") do n=n+math.max(1,math.ceil(#l*7/room.X)) end return {Y=n*size} end
-for _,n in ipairs({"Hud","Bikes","VehicleModels","Horns","HeldHorn","Crowds","Crash","CrashScene"}) do Obj(n).Parent=S.ReplicatedStorage or game:GetService("ReplicatedStorage") end
+for _,n in ipairs({"Hud","Bikes","VehicleModels","Horns","HeldHorn","Engines","Crowds","Crash","CrashScene"}) do Obj(n).Parent=S.ReplicatedStorage or game:GetService("ReplicatedStorage") end
 assert(load(SRC.BikeServer,"server"))();assert(load(SRC.BikeClient,"client"))()
 math.randomseed(SEED)
 do local src=SRC.Traffic:gsub("local vehicles = {}","vehicles = {}",1) assert(load(src,"traffic"))() end
