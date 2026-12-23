@@ -836,22 +836,21 @@ local function soundHorn(v, dt)
 	if v.blastLeft <= 0 then
 		if not v.speaker then
 			local jitter = 0.99 + math.random() * 0.02
-			local two = Horns[v.horn].second and not Horns[v.horn].sound
-			v.speaker, v.speaker2 = Horns.make(v.horn), two and Horns.make(v.horn, true) or nil
-			for _, speaker in ipairs({ v.speaker, v.speaker2 }) do
-				speaker.PlaybackSpeed = speaker.PlaybackSpeed * jitter
-				if two then speaker.Volume = speaker.Volume * 0.7 end
-				speaker.Parent = v.big[1]
+			v.speaker = Horns.voices(v.horn)
+			for _, voice in ipairs(v.speaker) do
+				voice.PlaybackSpeed = voice.PlaybackSpeed * jitter
+				voice.Parent = v.big[1]
 			end
 		end
 		v.blast = v.blast + 1
 		local length = v.blasts[v.blast]
 		local on = length ~= nil and v.blast % 2 == 1 and math.max(loud, sounding) < MOST_HORNS
-		if v.speaker.Playing ~= on then v.speaker.Playing = on end
-		if v.speaker2 and v.speaker2.Playing ~= on then v.speaker2.Playing = on end
+		if v.speaker[1].Playing ~= on then
+			for _, voice in ipairs(v.speaker) do voice.Playing = on end
+		end
 		if length then v.blastLeft = length else v.blast = nil end
 	end
-	if v.speaker and v.speaker.Playing then sounding = sounding + 1 end
+	if v.speaker and v.speaker[1].Playing then sounding = sounding + 1 end
 end
 -- After a crash everyone close by honks long and angrily, whoever honked a moment ago as well
 Crash.traffic(vehicles, function(v)
@@ -1506,8 +1505,7 @@ RunService.Heartbeat:Connect(function(dt)
 			park(v, v.big)
 			park(v, v.small)
 			move(v.solid, v.parked)
-			if v.speaker then v.speaker.Playing = false end
-			if v.speaker2 then v.speaker2.Playing = false end
+			for _, voice in ipairs(v.speaker or {}) do voice.Playing = false end
 			v.blasts = nil
 			v.shown, v.detailed, v.solidOut, v.blast = false, false, false, nil
 		end
