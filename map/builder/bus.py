@@ -472,9 +472,8 @@ class Bus(rail.Builder):
         # a busway station: a high platform beside the right-hand lane, with openings where the bus doors are
         f='Busway stations';t0,t1=1.45,5.1;m=(t0+t1)/2;W=t1-t0;G=lambda a,t:s.high(*P(a,t,0)[:2]);box=lambda nm,a0,a1,q0,q1,z0,z1,**k:s.part(f,nm,*P((a0+a1)/2,(q0+q1)/2,(z0+z1)/2),(a1-a0,z1-z0,q1-q0),u,**k)
         box('Platform',-13,13,t0,t1,-.6,FLOOR,col=(186,182,174),mat=CONCRETE,solid=True);box('Platform edge',-13,13,t0,t0+.35,FLOOR,FLOOR+.02,col=(244,196,40))
-        doors=[(-7.1,-4.1),(-2.1,1.3),(3.3,6.7)]
         x=-13
-        for a,b in doors[1:]+[(13,13)]:  # front wall, open at the two doors of the bus and a little to both sides
+        for a,b in((-6.3,-2.95),(-2.1,1.3),(13,13)):  # front wall, open at the two doors of the bus and a little to both sides
             if a-x>.3: box('Station wall',x,a,t0+.4,t0+.5,FLOOR,FLOOR+1,col=(222,226,228),mat=METAL,solid=True);box('Station window',x,a,t0+.42,t0+.48,FLOOR+1,FLOOR+2.3,col=(160,190,204),mat=GLASS,clear=.5,solid=True)
             x=b
         box('Station wall',-13,13,t1-.12,t1,FLOOR,FLOOR+1,col=(222,226,228),mat=METAL,solid=True);box('Station window',-13,13,t1-.1,t1-.04,FLOOR+1,FLOOR+2.3,col=(160,190,204),mat=GLASS,clear=.5,solid=True);box('Station wall',12.9,13,t0+.4,t1,FLOOR,FLOOR+2.3,col=(222,226,228),mat=METAL,solid=True)
