@@ -213,7 +213,7 @@ class Builder:
         l=LineString([a,b]);t={0,l.length}
         for i in s.land.tree.query(l,predicate='intersects'):
             z=l.intersection(s.land.tri[i])
-            if z.geom_type=='LineString': t|={l.project(Point(z.coords[k])) for k in(0,-1)}
+            if z.geom_type=='LineString' and not z.is_empty: t|={l.project(Point(z.coords[k])) for k in(0,-1)}
         t=sorted(t);t=np.array([v for i,v in enumerate(t) if i==0 or v-t[i-1]>.3 or v==t[-1]]);p=[l.interpolate(v) for v in t];h=np.array([s.high(q.x,q.y) for q in p]);return [(p[i].x,p[i].y,float(h[i])) for i in hills.simplify(t,h,tol)]
     def lay(s,f,name,a,b,wide,thick,up,**k):
         # extend: metres added at each end for the bend there, a number or (start, end). Pieces of one straight only just overlap, so a change of slope leaves no edge

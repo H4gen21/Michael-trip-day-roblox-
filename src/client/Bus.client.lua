@@ -81,9 +81,11 @@ for _, l in ipairs(Bus.Lines) do
 	lines[#lines + 1] = line
 	lines[l.id] = line
 end
-local offset = 0 -- how far this player has skipped ahead
+-- How far this player has skipped ahead. The trains and the buses share it, so both always show the same time of day.
+local function ahead() return player:GetAttribute("SkipAhead") or 0 end
+local function skipAhead(seconds) player:SetAttribute("SkipAhead", ahead() + math.max(0, seconds)) end
 local function clock()
-	return Bus.Start + workspace:GetServerTimeNow() - (workspace:GetAttribute("BusClockStart") or 0) + offset
+	return Bus.Start + workspace:GetServerTimeNow() - (workspace:GetAttribute("BusClockStart") or 0) + ahead()
 end
 -- Where the bus is that was due at its first stop at the given time
 local function state(line, due, now)
@@ -364,10 +366,12 @@ for i = 1, 2 do
 	b.Activated:Connect(function() if choices[i] then choices[i]() end end)
 	actions[i] = b
 end
-local menu = widget("TextButton", gui, UDim2.new(0, 10, 0.5, -170), UDim2.new(0, 200, 0, 28), 14)
+-- beside the button for the stations, when the trains are in the same map
+local LEFT = ReplicatedStorage:FindFirstChild("RailData") and 146 or 10
+local menu = widget("TextButton", gui, UDim2.new(0, LEFT, 0.5, -170), UDim2.new(0, 200, 0, 28), 14)
 menu.Text = "Stops"
 local list = Instance.new("ScrollingFrame")
-list.Position, list.Size = UDim2.new(0, 10, 0.5, -138), UDim2.new(0, 212, 0, 300)
+list.Position, list.Size = UDim2.new(0, LEFT, 0.5, -138), UDim2.new(0, 212, 0, 300)
 list.CanvasSize = UDim2.new(0, 0, 0, #Bus.Places * 26)
 list.BackgroundTransparency, list.BorderSizePixel, list.ScrollBarThickness, list.Visible = 1, 0, 8, false
 list.Parent = gui
@@ -404,6 +408,7 @@ local function minutes(t)
 end
 local function timeOfDay(now) return string.format("%02d:%02d", math.floor(now / 3600) % 24, math.floor(now / 60) % 60) end
 local riding -- { key, frame, o } of the bus the player stands in
+local seated = false -- on the motorbike: the panel stays away
 local function show(text, ...)
 	local buttons = { ... }
 	status.Text, status.Visible = text or "", text ~= nil
@@ -414,7 +419,7 @@ local function show(text, ...)
 		if choice then b.Text = choice[1] end
 	end
 end
-local function skip(seconds) offset = offset + math.max(0, seconds) end
+local skip = skipAhead
 -- Has the server send the ground at a spot first, then runs the skip. Goes on after 3 seconds if no answer comes.
 local waiting
 local function skipTo(spot, go)
@@ -460,7 +465,7 @@ local function showStatus(now, position)
 		return
 	end
 	local place, best = nil, 60 * M
-	for i, p in ipairs(Bus.Places) do
+	for i, p in ipairs(seated and {} or Bus.Places) do
 		local d = (Vector3.new(p.x, p.y, p.z) - position).Magnitude
 		if d < best then place, best = i, d end
 	end
@@ -498,6 +503,7 @@ RunService.PreSimulation:Connect(function(dt)
 	local humanoid = character and character:FindFirstChild("Humanoid")
 	local camera = workspace.CurrentCamera.CFrame.Position
 	local here = body and body.Position or camera
+	seated = humanoid ~= nil and humanoid.SeatPart ~= nil
 
 	-- The bus the player stands in was found with the positions of the last frame.
 	local was = riding
@@ -567,7 +573,7 @@ RunService.PreSimulation:Connect(function(dt)
 			if set then put(set, n.frame, 0) end
 		end
 	end
-	moveCars(here, now - offset)
+	moveCars(here, now - ahead())
 	tidy(detailPool)
 	tidy(simplePool)
 	tidy(carPool)

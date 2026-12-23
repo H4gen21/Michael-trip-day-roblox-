@@ -79,6 +79,9 @@ function M:FindFirstChild(n) return self[n] end
 function M:IsA(c) return self.ClassName==c end
 function M:GetPropertyChangedSignal(n) self._s[n]=self._s[n] or signal() return self._s[n] end
 function M:RequestStreamAroundAsync() end
+function M:GetAttribute(k) return self._p["attr_"..k] end
+function M:SetAttribute(k,v) self._p["attr_"..k]=v end
+function M:GetAttributeChangedSignal(k) return self:GetPropertyChangedSignal("attr_"..k) end
 function M:PivotTo(cf) if self.PrimaryPart then self.PrimaryPart.CFrame=cf self.PrimaryPart.Position=cf.p end end
 function M:SetNetworkOwner(p) owner=p end
 function M:GetPlayers() return self._c end
@@ -197,7 +200,7 @@ for c in cuts:
     print('shortcut',round(c.length*.28),'m, solids in the way',sum(b.intersects(c.buffer(3)) for b in B))
     q=c.interpolate(c.length*.4);G.moved(q.x+6,q.y,0,0,0);L.execute('S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode.R},false)');p=G.R.CFrame.p;print('reset on the shortcut lands',round(c.distance(Point(p.X,p.Z)),1),'studs from it')
 # falling out of the map puts the rider back on the road at the same place
-q=rl.interpolate(rl.length*.3);y_=road_y(rl.length*.3);G.moved(q.x,q.y,0,0,0,y_-120);L.execute('NOW=NOW+5');G.step(1/60,0,0);p=G.R.CFrame.p;print('rescued from a fall:',round(math.dist((p.X,p.Z),(q.x,q.y)),1),'studs away,',round(p.Y-y_,1),'above the road');assert abs(p.Y-y_)<8
+q=rl.interpolate(rl.length*.3);y_=surface(q.x,q.y,road_y(FULL.project(q))+15)[0];G.moved(q.x,q.y,0,0,0,y_-120);L.execute('NOW=NOW+5');G.step(1/60,0,0);p=G.R.CFrame.p;print('rescued from a fall:',round(math.dist((p.X,p.Z),(q.x,q.y)),1),'studs away,',round(p.Y-y_,1),'above the road');assert abs(p.Y-y_)<8
 if DV:
     # every lane the traffic uses, crossing streets included, must get through the dividers
     D=shapely.unary_union(DV);blocked=[i for i,p in G.ROUTE.Paths.items() if LineString([(q.x,q.z) for q in p.points.values()]).intersects(D)]

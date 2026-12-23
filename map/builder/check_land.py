@@ -1,9 +1,9 @@
 """Looks for holes in the land of the commuter line, with every part cut to the 2,048 studs that Studio allows.
-usage: check_land.py FILE   (fails when a hole over 4 m2 lies within 100 m of the track; the outer rim of the land does not count)"""
+usage: check_land.py FILE [EAST NORTH]   (the middle of the map: 8535 -2046 for places/world.rbxlx; fails when a hole over 4 m2 lies within 100 m of the track; the outer rim of the land does not count)"""
 import sys,numpy as np,shapely,lxml.etree as ET
 import rail
 from shapely.geometry import Polygon,Point
-S=rail.SPM;b=rail.Builder(8500,-2500);Q=[]
+S=rail.SPM;CX,CY=map(float,sys.argv[2:4]) if len(sys.argv)>3 else (8500,-2500);b=rail.Builder(CX,CY);Q=[]
 for _,i in ET.iterparse(sys.argv[1],tag='Item',huge_tree=True):
     if i.get('class') not in('Part','WedgePart'): continue
     p={q.get('name'):q for q in i.find('Properties')}
@@ -14,7 +14,7 @@ for _,i in ET.iterparse(sys.argv[1],tag='Item',huge_tree=True):
         F=[[(a*z[0],-z[1],-z[2]),(a*z[0],-z[1],z[2]),(a*z[0],z[1],z[2])] for a in(1,-1)]+[[(z[0],-z[1],-z[2]),(z[0],z[1],z[2]),(-z[0],z[1],z[2]),(-z[0],-z[1],-z[2])]]
     else: F=[[(z[0],z[1],z[2]),(z[0],z[1],-z[2]),(-z[0],z[1],-z[2]),(-z[0],z[1],z[2])]]
     for f in F:
-        g=Polygon([((v:=o+r@np.array(e))[0]/S+8500,-v[2]/S-2500) for e in f])
+        g=Polygon([((v:=o+r@np.array(e))[0]/S+CX,-v[2]/S+CY) for e in f])
         if g.area>.01: Q.append(g if g.is_valid else g.buffer(0))
 U=shapely.union_all(Q,grid_size=.01);print(len(Q),'faces, area',round(U.area))
 miss=b.zone.buffer(-3).difference(U.buffer(.05))

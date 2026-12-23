@@ -12,7 +12,7 @@ for _,i in ET.iterparse(f,tag='Item',huge_tree=True):
     n+=1;refs.add(i.get('referent'));p={c.get('name'):c for c in i.find('Properties')};k=i.get('class')
     if 'size' in p and max(float(c.text) for c in p['size'])>2048: long.append(p['Name'].text)
     if k.endswith('Script'): src[p['Name'].text]=p['Source'].text or ''
-    if k=='Part' and 'road' in p['Name'].text.lower(): cf=[float(c.text) for c in p['CFrame']];TAR.append((p['Name'].text,np.array(cf[:3]),np.array(cf[3:]).reshape(3,3),np.minimum([float(c.text) for c in p['size']],2048),False))
+    if k=='Part' and ('road' in p['Name'].text.lower() or p['Name'].text=='Joint'): cf=[float(c.text) for c in p['CFrame']];TAR.append((p['Name'].text,np.array(cf[:3]),np.array(cf[3:]).reshape(3,3),np.minimum([float(c.text) for c in p['size']],2048),False))
     if k in('Part','SpawnLocation','WedgePart') and ('CanCollide' not in p or p['CanCollide'].text=='true'):
         cf=[float(c.text) for c in p['CFrame']];P.append((p['Name'].text,np.array(cf[:3]),np.array(cf[3:]).reshape(3,3),np.minimum([float(c.text) for c in p['size']],2048),k=='WedgePart'))
 say(n==len(refs),n,'items, no repeated ids')
