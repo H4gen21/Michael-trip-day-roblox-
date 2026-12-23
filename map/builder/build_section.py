@@ -465,19 +465,26 @@ def road(w,g,main):
         elif not main and ALL and w>3: continue
         f.append(part('Joint',x,top/2,z,top,ws,ws,FLAT,col,272,False,2))
 for r in allr: road(*r)
-PAVE=6  # a gap wider than this many metres is a green strip in real life, so it stays grass
-# median: long pieces of tarmac just under the road top, cut where the median bends or widens
+# median: long pieces of tarmac just under the road top, right up to the divider on both sides, cut where the median bends or widens.
+# A wide one lies in two halves, so that each follows the slope of its own side.
 for m in med:
-    i=0
+    i=0;runs=[]
     while i<len(m)-1:
         k=i+1
         while k+1<len(m):
             ch=LineString([m[i][:2],m[k+1][:2]])
             if any(ch.distance(Point(q[:2]))>.3 for q in m[i+1:k+1]) or max(q[2] for q in m[i:k+2])-min(q[2] for q in m[i:k+2])>1: break
             k+=1
-        (x,z),(u,v)=[(q[0]*SPM,-q[1]*SPM) for q in (m[i],m[k])];L=math.dist((x,z),(u,v))
-        if L>.1 and 2<max(q[2] for q in m[i:k+1])<=PAVE+2: folders['Roads'].append(part('Median',(x+u)/2,.05,(z+v)/2,L+.6,.1,max(q[2] for q in m[i:k+1])*SPM,yaw(u-x,v-z),(62,63,68),272,False))
-        i=k
+        runs.append((m[i][0]*SPM,-m[i][1]*SPM,m[k][0]*SPM,-m[k][1]*SPM,max(q[2] for q in m[i:k+1])*SPM));i=k
+    way=[math.atan2(v-z,u-x) for x,z,u,v,_ in runs];turn_=[abs((b-a+math.pi)%(2*math.pi)-math.pi) for a,b in zip(way,way[1:])]
+    for n,(x,z,u,v,wide) in enumerate(runs):
+        L=math.dist((x,z),(u,v))
+        if L<=.1 or wide<=2*SPM: continue
+        ux,uz=(u-x)/L,(v-z)/L;half=2 if wide>9*SPM else 1
+        # in a bend the pieces reach past each other, so no grass shows in the outer corner
+        e0,e1=(.3+min(wide/2*math.tan(min(t,1.2)/2),3*SPM) for t in((turn_[n-1] if n else 0),(turn_[n] if n<len(turn_) else 0)))
+        for h_ in range(half):
+            o=(h_-(half-1)/2)*wide/half;folders['Roads'].append(part('Median',(x+u+(e1-e0)*ux)/2-uz*o,.05,(z+v+(e1-e0)*uz)/2+ux*o,L+e0+e1,.1,wide/half,yaw(u-x,v-z),(62,63,68),272,False))
 DH,DW=.8*SPM,.5*SPM
 for q in getattr(divider,'geoms',[divider]):
     if q.geom_type!='LineString' or q.length<5: continue
@@ -593,9 +600,9 @@ TOWN=shapely.union_all([l.buffer(75) for l in TOWN if l]+[l.buffer(60) for _,l i
 for t,h in zip(soil.co,soil.h):
     skin=((150,150,146),816) if TR and TRZ.contains(Point(t.mean(axis=0))) else ((158,151,138),816) if TOWN.contains(Point(t.mean(axis=0))) else ((104,132,78),1280)  # underpass walls are concrete
     for c_,r,sz in hills.wedges(*[r3((x,y,z)) for (x,y),z in zip(t,h)],6): folders['Ground'].append(part('Ground',*c_,*sz,r,*skin,True,1,'WedgePart')+('fixed',))
-def slab(name,p,q,wide_,thick,col,mat,solid_,over=0):
+def slab(name,p,q,wide_,thick,col,mat,solid_,over=0,roll=0):  # roll: rise per metre to the right
     # a sloping box whose top runs from p to q (east, north, height in metres)
-    a_,b_=np.array(r3(p)),np.array(r3(q));X=(b_-a_);L=np.linalg.norm(X);X/=L;Z=np.array([-X[2],0,X[0]]);Z/=np.linalg.norm(Z);Y=np.cross(Z,X);c_=(a_+b_)/2-Y*thick*SPM/2
+    a_,b_=np.array(r3(p)),np.array(r3(q));X=(b_-a_);L=np.linalg.norm(X);X/=L;Z=np.array([-X[2],0,X[0]]);Z/=np.linalg.norm(Z);Z[1]=roll;Z-=X*(Z@X);Z/=np.linalg.norm(Z);Y=np.cross(Z,X);c_=(a_+b_)/2-Y*thick*SPM/2
     return part(name,*c_,L+over,thick*SPM,wide_*SPM,np.array([X,Y,Z]).T,col,mat,solid_)+('fixed',)
 def profile(x0,y0,x1,y1,hf,gap=4,tol=.03):
     L=math.dist((x0,y0),(x1,y1));n=max(1,math.ceil(L/gap));t=np.linspace(0,1,n+1);h=hf(x0+(x1-x0)*t,y0+(y1-y0)*t);return [(float(t[k]),float(h[k])) for k in hills.simplify(t*L,h,tol)]
@@ -619,7 +626,12 @@ for w,g,main in allr:
                 h0-=low_;h1-=low_;f_=lambda t:(a_[0]+(b_[0]-a_[0])*t,a_[1]+(b_[1]-a_[1])*t);folders['Ground'].append(slab('Bridge',(*f_(t0),h0),(*f_(t1),h1),w+(4.4 if main else .8),.9,CON,816,True,4));decked+=1
 for m in med:  # the strip between two carriageways has to carry a bike as well
     for q,q2 in zip(m,m[1:]):
-        if max(q[2],q2[2])<=PAVE+2 and over_.intersects(LineString([q[:2],q2[:2]])): folders['Ground'].append(slab('Bridge',(*q[:2],float(high(*q[:2])[0])-.04),(*q2[:2],float(high(*q2[:2])[0])-.04),max(q[2],q2[2],1),.9,CON,816,True,1))
+        if not over_.intersects(LineString([q[:2],q2[:2]])): continue
+        L=math.dist(q[:2],q2[:2]);wide=max(q[2],q2[2],1)
+        if L<.05: continue
+        # a wide deck leans with the land, so its sides meet the two roads
+        nx_,ny_=(q2[1]-q[1])/L*wide/2,-(q2[0]-q[0])/L*wide/2;mx_,my_=(q[0]+q2[0])/2,(q[1]+q2[1])/2;l_,r_=high([mx_-nx_,mx_+nx_],[my_-ny_,my_+ny_])
+        folders['Ground'].append(slab('Bridge',(*q[:2],float(high(*q[:2])[0])-.04),(*q2[:2],float(high(*q2[:2])[0])-.04),wide,.9,CON,816,True,1,float(r_-l_)/wide))
 for row in COVER:
     for r,r2 in zip(row,row[1:]):
         mid=lambda r:(r[1]-r[4]*(r[5]-r[6])/2,r[2]+r[3]*(r[5]-r[6])/2);p,q=mid(r),mid(r2)
