@@ -10,7 +10,7 @@ local HeldHorn = {}
 -- first fades out. gain: the clip is quiet, about a third of a loud horn.
 -- Its tones, 1280, 1710 and 2565 Hz, are 3, 4 and 6 times 427 Hz: about the pitch of a scooter's horn.
 local LONG = { id = "rbxassetid://98887155647851", from = 0.15, to = 4.75, fade = 0.3, gain = 3.3 }
-local PITCH = { Scoopy2017 = 1.05, Vario125 = 1 }
+local PITCH = { Scoopy2017 = 1.15, Vario125 = 1 } -- about 490 and 427 Hz, the same as in traffic; the exact pitches are a guess
 local OWN, OTHERS = 1.6, 1 -- loudness of your own horn, and of other players' horns close by. Traffic is at about 0.4.
 local SHORTEST = 0.09 -- seconds: even the quickest tap gives a beep you can hear
 
