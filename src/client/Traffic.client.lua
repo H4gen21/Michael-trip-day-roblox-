@@ -25,7 +25,7 @@ local BIKE_TYPES = { Vario125 = 30, Vario150 = 20, Scoopy2017 = 28, NMAX = 22 }
 local CAR_TYPES = { Xpander = 16, Xenia = 17, Pajero = 9, Calya = 15, Ayla = 12, Brio = 12, Carry = 4, CarrySacks = 3, CarryTarpaulin = 3, Angkot = 9 }
 local GREEN, YELLOW, ALL_RED = 20, 3, 2
 local GREEN_BIG = 14 -- at the big crossing, where each side has its turn on its own
-local LAST_U_TURN = 164 -- metres before the light of the big crossing: from here riders use the other side
+local LAST_U_TURN = 170 -- metres before the light of the big crossing: from here riders use the other side
 local QUEUE_CUT = 60 -- the same at the other lights in those areas, on roads without a divider
 -- Going round you when you stand or crawl in their way: how far ahead they see it (metres at least, or seconds), and
 -- after how many seconds a car and a motorbike start to steer
@@ -495,7 +495,7 @@ local function sideFor(v, hw, two, place)
 		local lane = math.min(math.floor(place * n), n - 1)
 		return -hw + (lane + 0.5) * (two and hw or 2 * hw) / n
 	end
-	local left, right = -(hw - 0.45), two and -0.45 or hw - 0.45
+	local left, right = -(hw - 0.45), two and -0.45 or hw - 0.8 -- not too close to the divider
 	return left + (right - left) * place
 end
 
@@ -741,7 +741,7 @@ local function wayRound(v, hw, two, others, pos, velocity)
 	end
 	local reach = math.min(first, 30) + 9 -- has to be clear of all of them up to here
 	local low = v.width / 2 - hw - (v.kind == "Motorbike" and 1 or 0.4)
-	local high = hw - v.width / 2
+	local high = hw - v.width / 2 - (two and 0 or 0.3)
 	local best, least
 	local function try(side)
 		if side < low or side > high then return end
@@ -1192,7 +1192,7 @@ RunService.Heartbeat:Connect(function(dt)
 					for way = -1, 1, 2 do
 						for _, gap in ipairs({ 0.45, 0.15 }) do
 							local side = you + way * (touch / M + gap)
-							if side > v.width / 2 - hw - edge and side < hw - v.width / 2 + (two and 0.4 or 0) then
+							if side > v.width / 2 - hw - edge and side < hw - v.width / 2 + (two and 0.4 or -0.2) then
 								local room = math.min(roomAt(v, side, others, {}, 0), 40 * M)
 								-- on the side of those who come the other way only when it is free
 								if two and side + v.width / 2 > 0.3 then
@@ -1224,7 +1224,7 @@ RunService.Heartbeat:Connect(function(dt)
 				-- You move too: keeps clear of where you are now. Tries again when others leave no room there.
 				if across < touch + 0.6 * M and forward > 0 then
 					local edge = v.kind == "Motorbike" and 1.1 or 0.5
-					v.swerve = math.clamp(you + v.way * (touch / M + v.berth), v.width / 2 - hw - edge, math.max(hw - v.width / 2 + (two and 0.4 or 0), v.width / 2 - hw))
+					v.swerve = math.clamp(you + v.way * (touch / M + v.berth), v.width / 2 - hw - edge, math.max(hw - v.width / 2 + (two and 0.4 or -0.2), v.width / 2 - hw))
 				end
 				if v.swerveLeft < 0 or v.hindered > 1.2 or forward < -(v.long / 2 + 1.5) * M or forward > 60 * M then v.swerve = nil end
 			else
@@ -1374,7 +1374,7 @@ RunService.Heartbeat:Connect(function(dt)
 			local to = (v.weave and WEAVE.over or sideFor(v, hw, two)) - v.side
 			if v.swerve then -- not further than the road is wide here
 				local edge = v.kind == "Motorbike" and v.dir == 1 and wildAhead and 1.1 or 0.5
-				to = math.clamp(v.swerve, v.width / 2 - math.min(hw, nextHw) - edge, math.max(math.min(hw, nextHw) - v.width / 2 + (two and nextTwo and 0.4 or 0), 0)) - v.side
+				to = math.clamp(v.swerve, v.width / 2 - math.min(hw, nextHw) - edge, math.max(math.min(hw, nextHw) - v.width / 2 + (two and nextTwo and 0.4 or -0.2), 0)) - v.side
 			end
 			if dodge and v.manner == "normal" then to = math.clamp(dodge, -(hw - v.width / 2), two and -v.width / 2 or hw - v.width / 2) - v.side end
 			if v.around then to = v.around - v.side end
