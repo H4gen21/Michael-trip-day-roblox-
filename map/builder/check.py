@@ -234,6 +234,7 @@ function OVER(seen) for _,q in ipairs(Crash.obstacles) do for _,o in ipairs(vehi
  if f<(o.long+q.long*c+q.width*n)/2-.1 and a<(o.width+q.width*c+q.long*n)/2-.1 then seen[o]=q.what..string.format(" %.1fx%.1f",q.width,q.long).." at "..math.floor(o.speed*.28*3.6).." by "..o.kind.." "..tostring(o.manner)..string.format(" f%.1f a%.1f",f,a) end end end end end
 -- pushes cars sideways until one loses control, then watches who crashes into it
 do local tries,slid=0,nil;local yaw=R.CFrame.yaw
+ R.AssemblyLinearVelocity=R.AssemblyLinearVelocity or Vector3.new()
  local home=R.Position
  while tries<40 and not slid do tries=tries+1
   for i=1,tries==1 and 100 or 30 do local vx,vz=step(1/20,1,0);moved(home.X+70*math.cos(yaw),home.Z-70*math.sin(yaw),vx,vz,yaw,home.Y+20) end -- gets up to speed out of reach
