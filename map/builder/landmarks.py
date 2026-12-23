@@ -315,6 +315,17 @@ def burger_king(w,x,y):
     f.disc('Oval sign',0,17,0,5,.7,(236,220,188))
     for q in(0,180): f.turned(q).sign(0,17,.42,4.3,2.2,'BURGER KING',(150,16,16))
     w.keepout.append(Point(*c).buffer(10))
+def mast(w,x,y,high_):
+    """A red and white lattice mast on four legs, such as the TV mast at Joglo."""
+    RED,WHITE_=(196,44,38),(236,236,232);k=Kit(w,x,y,0,-1);n=max(4,round(high_/15));step=high_/n;half=lambda u:.6+(high_*.04)*(1-u/high_)
+    for i in range(n):
+        u=i*step;h=half(u+step/2);c=RED if i%2==0 else WHITE_
+        for a_ in(-1,1):
+            for b_ in(-1,1): k.box('Mast',a_*h,u,b_*h,.35,step,.35,c,METAL,i==0)
+        for q in range(4):
+            f=k.turned(90*q);f.box('Mast brace',0,u+step/2,h,math.hypot(2*h,step),.16,.16,c,METAL,False,math.degrees(math.atan2(step,2*h))*(1 if i%2 else -1));f.box('Mast brace',0,u+step-.1,h,2*h,.16,.16,c,METAL,False)
+    k.box('Mast house',9,0,0,6,3,4,(214,210,200),CONC)
+    w.keepout.append(Point(x,y).buffer(10))
 def mosque(w,blocks):
     # a dome over the largest block and one minaret; real outline, the look is a guess
     if not blocks: return

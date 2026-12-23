@@ -482,6 +482,7 @@ function Scene.step(dt)
 		elseif there(a) and there(b) and now.stage == "aside" and not a.leaving then
 			facing(a, now.vs, now.vside)
 			facing(b, now.vs, now.vside)
+			a.pose = "shock"
 		end
 	end
 	if now.caller and there(now.caller) and not now.called then
@@ -507,13 +508,18 @@ function Scene.step(dt)
 		if who.watches and there(who) and not who.leaving and not who.settled then
 			who.settled = true
 			facing(who, now.vs, now.vside)
-			if who.films then who.pose = "film" elseif math.random() < SHOCKED then who.pose = "shock" end
+			-- The first to arrive always is: one in a few would not be seen in a small crowd
+			if not now.shocked or not who.films and math.random() < SHOCKED then
+				who.pose, now.shocked = "shock", true
+			elseif who.films then
+				who.pose = "film"
+			end
 			if who.line then say(who, who.line, 3) end
 		end
 	end
 
 	-- The ambulance is called, comes, and stops just before the victim
-	if now.called and now.age > now.called + CALL and now.caller.pose == "phone" then now.caller.pose = "stand" end
+	if now.called and now.age > now.called + CALL and now.caller.pose == "phone" then now.caller.pose = "shock" end
 	local start = math.max(now.s - AMBULANCE_FROM * M, 0)
 	if now.called and not now.ambulance and now.age > math.max(now.called + CALL, ARRIVES - math.max(now.vs - start, 0) / M / APPROACH) then
 		local a = makeAmbulance()

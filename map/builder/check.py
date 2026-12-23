@@ -66,7 +66,7 @@ math.atan2=math.atan
 Color3={new=function(r,g,b) return {R=r,G=g,B=b} end,fromRGB=function(r,g,b) return {R=r/255,G=g/255,B=b/255} end};NumberRange={new=function(...)return{...}end};NumberSequence=NumberRange;ColorSequence=NumberRange;UDim2={new=function(...)return{...}end};UDim=UDim2;Vector2={new=function(x,y)return{X=x,Y=y}end};PhysicalProperties=UDim2
 Enum=setmetatable({},{__index=function(_,k)return setmetatable({},{__index=function(_,j)return k.."."..j end})end})
 function signal() local s={h={}} function s:Connect(f) s.h[#s.h+1]=f return {Disconnect=function() for i,g in ipairs(s.h) do if g==f then table.remove(s.h,i) break end end end} end function s:fire(...) for _,f in ipairs(s.h) do f(...) end end return s end
-local M={};local I={};I.__index=function(o,k)
+local M={};local I={};I.__index=function(o,k) if (k=="AssemblyLinearVelocity" or k=="AssemblyAngularVelocity") and o._p and o._p[k]==nil then return Vector3.new() end if k=="AssemblyMass" and o._p[k]==nil then return 20 end
  if M[k] then return M[k] end
  local s=rawget(o,"_s"); if k=="Activated" or k=="Seated" or k=="InputBegan" or k=="InputEnded" or k=="WindowFocusReleased" or k=="OnClientEvent" or k=="Heartbeat" or k=="PlayerAdded" or k=="PlayerRemoving" or k=="CharacterAdded" or k=="OnServerEvent" then s[k]=s[k] or signal() return s[k] end
  if o._p[k]~=nil then return o._p[k] end
@@ -236,6 +236,8 @@ function OVER(seen) for _,q in ipairs(Crash.obstacles) do for _,o in ipairs(vehi
 do local tries,slid=0,nil;local yaw=R.CFrame.yaw
  local home=R.Position
  while tries<40 and not slid do tries=tries+1
+  if Crash.isDown() then for i=1,100 do step(1/20,0,0);if not Crash.isDown() then break end end end
+  grab();R.Position=R.Position or R.CFrame.p;R.AssemblyMass=20
   for i=1,tries==1 and 100 or 30 do local vx,vz=step(1/20,1,0);moved(home.X+70*math.cos(yaw),home.Z-70*math.sin(yaw),vx,vz,yaw,home.Y+20) end -- gets up to speed out of reach
   local v,best=nil,0 for _,o in ipairs(vehicles) do if o.active and not o.crash and o.x and o.yaw and o.kind=="Car" and o.speed>best then v,best=o,o.speed end end
   local way=tries%2==0 and 1 or -1;local dx,dz=v.dx*v.dir,v.dz*v.dir;local sx,sz=-dz*way,dx*way;local push,off=20/3.6/.28,v.width/2/.28+5

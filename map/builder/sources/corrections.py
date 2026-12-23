@@ -43,5 +43,7 @@ S=R['shortcuts'][0];q=S['roads'];i=next(k for k,d in enumerate(q) if math.dist(d
 S['roads']=q[:i]+path([(11238,1753),(11234,1816),(11528,1842),(12006,1886)])+q[j:];S['length_m']=round(sum(math.dist(*q) for d in S['roads'] for q in zip(d['points'],d['points'][1:])))
 print('shortcut',S['length_m'],list(dict.fromkeys(d['name'] for d in S['roads'])))
 p=[d['points'] for s in R['sections'] for d in s['roads']];print('gaps',[(x[-1],y[0]) for x,y in zip(p,p[1:]) if math.dist(x[-1],y[0])>.1],'length',round(sum(math.dist(*q) for d in p for q in zip(d,d[1:]))))
+# Neighbourhoods built whole, with every street and building. Joglo: the extent ran marked, south of Jalan Joglo Raya
+R['areas']=[{'id':'joglo','name':'Joglo','outline':[[10700,2098],[10833,2178],[10926,2212],[10931,2280],[11121,2296],[11388,2298],[11466,2268],[11588,2284],[11710,2246],[11876,2189],[12076,2171],[12509,2166],[12529,2053],[12509,1962],[12453,1894],[12354,1883],[12254,1814],[12165,1769],[12054,1735],[11854,1701],[11588,1690],[11432,1678],[11210,1708],[11033,1735],[10922,1776],[10833,1848],[10744,1962]]}]
 json.dump(R,open(ROUTE,'w',encoding='utf-8',newline='\n'),ensure_ascii=False,separators=(',',':'))
 for q in R['sections'][:1]: print([(d['name'],*d['points'][-1]) for d in q['oncoming'][-22:]])

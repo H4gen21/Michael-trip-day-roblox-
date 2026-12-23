@@ -4,3 +4,6 @@ HERE=os.path.dirname(os.path.abspath(__file__));ROUTE=HERE+'/../../route.json';R
 def lines(kinds=('roads','oncoming')):
     """Every road of the main ride, the shortcuts and the extra rides, in route.json metres."""
     return [shapely.LineString(d['points']) for s in R['sections']+R.get('shortcuts',[])+R.get('rides',[]) for k in kinds for d in s.get(k,[]) if len(d['points'])>1]
+def areas():
+    """The neighbourhoods that are built whole, with every street, in route.json metres."""
+    return [shapely.Polygon(a['outline']) for a in R.get('areas',[])]

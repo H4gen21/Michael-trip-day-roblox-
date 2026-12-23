@@ -8,6 +8,7 @@ L.execute(r'''
 math.clamp=function(x,a,b) assert(a<=b) return math.max(a,math.min(b,x)) end;math.atan2=math.atan
 local V={};V.__index=function(v,k) if k=="Magnitude" then return math.sqrt(v.X^2+v.Y^2+v.Z^2) elseif k=="Unit" then return v/v.Magnitude end return V[k] end
 Vector3={new=function(x,y,z) x,y,z=x or 0,y or 0,z or 0 assert(x==x and y==y and z==z and math.abs(x)+math.abs(y)+math.abs(z)<1e6,"bad vector") return setmetatable({X=x,Y=y,Z=z},V) end}
+function V:Dot(b) return self.X*b.X+self.Y*b.Y+self.Z*b.Z end
 V.__add=function(a,b)return Vector3.new(a.X+b.X,a.Y+b.Y,a.Z+b.Z)end;V.__sub=function(a,b)return Vector3.new(a.X-b.X,a.Y-b.Y,a.Z-b.Z)end
 V.__mul=function(a,s) if type(a)=="number" then a,s=s,a end return Vector3.new(a.X*s,a.Y*s,a.Z*s)end;V.__div=function(a,s)return a*(1/s)end
 -- frames with a full rotation: r is the matrix, row by row
@@ -169,8 +170,9 @@ function scene(kind,typ,jam)
    if c.stage=="dragging" then note("dragging") end if c.stage=="aside" then note("aside at "..string.format("%.1f m",v.side)) end if c.called then note("called") end
    if c.ambulance then note("ambulance leaves its post") assert(c.ambulance.side<3.6 and c.ambulance.side>-3.6) end if c.medics then note("medics out") end if c.carried then note("carried") end if c.loaded then note("driven off") end
    if v.crash and now-t0>1 and now-t0<20 then local most=Crash.look(passer,1/20) assert(most<12*MET and most>=0) top=math.max(top,math.abs(passer.headTurn or 0)) end
+   local up=0 for _,q in ipairs(c.people) do if q.arms[1][2].CFrame.p.Y>q.torso.CFrame.p.Y+.25*MET and q.arms[2][2].CFrame.p.Y>q.torso.CFrame.p.Y+.25*MET then up=up+1 end end;if c.age>30 and not c.loaded then seen.up=math.min(seen.up or 99,up) end;seen.upmost=math.max(seen.upmost or 0,up)
    local n=0 for _,p in ipairs(c.folder._c) do n=n+1 end seen.parts=math.max(seen.parts or 0,n);if c.age>20 and not c.loaded then for _,q in ipairs(c.people) do assert(q.side<-3.8 or not q.watches,"the crowd stands on the road") end end;seen.crowd=math.max(seen.crowd or 0,#c.people) end end
- note("over");log[#log+1]=string.format("head turned %.0f degrees, %d parts, %d people",math.deg(top),seen.parts,seen.crowd)
+ note("over");log[#log+1]=string.format("head turned %.0f degrees, %d parts, %d people, %d to %d with both hands on the head",math.deg(top),seen.parts,seen.crowd,seen.up,seen.upmost);assert(seen.up>0,"nobody holds their head")
  assert(now-t0<200,"too long: "..table.concat(log,", "));assert(Crash.look(passer,5)==math.huge)
  for _=1,200 do beat(1/10) end assert(not v.crash and #Crash.wrecks==0 and not workspace["Crash scene"]);Crash.mend(v);v.solid.CFrame=CFrame.new(0,0,0)
  assert(print_state(v):gsub("%-0%.000","0.000")==tidy:gsub("%-0%.000","0.000"),"not whole again")
