@@ -988,6 +988,12 @@ RunService.Heartbeat:Connect(function(dt)
 		if not wreck.scene and wreck.age > STAYS + 1 or fallen then
 			clear(wreck)
 		elseif wreck.age > STAYS then -- fades out
+			if not wreck.scene and not wreck.told then
+				wreck.told = true
+				for _, hurt in ipairs(wreck.bodies) do
+					if hurt.Name ~= "Delivery box" then Scene.alsoHurt(hurt.Position, v.y, hurt.Color) end
+				end
+			end
 			local step = math.floor((wreck.age - STAYS) * 5)
 			if step ~= wreck.step then
 				wreck.step = step

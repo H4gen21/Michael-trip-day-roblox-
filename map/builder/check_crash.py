@@ -154,7 +154,7 @@ for typ,kmh,push,way,low,high in(('Xenia',12,20,1,0,0),('Xenia',50,6,1,4,36),('X
     assert low<=o['slips']<=high,'more or fewer than meant'
 # The scene after a serious crash, on a straight road 7 m wide with cars standing in the way of the ambulance
 L.execute(r"""
-function scene(kind,typ,jam)
+function scene(kind,typ,jam,more)
  for _=1,200 do beat(1/10) end
  local h,hr=person();hr.CFrame=CFrame.new(3,3,60);local path={length=4000};local all={}
  Crash.traffic(all,nil,function(_,s,side) return side,-(s-1000),0,-1,0,0 end,function() return 0,0,3.5,true end)
@@ -167,16 +167,20 @@ function scene(kind,typ,jam)
  local log,Scene={},require({Name="CrashScene"});local t0=now;local seen={};local top=0
  local function note(k) if not seen[k] then seen[k]=true;log[#log+1]=string.format("%s %.0f s",k,now-t0) end end
  while Scene.current() and now-t0<200 do beat(1/20);local c=Scene.current();if c then
+   if more and c.loads and now-t0>13 then more=nil;Scene.alsoHurt(Vector3.new(1*MET,1,(v.z/MET+14)*MET),0,Color3.fromRGB(200,60,50));assert(c.loads[#c.loads].who,"not taken up") end
+   if c.loads then seen.victims=#c.loads;local on,done=0,0 for _,l in ipairs(c.loads) do if l.loaded then done=done+1 elseif l.stretcher and l.done>.05 then on=on+1;for i,w in ipairs(l.carriers) do local q=w.torso.CFrame.p-l.stretcher[1][1].CFrame.p;assert(math.sqrt(q.X^2+q.Z^2)<1.6*MET,"a carrier is not at the stretcher") end
+     assert(l.carriers[2].homeS or #c.loads==0,"no bystander helps") end end;seen.done=done end
+   for _,q in ipairs(c.people) do if q.flashes then seen.phones=seen.phones or {};seen.phones[q]=q.flashes end end
    if c.stage=="dragging" then note("dragging") end if c.stage=="aside" then note("aside at "..string.format("%.1f m",v.side)) end if c.called then note("called") end
    if c.ambulance then note("ambulance leaves its post") assert(c.ambulance.side<3.6 and c.ambulance.side>-3.6) end if c.medics then note("medics out") end if c.carried then note("carried") end if c.loaded then note("driven off") end
    if v.crash and now-t0>1 and now-t0<20 then local most=Crash.look(passer,1/20) assert(most<12*MET and most>=0) top=math.max(top,math.abs(passer.headTurn or 0)) end
    local up=0 for _,q in ipairs(c.people) do if q.arms[1][2].CFrame.p.Y>q.torso.CFrame.p.Y+.25*MET and q.arms[2][2].CFrame.p.Y>q.torso.CFrame.p.Y+.25*MET then up=up+1 end end;if c.age>30 and not c.loaded then seen.up=math.min(seen.up or 99,up) end;seen.upmost=math.max(seen.upmost or 0,up)
-   local n=0 for _,p in ipairs(c.folder._c) do n=n+1 end seen.parts=math.max(seen.parts or 0,n);if c.age>20 and not c.loaded then for _,q in ipairs(c.people) do assert(q.side<-3.8 or not q.watches,"the crowd stands on the road") end end;seen.crowd=math.max(seen.crowd or 0,#c.people) end end
- note("over");log[#log+1]=string.format("head turned %.0f degrees, %d parts, %d people, %d to %d with both hands on the head",math.deg(top),seen.parts,seen.crowd,seen.up,seen.upmost);assert(seen.up>0,"nobody holds their head")
+   local n=0 for _,p in ipairs(c.folder._c) do n=n+1 end seen.parts=math.max(seen.parts or 0,n);if c.age>20 and not c.loaded then for _,q in ipairs(c.people) do assert(q.side<-3.8 or not q.watches or q.busy or q.leaving,"the crowd stands on the road") end end;seen.crowd=math.max(seen.crowd or 0,#c.people) end end
+ note("over");log[#log+1]=string.format("head turned %.0f degrees, %d parts, %d people, %d to %d with both hands on the head, %d of %d victims carried off, %d phones took %d pictures",math.deg(top),seen.parts,seen.crowd,seen.up,seen.upmost,seen.done,seen.victims,(function() local n=0 for _ in pairs(seen.phones or {}) do n=n+1 end return n end)(),(function() local n=0 for _,k in pairs(seen.phones or {}) do n=n+k end return n end)());assert(seen.done==seen.victims,"a victim stays behind");assert(seen.up>0,"nobody holds their head")
  assert(now-t0<200,"too long: "..table.concat(log,", "));assert(Crash.look(passer,5)==math.huge)
  for _=1,200 do beat(1/10) end assert(not v.crash and #Crash.wrecks==0 and not workspace["Crash scene"]);Crash.mend(v);v.solid.CFrame=CFrame.new(0,0,0)
  assert(print_state(v):gsub("%-0%.000","0.000")==tidy:gsub("%-0%.000","0.000"),"not whole again")
  return table.concat(log,", ") end""")
 if PART!='swerves':
-    for a in(('Motorbike','NMAX',0),('Car','Xenia',0),('Motorbike','Vario125',4)): print('scene',a[1],'with',a[2 ],'cars in the way:',L.globals().scene(*a))
+    for a in(('Motorbike','NMAX',0),('Car','Xenia',0),('Motorbike','Vario125',4),('Motorbike','NMAX',2,True)): print('scene',a[1],'and a rider from another wreck,' if len(a)>3 else '','with',a[2],'cars in the way:',L.globals().scene(*a))
     print('back on the bike after a fall:',L.eval('backs'),'times | objects left over at the end:',L.eval('alive-(function() local n=0 local function go(x) for _,c in ipairs(x._c) do n=n+1 go(c) end end go(workspace) return n end)()'),'outside the world')
