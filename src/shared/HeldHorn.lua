@@ -5,17 +5,19 @@ local RunService = game:GetService("RunService")
 local HeldHorn = {}
 
 -- A long horn from Roblox's Creator Store, for bikes without their own sound in Horns.lua. from and to: seconds in the clip
--- between which the tone is steady. The start is heard once, then the steady part goes on for as long as the horn is held.
--- It is a recording, so its ends do not fit each other: near the end a second copy fades in while the first fades out.
-local LONG = { id = "rbxassetid://9120382641", from = 0.6, to = 2.2, fade = 0.15 } -- "Vehicle Horn 1", 3 s; from and to are guesses
-local PITCH = { Scoopy2017 = 1.2, Vario125 = 1.12 } -- a car horn, so higher for a motorbike
+-- between which the tone is steady; it starts right there, so that taps sound at once. A hold longer than the clip goes on
+-- in the steady part. It is a recording, so its ends do not fit each other: near the end a second copy fades in while the
+-- first fades out. gain: the clip is quiet, about a third of a loud horn.
+-- Its tones, 1280, 1710 and 2565 Hz, are 3, 4 and 6 times 427 Hz: about the pitch of a scooter's horn.
+local LONG = { id = "rbxassetid://98887155647851", from = 0.15, to = 4.75, fade = 0.3, gain = 3.3 }
+local PITCH = { Scoopy2017 = 1.05, Vario125 = 1 }
 local OWN, OTHERS = 1.6, 1 -- loudness of your own horn, and of other players' horns close by. Traffic is at about 0.4.
 local SHORTEST = 0.09 -- seconds: even the quickest tap gives a beep you can hear
 
 -- mine: your own horn is equally loud wherever the camera is; others are heard from their bike
 function HeldHorn.new(id, parent, mine)
 	local own = (Horns[id] and Horns[id].sound) ~= nil
-	local loudness = (mine and OWN or OTHERS) * (own and 0.7 or 1) -- the own files are already at full level
+	local loudness = (mine and OWN or OTHERS) * (own and 0.7 or LONG.gain) -- own files are at full level already
 	local copies = {}
 	for i = 1, own and 1 or 2 do
 		local sound = Horns.make(id) -- an own file repeats without a gap by itself
@@ -54,7 +56,7 @@ function HeldHorn.new(id, parent, mine)
 	function horn.press()
 		at = os.clock()
 		stop()
-		first.TimePosition, first.Volume = 0, loudness
+		first.TimePosition, first.Volume = own and 0 or LONG.from, loudness
 		first:Play()
 		if second then running = RunService.Heartbeat:Connect(goOn) end
 	end
