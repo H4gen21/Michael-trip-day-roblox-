@@ -192,6 +192,66 @@ UserInputService.InputBegan:Connect(function(input, typing)
 	if input.KeyCode == Enum.KeyCode.B then picker.Visible = not picker.Visible end
 end)
 
+-- The horn: H, or the round button on a touch screen. It sounds as long as it is held.
+-- Horns.make(id) gives the sound of a bike. The attribute "Horn" on the player tells the traffic about it.
+local function hornOn(body, id)
+	local horn = body:FindFirstChild("Horn")
+	if horn and horn:GetAttribute("Bike") == id then return horn end
+	if horn then horn:Destroy() end
+	local module = ReplicatedStorage:FindFirstChild("Horns")
+	horn = module and require(module).make(id)
+	if not horn then return nil end
+	horn.Name = "Horn"
+	horn:SetAttribute("Bike", id)
+	horn.Parent = body
+	return horn
+end
+local function sound(body, id, on)
+	local horn = hornOn(body, id)
+	if not horn then return end
+	if on then horn:Play() elseif horn.Looped then horn:Stop() end
+end
+local honking = false
+local function honk(on)
+	on = on and root ~= nil and root.Parent ~= nil
+	if on == honking then return end
+	honking = on
+	player:SetAttribute("Horn", on)
+	if root and root.Parent then sound(root, currentBike(), on) end
+	event:FireServer("horn", on)
+end
+-- Other players' horns
+event.OnClientEvent:Connect(function(what, who, on)
+	local bike = what == "horn" and who ~= player and workspace:FindFirstChild(who.Name .. "_Motor")
+	local body = bike and bike:FindFirstChild("Root")
+	if body then sound(body, who:GetAttribute("Bike") or Bikes.Default, on) end
+end)
+UserInputService.InputBegan:Connect(function(input, typing)
+	if not typing and input.KeyCode == Enum.KeyCode.H then honk(true) end
+end)
+UserInputService.InputEnded:Connect(function(input)
+	if input.KeyCode == Enum.KeyCode.H then honk(false) end
+end)
+UserInputService.WindowFocusReleased:Connect(function() honk(false) end)
+local hornButton
+if UserInputService.TouchEnabled then
+	-- Just left of Roblox's jump button, which is larger and higher up on tablets
+	local screen = workspace.CurrentCamera.ViewportSize
+	local small = math.min(screen.X, screen.Y) <= 500
+	local size = small and 56 or 80
+	hornButton = Hud.text("TextButton", Hud.gui("HornButton"), UDim2.new(0, size, 0, size), 13)
+	hornButton.AnchorPoint = Vector2.new(1, 1)
+	hornButton.Position = UDim2.new(1, small and -107 or -186, 1, small and -26 or -110)
+	hornButton.Text, hornButton.Visible = "Horn", false
+	Hud.round(hornButton, size / 2)
+	hornButton.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.Touch then honk(true) end
+	end)
+	hornButton.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.Touch then honk(false) end
+	end)
+end
+
 -- The ground or bridge under the bike: nil until it has loaded here. Looks from just above the bike,
 -- so the road over an underpass does not count.
 local params
@@ -218,6 +278,7 @@ local function onSeated(humanoid, active, seatPart)
 			task.wait(0.25)
 		end
 	elseif not active then
+		honk(false)
 		if lv then lv.VectorVelocity = Vector3.new(0, 0, 0) end
 		seat, root, lv, ao = nil, nil, nil, nil
 	end
@@ -237,6 +298,7 @@ player.CharacterAdded:Connect(onCharacter)
 if player.Character then task.spawn(onCharacter, player.Character) end
 
 RunService.Heartbeat:Connect(function(dt)
+	if hornButton then hornButton.Visible = root ~= nil and root.Parent ~= nil end
 	if not root or not root.Parent then
 		-- On foot. A station or bus stop close by has the status instead.
 		status.show("On foot", { filler = true }, { "Get my motorbike  (R)", backToRoad })

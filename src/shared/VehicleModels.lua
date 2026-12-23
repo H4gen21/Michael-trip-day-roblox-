@@ -299,7 +299,7 @@ local function car(d, paints)
 		add("Rims", "Cylinder", d.W + 0.035, d.wheel * 0.62, d.wheel * 0.62, SILVER, 0, d.wheel / 2, z)
 	end
 	add("Bumpers", "Block", d.W - 0.04, 0.2, d.L, DARK, 0, d.low + 0.1, 0)
-	pair("Door mirror", "Block", 0.16, 0.13, 0.1, nil, d.W / 2 + 0.05, d.belt + 0.06, a - d.screen * 0.55, 0, 0, 0, "paint")
+	add("Door mirrors", "Block", d.W + 0.26, 0.13, 0.1, nil, 0, d.belt + 0.06, a - d.screen * 0.55, 0, 0, 0, "paint")
 	add("Rear plate", "Block", 0.43, 0.14, 0.02, WHITE, 0, d.low + 0.32, rear - 0.03)
 	-- Window line that climbs at the back
 	if d.kick then add("Window kick", "Wedge", d.W - 0.125, d.kick, 0.8, nil, 0, d.belt + d.kick / 2, b - 0.4, 0, 0, 0, "paint") end
@@ -409,7 +409,6 @@ local function carry(load)
 	add("Roof", "Block", W - 0.1, 0.08, 0.72, nil, 0, 1.83, f + 1.18, 0, 0, 0, "paint core")
 	add("Bumper", "Block", W - 0.02, 0.3, 0.1, DARK, 0, 0.44, f + 0.04)
 	add("Guard frame", "Block", W - 0.2, 0.05, 0.05, SILVER, 0, 1.55, f + 1.6)
-	pair("Guard frame", "Block", 0.05, 0.8, 0.05, SILVER, 0.72, 1.16, f + 1.6)
 	add("Grille", "Block", 0.96, 0.14, 0.04, BLACK, 0, 0.8, f + 0.04)
 	pair("Headlight", "Block", 0.24, 0.22, 0.06, LAMP, 0.6, 0.8, f + 0.05, 0, -8, 0)
 	pair("Signal", "Block", 0.07, 0.22, 0.07, AMBER, 0.76, 0.8, f + 0.07, 0, -8, 0)
@@ -474,7 +473,7 @@ local function rider(kind, paints, ojol)
 	pair("Arm", "Block", 0.1, 0.1, 0.58, nil, 0.235, 1.1, -0.1, -20, 5, 0, ojol and "sleeve" or "paint")
 	if ojol then add("Shoulders", "Block", 0.415, 0.13, 0.255, nil, 0, 1.3, 0.165, -6, 0, 0, "shoulder") end
 	if ojol == "stripes" then pair("Helmet stripe", "Block", 0.022, 0.03, 0.13, WHITE, 0.03, 1.635, 0.11, 24, 0, 0) end
-	pair("Thigh", "Block", 0.14, 0.15, 0.46, TROUSERS, 0.12, 0.79, 0.0, 0, -4, 0)
+	add("Thighs", "Block", 0.38, 0.15, 0.46, TROUSERS, 0, 0.79, 0)
 	pair("Shin", "Block", 0.11, 0.46, 0.13, TROUSERS, 0.13, 0.56, -0.2, 6, 0, 0)
 	local z = helmet and 0.15 or 0.08
 	if helmet then
@@ -495,7 +494,7 @@ local function passenger()
 	local parts, add, pair = kit(paints)
 	add("Passenger", "Block", 0.38, 0.52, 0.22, nil, 0, 1.12, 0.56, 0, 0, 0, "paint core")
 	add("Passenger helmet", "Ball", 0.3, 0.3, 0.3, nil, 0, 1.53, 0.55, 0, 0, 0, "accent core")
-	pair("Passenger leg", "Block", 0.12, 0.14, 0.42, { 60, 58, 60 }, 0.18, 0.79, 0.4, -14, -4, 0)
+	add("Passenger legs", "Block", 0.46, 0.14, 0.42, { 60, 58, 60 }, 0, 0.79, 0.4, -14, 0, 0)
 	return { Name = "Passenger", Paints = paints, Parts = parts }
 end
 local function box()

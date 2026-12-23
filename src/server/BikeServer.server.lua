@@ -138,13 +138,18 @@ local function onCharacter(player, character)
 	if player.Character == character then giveBike(player, startCFrame(player.UserId % 4)) end
 end
 
-local lastAsked = {}
+local lastAsked, honking = {}, {}
 event.OnServerEvent:Connect(function(player, what, x, y, z, yaw)
 	local model = bikes[player]
 	if what == "choose bike" then
 		if not Bikes.valid(x) or player:GetAttribute("Bike") == x then return end
 		player:SetAttribute("Bike", x)
 		if model and model.Parent then dress(model, x) end
+	elseif what == "horn" then
+		if type(x) == "boolean" and x ~= (honking[player] or false) then
+			honking[player] = x
+			event:FireAllClients("horn", player, x)
+		end
 	elseif what == "ground ready" then
 		local root = model and model:FindFirstChild("Root")
 		if root and root.Anchored then
@@ -170,5 +175,5 @@ Players.PlayerAdded:Connect(onPlayer)
 for _, player in ipairs(Players:GetPlayers()) do task.spawn(onPlayer, player) end
 Players.PlayerRemoving:Connect(function(player)
 	if bikes[player] then bikes[player]:Destroy() end
-	bikes[player], lastAsked[player] = nil, nil
+	bikes[player], lastAsked[player], honking[player] = nil, nil, nil
 end)
