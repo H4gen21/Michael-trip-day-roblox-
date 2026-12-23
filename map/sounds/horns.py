@@ -10,10 +10,11 @@ RATE=44100
 # pitch in Hz of one or two membranes, brightness of the tone disc in Hz, how sharp it is, and how much it rattles.
 # The tones of the cars were measured from a video of 62 Indonesian cars, give or take 5 Hz (Ayla and the second tone of
 # the Carry are less sure). Their overtones around 2400 to 3700 Hz are about as strong as the tone itself. The disc and
-# the rest per model, and everything about the motorbikes, the angkot and the bus, are a guess.
+# the rest per model, the Varios (near a Vario 160 at 434 Hz), the angkot and the bus are a guess. Measured: NMAX 380 Hz (418 in another
+# clip), overtones near 2650 and 3030 Hz 10 to 17 dB louder than the tone; Scoopy 448 Hz, year not known.
 # body: how much of the deep part there is. Motorbikes have hardly any and sound thin, cars are full.
 HORNS={
- 'Scoopy2017':((490,),3600,1.1,.04,.18),'Vario125':((430,),2900,1.1,.05,.22),'Vario150':((460,),2500,1.2,.03,.25),'NMAX':((390,),2100,1.1,.03,.35),
+ 'Scoopy2017':((448,),3700,1.2,.03,.2),'Vario125':((434,),3150,1.1,.14,.25),'Vario150':((419,),2300,1.1,.05,.35),'NMAX':((380,),2850,1.2,.02,.25),
  'Calya':((348,),2900,1,.03,1),'Ayla':((346,498),3300,1,.04,.8),'Brio':((376,),2500,.9,.02,1),
  'Xenia':((353,420),3000,.9,.02,1),'Xpander':((362,419),2600,.9,.02,1.1),'Pajero':((366,419),2400,.9,.02,1.4),
  'Carry':((399,411),3400,1.1,.06,.7),'Angkot':((365,),2900,1.1,.16,.6),'Bus':((310,372),1300,.35,.01,1.2)}

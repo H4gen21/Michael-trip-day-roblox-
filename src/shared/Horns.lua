@@ -3,7 +3,8 @@
 -- They are sounds from Roblox's Creator Store, tuned with the playback speed (pitch, and second for the other tone of a
 -- horn with two) to tones measured from a video of 62 Indonesian cars, give or take 5 Hz: Calya 348, Ayla 346 and 498
 -- (less sure), Brio 376, Xenia 353 and 420, Xpander 362 and 419, Pajero Sport 366 and 419, Carry 399 Hz. Motorbikes have
--- one thin tone; theirs and the angkot's are a guess. tone: how many dB louder the low, middle and high part is.
+-- one thin tone, its overtones much louder than the tone itself: NMAX 380 (another clip has 418), Scoopy 448 Hz, year not
+-- known. The Varios are a guess near a Vario 160 (434), and so is the angkot. tone: how many dB louder the low, middle and high part is.
 -- blasts: seconds on, off, on and so on, for one normal honk in traffic.
 -- from and to: seconds between which a clip is steady, as measured in Studio. gain: makes up for a quiet clip.
 local THIN = { id = 98887155647851, from = 0.15, to = 4.8, gain = 3.3 } -- 3, 4 and 6 times 427 Hz
@@ -21,10 +22,10 @@ local IDS = {
 local LOOP, LOOPS = { 1, 4 }, { Scoopy2017 = { 1, 15 }, Vario125 = { 1, 15 }, Ambulance = { 0, 4 } }
 local REACH = 260 -- studs: how far a horn is heard
 local Horns = {
-	Scoopy2017 = { store = THIN, pitch = 1.15, volume = 0.9, blasts = { 0.1, 0.07, 0.14 } },
-	Vario125 = { store = THIN, pitch = 1, volume = 1, blasts = { 0.12, 0.08, 0.18 } },
-	Vario150 = { store = THIN, pitch = 1.07, volume = 1, tone = { 0, 3, -4 }, blasts = { 0.12, 0.08, 0.16 } },
-	NMAX = { store = THIN, pitch = 0.9, volume = 1.05, tone = { 0, 4, -6 }, blasts = { 0.14, 0.08, 0.2 } },
+	Scoopy2017 = { store = THIN, pitch = 1.05, volume = 0.9, tone = { -4, -2, 5 }, blasts = { 0.1, 0.07, 0.14 } },
+	Vario125 = { store = THIN, pitch = 1.016, volume = 1, blasts = { 0.12, 0.08, 0.18 } },
+	Vario150 = { store = THIN, pitch = 0.98, volume = 1, tone = { 0, 4, -6 }, blasts = { 0.12, 0.08, 0.16 } },
+	NMAX = { store = THIN, pitch = 0.89, volume = 1.05, tone = { -6, 4, 3 }, blasts = { 0.14, 0.08, 0.2 } },
 	Calya = { store = SINGLE, pitch = 0.94, volume = 1.1, tone = { 0, 3, 3 }, blasts = { 0.35 } },
 	Ayla = { store = SINGLE, pitch = 0.935, second = 1.346, volume = 1.1, tone = { -4, 2, 4 }, blasts = { 0.18, 0.1, 0.25 } },
 	Brio = { store = SINGLE, pitch = 1.016, volume = 1.1, tone = { -2, 4, 1 }, blasts = { 0.2, 0.1, 0.3 } },
