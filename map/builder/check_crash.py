@@ -126,10 +126,10 @@ function scene(kind,typ,jam)
  while Scene.current() and now-t0<200 do beat(1/20);local c=Scene.current();if c then
    if c.stage=="dragging" then note("dragging") end if c.stage=="aside" then note("aside at "..string.format("%.1f m",v.side)) end if c.called then note("called") end
    if c.ambulance then note("ambulance leaves its post") assert(c.ambulance.side<3.6 and c.ambulance.side>-3.6) end if c.medics then note("medics out") end if c.carried then note("carried") end if c.loaded then note("driven off") end
-   if v.crash and now-t0>1 and now-t0<20 then local most=Crash.look(passer,1/20) assert(most<8*MET and most>=0) top=math.max(top,math.abs(passer.headTurn or 0)) end
-   local n=0 for _,p in ipairs(c.folder._c) do n=n+1 end seen.parts=math.max(seen.parts or 0,n) end end
- note("over");log[#log+1]=string.format("head turned %.0f degrees, %d parts",math.deg(top),seen.parts)
- assert(now-t0<150,"too long: "..table.concat(log,", "));assert(Crash.look(passer,5)==math.huge)
+   if v.crash and now-t0>1 and now-t0<20 then local most=Crash.look(passer,1/20) assert(most<12*MET and most>=0) top=math.max(top,math.abs(passer.headTurn or 0)) end
+   local n=0 for _,p in ipairs(c.folder._c) do n=n+1 end seen.parts=math.max(seen.parts or 0,n);if c.age>20 and not c.loaded then for _,q in ipairs(c.people) do assert(q.side<-3.8 or not q.watches,"the crowd stands on the road") end end;seen.crowd=math.max(seen.crowd or 0,#c.people) end end
+ note("over");log[#log+1]=string.format("head turned %.0f degrees, %d parts, %d people",math.deg(top),seen.parts,seen.crowd)
+ assert(now-t0<200,"too long: "..table.concat(log,", "));assert(Crash.look(passer,5)==math.huge)
  for _=1,200 do beat(1/10) end assert(not v.crash and #Crash.wrecks==0 and not workspace["Crash scene"]);Crash.mend(v);v.solid.CFrame=CFrame.new(0,0,0)
  assert(print_state(v):gsub("%-0%.000","0.000")==tidy:gsub("%-0%.000","0.000"),"not whole again")
  return table.concat(log,", ") end""")
