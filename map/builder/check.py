@@ -65,7 +65,7 @@ CFrame={new=function(x,y,z) return setmetatable({p=Vector3.new(x,y,z),yaw=0,roll
 math.atan2=math.atan
 Color3={new=function(r,g,b) return {R=r,G=g,B=b} end,fromRGB=function(r,g,b) return {R=r/255,G=g/255,B=b/255} end};NumberRange={new=function(...)return{...}end};NumberSequence=NumberRange;ColorSequence=NumberRange;UDim2={new=function(...)return{...}end};UDim=UDim2;Vector2={new=function(x,y)return{X=x,Y=y}end};PhysicalProperties=UDim2
 Enum=setmetatable({},{__index=function(_,k)return setmetatable({},{__index=function(_,j)return k.."."..j end})end})
-function signal() local s={h={}} function s:Connect(f) s.h[#s.h+1]=f end function s:fire(...) for _,f in ipairs(s.h) do f(...) end end return s end
+function signal() local s={h={}} function s:Connect(f) s.h[#s.h+1]=f return {Disconnect=function() for i,g in ipairs(s.h) do if g==f then table.remove(s.h,i) break end end end} end function s:fire(...) for _,f in ipairs(s.h) do f(...) end end return s end
 local M={};local I={};I.__index=function(o,k)
  if M[k] then return M[k] end
  local s=rawget(o,"_s"); if k=="Activated" or k=="Seated" or k=="InputBegan" or k=="InputEnded" or k=="WindowFocusReleased" or k=="OnClientEvent" or k=="Heartbeat" or k=="PlayerAdded" or k=="PlayerRemoving" or k=="CharacterAdded" or k=="OnServerEvent" then s[k]=s[k] or signal() return s[k] end
@@ -140,7 +140,7 @@ for _,id in ipairs({B2.Order[2],B2.Order[1]}) do
  assert(count==1 and #looks._c==#require({Name="VehicleModels"})[id].Parts and B.Root==R and hum.SeatPart==SEAT and not card.Visible);seen[#seen+1]=B2.name(id).." "..#looks._c.." parts"
 end BIKES=table.concat(seen,", ")
 local key={KeyCode=Enum.KeyCode.H};
-local HH=require({Name="HeldHorn"});HH.Ready=true;local held=S.SoundService.Horn
+local held=S.SoundService.Horn
 S.UserInputService.InputBegan:fire(key,false);assert(player:GetAttribute("Horn")==true and held.IsPlaying and held.SoundId,"no horn")
 NOW=NOW+2;assert(held.IsPlaying,"a held horn goes quiet");S.UserInputService.InputEnded:fire(key);assert(player:GetAttribute("Horn")==false and not held.IsPlaying,"the horn stays on")
 local plays=0;for i=1,10 do S.UserInputService.InputBegan:fire(key,false);if held.IsPlaying then plays=plays+1 end;NOW=NOW+0.1;S.UserInputService.InputEnded:fire(key);assert(not held.IsPlaying) end;assert(plays==10,"taps get lost")
