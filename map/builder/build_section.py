@@ -592,7 +592,9 @@ FLAT=((0,1,0),(-1,0,0),(0,0,1)) # cylinder axis (X) turned vertical
 def pts(g,tol): return [(x*SPM,-y*SPM) for x,y in g.simplify(tol).coords]
 # surfaces seen on street photos: pale concrete roads and red paved footpaths, in metres along the commute
 some=lambda *t:shapely.union_all([stretch(u,v).buffer(b_) for u,v,b_ in t]) if WHOLE and LS==1 else Point(0,0).buffer(0)
-PALE=some((7200,8770,45),(9470,10400,30));REDPATH=some((6010,6330,40),(9470,10400,30));shapely.prepare(PALE);shapely.prepare(REDPATH)
+PALE=some((7200,8770,45),(9470,10400,30));REDPATH=some((6010,6330,40),(9470,10400,30));
+if WHOLE and LS==1: REDPATH=shapely.union_all([REDPATH,shapely.ops.substring(rl,10480,10930).buffer(30)])  # along the sheds that sell stone
+shapely.prepare(PALE);shapely.prepare(REDPATH)
 tone=lambda x,z:(136,136,132) if PALE.intersects(Point(x/SPM,-z/SPM)) else (62,63,68)
 folders={'Roads':[],'Side streets':[],'Sidewalks':[],'Markings':[],'Buildings':[],'Ground':[]}
 def road(w,g,main):
@@ -715,6 +717,14 @@ for q in getattr(divider,'geoms',[divider]):
         put=lambda *t:folders['Roads'].append(part(t[0],(x+u)/2,t[1],(z+v)/2,L+t[2],t[3],t[4],yaw(u-x,v-z),*t[5:]))
         if not wide: put('Divider',DH/2,DW*.5,DH,DW,(196,196,190),816,True);continue
         islands.append((LineString([P[i0],P[k]]),w))
+        if TR and TRZ.contains(islands[-1][0].centroid) and any(abs(mv(p)[0]-P[i0].x)+abs(mv(p)[1]-P[i0].y)<160 for t in X_['underpasses'] for p in t['points']):
+            # down in the underpass: a row of concrete planters, yellow and blue in turn, filled with bushes
+            n_=max(1,round(L/SPM/2.4));wp=min(w,1.3)
+            for j in range(n_):
+                at=lambda k_:(x+(u-x)*k_/n_,z+(v-z)*k_/n_);(xa,za),(xb,zb)=at(j+.04),at(j+.96);l_=math.dist((xa,za),(xb,zb))
+                folders['Roads'].append(part('Divider',(xa+xb)/2,.4*SPM,(za+zb)/2,l_,.8*SPM,wp*SPM,yaw(xb-xa,zb-za),((226,186,52),(48,96,168))[j%2],816,True))
+                folders['Roads'].append(part('Island',(xa+xb)/2,1.05*SPM,(za+zb)/2,l_*.86,.55*SPM,wp*.8*SPM,yaw(xb-xa,zb-za),(62,96,46),1280,False))
+            continue
         if w<6: put('Divider',.2*SPM,DW*.5,.4*SPM,w*SPM,(196,196,190),816,True);put('Island',.41*SPM,-.1*SPM,.04*SPM,(w-.5)*SPM,GRASS,1280,False);continue
         put('Divider',.2*SPM,.1,.4*SPM,w*SPM,GRASS,1280,True)  # the kerb of a broad island follows its edge where it widens
         dx_,dz_=(u-x)/L,(v-z)/L
@@ -894,7 +904,9 @@ if WD: WD.settle(land,allr,soil);box_=lambda p:translate(shapely.affinity.rotate
 if BLISS and not WD: placed=[p for p in placed if not plot_.contains(Point(p[:2]))]
 # between houses the ground is paved or bare earth too, also far behind the road; grass stays where nothing is built
 YARDS=shapely.union_all([g.buffer(16,quad_segs=1) for g,_ in behind]+[Point(p[:2]).buffer(max(p[2:4])/2+14,quad_segs=2) for p in placed],grid_size=.01).buffer(8,quad_segs=1).buffer(-8,quad_segs=1).difference(wetz) if ALL else Point(0,0).buffer(0);shapely.prepare(YARDS)
-DIRT=DIRT.union(shapely.union_all([stretch(u,v).buffer(190) for u,v in((8790,9420),(14940,16250),(18370,23750))]).intersection(YARDS)) if WHOLE and LS==1 else DIRT;shapely.prepare(DIRT);TOWN=TOWN.union(YARDS);shapely.prepare(TOWN)
+DIRT=DIRT.union(shapely.union_all([stretch(u,v).buffer(190) for u,v in((8790,9420),(14940,16250),(18370,23750))]).intersection(YARDS)) if WHOLE and LS==1 else DIRT;shapely.prepare(DIRT);TOWN=TOWN.union(YARDS)
+if WHOLE and LS==1: TOWN=TOWN.union(shapely.ops.substring(rl,10460,10940).buffer(45,single_sided=True))  # the paved forecourt of the stone sheds, left of the road
+shapely.prepare(TOWN)
 for t,h in zip(soil.co,soil.h):
     if WD and WD.cover(t,h): continue
     skin=((150,150,146),816) if TR and TRZ.contains(Point(t.mean(axis=0))) else ((134,112,86),1360) if DIRT.contains(Point(t.mean(axis=0))) else ((158,151,138),816) if TOWN.contains(Point(t.mean(axis=0))) else ((104,132,78),1280)  # underpass walls are concrete
@@ -986,6 +998,7 @@ for pd in X_['ponds']:
             if q.geom_type=='LineString' and q.length>1: c=q.coords;box('Water','Pond',c[0],c[-1],4,.007,.014,BLUE,272,False)
         y+=4
 bigwet=shapely.union_all([g.buffer(w/2+3,cap_style='flat') for w,g in wet if w>=8]) if wet else Point(0,0).buffer(0)
+fancy=[];FANCY=Point(15151-cx,2570-cy).buffer(48) if WHOLE and LS==1 else Point(0,0).buffer(0)  # the river bridge with the white and yellow railing, drawn by sights.py
 open_=shapely.union_all([g.buffer(w/2+1) for w,g,_ in sideok if g.distance(bigwet)<5]+[l.buffer(3) for l in lines_]) if not bigwet.is_empty else bigwet
 for w,_,g in fr_+br_:
     if g.length<3 or g.distance(bigwet)>20: continue
@@ -993,6 +1006,7 @@ for w,_,g in fr_+br_:
     for h in getattr(q,'geoms',[q]):
         if h.geom_type!='LineString' or h.length<4: continue
         c=list(h.simplify(.3).coords)
+        if FANCY.intersects(h) and rl.distance(h)<18: fancy.append(h);continue
         for a_,b_ in zip(c,c[1:]): box('Roads','Railing',a_,b_,.25,.5,1,(150,152,156),816,True,.2)
 for w,_,g in fr_+br_ if not OPEN_.is_empty else []:  # and on the inner side of a bridge that stands on its own
     q=g.offset_curve(-w/2-.8).intersection(OPEN_.buffer(2.5)) if g.length>3 else LineString()
@@ -1053,7 +1067,7 @@ for fb in X_['footbridges']:
 landmarks.name_buildings(MARK,[(nm,g,[p for p in placed if owner.get(p[:2])==i],c) for nm,g,i,c in named])
 PARKS=json.load(open(HERE+'/data/parks.json',encoding='utf-8')) if not AREA.is_empty else {'greens':[],'masts':[]}
 for x,y,h in PARKS['masts']: landmarks.mast(MARK,*wanted(x,y),h)
-if WHOLE and LS==1: sights.build(MARK,json.load(open(HERE+'/data/power.json'))['lines'],wanted)
+if WHOLE and LS==1: sights.build(MARK,json.load(open(HERE+'/data/power.json'))['lines'],wanted,fancy)
 for i in mosques: landmarks.mosque(MARK,[p for p in placed if owner.get(p[:2])==i])
 folders['Landmarks']=MARK.parts;keepout=MARK.keepout+([STOP['ground'].buffer(1.5)] if STOP else [])+([plot_] if BLISS else []);print('landmarks',len(MARK.parts),'parts',MARK.notes)
 for l in R.get('landmarks',[]):

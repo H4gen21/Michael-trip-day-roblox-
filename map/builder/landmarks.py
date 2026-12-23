@@ -380,7 +380,7 @@ def name_buildings(w,named):
     n=0  # the names say where they stand, so a building behind others gets none
     for name,g,blocks,kind in sorted(named,key=lambda t:-t[1].area):
         blocks=[p for p in blocks if (p[0],p[1]) not in w.colour]
-        if not blocks or name.lower() in('ruko','rusun') or len(name)>60 or 'pertamina' in name.lower() or min(r.distance(g) for r in w.rides)>130: continue
+        if not blocks or name.lower() in('ruko','rusun','permata hijau suites') or len(name)>60 or 'pertamina' in name.lower() or min(r.distance(g) for r in w.rides)>130: continue
         wall,glass,ink=next(((a,b,c) for t,a,b,c in STYLES if re.search(r'(?:^|\b)(?:%s)'%t,name,re.I)),(PALE,None,NAVY))
         text=re.split(r' - | \(',re.sub(r'(\w)\s*-\s+(?=\w{2,3}\b)',r'\1 ',name))[-1 if name.startswith('Yayasan') else 0].strip(' )');c=g.representative_point();dress(w,c.x,c.y,name,wall,glass,WHITE if sum(ink)<560 else ink,size=max(26,min(60,g.area**.5*.35)),back=ink if sum(ink)<560 else wall,text=text.upper() if len(text)<4 else text,blocks=blocks);n+=1
     print('buildings with large names',n)
