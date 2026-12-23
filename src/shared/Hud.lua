@@ -3,6 +3,7 @@
 -- Menu button. The lower half of the screen stays free for the view and for Roblox's touch stick and jump button.
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
+local TextService = game:GetService("TextService")
 local Hud = {}
 
 local DARK, LIGHT, ACCENT = Color3.fromRGB(20, 24, 30), Color3.fromRGB(255, 255, 255), Color3.fromRGB(40, 110, 190)
@@ -71,7 +72,7 @@ function Hud.status(name, order, width)
 	local chip = { buttons = {} }
 	local box = Instance.new("Frame")
 	box.Name, box.LayoutOrder = name, order
-	box.Size, box.AutomaticSize = UDim2.new(1, 0, 0, 0), Enum.AutomaticSize.Y
+	box.Size = UDim2.new(1, 0, 0, 0)
 	box.BackgroundTransparency, box.Visible = 1, false
 	local limit = Instance.new("UISizeConstraint")
 	limit.MaxSize = Vector2.new(width, math.huge)
@@ -79,7 +80,6 @@ function Hud.status(name, order, width)
 	stacked(box, 4)
 	box.Parent = stack
 	local label = Hud.text("TextLabel", box, UDim2.new(1, 0, 0, 0), 13)
-	label.AutomaticSize = Enum.AutomaticSize.Y
 	local pad = Instance.new("UIPadding")
 	pad.PaddingTop, pad.PaddingBottom = UDim.new(0, 6), UDim.new(0, 6)
 	pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 8), UDim.new(0, 8)
@@ -95,11 +95,20 @@ function Hud.status(name, order, width)
 		chip.buttons[i] = b
 	end
 	chip.box, chip.label = box, label
+	-- The heights are set here: Roblox's automatic size kept a wrapped status at one line.
+	local function fit()
+		local wide = box.AbsoluteSize.X > 0 and box.AbsoluteSize.X or width
+		local high = TextService:GetTextSize(label.Text, label.TextSize, label.Font, Vector2.new(wide - 16, 1000)).Y + 12
+		label.Size = UDim2.new(1, 0, 0, high)
+		box.Size = UDim2.new(1, 0, 0, high + (row.Visible and ROW + 4 or 0))
+	end
+	box:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 	function chip.show(text, options, ...)
 		local list = { ... }
 		local alone, filler = options ~= nil and options.alone == true, options ~= nil and options.filler == true
 		local changed = (chip.text ~= nil) ~= (text ~= nil) or chip.alone ~= alone or chip.filler ~= filler
 		chip.text, chip.alone, chip.filler = text, alone, filler
+		local before, rowBefore = label.Text, row.Visible
 		label.Text = text or ""
 		for i, b in ipairs(chip.buttons) do
 			local choice = list[i]
@@ -112,6 +121,7 @@ function Hud.status(name, order, width)
 			chip.buttons[1].Size = UDim2.new(1 / #list, #list > 1 and -2 or 0, 1, 0)
 			chip.buttons[2].Size, chip.buttons[2].Position = UDim2.new(0.5, -2, 1, 0), UDim2.new(0.5, 2, 0, 0)
 		end
+		if changed or label.Text ~= before or row.Visible ~= rowBefore then fit() end
 		if changed then arrange() end
 	end
 	chips[#chips + 1] = chip

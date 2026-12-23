@@ -73,7 +73,7 @@ local M={};local I={};I.__index=function(o,k)
  for _,c in ipairs(o._c) do if c._p.Name==k then return c end end end
 I.__newindex=function(o,k,v) o._p[k]=v; if k=="Parent" and v then table.insert(v._c,o) end end
 function Obj(n,cls,p) local o=setmetatable({_p=p or {},_c={},_s={}},I);o._p.Name=n;o._p.ClassName=cls return o end
-Instance={new=function(c) return Obj(c,c) end}
+Instance={new=function(c) local o=Obj(c,c) o._p.AbsoluteSize={X=0,Y=0} return o end}
 function M:WaitForChild(n) return assert(self[n],"no child "..n) end
 function M:FindFirstChild(n) return self[n] end
 function M:IsA(c) return self.ClassName==c end
@@ -102,6 +102,7 @@ L.globals().SRC=L.table_from(src);L.globals().SEED=int(sys.argv[3]) if len(sys.a
 L.execute('''script={WaitForChild=function(_,k) return k end}
 require=function(m) return assert(load(assert(SRC[m],"no module"),m))() end
 local D=require("RouteData");local ready={RouteData=D};require=function(m) local n=m.Name if not ready[n] then ready[n]=assert(load(assert(SRC[n],"no module "..tostring(n)),n))() end return ready[n] end;ROUTE=D
+game:GetService("TextService").GetTextSize=function(_,t,size,_,room) local n=0 for l in (t.."\\n"):gmatch("(.-)\\n") do n=n+math.max(1,math.ceil(#l*7/room.X)) end return {Y=n*size} end
 for _,n in ipairs({"Hud","Bikes","VehicleModels"}) do Obj(n).Parent=S.ReplicatedStorage or game:GetService("ReplicatedStorage") end
 assert(load(SRC.BikeServer,"server"))();assert(load(SRC.BikeClient,"client"))()
 math.randomseed(SEED)
@@ -131,6 +132,7 @@ for _,id in ipairs({B2.Order[2],B2.Order[1]}) do
  assert(count==1 and #looks._c==#require({Name="VehicleModels"})[id].Parts and B.Root==R and hum.SeatPart==SEAT and not card.Visible);seen[#seen+1]=B2.name(id).." "..#looks._c.." parts"
 end BIKES=table.concat(seen,", ")
 S.ReplicatedStorage.BikeEvent:FireServer("choose bike","nonsense");assert(player:GetAttribute("Bike")==B2.Order[1])""");print('motorbikes:',G.BIKES)
+L.execute('step(1/20,1,0)');print('status box height',L.eval('CHIP.TextLabel.Size[4]'),'for',repr(G.status()));assert L.eval('CHIP.TextLabel.Size[4]')>=12+13*len(G.status().split(chr(10)))
 if 'shortcut' in sys.argv:  # ride from 200 m before the shortcut, through it, and on along the route
     c=[(p.x,p.z) for p in G.ROUTE.Shortcuts[1].values()];a0,a1=rl.project(Point(c[0])),rl.project(Point(c[-1]));cut_=shapely.ops.substring
     full=rl;rl=LineString(list(cut_(rl,a0-715,a0).coords)[:-1]+c+list(cut_(rl,a1,a1+1400).coords)[1:]);FROM=1;TO=rl.length-60
