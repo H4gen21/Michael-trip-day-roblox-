@@ -1801,6 +1801,9 @@ local IDS = {
 }
 -- The steady part of the new files, in seconds: it repeats for as long as the horn is held
 local LOOP, LOOPS = { 1, 4 }, { Scoopy2017 = { 1, 15 }, Vario125 = { 1, 15 }, Ambulance = { 0, 4 } }
+-- THIN hardly has its own tone, only the overtones. SINGLE plays it along, this loud next to the bright layer: that puts the
+-- strongest overtone about 14 dB above the tone, as on a real NMAX (10 to 17 dB).
+local BASE = 0.14
 local REACH = 260 -- studs: how far a horn is heard
 local Horns = {
 	Scoopy2017 = { store = THIN, pitch = 1.05, volume = 0.9, bright = 1.4, tone = { -4, -2, 5 }, blasts = { 0.1, 0.07, 0.14 } },
@@ -1862,7 +1865,8 @@ function Horns.make(id)
 	if horn.sound then return newSound(horn.sound, horn.volume, 1, horn.loop) end
 	return tuned(horn, horn.pitch, horn.volume)
 end
--- The whole horn as a list of Sounds to play together: its tone, the second one if it has two, and the bright overtones.
+-- The whole horn as a list of Sounds to play together: its tone, the second one if it has two, the bright overtones, and for
+-- motorbikes the deep tone.
 -- Together they are about as loud as the one of Horns.make.
 function Horns.voices(id)
 	local horn = Horns[id] or Horns.Motorbike
@@ -1873,6 +1877,9 @@ function Horns.voices(id)
 	if horn.second then table.insert(voices, tuned(horn, horn.second, volume)) end
 	if bright &gt; 0 then
 		table.insert(voices, newClip(THIN, volume * bright, 2 * horn.pitch * horn.store.hz / THIN.hz))
+	end
+	if horn.store == THIN then
+		table.insert(voices, newClip(SINGLE, volume * bright * BASE, horn.pitch * THIN.hz / SINGLE.hz))
 	end
 	return voices
 end
