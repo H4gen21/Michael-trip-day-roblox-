@@ -1,4 +1,4 @@
--- Rides the motorbike and shows speed, time and distance left.
+-- Rides the motorbike, or drives the Transjakarta bus, and shows speed, time and distance left.
 -- Change these numbers to tune how the bike feels.
 local TOP_SPEED_KMH = 100
 local ACCELERATION = 16 -- studs per second, per second
@@ -6,6 +6,11 @@ local BRAKING = 45
 local COASTING = 5
 local REVERSE_SPEED = 8
 local LEAN_DEGREES = 22
+-- And these for the bus. grip: the most sideways pull in a bend, wheels: metres between the axles,
+-- turn: how far the front wheels turn, in degrees, and how fast, in degrees per second
+local BUS = { top = 80, acceleration = 7, braking = 21, coasting = 2, reverse = 8, grip = 11, wheels = 6, turn = 42, steering = 70 }
+local DOOR_SECONDS = 1.1 -- the bus waits this long for its doors to close
+local AT_STOP = 14 -- metres from the middle of a stop that still count as being there
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -22,22 +27,41 @@ local player = Players.LocalPlayer
 
 local KMH = Route.StudsPerMetre / 3.6
 local TOP = TOP_SPEED_KMH * KMH
+local M = Route.StudsPerMetre
+local function bus() return Bikes.bus(player:GetAttribute("Bike")) end
 -- The rides to pick from: the one this map is made for, then any others on it
 local rides = { { name = Route.Name, finish = Route.Finish, points = Route.Points, sections = Route.Sections or {} } }
 for _, ride in ipairs(Route.Rides or {}) do table.insert(rides, ride) end
-local chosen = 1
+local chosen = 1 -- the last one picked of these
+local ride -- the one in use: one of these, or a bus line
 local points, along, total, sections
-local function useRide(n)
-	chosen = n
-	points, along = rides[n].points, { 0 }
-	sections = rides[n].sections or {}
+local lastSegment = 1
+local function useRide(new)
+	ride = new
+	points, along, lastSegment = ride.points, { 0 }, 1
+	sections = ride.sections or {}
 	for i = 2, #points do
 		local a, b = points[i - 1], points[i]
 		along[i] = along[i - 1] + math.sqrt((b.x - a.x) ^ 2 + (b.z - a.z) ^ 2)
 	end
 	total = along[#points]
 end
-useRide(1)
+useRide(rides[1])
+
+-- Each bus line is a ride as well, from its first stop to its last, with a section for every stop
+local busRides = {}
+if event:GetAttribute("Buses") then
+	local data = require(ReplicatedStorage:WaitForChild("BusData"))
+	for _, line in ipairs(data.Lines) do
+		local first, last = line.stops[1], line.stops[#line.stops]
+		local r = { line = line, name = line.route .. ": " .. first.name .. " to " .. last.name, finish = last.name, points = {}, sections = {} }
+		for i = first.point, math.min(last.point + 1, #line.track / 6) do -- one more, so that the last stop has a direction
+			table.insert(r.points, { x = line.track[i * 6 - 5], y = line.track[i * 6 - 4], z = line.track[i * 6 - 3], name = line.route })
+		end
+		for i, stop in ipairs(line.stops) do r.sections[i] = { name = stop.name, point = stop.point - first.point + 1, right = stop.right } end
+		table.insert(busRides, r)
+	end
+end
 
 -- Closest spot on a line of points: distance along it, sideways distance, segment, x, z, y
 local function closest(line, pos, from, to)
@@ -58,7 +82,6 @@ end
 
 -- Closest spot on the route. Looks near the last spot first, so a place where the
 -- route passes close to itself does not make the distance jump.
-local lastSegment = 1
 local function locate(pos)
 	local from, to = lastSegment, lastSegment
 	while from > 1 and along[lastSegment] - along[from] < 1200 do from = from - 1 end
@@ -71,6 +94,7 @@ end
 
 -- The shortcut the bike is on, if that is closer than the route
 local function onShortcut(pos, away)
+	if ride.line then return nil end
 	for _, line in ipairs(Route.Shortcuts or {}) do
 		local _, d, i, x, z, y = closest(line, pos)
 		if d < away - 5 then return line, i, x, z, y end
@@ -112,7 +136,7 @@ end
 
 local status = Hud.status("Bike", 1, 210)
 
--- The card to pick a motorbike: shown at the start, and later from the menu or with B
+-- The card to pick a motorbike or the bus: shown at the start, and later from the menu or with B
 local picker = Instance.new("Frame")
 picker.Name = "Pick a bike"
 picker.AnchorPoint, picker.Position, picker.Size = Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, 6), UDim2.new(0, 324, 0, 178)
@@ -120,49 +144,91 @@ picker.BackgroundColor3, picker.BackgroundTransparency, picker.Visible = Color3.
 Hud.round(picker)
 local tiles = {}
 local function currentBike() return player:GetAttribute("Bike") or Bikes.Default end
-local bikeItem = Hud.item(3, "", function() picker.Visible = true end)
+local heading, linePage
+local function openPicker(lines) -- lines: the page with the bus lines
+	for _, tile in pairs(tiles) do tile.Visible = not lines end
+	if linePage then linePage.Visible = lines == true end
+	heading.Text = lines and "Which bus do you drive?" or #busRides > 0 and "Pick your motorbike, or drive the bus" or "Pick your motorbike"
+	picker.Visible = true
+end
+local bikeItem = Hud.item(3, "", function() openPicker(false) end)
+if #busRides > 0 then Hud.item(3, "Drive the bus", function() openPicker(true) end) end
 local function showBike()
-	bikeItem.set("Motorbike: " .. Bikes.name(currentBike()) .. Hud.key("B"))
+	bikeItem.set((bus() and "You drive: " or "Motorbike: ") .. Bikes.name(currentBike()) .. Hud.key("B"))
 	for id, tile in pairs(tiles) do
-		tile.BackgroundColor3 = id == currentBike() and Color3.fromRGB(40, 110, 190) or Color3.fromRGB(60, 66, 76)
+		tile.BackgroundColor3 = (id == currentBike() or id == "Bus" and bus()) and Color3.fromRGB(40, 110, 190) or Color3.fromRGB(60, 66, 76)
 	end
 end
-local heading = Hud.text("TextLabel", picker, UDim2.new(1, 0, 0, 28), 14)
-heading.Text, heading.BackgroundTransparency = "Pick your motorbike", 1
-for i, id in ipairs(Bikes.Order) do
-	local tile = Hud.text("TextButton", picker, UDim2.new(0, 152, 0, 142), 14)
-	tile.Position, tile.Text = UDim2.new(0, 8 + (i - 1) * 156, 0, 28), ""
+-- What was picked. Between a motorbike and a bus a new vehicle is needed; `arrive` puts the player on it (set further down).
+local arrive, picked
+local function choose(id)
+	picker.Visible = false
+	picked = true
+	if id == currentBike() then arrive(id, true) else event:FireServer("choose bike", id) end
+end
+heading = Hud.text("TextLabel", picker, UDim2.new(1, 0, 0, 28), 14)
+heading.BackgroundTransparency = 1
+-- One more tile for the bus, on a map that has lines
+local shownTiles = table.move(Bikes.Order, 1, #Bikes.Order, 1, {})
+if #busRides > 0 then table.insert(shownTiles, "Bus") end
+local wide = math.floor((324 - 16 - (#shownTiles - 1) * 4) / #shownTiles)
+for i, id in ipairs(shownTiles) do
+	local isBus = id == "Bus"
+	local tile = Hud.text("TextButton", picker, UDim2.new(0, wide, 0, 142), 14)
+	tile.Position, tile.Text = UDim2.new(0, 8 + (i - 1) * (wide + 4), 0, 28), ""
 	tile.BackgroundTransparency = 0.2
 	local name = Hud.text("TextLabel", tile, UDim2.new(1, 0, 0, 26), 14)
-	name.Position, name.BackgroundTransparency, name.Text = UDim2.new(0, 0, 1, -28), 1, Bikes.name(id)
+	name.Position, name.BackgroundTransparency, name.Text = UDim2.new(0, 0, 1, -28), 1, isBus and "Drive the bus" or Bikes.name(id)
 	local view = Instance.new("ViewportFrame")
 	view.Size, view.BackgroundTransparency, view.Active = UDim2.new(1, 0, 1, -26), 1, false
 	view.Ambient, view.LightColor = Color3.fromRGB(170, 170, 175), Color3.fromRGB(255, 255, 255)
-	for _, made in ipairs(Bikes.parts(id)) do
-		made[1].Anchored, made[1].CFrame = true, made[2]
-		made[1].Parent = view
+	if isBus then
+		local Model = require(ReplicatedStorage:WaitForChild("BusModel"))
+		local set = Model.new(Model.Shape, "Bus")
+		Model.paint(set, busRides[1].line)
+		for k, p in ipairs(set.parts) do
+			p.CFrame = Model.spot(set.list[k], 0, 0)
+			p.Parent = view
+		end
+	else
+		for _, made in ipairs(Bikes.parts(id)) do
+			made[1].Anchored, made[1].CFrame = true, made[2]
+			made[1].Parent = view
+		end
 	end
 	local camera = Instance.new("Camera")
-	camera.FieldOfView, camera.CFrame = 30, CFrame.lookAt(Vector3.new(9.5, 4.5, -8), Vector3.new(0, 1.8, 0))
+	camera.FieldOfView, camera.CFrame = 30, CFrame.lookAt(Vector3.new(9.5, 4.5, -8) * (isBus and 5.5 or 1), Vector3.new(0, isBus and 5.5 or 1.8, 0))
 	camera.Parent = view
 	view.CurrentCamera = camera
 	view.Parent = tile
-	tile.Activated:Connect(function()
-		picker.Visible = false
-		event:FireServer("choose bike", id)
-	end)
+	tile.Activated:Connect(function() if isBus then openPicker(true) else choose(id) end end)
 	tiles[id] = tile
+end
+if #busRides > 0 then
+	linePage = Instance.new("Frame")
+	linePage.Name, linePage.BackgroundTransparency, linePage.Visible = "Lines", 1, false
+	linePage.Position, linePage.Size = UDim2.new(0, 8, 0, 28), UDim2.new(1, -16, 1, -28)
+	for i, r in ipairs(busRides) do
+		local b = Hud.text("TextButton", linePage, UDim2.new(1, 0, 0, 34), 13)
+		b.Position, b.Text, b.BackgroundColor3 = UDim2.new(0, 0, 0, (i - 1) * 36), r.name, Color3.fromRGB(40, 110, 190)
+		b.Activated:Connect(function() choose("Bus/" .. r.line.id) end)
+	end
+	linePage.Parent = picker
 end
 player:GetAttributeChangedSignal("Bike"):Connect(showBike)
 showBike()
 picker.Parent = Hud.gui("BikePicker")
-picker.Visible = true
+openPicker(false)
 
 local seat, root, lv, ao
 local speed, yaw, lean, pitch = 0, 0, 0, 0
 local startedAt, finishedIn
 local skipped = false
 local rescuedAt = -10
+local wheels = 0 -- how far the front wheels of the bus are turned, in degrees, positive to the right
+local doorSide, doorsShut = 0, 0 -- the doors of the bus that are open: 1 right, -1 left, 0 none; and from when they are shut again
+local served = {} -- the stops of the line where the doors were opened
+local renew = false -- the next place needs a new vehicle: the old one is of the other kind
 local pushing, stuckFor = false, 0 -- stuckFor: seconds of pushing without getting anywhere
 
 local function yawOf(cf)
@@ -172,8 +238,24 @@ end
 
 -- The ground or bridge under the bike: nil until it has loaded here. Looks from just above the bike,
 -- so the road over an underpass does not count.
-local params
-local function groundUnder(pos)
+local params, busParams
+local function driving() return root ~= nil and root.Parent ~= nil and root.Parent:FindFirstChild("Body") ~= nil end
+-- far: also what lies deep below, for a bus
+local function groundUnder(pos, far)
+	if driving() and not far then
+		-- The flyovers of the bus lines are not in Ground but drawn near the player, in Scenery. Looks less far down, so
+		-- that the land below a flyover that is still loading is not taken for the road.
+		local these = busParams
+		if not these then
+			local ground, scenery = workspace:FindFirstChild("Ground"), workspace:FindFirstChild("Scenery")
+			if not ground then return nil end
+			these = RaycastParams.new()
+			these.FilterType = Enum.RaycastFilterType.Include
+			these.FilterDescendantsInstances = scenery and { ground, scenery } or { ground }
+			if scenery then busParams = these end -- or looks for it again next time
+		end
+		return workspace:Raycast(pos + Vector3.new(0, 7, 0), Vector3.new(0, -14, 0), these)
+	end
 	if not params then
 		local ground = workspace:FindFirstChild("Ground")
 		if not ground then return nil end
@@ -188,13 +270,19 @@ end
 local function placeAt(x, y, z, heading, parked)
 	Crash.standUp()
 	if parked then
+		renew = false
 		event:FireServer("park bike", x, y, z, heading)
 		return
 	end
 	yaw = heading
-	speed, lean, pitch, stuckFor = 0, 0, 0, 0
-	if not root or not root.Parent or (root.Position - Vector3.new(x, y, z)).Magnitude > 250 then
+	speed, lean, pitch, stuckFor, wheels = 0, 0, 0, 0, 0
+	if doorSide ~= 0 then
+		doorSide = 0
+		event:FireServer("doors", 0)
+	end
+	if renew or not root or not root.Parent or (root.Position - Vector3.new(x, y, z)).Magnitude > 250 then
 		-- Off the bike, or going far: ask for a new one there. It waits until the ground has loaded.
+		renew = false
 		event:FireServer("new bike", x, y, z, yaw)
 		return
 	end
@@ -204,6 +292,7 @@ local function placeAt(x, y, z, heading, parked)
 end
 local function place(x, y, z, i, line, parked)
 	line = line or points
+	i = math.min(i, #line - 1)
 	local a, b = line[i], line[i + 1]
 	placeAt(x, y, z, math.atan2(-(b.x - a.x), -(b.z - a.z)), parked)
 end
@@ -218,21 +307,23 @@ local function isRoad(p)
 end
 local function nearestRoad(pos, facing)
 	local best, bx, by, bz, dx, dz, half = REACH, nil, nil, nil, nil, nil, 0
+	local oneWay = false -- a bus line is only driven in its own direction, in its own lane
 	local function try(line, wide, flat)
 		local _, away, i, x, z, y = closest(line, pos)
 		if away >= best then return end
 		if flat then
 			-- the streets have no heights of their own
-			local ground = groundUnder(Vector3.new(x, pos.Y + 8, z))
+			local ground = groundUnder(Vector3.new(x, pos.Y + 8, z), true)
 			if not ground then return end
 			y = ground.Position.Y
 		elseif math.abs(y - pos.Y) > 60 then
 			return -- on a bridge far above, or under one
 		end
-		best, bx, by, bz, half = away, x, y, z, wide
+		best, bx, by, bz, half, oneWay = away, x, y, z, wide, line == points and ride.line ~= nil
 		dx, dz = line[i + 1].x - line[i].x, line[i + 1].z - line[i].z
 	end
-	for _, ride in ipairs(rides) do try(ride.points, 0) end
+	for _, r in ipairs(rides) do try(r.points, 0) end
+	if ride.line then try(points, 0) end
 	for _, line in ipairs(Route.Shortcuts or {}) do try(line, 0) end
 	for _, s in ipairs(streetsAround(pos)) do try(s, s.half, true) end
 	for _, name in ipairs(ROAD_FOLDERS) do
@@ -248,7 +339,7 @@ local function nearestRoad(pos, facing)
 	local length = math.sqrt(dx * dx + dz * dz)
 	dx, dz = dx / length, dz / length
 	-- The way the player looks, on the left side of the road
-	if dx * -math.sin(facing) + dz * -math.cos(facing) < 0 then dx, dz = -dx, -dz end
+	if not oneWay and dx * -math.sin(facing) + dz * -math.cos(facing) < 0 then dx, dz = -dx, -dz end
 	local side = math.min(half / 2, 7)
 	return best, bx + dz * side, by, bz - dx * side, math.atan2(-dx, -dz)
 end
@@ -271,17 +362,18 @@ local function returnTo(pos, parked)
 	local near, rx, ry, rz, heading = nearestRoad(pos, facing)
 	if not near then
 		-- No road here: at the player's feet, or on the last ground that was under the bike
-		local ground = not parked and groundUnder(pos)
+		local ground = not parked and groundUnder(pos, true)
 		local spot = ground and ground.Position or (not parked and safe) or pos - Vector3.new(0, 3, 0)
 		rx, ry, rz, heading = spot.X, spot.Y, spot.Z, facing
 	end
-	if parked and math.sqrt((rx - pos.X) ^ 2 + (rz - pos.Z) ^ 2) < 6 then
+	local clear = bus() and 30 or 8 -- a bus is 43 studs long
+	if parked and math.sqrt((rx - pos.X) ^ 2 + (rz - pos.Z) ^ 2) < clear - 2 then
 		local all = RaycastParams.new()
 		all.FilterType = Enum.RaycastFilterType.Exclude
 		all.FilterDescendantsInstances = { player.Character, workspace:FindFirstChild(player.Name .. "_Motor") }
 		-- not on top of the player: ahead, or where the ground goes on, as on a platform
 		for _, turn in ipairs({ 0, math.pi, math.pi / 2, -math.pi / 2 }) do
-			local sx, sz = rx - math.sin(heading + turn) * 8, rz - math.cos(heading + turn) * 8
+			local sx, sz = rx - math.sin(heading + turn) * clear, rz - math.cos(heading + turn) * clear
 			local ground = workspace:Raycast(Vector3.new(sx, ry + 5, sz), Vector3.new(0, -8, 0), all)
 			if ground and math.abs(ground.Position.Y - ry) < 2 then
 				rx, ry, rz = sx, ground.Position.Y, sz
@@ -298,12 +390,12 @@ local function parkedAway()
 	local r, body = bike and bike:FindFirstChild("Root"), player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 	return r and body and (r.Position - body.Position).Magnitude or math.huge
 end
-local MOUNT = 30 -- studs: from this close you can get on
+local function mount() return bus() and 40 or 30 end -- studs: from this close you can get on
 local function backToRoad()
 	if Crash.isDown() then return end -- lying on the road: Crash brings the player back
 	if root and root.Parent then
 		returnTo(root.Position)
-	elseif parkedAway() < MOUNT then
+	elseif parkedAway() < mount() then
 		event:FireServer("get on")
 	else
 		local body = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
@@ -312,6 +404,7 @@ local function backToRoad()
 end
 local function startOver()
 	startedAt, finishedIn, skipped, lastSegment = nil, nil, false, 1
+	table.clear(served)
 	place(points[1].x, points[1].y, points[1].z, 1)
 end
 Hud.item(1, "Back to road" .. Hud.key("R"), backToRoad)
@@ -320,10 +413,39 @@ if #rides > 1 then
 	local names = {}
 	for i, ride in ipairs(rides) do names[i] = ride.name end
 	Hud.list(4, "Change ride", names, function(n)
-		useRide(n)
+		chosen = n
+		useRide(rides[n])
 		startOver()
 	end)
 end
+-- On to the vehicle that was picked. again: it is the one they have
+arrive = function(id, again)
+	local line = Bikes.bus(id)
+	if line then
+		for _, r in ipairs(busRides) do if r.line == line then useRide(r) end end
+		renew = renew or not again
+		startOver()
+	elseif ride.line then -- from the bus back to a motorbike, on the closest road of the last ride
+		useRide(rides[chosen])
+		startedAt, finishedIn, skipped = nil, nil, false
+		renew = true
+		local body = root and root.Parent and root or (player.Character and player.Character:FindFirstChild("HumanoidRootPart"))
+		if body then returnTo(body.Position) end
+	elseif renew then
+		backToRoad()
+	end
+end
+local wasBus = bus() ~= nil
+player:GetAttributeChangedSignal("Bike"):Connect(function()
+	local isBus = bus() ~= nil
+	if picked then
+		if wasBus and not isBus then renew = true end
+		arrive(currentBike(), false)
+	elseif wasBus and not isBus and ride.line then -- the server gives a motorbike after a new start
+		useRide(rides[chosen])
+	end
+	picked, wasBus = false, isBus
+end)
 
 -- Jump to the start of the next section, for testing one part without riding there
 local function nextSection()
@@ -343,16 +465,74 @@ skip.set("Skip ahead", #sections > 1)
 UserInputService.InputBegan:Connect(function(input, typing)
 	if typing then return end
 	if input.KeyCode == Enum.KeyCode.R then backToRoad() end
-	if input.KeyCode == Enum.KeyCode.B then picker.Visible = not picker.Visible end
+	if input.KeyCode == Enum.KeyCode.B then
+		if picker.Visible then picker.Visible = false else openPicker(false) end
+	end
+end)
+
+-- The bus: its doors, its stops and the view from the driver's seat
+-- The stop the bus is at, or the next one when it is between two: its number and the metres to go
+local function nextStop(done)
+	for i, stop in ipairs(ride.sections) do
+		local left = (along[stop.point] - done) / M
+		if left > -AT_STOP then return i, left end
+	end
+	return nil
+end
+local function useDoors()
+	if not driving() or root.Anchored then return end
+	if doorSide ~= 0 then
+		doorSide, doorsShut = 0, os.clock() + DOOR_SECONDS
+	else
+		if math.abs(speed) > 0.6 * M then return end
+		speed, doorSide = 0, -1
+		if ride.line then
+			local done, side = locate(root.Position)
+			local i, left = nextStop(done)
+			if i and left < AT_STOP and side < 4 * M then
+				served[i] = true
+				if ride.sections[i].right then doorSide = 1 end
+				if i == #ride.sections and not finishedIn then finishedIn = startedAt and os.clock() - startedAt or 0 end
+			end
+		end
+	end
+	event:FireServer("doors", doorSide)
+end
+local inside = false
+local before -- the zoom limits as they were
+local viewRun
+-- The limits are narrow only for a moment: that moves the camera, and after it the player zooms as they like
+local function setView(fromSeat)
+	inside = fromSeat
+	before = before or { player.CameraMinZoomDistance, player.CameraMaxZoomDistance }
+	local mine = {}
+	viewRun = mine
+	player.CameraMinZoomDistance, player.CameraMaxZoomDistance = before[1], before[2]
+	if inside then
+		player.CameraMaxZoomDistance = before[1]
+		return
+	end
+	if driving() then player.CameraMinZoomDistance = 58 else player.CameraMaxZoomDistance = 16 end -- the whole bus, or back to the motorbike
+	task.delay(0.4, function()
+		if viewRun == mine then player.CameraMinZoomDistance, player.CameraMaxZoomDistance = before[1], before[2] end
+	end)
+end
+local viewItem = Hud.item(6, "", function() if driving() then setView(not inside) end end)
+viewItem.set("Driver's view", false)
+UserInputService.InputBegan:Connect(function(input, typing)
+	if typing then return end
+	if input.KeyCode == Enum.KeyCode.F then useDoors() end
+	if input.KeyCode == Enum.KeyCode.V and driving() then setView(not inside) end
 end)
 
 -- The horn: H, or the round button on a touch screen. Held it is one long honk, tapped it beeps as fast as you can tap.
 -- The attribute "Horn" on the player tells the traffic about it.
 local myHorn
 local function readyHorn()
-	if myHorn and myHorn.id == currentBike() then return end
+	local id = Bikes.horn(currentBike())
+	if myHorn and myHorn.id == id then return end
 	if myHorn then myHorn.destroy() end
-	myHorn = HeldHorn.new(currentBike(), nil, true)
+	myHorn = HeldHorn.new(id, nil, true)
 end
 local honking = false
 local function honk(on)
@@ -379,7 +559,7 @@ event.OnClientEvent:Connect(function(what, who, on)
 	if what ~= "horn" or who == player then return end
 	local bike = workspace:FindFirstChild(who.Name .. "_Motor")
 	local body = bike and bike:FindFirstChild("Root")
-	local id, horn = who:GetAttribute("Bike") or Bikes.Default, theirs[who]
+	local id, horn = Bikes.horn(who:GetAttribute("Bike") or Bikes.Default), theirs[who]
 	if horn and (horn.id ~= id or horn.sound.Parent ~= body or not body) then
 		horn.destroy()
 		horn, theirs[who] = nil, nil
@@ -435,7 +615,8 @@ local floorUsed = false
 local function carry(ground, heading)
 	local pos = root.Position
 	if ground then lastGround = { ground.Position, ground.Normal, os.clock(), root } end
-	local soon = pos + heading * math.max(speed * 0.12, 0)
+	local big = driving()
+	local soon = pos + heading * (math.max(speed * 0.12, 0) + (big and 3 * M or 0))
 	local height
 	if not (ground and groundUnder(soon)) and lastGround and lastGround[4] == root then
 		local at, normal = lastGround[1], lastGround[2]
@@ -451,7 +632,8 @@ local function carry(ground, heading)
 		if height and (pos.Y < height - 4 or pos.Y > height + 12) then height = nil end
 	end
 	if height then
-		floor.CFrame = CFrame.new(pos.X, height - 1.05, pos.Z) * CFrame.Angles(0, yaw, 0)
+		floor.Size = big and Vector3.new(24, 2, 60) or Vector3.new(24, 2, 40)
+		floor.CFrame = CFrame.new(pos.X, height - 1.05, pos.Z) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(big and pitch or 0, 0, 0)
 	elseif floorUsed then
 		floor.CFrame = FLOOR_AWAY
 	end
@@ -465,7 +647,11 @@ local function onSeated(humanoid, active, seatPart)
 		local v, u = r and r:WaitForChild("Velocity", 10), r and r:WaitForChild("Upright", 10)
 		if not v or not u or humanoid.SeatPart ~= seatPart or root == r then return end
 		seat, root, lv, ao = seatPart, r, v, u
-		speed, lean, pitch, yaw = 0, 0, 0, yawOf(r.CFrame)
+		speed, lean, pitch, yaw, wheels = 0, 0, 0, yawOf(r.CFrame), 0
+		doorSide = 0
+		if driving() then event:FireServer("doors", 0) end -- as they may have been left open
+		viewItem.set(bus() and "Driver's view" .. Hud.key("V") or "Driver's view", driving())
+		if driving() or before then setView(false) end
 		while r.Parent and r.Anchored do
 			if groundUnder(r.Position) then event:FireServer("ground ready") end
 			task.wait(0.25)
@@ -473,6 +659,8 @@ local function onSeated(humanoid, active, seatPart)
 	elseif not active then
 		honk(false)
 		if lv then lv.VectorVelocity = Vector3.new(0, 0, 0) end
+		viewItem.set("Driver's view", false)
+		if before then setView(false) end
 		seat, root, lv, ao = nil, nil, nil, nil
 	end
 end
@@ -490,11 +678,43 @@ end
 player.CharacterAdded:Connect(onCharacter)
 if player.Character then task.spawn(onCharacter, player.Character) end
 
+-- The status while driving a bus line, and its buttons
+local function showLine(done, side, stuck)
+	local kmh = math.floor(math.abs(speed) / KMH + 0.5)
+	local still = math.abs(speed) <= 0.6 * M
+	local doors = (doorSide ~= 0 or still) and { (doorSide ~= 0 and "Close doors" or "Open doors") .. Hud.key("F"), useDoors } or nil
+	local count = 0
+	for _ in pairs(served) do count = count + 1 end
+	local stops = string.format("%d of %d stops served", count, #ride.sections)
+	if finishedIn then
+		status.show(string.format("%s, last stop, in %d:%02d%s\n%s", ride.finish, math.floor(finishedIn / 60), math.floor(finishedIn % 60), skipped and " (skipped ahead)" or "", stops),
+			nil, { "Drive again", startOver }, doors)
+		return
+	end
+	local i, left = nextStop(done)
+	local text = string.format("%s to %s   %d km/h\n", ride.line.route, ride.finish, kmh)
+	if not i then
+		text = text .. "Past the last stop"
+	else
+		local name = ride.sections[i].name
+		if left > AT_STOP then
+			text = text .. string.format(left < 950 and "Next: %s, %d m" or "Next: %s, %.1f km", name, left < 950 and math.floor(left / 10) * 10 or left / 1000)
+		elseif side > 4 * M then
+			text = text .. name .. ": pull up closer to the stop"
+		elseif doorSide ~= 0 then
+			text = text .. name .. ": doors open"
+		else
+			text = text .. name .. (served[i] and ": drive on" or still and ": open the doors" or ": stop here")
+		end
+	end
+	status.show(text .. "\n" .. stops, nil, doors or stuck, doors and stuck)
+end
+
 local runEngine = Engines.own()
 RunService.Heartbeat:Connect(function(dt)
 	-- The engine runs while you sit on the bike and dies when you fall
 	local on = root ~= nil and root.Parent ~= nil and not Crash.isDown()
-	runEngine(dt, currentBike(), on and speed / KMH or 0, on and not root.Anchored and math.max(seat.ThrottleFloat, 0) or 0, on, player:GetAttribute("Horn"))
+	runEngine(dt, Bikes.engine(currentBike()), on and speed / KMH or 0, on and not root.Anchored and math.max(seat.ThrottleFloat, 0) or 0, on, player:GetAttribute("Horn"))
 	if hornButton then hornButton.Visible = root ~= nil and root.Parent ~= nil end
 	if Crash.isDown() then
 		status.show(string.format("You crashed at %d km/h", math.floor(Crash.lastHit + 0.5)))
@@ -502,9 +722,9 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 	if not root or not root.Parent then
 		-- On foot. A station or bus stop close by has the status instead.
-		local away = parkedAway()
-		status.show(away < 400 and string.format("Your motorbike is %d m away", math.floor(away / Route.StudsPerMetre + 0.5)) or "On foot", { filler = true },
-			{ (away < MOUNT and "Get on" or "Get my motorbike") .. Hud.key("R"), backToRoad })
+		local away, what = parkedAway(), bus() and "bus" or "motorbike"
+		status.show(away < 400 and string.format("Your %s is %d m away", what, math.floor(away / Route.StudsPerMetre + 0.5)) or "On foot", { filler = true },
+			{ (away < mount() and "Get on" or "Get my " .. what) .. Hud.key("R"), backToRoad })
 		return
 	end
 	if root.Anchored then
@@ -534,12 +754,18 @@ RunService.Heartbeat:Connect(function(dt)
 		local climb = math.max(-(v.X * ground.Normal.X + v.Z * ground.Normal.Z) / ground.Normal.Y, 0) + 4
 		if v.Y > climb then root.AssemblyLinearVelocity = Vector3.new(v.X, climb, v.Z) end
 	end
+	local big = driving()
 	local throttle, steer = seat.ThrottleFloat, seat.SteerFloat
+	if big then
+		-- Pressing the gas closes the doors first
+		if doorSide ~= 0 and throttle ~= 0 then useDoors() end
+		if doorSide ~= 0 or os.clock() < doorsShut then throttle, speed = 0, 0 end
+	end
 	local look = Vector3.new(-math.sin(yaw), 0, -math.cos(yaw))
 
 	local late = carry(ground, look)
 	-- Hitting traffic: how hard decides what happens to both.
-	local hit = Crash.ride(dt, root, look * speed)
+	local hit = Crash.ride(dt, root, look * speed, big and Crash.BUS or nil)
 	if Crash.isDown() then return end
 	if hit and hit.speed then speed = math.min(speed, hit.speed) end
 
@@ -551,7 +777,19 @@ RunService.Heartbeat:Connect(function(dt)
 	pushing = throttle > 0
 	if math.abs(actual) > 6 then stuckFor = 0 elseif throttle ~= 0 then stuckFor = stuckFor + dt end
 
-	if throttle > 0 then
+	if big then
+		if throttle > 0 then
+			-- pulls less the faster it goes
+			speed = math.min(speed + (speed < 0 and BUS.braking or BUS.acceleration * (1 - 0.6 * speed / (BUS.top * KMH))) * throttle * dt, BUS.top * KMH)
+			if not startedAt and not finishedIn then startedAt = os.clock() end
+		elseif throttle < 0 then
+			speed = math.max(speed - (speed > 0 and BUS.braking or BUS.acceleration) * -throttle * dt, -BUS.reverse)
+		elseif speed > 0 then
+			speed = math.max(speed - BUS.coasting * dt, 0)
+		else
+			speed = math.min(speed + BUS.coasting * dt, 0)
+		end
+	elseif throttle > 0 then
 		speed = math.min(speed + ACCELERATION * throttle * dt, TOP)
 		if not startedAt and not finishedIn then startedAt = os.clock() end
 	elseif throttle < 0 then
@@ -562,10 +800,19 @@ RunService.Heartbeat:Connect(function(dt)
 		speed = math.min(speed + COASTING * dt, 0)
 	end
 
-	if late then speed = math.min(speed, math.max(speed - 2 * BRAKING * dt, 20)) end
+	if late then speed = math.min(speed, math.max(speed - 2 * (big and BUS.braking or BRAKING) * dt, 20)) end
 
-	local grip = math.clamp(math.abs(speed) / 10, 0, 1) * (2.2 - 1.3 * math.clamp(speed / TOP, 0, 1))
-	yaw = yaw - steer * grip * dt * (speed < 0 and -1 or 1)
+	local swing = 0 -- how fast the bus turns, in radians per second to the left
+	if big then
+		-- The front wheels turn it round its rear axle, at speed no tighter than the tyres hold
+		local most = math.min(BUS.turn, math.deg(math.atan(BUS.grip * BUS.wheels * M / math.max(speed * speed, 1))))
+		wheels = wheels + math.clamp(steer * most - wheels, -BUS.steering * dt, BUS.steering * dt)
+		swing = -speed * math.tan(math.rad(wheels)) / (BUS.wheels * M)
+		yaw = yaw + swing * dt
+	else
+		local grip = math.clamp(math.abs(speed) / 10, 0, 1) * (2.2 - 1.3 * math.clamp(speed / TOP, 0, 1))
+		yaw = yaw - steer * grip * dt * (speed < 0 and -1 or 1)
+	end
 	local wantLean = -steer * math.rad(LEAN_DEGREES) * math.clamp(speed / (TOP * 0.5), 0, 1)
 	lean = lean + (wantLean - lean) * math.min(dt * 8, 1)
 
@@ -573,7 +820,10 @@ RunService.Heartbeat:Connect(function(dt)
 	-- Nose up or down with the slope of the road
 	local wantPitch = pitch
 	if not ground then
-		wantPitch = 0
+		wantPitch = big and pitch or 0
+	elseif big then -- from the road under both axles
+		local front, back = groundUnder(root.Position + look * (2.6 * M)), groundUnder(root.Position - look * (3.4 * M))
+		if front and back then wantPitch = math.clamp(math.atan((front.Position.Y - back.Position.Y) / (6 * M)), -0.3, 0.3) end
 	elseif ground.Normal.Y > 0.94 then -- a steeper face is the side of something, not the road
 		wantPitch = -math.asin(math.clamp(ground.Normal:Dot(look), -0.4, 0.4))
 	end
@@ -581,10 +831,20 @@ RunService.Heartbeat:Connect(function(dt)
 	local force = root.AssemblyMass * 400
 	lv.MaxAxesForce = Vector3.new(force, 0, force)
 	lv.VectorVelocity = hit and look * speed + hit.push or look * speed
+	if big then
+		lean = 0
+		lv.VectorVelocity = lv.VectorVelocity + Vector3.new(look.Z, 0, -look.X) * (swing * 3.4 * M) -- its middle is ahead of the rear axle
+	end
 	ao.CFrame = CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch, 0, hit and lean + hit.lean or lean)
 
 	local done, side, i = locate(root.Position)
 	local left = total - done
+	if ride.line then
+		local following = nextSection()
+		skip.set(following and "Skip to " .. following.name or "Skip ahead", true)
+		showLine(done, side, stuckFor > 1.5 and { "Back to road" .. Hud.key("R"), backToRoad } or nil)
+		return
+	end
 	if startedAt and not finishedIn and left < 25 and side < 40 then finishedIn = os.clock() - startedAt end
 	local t = finishedIn or (startedAt and os.clock() - startedAt) or 0
 	local clock = string.format("%d:%02d", math.floor(t / 60), math.floor(t % 60))
@@ -596,10 +856,11 @@ RunService.Heartbeat:Connect(function(dt)
 		-- Riding on after the end
 		status.show(string.format("%s\n%d km/h", road, math.floor(math.abs(speed) / KMH + 0.5)), nil, stuckFor > 1.5 and { "Back to road" .. Hud.key("R"), backToRoad } or nil)
 	elseif finishedIn then
-		status.show("You reached " .. rides[chosen].finish .. " in " .. clock .. (skipped and " (skipped ahead)" or ""), nil, { "Ride again", startOver })
+		status.show("You reached " .. ride.finish .. " in " .. clock .. (skipped and " (skipped ahead)" or ""), nil, { "Ride again", startOver })
 	else
 		status.show(string.format("%s\n%d km/h   %s   %.1f km", road, math.floor(math.abs(speed) / KMH + 0.5), clock, left / Route.StudsPerMetre / 1000),
-			nil, stuckFor > 1.5 and { "Back to road" .. Hud.key("R"), backToRoad } or nil)
+			nil, stuckFor > 1.5 and { "Back to road" .. Hud.key("R"), backToRoad }
+			or big and (doorSide ~= 0 or math.abs(speed) <= 0.6 * M) and { (doorSide ~= 0 and "Close doors" or "Open doors") .. Hud.key("F"), useDoors } or nil)
 	end
 end)
 

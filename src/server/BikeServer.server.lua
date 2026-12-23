@@ -1,4 +1,4 @@
--- Gives every player a motorbike at the start of the route and seats them on it.
+-- Gives every player a motorbike at the start of the route and seats them on it. A bus to drive is made here as well.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Route = require(ReplicatedStorage:WaitForChild("RouteData"))
@@ -14,6 +14,7 @@ local bikes = {}
 -- The bike's script on the player's side uses this to say "the ground is here", to ask for a new bike and to pick which one.
 local event = Instance.new("RemoteEvent")
 event.Name = "BikeEvent"
+event:SetAttribute("Buses", ReplicatedStorage:FindFirstChild("BusData") ~= nil)
 event.Parent = ReplicatedStorage
 
 local function weld(root, p, offset)
@@ -22,6 +23,43 @@ local function weld(root, p, offset)
 	w.Name = "Hold"
 	w.Part0, w.Part1, w.C0 = root, p, offset
 	w.Parent = p
+end
+
+-- Puts the looks of a bus on it, its doors last: they are kept in `doors` to open and close them.
+local doors = {}
+local function dressBus(model, line)
+	local Model = require(ReplicatedStorage:WaitForChild("BusModel"))
+	local set = Model.new(Model.Shape, "Bus")
+	Model.paint(set, line)
+	local looks = Instance.new("Folder")
+	looks.Name = "Looks"
+	local leaves = {}
+	for i, p in ipairs(set.parts) do
+		local d = set.list[i]
+		p.CanCollide, p.CanQuery, p.Massless = false, false, true
+		weld(model.Root, p, GROUND * Model.spot(d, 0, 0))
+		p.Anchored = false
+		if d.slide then table.insert(leaves, { hold = p.Hold, d = d }) end
+		p.Parent = looks
+	end
+	looks.Parent = model
+	doors[model] = { leaves = leaves, open = 0, side = 1, spot = Model.spot }
+end
+-- side: 1 right, -1 left, 0 closes them
+local function moveDoors(model, side)
+	local these = doors[model]
+	if not these then return end
+	local run = {}
+	these.run = run -- a newer wish stops this one
+	if side ~= 0 and these.open == 0 then these.side = side end
+	local goal = side ~= 0 and side == these.side and 1 or 0
+	task.spawn(function()
+		while these.run == run and model.Parent and these.open ~= goal do
+			local dt = task.wait() or 0.03
+			these.open = goal > these.open and math.min(these.open + dt, 1) or math.max(these.open - dt, 0)
+			for _, leaf in ipairs(these.leaves) do leaf.hold.C0 = GROUND * these.spot(leaf.d, these.open, these.side) end
+		end
+	end)
 end
 
 -- Puts the looks of a bike on it. Works while someone rides it: what drives the bike stays as it is.
@@ -53,15 +91,26 @@ local function buildBike(player, cf)
 	root.Parent = model
 	model.PrimaryPart = root
 
-	-- Two hidden frictionless balls carry the bike; the drive script does the rest.
+	-- Two hidden frictionless balls carry the bike, four the bus; the drive script does the rest.
 	local slick = PhysicalProperties.new(1, 0, 0, 100, 100)
-	for _, z in ipairs({ -2, 2 }) do
+	local bus = Bikes.bus(player:GetAttribute("Bike"))
+	for _, at in ipairs(bus and { { -3.2, -9.3 }, { 3.2, -9.3 }, { -3.2, 12.1 }, { 3.2, 12.1 } } or { { 0, -2 }, { 0, 2 } }) do
 		local ball = Instance.new("Part")
 		ball.Name, ball.Shape, ball.Size = "Contact", Enum.PartType.Ball, Vector3.new(2.2, 2.2, 2.2)
 		ball.Transparency, ball.CanCollide = 1, true
 		ball.CustomPhysicalProperties = slick
-		weld(root, ball, CFrame.new(0, -0.6, z))
+		weld(root, ball, CFrame.new(at[1], -0.6, at[2]))
 		ball.Parent = model
+	end
+	if bus then
+		-- One hidden box is what a bus bumps into things with. It starts above the ground, so kerbs pass under it.
+		local body = Instance.new("Part")
+		body.Name, body.Size = "Body", Vector3.new(2.5, 2.6, 12) * Route.StudsPerMetre
+		body.Transparency, body.CanCollide, body.CanQuery = 1, true, false
+		body.CustomPhysicalProperties = PhysicalProperties.new(0.7, 0, 0, 100, 100)
+		body.CollisionGroup = "Bike"
+		weld(root, body, GROUND * CFrame.new(0, 1.8 * Route.StudsPerMetre, 0))
+		body.Parent = model
 	end
 
 	local seat = Instance.new("VehicleSeat")
@@ -69,7 +118,12 @@ local function buildBike(player, cf)
 	seat.Transparency, seat.CanCollide, seat.Massless = 1, false, true
 	weld(root, seat, CFrame.new(0, 0.8, 0.6))
 	seat.Parent = model
-	dress(model, player:GetAttribute("Bike") or Bikes.Default)
+	if bus then
+		dressBus(model, bus)
+		seat.Hold.C0 = GROUND * Bikes.seat(player:GetAttribute("Bike"))
+	else
+		dress(model, player:GetAttribute("Bike") or Bikes.Default)
+	end
 	seat.HeadsUpDisplay = false
 
 	local att = Instance.new("Attachment")
@@ -87,12 +141,21 @@ local function buildBike(player, cf)
 	ao.Name = "Upright"
 	ao.Mode = Enum.OrientationAlignmentMode.OneAttachment
 	ao.Attachment0 = att
-	ao.MaxTorque = 1000000
+	ao.MaxTorque = bus and math.huge or 1000000
 	ao.Responsiveness = 40
 	ao.CFrame = cf.Rotation
 	ao.Parent = root
 
+	local driver
 	seat:GetPropertyChangedSignal("Occupant"):Connect(function()
+		if bus then
+			-- Getting off the bus: beside its front door, not inside the box it bumps into things with
+			local left = driver
+			driver = seat.Occupant
+			if left and not driver and left.Health > 0 and model.Parent and left.Parent then
+				left.Parent:PivotTo(root.CFrame * CFrame.new(-2.6 * Route.StudsPerMetre, 2, -4.2 * Route.StudsPerMetre))
+			end
+		end
 		local rider = seat.Occupant and Players:GetPlayerFromCharacter(seat.Occupant.Parent)
 		if rider then
 			if not root.Anchored then root:SetNetworkOwner(rider) end
@@ -118,14 +181,20 @@ local function startCFrame(slot)
 	return CFrame.lookAt(pos, pos + dir)
 end
 
+local newest = {} -- counts what each player asked for: only the last one is given
 -- parked: the bike stands there and the player stays where they are
 local function giveBike(player, cf, parked)
 	local character = player.Character
 	local humanoid = character and character:FindFirstChild("Humanoid")
 	if not humanoid or humanoid.Health <= 0 then return end
-	if bikes[player] then bikes[player]:Destroy() end
+	if bikes[player] then
+		doors[bikes[player]] = nil
+		bikes[player]:Destroy()
+	end
+	local mine = (newest[player] or 0) + 1
+	newest[player] = mine
 	pcall(player.RequestStreamAroundAsync, player, cf.Position, 5) -- load the road there first
-	if player.Character ~= character or humanoid.Health <= 0 then return end
+	if player.Character ~= character or humanoid.Health <= 0 or newest[player] ~= mine then return end
 	local model, seat = buildBike(player, cf)
 	bikes[player] = model
 	if parked then return end
@@ -142,6 +211,7 @@ local function onCharacter(player, character)
 	local hrp = character:WaitForChild("HumanoidRootPart", 10)
 	if not humanoid or not hrp then return end
 	task.wait(0.5)
+	if Bikes.bus(player:GetAttribute("Bike")) then player:SetAttribute("Bike", Bikes.Default) end -- a new start is by motorbike
 	if player.Character == character then giveBike(player, startCFrame(player.UserId % 4)) end
 end
 
@@ -166,8 +236,15 @@ event.OnServerEvent:Connect(function(player, what, x, y, z, yaw)
 	local model = bikes[player]
 	if what == "choose bike" then
 		if not Bikes.valid(x) or player:GetAttribute("Bike") == x then return end
+		local other = Bikes.bus(x) or Bikes.bus(player:GetAttribute("Bike"))
 		player:SetAttribute("Bike", x)
-		if model and model.Parent then dress(model, x) end
+		if other then
+			lastAsked[player] = nil -- the player's side asks for the new one at once, with the place for it
+		elseif model and model.Parent then
+			dress(model, x)
+		end
+	elseif what == "doors" then
+		if model and model.Parent and (x == 1 or x == -1 or x == 0) then moveDoors(model, x) end
 	elseif what == "horn" then
 		if type(x) == "boolean" and x ~= (honking[player] or false) then
 			honking[player] = x
@@ -183,7 +260,7 @@ event.OnServerEvent:Connect(function(player, what, x, y, z, yaw)
 		local humanoid = player.Character and player.Character:FindFirstChild("Humanoid")
 		local body = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 		local seat = model and model.Parent and model:FindFirstChild("Seat")
-		if humanoid and body and seat and not seat.Occupant and (seat.Position - body.Position).Magnitude < 40 then seat:Sit(humanoid) end
+		if humanoid and body and seat and not seat.Occupant and (seat.Position - body.Position).Magnitude < (model:FindFirstChild("Body") and 70 or 40) then seat:Sit(humanoid) end
 	elseif what == "new bike" or what == "park bike" then
 		for _, n in ipairs({ x or false, y or false, z or false, yaw or false }) do
 			if type(n) ~= "number" or n ~= n or math.abs(n) > 100000 then return end
@@ -202,6 +279,9 @@ end
 Players.PlayerAdded:Connect(onPlayer)
 for _, player in ipairs(Players:GetPlayers()) do task.spawn(onPlayer, player) end
 Players.PlayerRemoving:Connect(function(player)
-	if bikes[player] then bikes[player]:Destroy() end
-	bikes[player], lastAsked[player], honking[player] = nil, nil, nil
+	if bikes[player] then
+		doors[bikes[player]] = nil
+		bikes[player]:Destroy()
+	end
+	bikes[player], lastAsked[player], honking[player], newest[player] = nil, nil, nil, nil
 end)

@@ -34,6 +34,9 @@ local SCOOTER = { idle = 1700, clip = "Scooter", idleClip = "ScooterIdle" }
 -- gears: km/h per 1000 revs in each gear. up and down: where it changes gear on a gentle throttle; full throttle adds pull
 local CAR = { idle = 800, clip = "Car", idleClip = "CarIdle", gears = { 7, 13, 20, 28, 37 }, up = 2300, down = 1300, pull = 1900 }
 local DIESEL = { idle = 750, clip = "Diesel", idleClip = "DieselIdle", gears = { 8, 15, 24, 34, 46 }, up = 1900, down = 1100, pull = 1200 }
+local BUS = { idle = 650, clip = "Diesel", idleClip = "DieselIdle", gears = { 7, 12, 19, 29, 42 }, up = 1700, down = 1000, pull = 700 }
+-- No recording of an electric bus: a soft hum that rises with the speed, made of a car's clip
+local ELECTRIC = { idle = 400, clip = "Car", gears = { 26 }, up = math.huge, down = 0, pull = 0 }
 -- pitch: a small engine sounds higher than a big one at the same revs. The differences between models are a guess.
 local MODELS = {
 	Scoopy2017 = { kind = SCOOTER, pitch = 1.08, volume = 0.9 },
@@ -48,6 +51,8 @@ local MODELS = {
 	Carry = { kind = CAR, pitch = 1.02, volume = 1.2 },
 	Angkot = { kind = CAR, pitch = 0.98, volume = 1.4 },
 	Pajero = { kind = DIESEL, pitch = 1, volume = 1.2 },
+	Bus = { kind = BUS, pitch = 0.72, volume = 1.5 }, -- 7.7 litres: deeper than any car
+	BusElectric = { kind = ELECTRIC, pitch = 1.3, volume = 0.35 },
 }
 MODELS.CarrySacks, MODELS.CarryTarpaulin = MODELS.Carry, MODELS.Carry
 MODELS.Motorbike, MODELS.Car = MODELS.Vario125, MODELS.Xenia
