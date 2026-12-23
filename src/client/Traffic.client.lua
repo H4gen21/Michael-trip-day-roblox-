@@ -11,12 +11,14 @@ local WILD_RIDES = { "Palmerah" }
 -- fast: part of them that goes at the speeds in fastKmh. past: part that waits past the stop line at a red light, anywhere.
 -- sneaks: part that then inches on and goes through the red when nothing comes. cuts: part that goes to the other side
 -- of the road to get past the queue at a light (2.5 times as many while it is red); one car can still pass there. signals: part that uses turn signals.
+-- weaves: part that, on any road without a divider, dips into the oncoming lane to pass a slow queue, ducks back in and
+-- does it again a bit later.
 local RIDERS = {
-	Normal = { kmh = { 28, 46 }, pickup = 2.2, gap = 1.0, patience = 4, runsRed = 0.02, wrongWay = 0, sidewalk = 0, past = 0.45, sneaks = 0.12, cuts = 0.15, signals = 0.8 },
-	Ojol = { share = 0.27, kmh = { 32, 54 }, pickup = 2.6, gap = 0.8, patience = 1.5, runsRed = 0.04, wrongWay = 0, sidewalk = 0, past = 0.6, sneaks = 0.25, cuts = 0.3, signals = 0.7 },
-	Reckless = { share = 0.18, kmh = { 52, 75 }, fast = 0.45, fastKmh = { 80, 105 }, pickup = 3.8, gap = 0.35, patience = 0.2, runsRed = 0.4, wrongWay = 0.3, sidewalk = 0.12, past = 0.95, sneaks = 0.9, cuts = 0.6, signals = 0.05 },
+	Normal = { kmh = { 28, 46 }, pickup = 2.2, gap = 1.0, patience = 4, runsRed = 0.02, wrongWay = 0, sidewalk = 0, past = 0.45, sneaks = 0.12, cuts = 0.15, signals = 0.8, weaves = 0.06 },
+	Ojol = { share = 0.27, kmh = { 32, 54 }, pickup = 2.6, gap = 0.8, patience = 1.5, runsRed = 0.04, wrongWay = 0, sidewalk = 0, past = 0.6, sneaks = 0.25, cuts = 0.3, signals = 0.7, weaves = 0.4 },
+	Reckless = { share = 0.18, kmh = { 52, 75 }, fast = 0.45, fastKmh = { 80, 105 }, pickup = 3.8, gap = 0.35, patience = 0.2, runsRed = 0.4, wrongWay = 0.05, sidewalk = 0.12, past = 0.95, sneaks = 0.9, cuts = 0.6, signals = 0.05, weaves = 0.9 },
 }
-local DRIVER = { kmh = { 26, 46 }, pickup = 1.6, gap = 1.3, patience = 5, runsRed = 0, past = 0, sneaks = 0, cuts = 0, signals = 0.95 }
+local DRIVER = { kmh = { 26, 46 }, pickup = 1.6, gap = 1.3, patience = 5, runsRed = 0, past = 0, sneaks = 0, cuts = 0, signals = 0.95, weaves = 0 }
 -- How common each vehicle is
 local BIKE_TYPES = { Vario125 = 30, Vario150 = 20, Scoopy2017 = 28, NMAX = 22 }
 local CAR_TYPES = { Xpander = 16, Xenia = 17, Pajero = 9, Calya = 15, Ayla = 12, Brio = 12, Carry = 4, CarrySacks = 3, CarryTarpaulin = 3, Angkot = 9 }
@@ -27,6 +29,9 @@ local QUEUE_CUT = 60 -- the same at the other lights in those areas, on roads wi
 -- Going round you when you stand or crawl in their way: how far ahead they see it (metres at least, or seconds), and
 -- after how many seconds a car and a motorbike start to steer
 local ROUND = { least = 16, seconds = 3, car = 0.35, bike = 0.15 }
+-- Those dips: seconds on the other side, seconds of rest after each, how many seconds away the nearest oncoming vehicle
+-- has to be to start and to stay, how often someone takes a tighter gap than that, and how far over the middle line (m)
+local WEAVE = { out = { 3, 7 }, rest = { 1.5, 6 }, start = 3, stay = 1.7, tight = 0.15, over = 0.75 }
 local ONE_CAR = 2.8 -- metres they leave free for the cars that come the other way
 -- Nobody drives onto a crossing that is still full: metres behind the line that count, at the big crossing and elsewhere,
 -- and how many slow cars there are too many (a motorbike counts for 0.4 and squeezes on for longer)
@@ -554,6 +559,7 @@ local function spawnVehicle(v, here, filling)
 	v.over, v.inch, v.blocked, v.through, v.lane, v.signal, v.startled = 0, 0, 0, nil, nil, 0, 0
 	v.pushed, v.turning, v.signalLeft, v.swerve, v.annoyed, v.back, v.waited = false, 0, nil, nil, 0, false, 0
 	v.wrongLeft, v.crossing = between(WRONG_WAY), false
+	v.weaves, v.weave, v.weaveRest = math.random() < v.habit.weaves, nil, between(WEAVE.rest)
 	if v.manner == "sidewalk" or v.manner == "lawan arah" then v.want = math.min(v.want * 0.5, 22 * KMH) elseif path.small then v.want = v.want * 0.6 end
 	v.speed, v.stuck, v.held, v.waiting, v.active = v.want * 0.7, 0, 0, false, true
 	v.bend, v.think, v.lean, v.flip, v.yaw, v.x = math.huge, math.random() * 0.4, 0, 0, nil, nil
@@ -635,6 +641,51 @@ local function chooseGap(v, hw, two, others, me, mySpeed)
 		if best then change(v, best, sideFor(v, hw, two, best)) end
 	elseif v.place ~= v.home and roomAt(v, sideFor(v, hw, two, v.home), others, me, mySpeed) > 25 * M then
 		change(v, v.home, sideFor(v, hw, two, v.home))
+	end
+end
+
+-- Seconds until v would meet someone who comes the other way at this sideways place
+local function oncoming(v, side, pos, velocity)
+	local soonest = math.huge
+	local function see(x, z, vx, vz, width)
+		local f = (x - v.x) * v.dx + (z - v.z) * v.dz
+		if f < 0 or f > 90 * M then return end
+		local toward = -(vx * v.dx + vz * v.dz)
+		local at = ((z - v.z) * v.dx - (x - v.x) * v.dz) / M + v.side
+		if toward > -0.5 * M and math.abs(at - side) < (width + v.width) / 2 + 0.2 then
+			soonest = math.min(soonest, math.max(f - 3 * M, 0) / math.max(toward + v.speed, 4 * M))
+		end
+	end
+	for _, o in ipairs(vehicles) do
+		if o.active and o.x and o.path ~= v.path and (o.dx * v.dx + o.dz * v.dz) * o.dir < -0.5 then see(o.x, o.z, o.dx * o.dir * o.speed, o.dz * o.dir * o.speed, o.width) end
+	end
+	see(pos.X, pos.Z, velocity.X, velocity.Z, 0.8)
+	return soonest
+end
+-- Lawan arah as most do it: stuck behind a queue, over the middle line, past a few, and back in
+local function weave(v, two, others, pos, velocity)
+	local ahead, light = false, false -- someone to pass, and a red light close by
+	for _, o in ipairs(others) do
+		local gap = o.s - v.s
+		if o ~= v and o.active and o.dir == 1 and gap > 0 and gap < 22 * M and o.speed < v.want * 0.8 then ahead = true break end
+	end
+	for _, stop in ipairs(v.path.stops) do
+		local gap = stop.s - v.s
+		if gap > 0 and gap < 22 * M then light = true end
+	end
+	local _, _, _, still = pointAt(v.path, v.s + 25 * M)
+	local can = two and still and ahead and not light and v.manner == "normal" and not v.swerve and not v.crossing
+	local time = can and oncoming(v, WEAVE.over, pos, velocity) or 0
+	if v.weave then
+		if not can or v.weaveLeft < 0 or time < v.nerve * 0.55 then
+			v.weave, v.weaveRest, v.place, v.lane = nil, between(WEAVE.rest), 0.9 + math.random() * 0.1, nil -- back in, between the cars and the middle line
+		end
+	elseif can and v.weaveRest < 0 and v.held > 0.6 then
+		v.nerve = math.random() < WEAVE.tight and WEAVE.stay or WEAVE.start
+		if time > v.nerve and roomAt(v, WEAVE.over, others, {}, 0) > 6 * M then
+			v.weave, v.weaveLeft, v.lane = true, between(WEAVE.out), nil
+			v.dips = (v.dips or 0) + 1
+		end
 	end
 end
 
@@ -928,7 +979,9 @@ RunService.Heartbeat:Connect(function(dt)
 						if math.abs(side) < room + 0.4 then
 							local left, right = v.side + side - room - 0.4, v.side + side + room + 0.4
 							local facing = (o.dx * v.dx + o.dz * v.dz) * o.dir * v.dir < 0
-							dodge = (side > 0 or facing and left > v.width / 2 - hw - 0.3) and left or right
+							-- whoever comes towards you on a two-way road: both keep left, unless they ride at your kerb
+							if facing and two then dodge = v.side + side > -hw * 0.6 and left or right
+							else dodge = (side > 0 or facing and left > v.width / 2 - hw - 0.3) and left or right end
 						end
 						if ahead_ > 0 and math.abs(side) < room and v.blocked < 5 then -- or squeezes past in the end, so nothing locks up
 							local gap = ahead_ - (v.long + o.long * along) / 2 * M - 0.6 * M
@@ -1021,7 +1074,7 @@ RunService.Heartbeat:Connect(function(dt)
 					end
 				end
 			end
-			if (past or v.manner == "lawan arah" or v.manner == "cutting" or two and v.swerve and v.swerve + v.width / 2 > 0.2) and v.x and away < 260 * M then
+			if (past or v.manner == "lawan arah" or v.manner == "cutting" or two and v.kind == "Motorbike" and v.side > -0.1 or two and v.swerve and v.swerve + v.width / 2 > 0.2) and v.x and away < 260 * M then
 				wayCount = wayCount + 1
 				inTheWay[wayCount] = v
 			end
@@ -1110,13 +1163,18 @@ RunService.Heartbeat:Connect(function(dt)
 			end
 
 			v.wrongLeft = v.wrongLeft - dt
+			if v.weave then v.weaveLeft = v.weaveLeft - dt else v.weaveRest = v.weaveRest - dt end
 			-- A few times a second: look at the bend ahead and for a way round
 			v.held = (free < math.max(v.speed * 1.6, 7 * M) and ahead < v.want * 0.8) and v.held + dt or 0
 			v.think = v.think - dt
 			if v.think < 0 then
 				v.think = 0.3 + math.random() * 0.2
 				v.bend = bendSpeed(v, v.dx, v.dz)
-				chooseGap(v, hw, two, others, me, me.speed or 0)
+				if v.weaves then
+					weave(v, two, others, pos, velocity)
+					if v.weave then v.think = 0.15 end
+				end
+				if not v.weave then chooseGap(v, hw, two, others, me, me.speed or 0) end
 				if v.manner == "lawan arah" then
 					local crowd = 0
 					for _, o in ipairs(others) do
@@ -1140,7 +1198,9 @@ RunService.Heartbeat:Connect(function(dt)
 			-- with speed (the "intelligent driver model")
 			local width = two and hw or 2 * hw
 			local like = math.max(math.min(v.want * math.clamp(0.72 + width * 0.06, 0.8, 1.3) * mood(v, dt) * Crowds.Speed[crowd], v.bend, (v.crossing and 12 or v.manner == "cutting" and 18 or 108) * KMH), 0.1)
-			like = math.max(math.min(like, Crash.look(v, dt), slip), 0.1) -- slows down to look at a crash
+			like = math.max(math.min(like, Crash.look(v, dt), slip, v.weave and 42 * KMH or math.huge), 0.1) -- slows down to look at a crash
+			-- Wants back in but someone is right beside: drops back until there is a gap
+			if two and not v.weave and not v.swerve and v.dir == 1 and v.manner == "normal" and v.kind == "Motorbike" and v.side > -0.15 and leftmost > v.side - 0.1 then like = math.min(like, 7 * KMH) end
 			local pickup, brake = habit.pickup * M, 3 * M
 			local change
 			if v.speed > like then change = -math.min((v.speed - like) * 1.5, brake) else change = pickup * (1 - (v.speed / like) ^ 4) end
@@ -1194,8 +1254,8 @@ RunService.Heartbeat:Connect(function(dt)
 				v.manner, v.place, v.home = "normal", 0, 0
 			end
 			if merging and v.path == path and path.into then hw, nextHw = merging, merging end
-			v.goal = v.swerve or sideFor(v, nextHw, nextTwo)
-			local to = sideFor(v, hw, two) - v.side
+			v.goal = v.swerve or v.weave and WEAVE.over or sideFor(v, nextHw, nextTwo)
+			local to = (v.weave and WEAVE.over or sideFor(v, hw, two)) - v.side
 			if v.swerve then -- not further than the road is wide here
 				local edge = v.kind == "Motorbike" and v.dir == 1 and wildAhead and 1.1 or 0.5
 				to = math.clamp(v.swerve, v.width / 2 - math.min(hw, nextHw) - edge, math.max(math.min(hw, nextHw) - v.width / 2 + (two and nextTwo and 0.4 or 0), 0)) - v.side
@@ -1204,7 +1264,7 @@ RunService.Heartbeat:Connect(function(dt)
 			local most, quick = nil, 2.5
 			local pace = v.speed / M
 			if v.crossing then most = 3.2
-			elseif v.swerve or dodge then
+			elseif v.swerve or dodge or v.weave or two and v.side > 0 then
 				quick = 5
 				if v.kind == "Car" then most = math.clamp(pace * 0.45, 1, 2.6) else most = math.clamp(pace * 0.5, 1.5, 3.4) end
 			elseif v.kind == "Car" then most = math.min(pace * 0.2, 1.2)
