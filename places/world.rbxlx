@@ -243720,137 +243720,138 @@ return Hud
 </ProtectedString></Properties></Item><Item class="ModuleScript" referent="R119783"><Properties><string name="Name">UTurns</string><ProtectedString name="Source">-- Openings in the dividers of the commute where traffic makes U-turns. src/client/Traffic.client.lua lays a turn through each,
 -- both ways. Found in the finished map: a gap between two dividers of 7 m or more, paved, with a road on each side that goes
 -- the other way, and not at a traffic light. When dividers change, an opening that is gone is left out by itself.
--- x, z: middle of the opening, in metres from the first point of the first path. gap: how long it is, in metres.
+-- x, z: where the two turns meet, in metres from the first point of the first path. gap: how long the opening is, in metres.
+-- shift: how far each way keeps from that spot, so both can turn at once; below 1.2 there is only room for one at a time.
+-- inset: how far from the edge of the road at the divider they drive there, so that nobody scrapes along it.
 return {
-	{ x = 224.0, z = 360.9, gap = 10 },
-	{ x = 239.4, z = 366.2, gap = 11 },
-	{ x = 428.1, z = 435.9, gap = 20 },
-	{ x = 580.2, z = 491.2, gap = 11 },
-	{ x = 763.7, z = 354.7, gap = 9 },
-	{ x = 808.6, z = 232.4, gap = 8 },
-	{ x = 1077.6, z = 142.2, gap = 8 },
-	{ x = 1104.2, z = 157.9, gap = 22 },
-	{ x = 1301.4, z = 357.4, gap = 15 },
-	{ x = 1557.0, z = 288.0, gap = 10 },
-	{ x = 1540.5, z = 119.8, gap = 7 },
-	{ x = 1649.6, z = 286.3, gap = 8 },
-	{ x = 1781.8, z = 566.8, gap = 7 },
-	{ x = 1990.5, z = 809.7, gap = 21 },
-	{ x = 2107.9, z = 989.4, gap = 7 },
-	{ x = 2301.1, z = 1395.8, gap = 8 },
-	{ x = 2484.2, z = 1785.7, gap = 7 },
-	{ x = 3843.1, z = 1300.4, gap = 9 },
-	{ x = 3946.4, z = 1313.5, gap = 15 },
-	{ x = 4034.1, z = 1321.8, gap = 23 },
-	{ x = 4099.7, z = 1327.9, gap = 10 },
-	{ x = 4242.7, z = 1345.1, gap = 10 },
-	{ x = 4283.5, z = 1349.5, gap = 16 },
-	{ x = 4382.1, z = 1592.8, gap = 9 },
-	{ x = 4380.4, z = 1611.2, gap = 9 },
-	{ x = 4576.2, z = 1688.9, gap = 19 },
-	{ x = 4600.7, z = 1684.0, gap = 19 },
-	{ x = 4852.1, z = 1846.6, gap = 8 },
-	{ x = 5044.2, z = 1931.7, gap = 10 },
-	{ x = 5062.4, z = 1934.8, gap = 8 },
-	{ x = 5206.7, z = 1900.5, gap = 8 },
-	{ x = 5295.8, z = 1691.7, gap = 24 },
-	{ x = 5304.1, z = 1663.9, gap = 7 },
-	{ x = 5427.3, z = 1469.1, gap = 9 },
-	{ x = 5446.2, z = 1452.8, gap = 20 },
-	{ x = 5569.3, z = 1289.0, gap = 26 },
-	{ x = 5584.6, z = 1243.5, gap = 7 },
-	{ x = 5658.9, z = 1049.9, gap = 17 },
-	{ x = 5681.9, z = 997.3, gap = 9 },
-	{ x = 5752.6, z = 898.0, gap = 38 },
-	{ x = 5753.7, z = 679.2, gap = 19 },
-	{ x = 5938.2, z = 537.4, gap = 8 },
-	{ x = 5965.3, z = 532.3, gap = 18 },
-	{ x = 6082.3, z = 400.3, gap = 9 },
-	{ x = 6139.3, z = 221.7, gap = 20 },
-	{ x = 6258.6, z = 198.9, gap = 28 },
-	{ x = 6435.1, z = 312.5, gap = 7 },
-	{ x = 6605.3, z = 289.1, gap = 19 },
-	{ x = 6814.7, z = 316.3, gap = 7 },
-	{ x = 6972.8, z = 265.7, gap = 13 },
-	{ x = 7013.1, z = 210.5, gap = 10 },
-	{ x = 7201.4, z = -15.3, gap = 10 },
-	{ x = 7266.4, z = -121.2, gap = 10 },
-	{ x = 7245.9, z = -275.6, gap = 14 },
-	{ x = 7239.4, z = -446.9, gap = 22 },
-	{ x = 8418.5, z = -607.6, gap = 12 },
-	{ x = 8462.5, z = -499.1, gap = 14 },
-	{ x = 8497.6, z = -362.3, gap = 7 },
-	{ x = 8696.6, z = -293.9, gap = 41 },
-	{ x = 9114.3, z = -366.5, gap = 12 },
-	{ x = 9308.1, z = -355.2, gap = 24 },
-	{ x = 9498.4, z = -211.5, gap = 10 },
-	{ x = 9517.9, z = -198.6, gap = 10 },
-	{ x = 9652.5, z = -143.0, gap = 16 },
-	{ x = 9697.0, z = -125.4, gap = 24 },
-	{ x = 9772.3, z = -95.1, gap = 10 },
-	{ x = 10049.4, z = -35.0, gap = 9 },
-	{ x = 10118.1, z = -32.8, gap = 10 },
-	{ x = 10172.1, z = -27.3, gap = 10 },
-	{ x = 10207.8, z = -16.3, gap = 15 },
-	{ x = 10232.2, z = -7.6, gap = 9 },
-	{ x = 12498.6, z = -862.4, gap = 11 },
-	{ x = 12516.6, z = -861.0, gap = 11 },
-	{ x = 12714.3, z = -859.3, gap = 9 },
-	{ x = 13049.6, z = -1033.1, gap = 13 },
-	{ x = 13143.3, z = -1090.1, gap = 32 },
-	{ x = 13315.8, z = -1148.6, gap = 15 },
-	{ x = 13379.9, z = -1159.2, gap = 54 },
-	{ x = 13502.1, z = -1178.8, gap = 163 },
-	{ x = 13687.5, z = -1137.9, gap = 9 },
-	{ x = 13703.8, z = -1133.0, gap = 9 },
-	{ x = 13759.9, z = -1116.0, gap = 14 },
-	{ x = 14145.5, z = -1064.4, gap = 14 },
-	{ x = 14246.4, z = -1048.9, gap = 9 },
-	{ x = 14806.5, z = -1171.5, gap = 11 },
-	{ x = 14918.4, z = -1176.8, gap = 10 },
-	{ x = 15038.8, z = -1195.5, gap = 10 },
-	{ x = 15195.1, z = -1209.6, gap = 8 },
-	{ x = 15272.4, z = -1234.7, gap = 17 },
-	{ x = 15469.7, z = -1245.3, gap = 8 },
-	{ x = 15576.6, z = -1251.4, gap = 10 },
-	{ x = 15602.5, z = -1253.3, gap = 22 },
-	{ x = 15838.2, z = -1264.4, gap = 9 },
-	{ x = 15950.9, z = -1272.9, gap = 10 },
-	{ x = 16084.6, z = -1281.6, gap = 20 },
-	{ x = 16234.2, z = -1290.6, gap = 10 },
-	{ x = 16723.5, z = -1434.8, gap = 17 },
-	{ x = 16727.6, z = -1460.8, gap = 15 },
-	{ x = 16729.1, z = -1498.2, gap = 19 },
-	{ x = 16733.6, z = -1592.1, gap = 11 },
-	{ x = 16860.3, z = -1616.3, gap = 19 },
-	{ x = 16902.2, z = -1618.6, gap = 16 },
-	{ x = 17024.1, z = -1624.4, gap = 15 },
-	{ x = 17138.9, z = -1629.6, gap = 16 },
-	{ x = 17174.9, z = -1630.6, gap = 9 },
-	{ x = 17232.9, z = -1632.6, gap = 16 },
-	{ x = 17299.7, z = -1645.9, gap = 9 },
-	{ x = 17325.0, z = -1661.5, gap = 9 },
-	{ x = 17337.6, z = -1672.7, gap = 8 },
-	{ x = 17378.9, z = -1737.8, gap = 8 },
-	{ x = 17385.4, z = -1793.6, gap = 9 },
-	{ x = 17384.1, z = -1831.7, gap = 15 },
-	{ x = 17380.8, z = -1886.6, gap = 19 },
-	{ x = 17379.0, z = -1907.6, gap = 9 },
-	{ x = 17375.5, z = -1944.5, gap = 16 },
-	{ x = 17373.1, z = -1968.4, gap = 16 },
-	{ x = 17369.6, z = -1998.2, gap = 9 },
-	{ x = 17363.8, z = -2046.9, gap = 17 },
-	{ x = 17357.1, z = -2112.6, gap = 15 },
-	{ x = 17352.3, z = -2160.2, gap = 9 },
-	{ x = 4452.9, z = 1710.6, gap = 7 },
-	{ x = 17959.6, z = -2178.1, gap = 34 },
-	{ x = 17915.8, z = -2212.0, gap = 9 },
-	{ x = 17893.0, z = -2234.1, gap = 20 },
-	{ x = 17859.2, z = -2274.0, gap = 23 },
-	{ x = 17653.3, z = -2350.3, gap = 8 },
-	{ x = 17583.7, z = -2357.3, gap = 9 },
-	{ x = 17567.8, z = -2358.9, gap = 10 },
-	{ x = 1250.4, z = -243.2, gap = 8 },
+	{ x = 224.0, z = 360.9, gap = 10, shift = 1.7, inset = 1.2 },
+	{ x = 239.4, z = 366.2, gap = 11, shift = 1.7, inset = 1.2 },
+	{ x = 428.1, z = 435.9, gap = 20, shift = 1.7, inset = 1.2 },
+	{ x = 580.2, z = 491.2, gap = 11, shift = 1.7, inset = 1.2 },
+	{ x = 763.5, z = 355.2, gap = 9, shift = 0.9, inset = 1.2 },
+	{ x = 808.4, z = 232.9, gap = 8, shift = 0.4, inset = 1.2 },
+	{ x = 1077.2, z = 142.0, gap = 8, shift = 1.3, inset = 1.2 },
+	{ x = 1104.2, z = 157.9, gap = 22, shift = 1.7, inset = 1.2 },
+	{ x = 1301.4, z = 357.4, gap = 15, shift = 1.7, inset = 2.4 },
+	{ x = 1557.0, z = 288.0, gap = 10, shift = 1.7, inset = 1.2 },
+	{ x = 1540.5, z = 119.8, gap = 7, shift = 0.9, inset = 1.2 },
+	{ x = 1649.3, z = 285.9, gap = 8, shift = 1.3, inset = 1.2 },
+	{ x = 1781.8, z = 566.8, gap = 7, shift = 0.4, inset = 1.2 },
+	{ x = 1990.5, z = 809.7, gap = 21, shift = 1.7, inset = 1.2 },
+	{ x = 2107.9, z = 989.4, gap = 7, shift = 0.4, inset = 1.2 },
+	{ x = 2300.9, z = 1395.3, gap = 8, shift = 0.9, inset = 1.2 },
+	{ x = 2484.2, z = 1785.7, gap = 7, shift = 1.3, inset = 1.2 },
+	{ x = 3843.1, z = 1300.4, gap = 9, shift = 1.7, inset = 2.7 },
+	{ x = 3946.4, z = 1313.5, gap = 15, shift = 1.7, inset = 1.2 },
+	{ x = 4034.1, z = 1321.8, gap = 23, shift = 1.7, inset = 1.2 },
+	{ x = 4099.2, z = 1327.8, gap = 10, shift = 0.9, inset = 1.2 },
+	{ x = 4242.2, z = 1345.0, gap = 10, shift = 1.7, inset = 1.2 },
+	{ x = 4283.5, z = 1349.5, gap = 16, shift = 1.7, inset = 1.2 },
+	{ x = 4382.1, z = 1592.8, gap = 9, shift = 1.7, inset = 1.2 },
+	{ x = 4380.4, z = 1611.2, gap = 9, shift = 1.7, inset = 1.2 },
+	{ x = 4576.2, z = 1688.9, gap = 19, shift = 1.7, inset = 1.2 },
+	{ x = 4600.7, z = 1684.0, gap = 19, shift = 1.7, inset = 1.2 },
+	{ x = 4852.1, z = 1846.6, gap = 8, shift = 1.3, inset = 1.2 },
+	{ x = 5044.2, z = 1931.7, gap = 10, shift = 1.7, inset = 1.2 },
+	{ x = 5061.9, z = 1934.7, gap = 8, shift = 0.9, inset = 1.2 },
+	{ x = 5206.3, z = 1900.8, gap = 8, shift = 1.3, inset = 1.2 },
+	{ x = 5295.8, z = 1691.7, gap = 24, shift = 1.7, inset = 1.2 },
+	{ x = 5304.1, z = 1663.9, gap = 7, shift = 1.7, inset = 2.1 },
+	{ x = 5427.3, z = 1469.1, gap = 9, shift = 1.3, inset = 1.2 },
+	{ x = 5446.2, z = 1452.8, gap = 20, shift = 1.7, inset = 1.2 },
+	{ x = 5569.3, z = 1289.0, gap = 26, shift = 1.7, inset = 1.2 },
+	{ x = 5658.9, z = 1049.9, gap = 17, shift = 1.7, inset = 1.2 },
+	{ x = 5681.9, z = 997.3, gap = 9, shift = 1.7, inset = 1.2 },
+	{ x = 5752.6, z = 898.0, gap = 38, shift = 1.7, inset = 1.2 },
+	{ x = 5753.7, z = 679.2, gap = 19, shift = 1.7, inset = 1.2 },
+	{ x = 5937.2, z = 537.6, gap = 8, shift = 0.9, inset = 1.2 },
+	{ x = 5965.3, z = 532.3, gap = 18, shift = 1.7, inset = 1.2 },
+	{ x = 6082.3, z = 400.3, gap = 9, shift = 1.7, inset = 1.2 },
+	{ x = 6139.3, z = 221.7, gap = 20, shift = 1.7, inset = 1.2 },
+	{ x = 6258.6, z = 198.9, gap = 28, shift = 1.7, inset = 1.2 },
+	{ x = 6435.1, z = 312.5, gap = 7, shift = 1.3, inset = 1.2 },
+	{ x = 6605.3, z = 289.1, gap = 19, shift = 1.7, inset = 2.4 },
+	{ x = 6814.7, z = 316.3, gap = 7, shift = 1.3, inset = 1.2 },
+	{ x = 6972.8, z = 265.7, gap = 13, shift = 1.7, inset = 1.4 },
+	{ x = 7013.1, z = 210.5, gap = 10, shift = 1.7, inset = 1.2 },
+	{ x = 7201.4, z = -15.3, gap = 10, shift = 1.7, inset = 1.2 },
+	{ x = 7266.4, z = -121.2, gap = 10, shift = 1.7, inset = 2.4 },
+	{ x = 7245.9, z = -275.6, gap = 14, shift = 1.7, inset = 1.2 },
+	{ x = 7239.4, z = -446.9, gap = 22, shift = 1.7, inset = 1.2 },
+	{ x = 8418.5, z = -607.6, gap = 12, shift = 1.7, inset = 2.1 },
+	{ x = 8462.5, z = -499.1, gap = 14, shift = 1.7, inset = 1.2 },
+	{ x = 8497.6, z = -362.3, gap = 7, shift = 1.7, inset = 1.5 },
+	{ x = 8696.6, z = -293.9, gap = 41, shift = 1.7, inset = 1.2 },
+	{ x = 9114.3, z = -366.5, gap = 12, shift = 1.7, inset = 1.5 },
+	{ x = 9308.1, z = -355.2, gap = 24, shift = 1.7, inset = 1.2 },
+	{ x = 9498.4, z = -211.5, gap = 10, shift = 1.7, inset = 1.5 },
+	{ x = 9517.9, z = -198.6, gap = 10, shift = 1.7, inset = 1.4 },
+	{ x = 9652.5, z = -143.0, gap = 16, shift = 1.7, inset = 1.2 },
+	{ x = 9697.0, z = -125.4, gap = 24, shift = 1.7, inset = 1.3 },
+	{ x = 9772.3, z = -95.1, gap = 10, shift = 1.7, inset = 1.3 },
+	{ x = 10049.4, z = -35.0, gap = 9, shift = 1.7, inset = 1.2 },
+	{ x = 10118.1, z = -32.8, gap = 10, shift = 1.7, inset = 1.3 },
+	{ x = 10172.1, z = -27.3, gap = 10, shift = 1.7, inset = 1.2 },
+	{ x = 10207.8, z = -16.3, gap = 15, shift = 1.7, inset = 1.2 },
+	{ x = 10232.7, z = -7.4, gap = 9, shift = 0.9, inset = 1.2 },
+	{ x = 12498.6, z = -862.4, gap = 11, shift = 1.7, inset = 1.2 },
+	{ x = 12516.6, z = -861.0, gap = 11, shift = 1.7, inset = 1.2 },
+	{ x = 12714.3, z = -859.3, gap = 9, shift = 1.7, inset = 1.2 },
+	{ x = 13049.6, z = -1033.1, gap = 13, shift = 1.7, inset = 1.2 },
+	{ x = 13143.3, z = -1090.1, gap = 32, shift = 1.7, inset = 1.2 },
+	{ x = 13315.8, z = -1148.6, gap = 15, shift = 1.7, inset = 1.2 },
+	{ x = 13379.9, z = -1159.2, gap = 54, shift = 1.7, inset = 2 },
+	{ x = 13502.1, z = -1178.8, gap = 163, shift = 1.7, inset = 1.2 },
+	{ x = 13687.5, z = -1137.9, gap = 9, shift = 1.7, inset = 1.2 },
+	{ x = 13703.8, z = -1133.0, gap = 9, shift = 1.7, inset = 1.2 },
+	{ x = 13759.9, z = -1116.0, gap = 14, shift = 1.7, inset = 1.2 },
+	{ x = 14145.5, z = -1064.4, gap = 14, shift = 1.7, inset = 1.2 },
+	{ x = 14246.4, z = -1048.9, gap = 9, shift = 1.7, inset = 1.2 },
+	{ x = 14806.5, z = -1171.5, gap = 11, shift = 1.7, inset = 2.1 },
+	{ x = 14917.9, z = -1176.8, gap = 10, shift = 1.7, inset = 1.4 },
+	{ x = 15038.8, z = -1195.5, gap = 10, shift = 1.7, inset = 1.4 },
+	{ x = 15195.1, z = -1209.6, gap = 8, shift = 0.4, inset = 1.2 },
+	{ x = 15272.4, z = -1234.7, gap = 17, shift = 1.7, inset = 1.3 },
+	{ x = 15469.7, z = -1245.3, gap = 8, shift = 0, inset = 1.2 },
+	{ x = 15576.1, z = -1251.4, gap = 10, shift = 1.7, inset = 1.4 },
+	{ x = 15602.5, z = -1253.3, gap = 22, shift = 1.7, inset = 1.4 },
+	{ x = 15837.7, z = -1264.4, gap = 9, shift = 0.4, inset = 1.2 },
+	{ x = 15950.9, z = -1272.9, gap = 10, shift = 1.7, inset = 1.2 },
+	{ x = 16084.6, z = -1281.6, gap = 20, shift = 1.7, inset = 1.2 },
+	{ x = 16233.7, z = -1290.6, gap = 10, shift = 1.7, inset = 1.2 },
+	{ x = 16723.5, z = -1434.8, gap = 17, shift = 1.7, inset = 1.7 },
+	{ x = 16727.6, z = -1460.8, gap = 15, shift = 1.7, inset = 1.2 },
+	{ x = 16729.1, z = -1498.2, gap = 19, shift = 1.7, inset = 1.2 },
+	{ x = 16733.4, z = -1591.6, gap = 11, shift = 1.7, inset = 1.5 },
+	{ x = 16860.3, z = -1616.3, gap = 19, shift = 1.7, inset = 1.2 },
+	{ x = 16902.2, z = -1618.6, gap = 16, shift = 1.7, inset = 1.2 },
+	{ x = 17024.1, z = -1624.4, gap = 15, shift = 1.7, inset = 1.2 },
+	{ x = 17138.9, z = -1629.6, gap = 16, shift = 1.7, inset = 1.4 },
+	{ x = 17174.4, z = -1630.6, gap = 9, shift = 0.9, inset = 1.2 },
+	{ x = 17232.9, z = -1632.6, gap = 16, shift = 1.7, inset = 1.4 },
+	{ x = 17299.7, z = -1645.9, gap = 9, shift = 1.7, inset = 1.4 },
+	{ x = 17325.0, z = -1661.5, gap = 9, shift = 1.7, inset = 1.5 },
+	{ x = 17337.3, z = -1672.3, gap = 8, shift = 0.9, inset = 1.3 },
+	{ x = 17378.9, z = -1737.8, gap = 8, shift = 0.9, inset = 1.3 },
+	{ x = 17385.4, z = -1793.6, gap = 9, shift = 1.3, inset = 1.2 },
+	{ x = 17384.1, z = -1831.7, gap = 15, shift = 1.7, inset = 1.2 },
+	{ x = 17380.8, z = -1886.6, gap = 19, shift = 1.7, inset = 1.2 },
+	{ x = 17379.0, z = -1907.6, gap = 9, shift = 0.9, inset = 1.2 },
+	{ x = 17375.5, z = -1944.5, gap = 16, shift = 1.7, inset = 1.2 },
+	{ x = 17373.1, z = -1968.4, gap = 16, shift = 1.7, inset = 1.2 },
+	{ x = 17369.6, z = -1998.2, gap = 9, shift = 1.7, inset = 1.2 },
+	{ x = 17363.8, z = -2046.9, gap = 17, shift = 1.7, inset = 1.2 },
+	{ x = 17357.1, z = -2112.6, gap = 15, shift = 1.7, inset = 1.3 },
+	{ x = 17352.3, z = -2160.2, gap = 9, shift = 0.9, inset = 1.2 },
+	{ x = 4452.9, z = 1710.6, gap = 7, shift = 0.9, inset = 1.2 },
+	{ x = 17959.6, z = -2178.1, gap = 34, shift = 1.7, inset = 1.2 },
+	{ x = 17915.8, z = -2212.0, gap = 9, shift = 1.3, inset = 1.2 },
+	{ x = 17893.0, z = -2234.1, gap = 20, shift = 1.7, inset = 1.3 },
+	{ x = 17859.2, z = -2274.0, gap = 23, shift = 1.7, inset = 1.2 },
+	{ x = 17653.3, z = -2350.3, gap = 8, shift = 0.4, inset = 1.3 },
+	{ x = 17583.7, z = -2357.3, gap = 9, shift = 1.3, inset = 1.3 },
+	{ x = 17567.8, z = -2358.9, gap = 10, shift = 1.7, inset = 1.2 },
+	{ x = 1250.7, z = -242.8, gap = 8, shift = 1.7, inset = 1.6 },
 	-- Raya Serpong at Jalan Gading Utara, behind the light: to the right into Gading Serpong
 	{ share = 0.4, line = { { 1632.7, 253.9 }, { 1634.2, 260.5 }, { 1632.2, 266.9 }, { 1626.2, 271.4 }, { 1616.2, 275.0 } } },
 	-- Raya Serpong, at the light before the Alam Sutera roundabout: the lane to the right, back towards Gading Serpong
@@ -245221,7 +245222,7 @@ local GREEN, YELLOW, ALL_RED = 20, 3, 2
 local GREEN_BIG, GREEN_CROSS = 20, 9
 -- While you are in the queue there, its green stays on for up to this many seconds more, until you are across
 local GREEN_MORE, GREEN_FROM = 22, 110 -- and how far back the queue counts, in metres
-local LAST_U_TURN = 170 -- metres before the light of the big crossing: from here riders use the other side
+local LAST_U_TURN = 185 -- metres before the light of the big crossing: from here riders use the other side
 local QUEUE_CUT = 60 -- the same at the other lights in those areas, on roads without a divider
 -- Going round you when you stand or crawl in their way: how far ahead they see it (metres at least, or seconds), and
 -- after how many seconds a car and a motorbike start to steer
@@ -245522,6 +245523,7 @@ local function addTurn(points, from, s, side, to, at, exit, share)
 	local bucket = math.floor(way.from / BUCKET)
 	ride.turnsAt[bucket] = ride.turnsAt[bucket] or {}
 	table.insert(ride.turnsAt[bucket], way)
+	return path
 end
 -- The rides on both sides of a spot that go opposite ways
 local function sidesOf(x, z)
@@ -245583,15 +245585,15 @@ local function layTurn(opening)
 	end
 	local a, b = sidesOf(ox + opening.x * M, oz + opening.z * M)
 	if not a then return end
-	for _ = 1, 2 do
+	local pair = {}
+	for i = 1, 2 do
 		local apart = (a.right + b.right) / M
-		local out = a.hw - 1.2 -- the lane at the divider
+		local out = a.hw - opening.inset -- the lane at the divider
 		-- wide enough for a car: into the lane at the divider, or further to the kerb where the roads are close together
-		local exit = math.clamp(apart - out - 8.5, 1.2 - b.hw, b.hw - 1.2)
+		local exit = math.clamp(apart - out - 8.5, 1.2 - b.hw, b.hw - opening.inset)
 		local wide = apart - out - exit
 		local r = math.min(wide / 2, 6)
-		-- each way keeps to its own half of the opening
-		local shift = math.min(opening.gap / 2 - 1.8, 1.7)
+		local shift = opening.shift -- each way keeps to its own half of the opening
 		local s = a.s - (r + shift) * M
 		local x, z = pose(paths[a.index], a.s, out * M)
 		local points = {}
@@ -245603,9 +245605,10 @@ local function layTurn(opening)
 		put(-r - shift - 4, wide)
 		local last = points[#points]
 		local at = project(paths[b.index], last[1], last[2], 1)
-		if math.abs(at - b.s) &lt; 60 * M then addTurn(points, a.index, s, out, b.index, at - 1, exit) end
+		if math.abs(at - b.s) &lt; 60 * M then pair[i] = addTurn(points, a.index, s, out, b.index, at - 1, exit) end
 		a, b = b, a
 	end
+	if opening.shift &lt; 1.2 and pair[1] and pair[2] then pair[1].facing, pair[2].facing = #paths + #turns, #paths + #turns - 1 end
 end
 
 -- The lights of the junction where everyone honks
@@ -245682,6 +245685,7 @@ for index, path in ipairs(paths) do
 		local main = stop.busy and index == 1
 		if stop.wild and (main or two) then
 			local zone = { stop = stop, from = math.max(stop.s - (main and LAST_U_TURN or QUEUE_CUT) * M, 0), to = stop.s + (main and 45 or 8) * M, near = {}, far = {} }
+			zone.start = zone.from
 			for step = 0, math.floor((zone.to - zone.from) / (5 * M)) + 1 do
 				local s = zone.from + step * 5 * M
 				local dx, dz, wide
@@ -245708,6 +245712,18 @@ for index, path in ipairs(paths) do
 					end
 				end
 			end
+			-- they get over through the opening of the last U-turn, not through the divider
+			for _, o in ipairs(main and not two and Openings or NONE) do
+				if o.x then
+					local s, away = project(path, path.points[1].x + o.x * M, path.points[1].z + o.z * M)
+					if away &lt; 12 * M and s &gt; zone.from - 25 * M and s &lt; stop.s - 60 * M and (not zone.open or s &lt; zone.middle) then
+						local _, _, wide = pointAt(path, s)
+						zone.middle, zone.edge = s, wide - o.inset
+						zone.open, zone.shut = s - (o.gap / 2 - 1) * M, s + (o.gap / 2 - 5) * M
+						zone.from = s - 40 * M
+					end
+				end
+			end
 			table.insert(path.zones, zone)
 		end
 	end
@@ -245715,7 +245731,13 @@ end
 -- Sideways place of someone who cuts the queue, or nil where there is no other side
 local function cutSide(v, s)
 	local zone = v.zone
-	local step = math.floor((s - zone.from) / (5 * M) + 0.5)
+	if zone.open and v.side and v.side &lt; zone.edge + 0.3 then
+		if s &lt; zone.open then return zone.edge end
+		if s &gt; zone.shut then return end -- too late
+	elseif zone.open and not v.side and s &lt; zone.shut then -- it appears here, still on its own side
+		return zone.edge
+	end
+	local step = math.floor((s - zone.start) / (5 * M) + 0.5)
 	local near = zone.near[step]
 	return near and s &lt;= zone.to and near + (zone.far[step] - near) * v.cutAt
 end
@@ -245952,6 +245974,7 @@ local function spawnVehicle(v, here, filling)
 	if v.kind == "Motorbike" and math.random() &lt; (v.rider == "Reckless" and 0.2 or 0.65) then v.place = v.place * 0.3 end
 	v.home = v.place
 	v.cutDice, v.cutAt = math.random(), math.random()
+	v.side = nil
 	if v.manner == "normal" then
 		for _, zone in ipairs(path.zones) do
 			if s &gt; zone.from and s &lt; zone.stop.s then cutQueue(v, zone, s) end
@@ -246299,6 +246322,7 @@ end
 local function turnFree(v, way)
 	for _, o in ipairs(onPath[way.index]) do if o.active and o.s &lt; 9 * M then return false end end
 	local turn = way.path
+	if turn.facing and onPath[turn.facing][1] then return false end -- no room for two
 	local pushing = v.turnWait &gt; U_TURN.wait
 	local seconds, least = pushing and U_TURN.pushy or U_TURN.free, (pushing and 2 or 5) * M
 	local function inWay(s, side, speed, long)
@@ -246573,6 +246597,14 @@ RunService.Heartbeat:Connect(function(dt)
 			local level = math.abs(pos.Y - v.y) &lt; 4 * M
 			local away = math.sqrt(px * px + pz * pz)
 			v.away = away
+			-- You are right beside: never moves over into you
+			local yourLeft, yourRight = -math.huge, math.huge
+			local alongside = level and not riding and math.abs(forward) &lt; (v.long / 2 + 1.2) * M
+			if alongside and across &lt; (v.width / 2 + 3) * M then
+				local aside = (pz * v.dx - px * v.dz) / M
+				local apart = v.width / 2 + 0.6
+				if aside &gt; 0 then yourRight = v.side + aside - apart else yourLeft = v.side + aside + apart end
+			end
 			if forward &gt; 0 and level and not riding and v.rest &lt;= 0 then
 				local aside, drift = pz * v.dx - px * v.dz, velocity.Z * v.dx - velocity.X * v.dz
 				local closing = v.speed - (velocity.X * v.dx + velocity.Z * v.dz) * v.dir
@@ -246598,7 +246630,9 @@ RunService.Heartbeat:Connect(function(dt)
 			local yours = (velocity.X * v.dx + velocity.Z * v.dz) * v.dir -- your speed in their direction
 			local touch = (v.width / 2 + 0.5) * M -- closer than this sideways, v can't pass
 			local slip, near, calm = math.huge, nil, math.huge
-			if forward &gt; 0 and level and across &lt; touch then
+			if alongside and across &lt; touch and forward &lt; v.long * 0.35 * M then
+				slip = 5 * KMH -- against each other already: rolls on slowly, so neither gets stuck
+			elseif forward &gt; 0 and level and across &lt; touch then
 				local gap = forward - (v.long / 2 + 1.1) * M
 				if v.swerve and v.hindered &lt; 0.3 then
 					near = gap
@@ -246922,6 +246956,7 @@ RunService.Heartbeat:Connect(function(dt)
 			if hurdles[1] then
 				if step &gt; 0 then step = math.clamp(v.keepRight - v.side, 0, step) else step = math.clamp(v.keepLeft - v.side, step, 0) end
 			end
+			if step &gt; 0 then step = math.clamp(yourRight - v.side, 0, step) else step = math.clamp(yourLeft - v.side, step, 0) end
 			-- Back from the other side of the road, but not through a divider: rides on to where it ends
 			if v.back and step ~= 0 then
 				local ax, az, _, _, ay = pose(path, v.s, v.side * M)

@@ -99,8 +99,12 @@ Players do not see the real names of companies, schools and shops. `map/builder/
 ```powershell
 py map/builder/build_section.py --section all --world --out places/world.rbxlx
 py map/builder/build_section.py --section all --world --all-parts --out build/world-all-parts.rbxlx
+py map/builder/uturns.py places/world.rbxlx
+py map/builder/refresh_scripts.py places/world.rbxlx build/world-all-parts.rbxlx
 py map/builder/check_scenery.py places/world.rbxlx build/world-all-parts.rbxlx
 ```
+
+`uturns.py` finds the openings in the dividers of the new map where traffic can make a U-turn, and writes them to `src/shared/UTurns.lua`. Run it after every build, before the checks.
 
 `world.py` puts the three builders on one shared ground. To save memory, more than half of the parts (rails, wires, pavements, side streets, buildings, trees) are not in the place file as parts. They are lists in `ReplicatedStorage.Scenery`, and `src/client/Scenery.client.lua` builds them near the player. So they only show up after pressing Play, not in the edit view. `--all-parts` makes a map with everything as real parts, only for the checks: give that file to `check.py`, `check_ground.py`, `check_rail.py`, `check_bus.py`, `check_street.py` and `check_land.py FILE 8535 -2046`.
 

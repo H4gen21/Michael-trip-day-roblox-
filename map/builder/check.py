@@ -116,7 +116,7 @@ for _,n in ipairs({"Hud","Bikes","VehicleModels","Horns","HeldHorn","Engines","U
 assert(load(SRC.BikeServer,"server"))();assert(load(SRC.BikeClient,"client"))()
 math.randomseed(SEED)
 do local src=SRC.Traffic:gsub("local vehicles = {}","vehicles = {}",1) assert(load(src,"traffic"))() end
-function snap() local o={} for i,v in ipairs(vehicles) do if v.active and v.x then o[#o+1]={i,v.kind,v.manner,v.x,v.z,v.speed,v.s,v.dir,v.index,v.side,v.stuck,v.runsRed and 1 or 0} end end return o end
+function snap() local o={} for i,v in ipairs(vehicles) do if v.active and v.x then o[#o+1]={i,v.kind,v.manner,v.x,v.z,v.speed,v.s,v.dir,v.index,v.side,v.stuck,(v.runsRed or v.sneaks or v.manner=='cutting') and 1 or 0} end end return o end
 assert(anchoredWithoutGround,"bike let go before the ground was there")
 function grab() B=workspace["ran_Motor"];R=B.Root;SEAT=hum.SeatPart;assert(owner==player and not R.Anchored and SEAT.Parent==B) end
 grab();R.Position=R.CFrame.p;HRP.Position=R.Position;R.AssemblyMass=20;R.AssemblyLinearVelocity=Vector3.new()
@@ -170,7 +170,7 @@ if FROM:
 track=[(x,z)];yaw=G.R.CFrame.yaw;v=0;t=0;hits=touch=0;ys=[];offroad=0
 from collections import Counter,defaultdict
 snaps=0;where=[];inwhere=Counter();kinds=Counter();sp=defaultdict(list);inb=over=0;maxstuck=0;prev={};red=Counter();cars=[];waited=0
-LG=[(i,st.s,st) for i,p in G.ROUTE.Paths.items() for st in p.stops.values()];STEP=1/20;n=0
+LG=[(i,st.s,st) for i,p in G.ROUTE.Paths.items() for st in p.stops.values()];STEP=1/20;n=0;over_={};shown=lambda q:(G.NOW-q.start)%q.cycle
 import time;T0=time.time()
 while t<1500 and time.time()-T0<240:
     # rides 1.9 m left of the middle and only brakes for what is in front
@@ -197,7 +197,11 @@ while t<1500 and time.time()-T0<240:
         if i in prev and prev[i][1]==idx and 0<abs(cs-prev[i][0])<30 and d_==1:
             for pi,ss,ph in LG:
                 if pi==idx and prev[i][0]+(7.5 if k=='Car' else 3.4)<=ss<cs+(7.5 if k=='Car' else 3.4):
-                    tt=(G.NOW-ph.start)%ph.cycle;red['red-runner' if rr else 'normal','red' if tt>=ph.green+3.2 else 'go']+=1
+                    over_[i]=(pi,ss,shown(ph)>ph.green+3.2,ph)
+        # many wait up to 5 m past the line, which is meant to be so: only who is really on the crossing has gone through
+        if i in over_ and (over_[i][0]!=idx or cs>over_[i][1]+25):
+            if over_[i][0]==idx: red['red-runner' if rr else 'normal','red' if over_[i][2] and shown(over_[i][3])>over_[i][3].green+3.2 else 'go']+=1
+            del over_[i]
         prev[i]=(cs,idx)
     if n%20==0:
         snaps+=1
