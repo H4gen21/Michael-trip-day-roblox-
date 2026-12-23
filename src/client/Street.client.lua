@@ -208,6 +208,28 @@ function draw.G(cf, a)
 	part("Cylinder", off(cf, 0, 0.35, 0), 1.9, 0.6, 0.6, rgb(40, 40, 42))
 end
 
+-- a row of houses behind the first one along the road: one block, one roof
+local WALLS = { rgb(214, 206, 190), rgb(196, 190, 180), rgb(206, 186, 160), rgb(178, 172, 166), rgb(188, 200, 196), rgb(222, 218, 208) }
+local TINS = { rgb(158, 78, 52), rgb(172, 92, 62), rgb(136, 66, 48), rgb(120, 84, 70), rgb(150, 146, 140), rgb(164, 84, 56) }
+function draw.V(cf, a)
+	local w, d, h, seed = tonumber(a[1]), tonumber(a[2]), tonumber(a[3]), tonumber(a[4])
+	part("Block", off(cf, 0, h / 2 - 0.5, 0), w, h + 1, d, pick(WALLS, seed), CONCRETE)
+	local c = off(cf, 0, h, 0)
+	if h < 9 and d < 16 then
+		local roof, high = pick(TINS, seed), math.min(d * 0.26, 2.4)
+		part("Wedge", off(c, 0, high / 2, -d / 4 - 0.1), w + 0.5, high, d / 2 + 0.2, roof)
+		part("Wedge", off(c, 0, high / 2, d / 4 + 0.1) * CFrame.Angles(0, math.pi, 0), w + 0.5, high, d / 2 + 0.2, roof)
+	else
+		part("Block", c, w + 0.4, 0.5, d + 0.4, h < 9 and pick(TINS, seed) or FRAME)
+	end
+end
+-- a big tree away from the road: only its crown shows
+function draw.W(cf, a)
+	local r, seed = tonumber(a[1]), tonumber(a[2])
+	part("Cylinder", off(cf, 0, r * 0.35, 0) * UP, r * 0.8, r * 0.09, r * 0.09, BARK, WOOD)
+	part("Crown", off(cf, 0, r * 0.95, 0), r * 1.9, r * 1.15, r * 1.7, pick(GREENS, seed), GRASS)
+end
+
 -- buildings are looked at from the street: -Z is the front
 function draw.B(cf, a)
 	local w, d, h, kind, seed, near = tonumber(a[1]), tonumber(a[2]), tonumber(a[3]), a[4], tonumber(a[5]), a[6] == "1"

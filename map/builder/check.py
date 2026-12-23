@@ -92,6 +92,7 @@ function M:GetPlayers() return self._c end
 function M:GetPlayerFromCharacter(c) return player end
 function M:FindFirstChildOfClass(n) for _,c in ipairs(self._c) do if c._p.ClassName==n then return c end end end
 function M:FireAllClients(...) self.OnClientEvent:fire(...) end
+function M:PreloadAsync(list,f) if f then for _,o in ipairs(list) do f(o.SoundId,"AssetFetchStatus.Success") end end end
 function M:Play() self._p.IsPlaying=true end
 function M:Stop() self._p.IsPlaying=false end
 function M:Destroy() local p=self.Parent; if p then for i,c in ipairs(p._c) do if c==self then table.remove(p._c,i) break end end end self._p.Parent=nil end
@@ -100,9 +101,9 @@ function M:Raycast(from,dir) if dir.Y==0 then return ACROSS(from.X,from.Z,dir.X,
 RaycastParams={new=function() return {} end}
 function M:Sit(h) self.Occupant=h; self:GetPropertyChangedSignal("Occupant"):fire(); h.Seated:fire(true,nil); h.SeatPart=self; h:GetPropertyChangedSignal("SeatPart"):fire() end -- as when the bike loads late: seated first, seat after
 function M:BulkMoveTo(ps,cs) for i,p in ipairs(ps) do p.CFrame=cs[i] end end
-os.clock=function() return NOW end; NOW=0
+os.clock=function() return NOW end; NOW=0;warn=print
 WAITS=0;GROUND=nil;task={wait=function() WAITS=WAITS+1; if WAITS==50 then anchoredWithoutGround=workspace["ran_Motor"].Root.Anchored; GROUND=Obj("Ground");GROUND.Parent=workspace end end,spawn=function(f,...) f(...) end}
-S={};game={GetService=function(_,n) S[n]=S[n] or Obj(n,n) return S[n] end};workspace=Obj("workspace")
+S={};game={GetService=function(_,n) S[n]=S[n] or Obj(n,n) return S[n] end};workspace=Obj("workspace");Obj("Terrain").Parent=workspace
 Obj("RouteData").Parent=game:GetService("ReplicatedStorage");workspace.CurrentCamera=Obj("Camera","Camera",{ViewportSize=Vector2.new(844,390)})
 player=Obj("ran","Player",{UserId=5});Obj("PlayerGui").Parent=player;char=Obj("ran","Model");hum=Obj("Humanoid","Humanoid",{Health=100});hum.Parent=char;HRP=Obj("HumanoidRootPart");HRP.Parent=char;char.Parent=workspace;player.Character=char;player.Parent=game:GetService("Players");S.Players._p.LocalPlayer=player
 ''')
@@ -111,7 +112,7 @@ L.execute('''script={WaitForChild=function(_,k) return k end}
 require=function(m) return assert(load(assert(SRC[m],"no module"),m))() end
 local D=require("RouteData");local ready={RouteData=D};require=function(m) local n=m.Name if not ready[n] then ready[n]=assert(load(assert(SRC[n],"no module "..tostring(n)),n))() end return ready[n] end;ROUTE=D
 game:GetService("TextService").GetTextSize=function(_,t,size,_,room) local n=0 for l in (t.."\\n"):gmatch("(.-)\\n") do n=n+math.max(1,math.ceil(#l*7/room.X)) end return {Y=n*size} end
-for _,n in ipairs({"Hud","Bikes","VehicleModels","Horns","HeldHorn","Crowds","Crash","CrashScene"}) do Obj(n).Parent=S.ReplicatedStorage or game:GetService("ReplicatedStorage") end
+for _,n in ipairs({"Hud","Bikes","VehicleModels","Horns","HeldHorn","Engines","Crowds","Crash","CrashScene","Credits"}) do Obj(n).Parent=S.ReplicatedStorage or game:GetService("ReplicatedStorage") end
 assert(load(SRC.BikeServer,"server"))();assert(load(SRC.BikeClient,"client"))()
 math.randomseed(SEED)
 do local src=SRC.Traffic:gsub("local vehicles = {}","vehicles = {}",1) assert(load(src,"traffic"))() end
@@ -149,6 +150,12 @@ local touch=Obj("TouchGui");touch.Parent=gui;local jump=Obj("JumpButton","ImageB
 local M={KeyCode=Enum.KeyCode.M};gui.Hud.Menu.AbsolutePosition={X=0,Y=-50}
 for _,h in ipairs({{375,227},{338,190},{810,542}}) do gui.ScreenSize.Screen.AbsoluteSize={X=900,Y=h[1]-58};jump.AbsolutePosition={X=0,Y=h[2]}
 U.InputBegan:fire(M,false);local high=gui.Hud.Panel.Size[4];assert(-6+high<=h[2]-8 and high>=120,"the menu covers the jump button");MENU=(MENU or "")..h[1]..":"..high.." ";U.InputBegan:fire(M,false) end
+-- the credits: open from the menu, name every source, fit on the screen, close again
+local C=gui.CreditsCard.Credits;assert(not C.Visible,"credits open at the start")
+for _,z in ipairs({{705,338},{390,844},{1180,820}}) do local s=gui.ScreenSize.Screen;s.AbsoluteSize={X=z[1],Y=z[2]};s:GetPropertyChangedSignal("AbsoluteSize"):fire();row("Credits").Activated:fire()
+ assert(C.Visible and C.Size[2]<=z[1]-24 and C.Size[4]<=z[2]-24 and C.Size[2]>=300,"the credits do not fit");CREDITS=(CREDITS or "")..z[1].."x"..z[2]..":"..C.Size[2].."x"..C.Size[4].." "
+ for _,b in ipairs(C._c) do if b.ClassName=="TextButton" then b.Activated:fire() end end;assert(not C.Visible,"credits do not close") end
+for _,w in ipairs({"OpenStreetMap contributors","ODbL","Overture","Open Buildings","CC BY 4.0","Copernicus","KartaView","CC BY-SA 4.0","168railway"}) do assert(C.Text.TextLabel.Text:find(w,1,true),"credits miss "..w) end
 U.TouchEnabled=nil;touch:Destroy()
 S.ReplicatedStorage.BikeEvent:FireServer("choose bike","nonsense");assert(player:GetAttribute("Bike")==B2.Order[1])""");print('motorbikes:',G.BIKES,'| menu height by screen height:',G.MENU)
 L.execute('step(1/20,1,0)');L.execute("""for i=1,40 do step(1/20,1,0) end local b=CHIP.Frame.TextButton;assert(b.Visible,"no way back while stuck")
@@ -258,7 +265,7 @@ local seen,most,t0,slow={},0,NOW,0
 for _,kind in ipairs({"Car","Motorbike"}) do
  local seen={};S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode.R},false);local start,yaw=R.CFrame.p,R.CFrame.yaw;local lx,lz=-math.sin(yaw),-math.cos(yaw)
  for i=1,160 do local vx,vz=step(1/20,1,0);moved(start.X+70*lz,start.Z-70*lx,vx,vz,yaw,start.Y+20) end -- gets up to speed beside the road, out of reach
- local v,tried=nil,{} for try=1,4 do local best=-2 v=nil for _,o in ipairs(vehicles) do if o.active and not o.crash and not tried[o] and o.x and o.yaw and o.kind==kind and math.cos(o.yaw-yaw)>best then v,best=o,math.cos(o.yaw-yaw) end end assert(v,"nobody to hit");tried[v]=true
+ local v,tried=nil,{} for try=1,8 do local best=-2 v=nil for _,o in ipairs(vehicles) do if o.active and not o.crash and not tried[o] and o.x and o.yaw and o.kind==kind and math.cos(o.yaw-yaw)>best then v,best=o,math.cos(o.yaw-yaw) end end assert(v,"nobody to hit");tried[v]=true
  local fast=math.max(R.AssemblyLinearVelocity.Magnitude,v.speed+70);moved(v.x-lx*16,v.z-lz*16,lx*fast,lz*fast,yaw,v.y+.4)
  for i=1,30 do step(1/20,1,0);if #Crash.wrecks>0 then break end local ax,az=v.x-R.Position.X,v.z-R.Position.Z;local n=math.sqrt(ax*ax+az*az);if n>3 then lx,lz=ax/n,az/n;yaw=math.atan2(-lx,-lz) end moved(R.Position.X+lx*fast/20,R.Position.Z+lz*fast/20,lx*fast,lz*fast,yaw,v.y+.4) end -- keeps aiming, they may swerve
  if #Crash.wrecks>0 then break end end -- a slight touch is only a dent: then the next one

@@ -16,6 +16,7 @@ local Bikes = require(ReplicatedStorage:WaitForChild("Bikes"))
 local Hud = require(ReplicatedStorage:WaitForChild("Hud"))
 local Crash = require(ReplicatedStorage:WaitForChild("Crash"))
 local HeldHorn = require(ReplicatedStorage:WaitForChild("HeldHorn"))
+local Engines = require(ReplicatedStorage:WaitForChild("Engines"))
 local event = ReplicatedStorage:WaitForChild("BikeEvent")
 local player = Players.LocalPlayer
 
@@ -384,7 +385,11 @@ end
 player.CharacterAdded:Connect(onCharacter)
 if player.Character then task.spawn(onCharacter, player.Character) end
 
+local runEngine = Engines.own()
 RunService.Heartbeat:Connect(function(dt)
+	-- The engine runs while you sit on the bike and dies when you fall
+	local on = root ~= nil and root.Parent ~= nil and not Crash.isDown()
+	runEngine(dt, currentBike(), on and speed / KMH or 0, on and not root.Anchored and math.max(seat.ThrottleFloat, 0) or 0, on, player:GetAttribute("Horn"))
 	if hornButton then hornButton.Visible = root ~= nil and root.Parent ~= nil end
 	if Crash.isDown() then
 		status.show(string.format("You crashed at %d km/h", math.floor(Crash.lastHit + 0.5)))

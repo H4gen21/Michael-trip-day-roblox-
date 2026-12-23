@@ -1,5 +1,5 @@
 *.lua text eol=lf
 *.py text eol=lf
-*.rbxlx -text -diff linguist-generated
+*.rbxlx -text -diff -merge linguist-generated
 *.parquet binary
 *.png binary

@@ -231,6 +231,49 @@ function Hud.list(order, title, names, pick)
 		end)
 	end
 end
+-- The credits, over the middle of the screen until they are closed
+local credits = Instance.new("Frame")
+credits.Name = "Credits"
+credits.AnchorPoint, credits.Position = Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, 6)
+credits.BackgroundColor3, credits.BackgroundTransparency, credits.Visible = DARK, 0.05, false
+credits.Active = true -- a tap on the card does not reach the game behind it
+Hud.round(credits)
+local creditsTitle = Hud.text("TextLabel", credits, UDim2.new(1, -96, 0, ROW), 16)
+creditsTitle.Position, creditsTitle.BackgroundTransparency, creditsTitle.Text = UDim2.new(0, 12, 0, 6), 1, "Credits"
+creditsTitle.TextXAlignment = Enum.TextXAlignment.Left
+local closeCredits = Hud.text("TextButton", credits, UDim2.new(0, 72, 0, ROW), 13)
+closeCredits.AnchorPoint, closeCredits.Position = Vector2.new(1, 0), UDim2.new(1, -8, 0, 6)
+closeCredits.BackgroundColor3, closeCredits.Text = ACCENT, "Close"
+closeCredits.Activated:Connect(function() credits.Visible = false end)
+local body = Instance.new("ScrollingFrame")
+body.Name, body.Position, body.Size = "Text", UDim2.new(0, 12, 0, 48), UDim2.new(1, -16, 1, -56)
+body.BackgroundTransparency, body.BorderSizePixel, body.ScrollBarThickness = 1, 0, 6
+body.Parent = credits
+local words = Hud.text("TextLabel", body, UDim2.new(1, -10, 0, 0), 14)
+words.BackgroundTransparency, words.Font, words.Text = 1, Enum.Font.Gotham, ""
+words.TextXAlignment, words.TextYAlignment = Enum.TextXAlignment.Left, Enum.TextYAlignment.Top
+credits.Parent = Hud.gui("CreditsCard")
+credits.Parent.DisplayOrder = 10 -- over the card to pick a motorbike
+local function fitCredits()
+	local wide, tall = math.min(screen.AbsoluteSize.X - 24, 560), screen.AbsoluteSize.Y - 24
+	if UserInputService.TouchEnabled then -- clear of Roblox's jump button: beside it, or above it on an upright screen
+		local side = Hud.small() and 110 or 180
+		if screen.AbsoluteSize.X - 2 * side >= 300 then
+			wide = math.min(wide, screen.AbsoluteSize.X - 2 * side)
+		else
+			tall = tall - side
+		end
+	end
+	local high = TextService:GetTextSize(words.Text, words.TextSize, words.Font, Vector2.new(math.max(wide - 26, 50), 100000)).Y + 16
+	credits.Size = UDim2.new(0, wide, 0, math.min(math.max(tall, 120), 480))
+	words.Size, body.CanvasSize = UDim2.new(1, -10, 0, high), UDim2.new(0, 0, 0, high)
+end
+Hud.item(20, "Credits", function()
+	words.Text = require(game:GetService("ReplicatedStorage"):WaitForChild("Credits"))
+	credits.Visible = true
+	fitCredits()
+end)
+Hud.onScreen(fitCredits)
 button.Activated:Connect(toggle)
 UserInputService.InputBegan:Connect(function(input, typing)
 	if not typing and input.KeyCode == Enum.KeyCode.M then toggle() end
