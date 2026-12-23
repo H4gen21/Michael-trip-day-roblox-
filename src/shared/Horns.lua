@@ -2,16 +2,17 @@
 -- down yourself is in HeldHorn.lua.
 -- They are sounds from Roblox's Creator Store, tuned with the playback speed (pitch, and second for the other tone of a
 -- horn with two) to tones measured from a video of 62 Indonesian cars, give or take 5 Hz: Calya 348, Ayla 346 and 498
--- (less sure), Brio 376, Xenia 353 and 420, Xpander 362 and 419, Pajero Sport 366 and 419, Carry 399 Hz. Motorbikes have
+-- (less sure), Brio 376, Xenia 353 and 420, Xpander 362 and 419, Pajero Sport 366 and 419, Carry 413 Hz
+-- (two other clips; the first video had 399). An angkot is often a Carry, so it has that tone too, but a rougher sound. The bus:
+-- a city bus by Hino, 398 and 475 Hz. Motorbikes have
 -- one thin tone, its overtones much louder than the tone itself: NMAX 380 (another clip has 418), Scoopy 448 Hz, year not
--- known. The Varios are a guess near a Vario 160 (434), and so is the angkot. tone: how many dB louder the low, middle and high part is.
+-- known. The Varios are a guess near a Vario 160 (434). tone: how many dB louder the low, middle and high part is.
 -- bright: how loud its overtones between 2000 and 4200 Hz are next to the rest. Real horns have them about as loud as the
 -- tone, the clips hardly have any, so THIN plays along at twice the pitch: that puts it at 6, 8 and 12 times the tone.
 -- blasts: seconds on, off, on and so on, for one normal honk in traffic.
 -- from and to: seconds between which a clip is steady, as measured in Studio. gain: makes up for a quiet clip.
 local THIN = { id = 98887155647851, hz = 427, from = 0.15, to = 4.8, gain = 3.3 } -- 3, 4 and 6 times 427 Hz
 local SINGLE = { id = 9120382947, hz = 370, from = 0.6, to = 1.35, gain = 1.2 } -- 370 Hz
-local AIR = { id = 9112971706, gain = 1 } -- an air horn
 local SIREN = { id = 132801953673382, gain = 1 } -- an Indonesian ambulance
 -- Horns made to measure, one file each in map/sounds/horns/, by map/sounds/horns.py. If they are ever uploaded to Roblox,
 -- put the ids here and they are used instead.
@@ -37,9 +38,9 @@ local Horns = {
 	Xenia = { store = SINGLE, pitch = 0.954, second = 1.135, volume = 1.2, bright = 1, tone = { 0, 2, 3 }, blasts = { 0.45 } },
 	Xpander = { store = SINGLE, pitch = 0.978, second = 1.132, volume = 1.25, bright = 0.9, tone = { 2, 3, 1 }, blasts = { 0.45 } },
 	Pajero = { store = SINGLE, pitch = 0.989, second = 1.132, volume = 1.4, bright = 0.8, tone = { 5, 1, 2 }, blasts = { 0.6 } },
-	Carry = { store = SINGLE, pitch = 1.078, volume = 1.2, bright = 1.2, tone = { -6, 3, 5 }, blasts = { 0.25, 0.1, 0.35 } },
-	Angkot = { store = SINGLE, pitch = 0.98, volume = 1.3, bright = 1.2, tone = { -7, 4, 3 }, blasts = { 0.15, 0.08, 0.15, 0.08, 0.35 } },
-	Bus = { store = AIR, pitch = 1, volume = 1.75, blasts = { 0.9 } },
+	Carry = { store = SINGLE, pitch = 1.116, volume = 1.2, bright = 1.2, tone = { -6, 3, 5 }, blasts = { 0.25, 0.1, 0.35 } },
+	Angkot = { store = SINGLE, pitch = 1.116, volume = 1.3, bright = 1.2, tone = { -7, 4, 3 }, blasts = { 0.15, 0.08, 0.15, 0.08, 0.35 } },
+	Bus = { store = SINGLE, pitch = 1.076, second = 1.284, volume = 1.75, bright = 0.6, tone = { 4, 2, 0 }, blasts = { 0.9 } },
 	Ambulance = { store = SIREN, pitch = 1, volume = 0.75, blasts = { 4 } },
 }
 Horns.CarrySacks, Horns.CarryTarpaulin = Horns.Carry, Horns.Carry

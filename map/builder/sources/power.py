@@ -1,5 +1,6 @@
-"""Writes data/power.json: the high-voltage lines near the rides, in route.json metres. Each line is the list of its towers.
-usage: power.py FOLDER   (with infrastructure .parquet, see dl.py)"""
+"""Writes data/power.json, in route.json metres: `lines`, the high-voltage lines near the rides, each as the list of its towers, and
+`toll`, the toll road over Silk Town, far enough to both sides that nobody sees it end.
+usage: power.py FOLDER   (with infrastructure and segment .parquet, see dl.py)"""
 import sys,json
 import pyarrow.parquet as pq,shapely
 from common import HERE,O,K,CX,lines
@@ -17,4 +18,10 @@ for c,g in zip(C,G):
 keep=[]
 for r in sorted(o,key=len,reverse=True):
     if len(r)>1 and not all(any(shapely.Point(p).distance(shapely.Point(q))<12 for k in keep for q in k) for p in r): keep.append(r)
-json.dump(keep,open(HERE+'/../data/power.json','w',newline='\n'),separators=(',',':'));print(len(keep),'lines',sum(map(len,keep)),'towers',keep)
+T=pq.read_table(sys.argv[1]+'/segment.parquet',columns=['class','names','geometry']);toll=[]
+for c,n,w in zip(*(T[k].to_pylist() for k in('class','names','geometry'))):
+    if c!='motorway' or 'Kunciran' not in str((n or {}).get('primary')): continue
+    g=shapely.transform(shapely.from_wkb(w),lambda q:(q-O)*[K*CX,K]).intersection(shapely.Point(4480,-330).buffer(1000)).simplify(.5)
+    toll+=[[[round(float(v),1) for v in p] for p in h.coords] for h in getattr(g,'geoms',[g]) if h.geom_type=='LineString' and h.length>300]
+print(len(toll),'toll road lanes',[round(shapely.LineString(t).length) for t in toll])
+json.dump({'lines':keep,'toll':toll},open(HERE+'/../data/power.json','w',newline='\n'),separators=(',',':'));print(len(keep),'lines',sum(map(len,keep)),'towers',keep)

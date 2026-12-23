@@ -8,25 +8,21 @@ local Engines = {}
 -- rpm: the revs you hear in the clip at normal speed. gain: makes all clips equally loud. from and to: the part that
 -- repeats, in seconds (left out: the whole clip). fade: a clip whose ends do not fit fades over into itself this long.
 -- tone: how many dB louder the low, middle and high part is; a phone cannot play the 30 to 60 Hz of a car, so cars lean on
--- what is above that. All measured in Studio, except for the clips marked with a guess.
+-- what is above that. All measured in Studio.
 local PHONE = { -3, 6, 4 }
 local CLIPS = {
 	ScooterIdle = {
 		{ id = 136200967719021, rpm = 2200, gain = 0.5, from = 0, to = 2.28, fade = 0.6 }, -- moped_idle: gets louder towards its end
-		{ id = 115510678178210, rpm = 1700, gain = 0.4 }, -- Scooter Idle, a guess
 	},
 	Scooter = {
 		{ id = 92379146137061, rpm = 12300, gain = 0.32 }, -- moped_high: fires at 103 Hz
-		{ id = 262302046, rpm = 9000, gain = 0.32 }, -- Moped Engine, a guess; its pitch wanders
 	},
 	CarIdle = {
 		{ id = 100103543982989, rpm = 930, gain = 0.24, tone = PHONE }, -- four cylinders, idle
-		{ id = 125023548283083, rpm = 800, gain = 0.35, from = 0.1, to = 3.4, fade = 0.6, tone = PHONE }, -- Toyota Starlet, idle
 	},
 	Car = { { id = 88371564154279, rpm = 1860, gain = 0.2, tone = PHONE } }, -- four cylinders, steady
 	DieselIdle = {
 		{ id = 14489765378, rpm = 850, gain = 0.8, tone = PHONE }, -- 1GD FTV 2.8L, idle
-		{ id = 130761040927815, rpm = 850, gain = 1.8, tone = PHONE }, -- Toyota 2L diesel
 	},
 	Diesel = {
 		{ id = 103505661643065, rpm = 2000, gain = 0.5, from = 0, to = 1.85, fade = 0.3, tone = PHONE }, -- at 2000
