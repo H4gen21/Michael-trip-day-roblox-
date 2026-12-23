@@ -24,6 +24,7 @@ local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Route = require(ReplicatedStorage:WaitForChild("RouteData"))
 local Models = require(ReplicatedStorage:WaitForChild("VehicleModels"))
+local Crash = require(ReplicatedStorage:WaitForChild("Crash"))
 local player = Players.LocalPlayer
 local M = Route.StudsPerMetre
 local KMH = M / 3.6
@@ -231,6 +232,7 @@ local function newVehicle(kind, rider)
 	dress(v, model)
 	if bike then
 		v.rider, v.habit = rider, RIDERS[rider]
+		v.people = { big = #v.big, small = #v.small } -- the parts after these are people, who fall off in a crash
 		dress(v, Models.Riders[v.rider == "Ojol" and math.random() < 0.45 and "OjolBand" or v.rider])
 		if v.rider == "Ojol" then
 			local r = math.random()
@@ -256,6 +258,8 @@ for _ = 1, CARS do newVehicle("Car") end
 local ojol = math.floor(MOTORBIKES * RIDERS.Ojol.share + 0.5)
 local reckless = math.floor(MOTORBIKES * RIDERS.Reckless.share + 0.5)
 for i = 1, MOTORBIKES do newVehicle("Motorbike", i <= ojol and "Ojol" or i <= ojol + reckless and "Reckless" or "Normal") end
+
+Crash.traffic(vehicles)
 
 -- Sideways position in metres from the middle of the path; negative is left, the side Indonesia rides on.
 -- place runs from 0, the kerb, to 1, the middle line or the far side of a one-way road.
@@ -311,6 +315,7 @@ local function spawnVehicle(v, here, filling)
 		if o.active and o.path == path and math.abs(o.s - s) < 9 * M and math.abs(o.side - v.side) < (o.width + v.width) / 2 + 0.1 then return end
 	end
 	v.path, v.index, v.s = path, index, s
+	Crash.mend(v)
 	v.want = between(v.habit.kmh) * KMH
 	if v.manner == "sidewalk" or v.manner == "lawan arah" then v.want = math.min(v.want * 0.6, 32 * KMH) elseif path.small then v.want = v.want * 0.6 end
 	v.speed, v.stuck, v.held, v.waiting, v.active = v.want * 0.7, 0, 0, false, true
@@ -465,7 +470,7 @@ RunService.Heartbeat:Connect(function(dt)
 			end
 			if v.active then table.insert(onPath[v.index], v) end
 		end
-		if v.active then
+		if v.active and not v.crash then -- a wreck is moved by Crash, and the others still see it in their way
 			local path, me, others = v.path, here[v.index], onPath[v.index]
 			local habit = v.habit
 			if not v.x then
@@ -507,6 +512,8 @@ RunService.Heartbeat:Connect(function(dt)
 					end
 				end
 			end
+			local wreck = Crash.ahead(v)
+			if wreck < free then free, ahead, waiting = wreck, 0, false end
 			v.waiting = waiting
 
 			-- A few times a second: look at the bend ahead and for a way round
@@ -528,6 +535,10 @@ RunService.Heartbeat:Connect(function(dt)
 			if free < 80 * M then
 				local distance = 0.6 * M + math.max(v.speed * habit.gap + v.speed * (v.speed - ahead) / (2 * math.sqrt(pickup * brake)), 0)
 				change = change - pickup * (distance / math.max(free, 0.3)) ^ 2
+			end
+			if v.halt then -- just got bumped: stops for a moment
+				change = -BRAKE
+				v.halt = v.halt > dt and v.halt - dt or nil
 			end
 			v.speed = math.max(v.speed + math.max(change, -BRAKE * 1.6) * dt, 0)
 			-- Whatever happens, able to stop before what is ahead

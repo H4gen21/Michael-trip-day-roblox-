@@ -3,6 +3,11 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Route = require(ReplicatedStorage:WaitForChild("RouteData"))
 local Bikes = require(ReplicatedStorage:WaitForChild("Bikes"))
+-- Bikes roll through what lies on the road after a crash: a small part under a wheel would throw them into the air.
+local PhysicsService = game:GetService("PhysicsService")
+PhysicsService:RegisterCollisionGroup("Bike")
+PhysicsService:RegisterCollisionGroup("Wreckage")
+PhysicsService:CollisionGroupSetCollidable("Bike", "Wreckage", false)
 local GROUND = CFrame.new(0, -1.7, 0) -- the ground, from the middle of the bike's root
 local bikes = {}
 
