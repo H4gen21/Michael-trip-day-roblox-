@@ -160,6 +160,7 @@ def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid
     # buildings: which side faces the street, what kind of building, and which real businesses are in it
     names={}  # a business without a building in the map data gets no sign
     for nm,x,y,kind,cat in json.load(open(os.path.join(here,'data/places.json'),encoding='utf-8')):
+        if nm in('J.Co Reserve Joglo','Mako Bakery & Cake'): continue  # on their own building, drawn by sights.py
         if nm in MISPLACED: continue
         nm=RENAMED.get(nm,nm)
         p=Point(x-S.origin[0],y-S.origin[1])

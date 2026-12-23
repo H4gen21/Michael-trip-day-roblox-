@@ -120,7 +120,7 @@ function snap() local o={} for i,v in ipairs(vehicles) do if v.active and v.x th
 assert(anchoredWithoutGround,"bike let go before the ground was there")
 function grab() B=workspace["ran_Motor"];R=B.Root;SEAT=hum.SeatPart;assert(owner==player and not R.Anchored and SEAT.Parent==B) end
 grab();R.Position=R.CFrame.p;HRP.Position=R.Position;R.AssemblyMass=20;R.AssemblyLinearVelocity=Vector3.new()
-function step(dt,th,st) NOW=NOW+dt;SEAT.ThrottleFloat=th;SEAT.SteerFloat=st;S.RunService.Heartbeat:fire(dt) local v=R.Velocity.VectorVelocity; return v.X,v.Z,R.Upright.CFrame.yaw end
+function step(dt,th,st) NOW=NOW+dt;SEAT.ThrottleFloat=th;SEAT.SteerFloat=st;local new=hum.SeatPart;if new and not new.ThrottleFloat then new.ThrottleFloat=0;new.SteerFloat=0 end;S.RunService.Heartbeat:fire(dt) local v=R.Velocity.VectorVelocity; return v.X,v.Z,R.Upright.CFrame.yaw end
 function moved(x,z,vx,vz,y,h) h=(h or RAY(x,z,R.Position.Y+7) or R.Position.Y-1.7)+1.7 R.Position=Vector3.new(x,h,z);HRP.Position=R.Position;R.AssemblyLinearVelocity=Vector3.new(vx,0,vz) R.CFrame=CFrame.new(x,h,z)*CFrame.Angles(0,y,0) end
 HUD=require({Name="Hud"});function row(t) for _,r in ipairs(HUD.rows) do if r.button.Text:find(t,1,true) then return r.button end end end
 CHIP=player.PlayerGui.Hud.Status.Bike;function status() return CHIP.TextLabel.Text end''')
@@ -267,7 +267,7 @@ for _,kind in ipairs({"Car","Motorbike"}) do
  for i=1,160 do local vx,vz=step(1/20,1,0);moved(start.X+70*lz,start.Z-70*lx,vx,vz,yaw,start.Y+20) end -- gets up to speed beside the road, out of reach
  local v,tried=nil,{} for try=1,8 do local best=-2 v=nil for _,o in ipairs(vehicles) do if o.active and not o.crash and not tried[o] and o.x and o.yaw and o.kind==kind and math.cos(o.yaw-yaw)>best then v,best=o,math.cos(o.yaw-yaw) end end assert(v,"nobody to hit");tried[v]=true
  local fast=math.max(R.AssemblyLinearVelocity.Magnitude,v.speed+70);moved(v.x-lx*16,v.z-lz*16,lx*fast,lz*fast,yaw,v.y+.4)
- for i=1,30 do step(1/20,1,0);if #Crash.wrecks>0 then break end local ax,az=v.x-R.Position.X,v.z-R.Position.Z;local n=math.sqrt(ax*ax+az*az);if n>3 then lx,lz=ax/n,az/n;yaw=math.atan2(-lx,-lz) end moved(R.Position.X+lx*fast/20,R.Position.Z+lz*fast/20,lx*fast,lz*fast,yaw,v.y+.4) end -- keeps aiming, they may swerve
+ for i=1,30 do GO=Vector3.new(lx*fast,0,lz*fast);step(1/20,1,0);GO=nil;if #Crash.wrecks>0 then break end local ax,az=v.x-R.Position.X,v.z-R.Position.Z;local n=math.sqrt(ax*ax+az*az);if n>3 then lx,lz=ax/n,az/n;yaw=math.atan2(-lx,-lz) end moved(R.Position.X+lx*fast/20,R.Position.Z+lz*fast/20,lx*fast,lz*fast,yaw,v.y+.4) end -- keeps aiming, they may swerve
  if #Crash.wrecks>0 then break end end -- a slight touch is only a dent: then the next one
  assert(#Crash.wrecks>0,"no crash with the "..v.type);v=Crash.wrecks[#Crash.wrecks].v;CRASH=CRASH..kind..string.format(" hit at %.0f km/h; ",v.crash.force)
  local body,Scene=v.crash.body,require({Name="CrashScene"});local cx,cz,w,t0=v.x,v.z,v.crash,NOW;local busy,most,came,off=Scene.current()~=nil,0,nil,nil
