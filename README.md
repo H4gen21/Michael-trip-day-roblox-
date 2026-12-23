@@ -74,7 +74,7 @@ The scripts in `map/builder/sources/` made the route and data files. They are ke
 
 ## Traffic
 
-The looks of all vehicles and riders are plain data in `src/shared/VehicleModels.lua`; how they behave is in `src/client/Traffic.client.lua`, with the numbers to tune at the top. There are three kinds of motorbike riders: normal, ojol (green jacket) and reckless (no helmet, fast, squeezes between lanes). Riding against traffic, on the sidewalk or through red lights only happens in the sections named in `WILD_SECTIONS` (Joglo, Pos Pengumben) and on the rides in `WILD_RIDES` (Palmerah). If the PC is slow, lower `CARS` and `MOTORBIKES` first.
+The looks of all vehicles and riders are plain data in `src/shared/VehicleModels.lua`; how they behave is in `src/client/Traffic.client.lua`, with the numbers to tune at the top. There are three kinds of motorbike riders: normal, ojol (green jacket) and reckless (no helmet, fast, squeezes between lanes). Riding against traffic, on the sidewalk or through red lights only happens in the sections named in `WILD_SECTIONS` (Joglo, Pos Pengumben) and on the rides in `WILD_RIDES` (Palmerah). If the PC is slow, lower `CARS` and `MOTORBIKES` first. Jalan Raya Serpong gets extra cars, set in `JAMS`. Vehicles make U-turns through the openings listed in `src/shared/UTurns.lua`; how many of them is `U_TURN.share`.
 
 Engines (`src/shared/Engines.lua`) follow the speed and the throttle: your own bike, and the few closest vehicles in traffic. The clips, their loudness and how many sound at once are at the top.
 
