@@ -41,6 +41,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Route = require(ReplicatedStorage:WaitForChild("RouteData"))
 local Models = require(ReplicatedStorage:WaitForChild("VehicleModels"))
 local Horns = require(ReplicatedStorage:WaitForChild("Horns"))
+local Crowds = require(ReplicatedStorage:WaitForChild("Crowds")) -- how crowded each stretch is
 local player = Players.LocalPlayer
 local M = Route.StudsPerMetre
 local KMH = M / 3.6
@@ -75,7 +76,7 @@ local function pointAt(path, s)
 	local a, b = path.points[lo], path.points[lo + 1]
 	local len = path.along[lo + 1] - path.along[lo]
 	local t = len > 0 and (s - path.along[lo]) / len or 0
-	return a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, a.hw, a.two, a.y + (b.y - a.y) * t, a.wild
+	return a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, a.hw, a.two, a.y + (b.y - a.y) * t, a.wild, a.crowd
 end
 
 -- Position beside the path, with the direction smoothed so vehicles do not snap round bends
@@ -162,6 +163,22 @@ local function markWild()
 	end
 end
 markWild()
+
+-- How crowded it is, for each point of the traffic paths. The first path is the commute, there; the second the way back.
+for index, path in ipairs(paths) do
+	for i, p in ipairs(path.points) do
+		p.crowd = Crowds.Other
+		local s, away = project(paths[1], p.x, p.z)
+		if Route.Sections and #Route.Sections > 1 and path.ride and (index <= 2 or away < 40 * M) then
+			local a, b = path.points[math.max(i - 1, 1)], path.points[math.min(i + 1, #path.points)]
+			local _, _, dx, dz = pose(paths[1], s, 0)
+			local there = index == 1 or index ~= 2 and dx * (b.x - a.x) + dz * (b.z - a.z) > 0
+			for _, stretch in ipairs(Crowds.Commute) do
+				if s >= stretch.from * 1000 * M and s < stretch.to * 1000 * M then p.crowd = there and stretch.there or stretch.back end
+			end
+		end
+	end
+end
 
 -- Where a crossing road starts or ends on a ride, vehicles change over from one path to the other
 for index, path in ipairs(paths) do
@@ -396,6 +413,7 @@ local function newVehicle(kind, rider)
 	v.horn = Horns[v.type] and v.type or kind
 	v.rest = 0
 	v.phase = math.random() * 100
+	v.rank = (#vehicles * 0.618) % 1 -- on a quiet road only those with a low number come out
 	table.insert(vehicles, v)
 end
 for _ = 1, CARS do newVehicle("Car") end
@@ -455,11 +473,13 @@ local function spawnVehicle(v, here, filling)
 		s = me.s + (math.random() < 0.65 and gap or -gap)
 	end
 	if s < 0 or s > path.length then return end
-	local _, _, hw, two, _, wild = pointAt(path, s)
+	local _, _, hw, two, _, wild, crowd = pointAt(path, s)
+	if v.rank > Crowds.Share[crowd] then return end
 	if v.kind == "Motorbike" and wild and not path.cross and not path.small then
 		local m = math.random()
-		if m < v.habit.wrongWay then v.manner, v.dir = "lawan arah", -1
-		elseif m < v.habit.wrongWay + v.habit.sidewalk then v.manner = "sidewalk" end
+		local wrong = v.habit.wrongWay * Crowds.WrongWay[crowd] -- they stay away from crowded roads
+		if m < wrong then v.manner, v.dir = "lawan arah", -1
+		elseif m < wrong + v.habit.sidewalk then v.manner = "sidewalk" end
 	end
 	-- Motorbikes mostly keep to the kerb, the reckless ones to the middle
 	v.place = math.random()
@@ -484,7 +504,7 @@ local function spawnVehicle(v, here, filling)
 	v.sneaks, v.signals = math.random() < v.habit.sneaks, math.random() < v.habit.signals
 	v.over, v.inch, v.blocked, v.through, v.lane, v.signal, v.startled = 0, 0, 0, nil, nil, 0, 0
 	v.pushed, v.turning, v.signalLeft, v.swerve, v.annoyed, v.back, v.waited = false, 0, nil, nil, 0, false, 0
-	if v.manner == "sidewalk" or v.manner == "lawan arah" then v.want = math.min(v.want * 0.6, 32 * KMH) elseif path.small then v.want = v.want * 0.6 end
+	if v.manner == "sidewalk" or v.manner == "lawan arah" then v.want = math.min(v.want * 0.5, 22 * KMH) elseif path.small then v.want = v.want * 0.6 end
 	v.speed, v.stuck, v.held, v.waiting, v.active = v.want * 0.7, 0, 0, false, true
 	v.bend, v.think, v.lean, v.flip, v.yaw, v.x = math.huge, math.random() * 0.4, 0, 0, nil, nil
 	v.nextMood, v.moodEnds, v.mood = 8 + math.random() * 40, 0, 1
@@ -758,7 +778,7 @@ RunService.Heartbeat:Connect(function(dt)
 			if not v.x then
 				v.x, v.z, v.dx, v.dz, v.y = pose(path, v.s, v.side * M)
 			end
-			local _, _, hw, two = pointAt(path, v.s)
+			local _, _, hw, two, _, _, crowd = pointAt(path, v.s)
 			local merging
 			if path.into and path.last - v.s < 50 * M then
 				local _, _, wide = pointAt(paths[path.into], path.intoAt + 3 * M)
@@ -906,7 +926,7 @@ RunService.Heartbeat:Connect(function(dt)
 						local side = you + way * (v.width / 2 + 0.75)
 						-- a motorbike may also use the edge of the sidewalk on its left, where people ride like that
 						local edge = v.kind == "Motorbike" and v.dir == 1 and select(6, pointAt(path, v.s)) and 1.1 or 0.4
-						if side > v.width / 2 - hw - edge and side < hw - v.width / 2 + 0.4 then
+						if side > v.width / 2 - hw - edge and side < hw - v.width / 2 + (two and 0.4 or -0.1) then
 							local room = roomAt(v, side, others, {}, 0)
 							-- on the side of those who come the other way only when it is free
 							if two and side + v.width / 2 > 0.3 then
@@ -966,7 +986,7 @@ RunService.Heartbeat:Connect(function(dt)
 			-- Speed: heads for the speed this driver likes here and now, and keeps a following distance that grows
 			-- with speed (the "intelligent driver model")
 			local width = two and hw or 2 * hw
-			local like = math.max(math.min(v.want * math.clamp(0.72 + width * 0.06, 0.8, 1.3) * mood(v, dt), v.bend, 108 * KMH), 0.1)
+			local like = math.max(math.min(v.want * math.clamp(0.72 + width * 0.06, 0.8, 1.3) * mood(v, dt) * Crowds.Speed[crowd], v.bend, (v.manner == "cutting" and 18 or 108) * KMH), 0.1)
 			local pickup, brake = habit.pickup * M, 3 * M
 			local change
 			if v.speed > like then change = -math.min((v.speed - like) * 1.5, brake) else change = pickup * (1 - (v.speed / like) ^ 4) end
