@@ -1,7 +1,7 @@
 """Runs src/client/Street.client.lua from a place file along a ride and checks what it draws.
-usage: check_street.py FILE [Points | Ride_<id>] [--at KM --dump parts.json]   (the dump holds the parts around that spot, for a preview)"""
+usage: check_street.py FILE [Points | Ride_<id>] [--at KM | --xz X Z  --dump parts.json]   (the dump holds the parts around that spot, for a preview)"""
 import sys,re,math,json,time,argparse,lxml.etree as ET,lupa.lua54 as lupa,shapely
-A=argparse.ArgumentParser();A.add_argument('file');A.add_argument('ride',nargs='?',default='Points');A.add_argument('--at',type=float);A.add_argument('--dump');a=A.parse_args()
+A=argparse.ArgumentParser();A.add_argument('file');A.add_argument('ride',nargs='?',default='Points');A.add_argument('--at',type=float);A.add_argument('--xz',type=float,nargs=2);A.add_argument('--dump');a=A.parse_args()
 src={}
 for i in ET.parse(a.file,ET.XMLParser(huge_tree=True)).getroot().iter('Item'):
     if i.get('class') in('ModuleScript','LocalScript'): p={c.get('name'):c.text for c in i.find('Properties')};src[p['Name']]=p['Source']
@@ -41,7 +41,7 @@ pt=[tuple(map(float,m)) for m in re.findall(r'x = ([-\d.]+), y = ([-\d.]+), z = 
 rl=shapely.LineString([(p[0],p[2]) for p in pt]);M=1/.28
 get=lambda:[list(p.values()) for p in G.parts().values()]
 if a.dump:
-    q=rl.interpolate(a.at*1000*M);G.at(q.x,q.y,300);json.dump([[*p[:16],{'Wedge':'W','Crown':'S','Cylinder':'C'}.get(p[16],'B'),p[17],p[18]] for p in get()],open(a.dump,'w'));print(G.count(),'parts');sys.exit()
+    q=shapely.Point(a.xz) if a.xz else rl.interpolate(a.at*1000*M);G.at(q.x,q.y,300);json.dump([[*p[:16],{'Wedge':'W','Crown':'S','Cylinder':'C'}.get(p[16],'B'),p[17],p[18]] for p in get()],open(a.dump,'w'));print(G.count(),'parts');sys.exit()
 # ride at 90 km/h: how many parts, and nothing in the rider's way
 most=n=0;block={};t0=time.time();s=0
 while s<rl.length:
