@@ -49,7 +49,7 @@ local TIGHT, TIGHT_SHARE = 0.25, 0.5
 local U_TURN = { share = 0.16, from = 90, kmh = 13, again = 400, free = 3.4, pushy = 1.4, wait = 5 }
 -- Stretches of the commute, there, with many more cars: from and to in km, and how many cars there are for this only.
 -- share: part of them at each U-turn there, so the road stays full up to the light.
-local JAMS = { { from = 3.52, to = 5.95, cars = 26, share = 0.04 } } -- Raya Serpong, from the U-turn to the light at the roundabout
+local JAMS = { { from = 3.52, to = 4.05, cars = 26, share = 0.04 } } -- Raya Serpong, from the U-turn to the light at Jalan Gading Utara
 local ONE_CAR = 2.8 -- metres they leave free for the cars that come the other way
 -- Nobody drives onto a crossing that is still full: metres behind the line that count, at the big crossing and elsewhere,
 -- and how many slow cars there are too many (a motorbike counts for 0.4 and squeezes on for longer)
