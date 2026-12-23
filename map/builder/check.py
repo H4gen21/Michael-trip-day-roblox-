@@ -132,7 +132,8 @@ for _,id in ipairs({B2.Order[2],B2.Order[1]}) do
  assert(count==1 and #looks._c==#require({Name="VehicleModels"})[id].Parts and B.Root==R and hum.SeatPart==SEAT and not card.Visible);seen[#seen+1]=B2.name(id).." "..#looks._c.." parts"
 end BIKES=table.concat(seen,", ")
 S.ReplicatedStorage.BikeEvent:FireServer("choose bike","nonsense");assert(player:GetAttribute("Bike")==B2.Order[1])""");print('motorbikes:',G.BIKES)
-L.execute('step(1/20,1,0)');print('status box height',L.eval('CHIP.TextLabel.Size[4]'),'for',repr(G.status()));assert L.eval('CHIP.TextLabel.Size[4]')>=12+13*len(G.status().split(chr(10)))
+L.execute('step(1/20,1,0)');L.execute("""for i=1,40 do step(1/20,1,0) end local b=CHIP.Frame.TextButton;assert(b.Visible,"no way back while stuck")
+S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode.R},false);step(1/20,0,0);assert(not b.Visible,"the button stays after R")""");print('status box height',L.eval('CHIP.TextLabel.Size[4]'),'for',repr(G.status()));assert L.eval('CHIP.TextLabel.Size[4]')>=12+13*len(G.status().split(chr(10)))
 if 'shortcut' in sys.argv:  # ride from 200 m before the shortcut, through it, and on along the route
     c=[(p.x,p.z) for p in G.ROUTE.Shortcuts[1].values()];a0,a1=rl.project(Point(c[0])),rl.project(Point(c[-1]));cut_=shapely.ops.substring
     full=rl;rl=LineString(list(cut_(rl,a0-715,a0).coords)[:-1]+c+list(cut_(rl,a1,a1+1400).coords)[1:]);FROM=1;TO=rl.length-60
