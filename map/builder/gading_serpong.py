@@ -54,7 +54,7 @@ class Area:
     def surface(s,wedges,part,SPM,col):
         o=[]
         for q,lv in s.lakes:
-            for t in shapely.constrained_delaunay_triangles(q.buffer(1.5)).geoms:
+            for t in shapely.constrained_delaunay_triangles(q.simplify(3).buffer(2.5,quad_segs=1).simplify(1)).geoms:
                 for t in s.cut(t):
                     o+=[part('River',*c,*z,r,col,SMOOTH,False,1,'WedgePart')+('fixed',) for c,r,z in wedges(*[(x*SPM,lv*SPM,-y*SPM) for x,y in t.exterior.coords[:3]],.5)]
         return o

@@ -128,6 +128,7 @@ for q in sorted(sig,key=lambda q:rl.project(q)):
     if j: j.append(q)
     else: junc.append([q])
 pad=(ROAD_REACH+80)/LS;W,S,E,N=ORG[0]+(min(xs)-pad)/(K*CX),ORG[1]+(min(ys)-pad)/K,ORG[0]+(max(xs)+pad)/(K*CX),ORG[1]+(max(ys)+pad)/K
+if not GS.all.is_empty: w_,s_,e_,n_=GS.all.bounds;W,S,E,N=min(W,ORG[0]+(w_+cx-90)/(K*CX)),min(S,ORG[1]+(s_+cy-90)/K),max(E,ORG[0]+(e_+cx+90)/(K*CX)),max(N,ORG[1]+(n_+cy+90)/K)
 def load(n,cols):
     t=pq.read_table(f'{a.data}/{n}.parquet',columns=cols+['bbox','geometry']);b=t['bbox'].combine_chunks();g=lambda k:pc.struct_field(b,k)
     return t.filter(pc.and_(pc.and_(pc.less(g('xmin'),E),pc.greater(g('xmax'),W)),pc.and_(pc.less(g('ymin'),N),pc.greater(g('ymax'),S)))).to_pylist()
@@ -146,7 +147,7 @@ for s in SEG:
 rings=[]
 for p in shapely.ops.polygonize(shapely.unary_union([l for s in SEG if s['class'] in RANK[:7] for l in [LineString([loc(*p) for p in s['coords']])] if near_route.distance(l)<140 or GS.town.intersects(l)])):
     c=p.centroid;d=[math.dist(v,(c.x,c.y)) for v in p.exterior.coords]
-    if len(d)>8 and 7<max(d)<60 and max(d)-min(d)<.13*max(d) and (near_route.distance(p.exterior)<45 or GS.town.contains(p)): rings.append((c.x,c.y,sum(d[1:])/len(d[1:])))
+    if len(d)>8 and 7<max(d)<60 and max(d)-min(d)<.13*max(d) and (near_route.distance(p.exterior)<45 or max(d)<34 and max(d)-min(d)<.08*max(d) and GS.town.contains(p)): rings.append((c.x,c.y,sum(d[1:])/len(d[1:])))
 RINGW=lambda q:11 if q[2]>25 else 7 if q[2]>12 else 5.5
 def round_(c):
     # the points of a line with its stretches along a roundabout laid on the circle: (x, y, index of the old point it belongs to)
@@ -921,7 +922,7 @@ for g_ in sorted(json.load(open(HERE+'/data/parks.json',encoding='utf-8'))['gree
     u0,v0,u1,v1=p_.bounds if not p_.is_empty else (0,0,0,0)
     for i in range(int(u0//40),int(u1//40)+1):
         for j in range(int(v0//40),int(v1//40)+1):
-            q_=p_.intersection(shapely.box(i*40,j*40,i*40+40,j*40+40)).simplify(.5)
+            q_=p_.intersection(shapely.box(i*40,j*40,i*40+40,j*40+40)).simplify(1.6 if g_['kind'] in gading_serpong.GREENS and g_['kind']!='verge' else .5)
             for h in getattr(q_,'geoms',[q_]):
                 if h.geom_type!='Polygon' or h.area<8 or not h.is_valid: continue
                 for t in shapely.constrained_delaunay_triangles(h).geoms:
