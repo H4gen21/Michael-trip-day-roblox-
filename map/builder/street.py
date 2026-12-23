@@ -19,7 +19,7 @@ LOOK={'main':[S_(.4,'T',12,None,0,30,shop=.1,big=.7),S_(1.03,'T',12,'T',12,40),S
   S_(16.25,'T',80,None,0,0,26,stall=45,shop=.9),S_(17.35,'T',55,None,0,0,28,True,35,.95),S_(18.4,'T',50,None,0,0,28,False,60,.9),S_(18.8,'T',50,None,0,0,26,stall=45,shop=.85),S_(21.1,'T',50,None,0,0,30,True,55,.85),S_(22.05,'T',12,'T',11,36,shop=.8,big=1.15),
   S_(22.48,'T',22,None,0,0,34,shop=.7),S_(23.75,'T',34,None,0,34,32,True,80,.85),S_(25.7,'T',22,None,0,0,34,True,80,.8),S_(27.2,'T',34,None,0,0,28,True,60,.85),S_(27.55,'T',18,None,0,0,34,True,25,.8),S_(99,'T',14,None,0,30,shop=.3)],
  'cisauk':[S_(1.2,'T',15,'T',15,36),S_(2,'T',24,None,0,30),S_(2.78,'T',16,'P',12,36),S_(3.35,'T',14,'T',15,36,flag=18),S_(4.55,'T',14,'T',14,36),S_(5.2,'T',12,'P',14,36,flag=30),S_(10.6,'T',16,'T',16,36),S_(99,'T',35,None,0,0,32,stall=60,shop=.8)],
- 'palmerah':[S_(.2,'T',40,None,0,0,30,True,18,.95),S_(1.0,'T',16,None,0,0,34,True,55,.85,big=1.2),S_(99,'T',11,None,0,0,34,True,60,.7,big=1.3)],'alsut':[S_(99,'T',13,'T',14,40)],'alsut2':[S_(99,'T',16,'T',18,40)],'shortcut':[S_(.62,'T',11,None,0,0,34,shop=.2,big=1.1),S_(1,'T',16,None,0,0,34,stall=60,shop=.5),S_(99,'T',55,None,0,0,34,shop=.5,big=.7)]}
+ 'palmerah':[S_(.2,'T',40,None,0,0,30,True,18,.95),S_(1.0,'T',16,None,0,0,34,True,55,.85,big=1.2),S_(99,'T',11,None,0,0,34,True,60,.7,big=1.3)],'alsut':[S_(99,'T',13,'T',14,40)],'alsut2':[S_(99,'T',16,'T',18,40)],'kampung':[S_(1e9,'T',38,None,0,0,36,shop=.12,big=.65)],'shortcut':[S_(.62,'T',11,None,0,0,34,shop=.2,big=1.1),S_(1,'T',16,None,0,0,34,stall=60,shop=.5),S_(99,'T',55,None,0,0,34,shop=.5,big=.7)]}
 BRAND=[('indomaret',(0,84,166),(255,221,0)),('alfamart',(206,17,38),(255,240,240)),('alfamidi',(206,17,38),(255,221,0)),('kfc',(196,18,48),(255,255,255)),("mcdonald",(190,20,25),(255,199,44)),
  ('bca',(0,94,170),(255,255,255)),('mandiri',(0,48,107),(255,184,28)),('bri',(0,82,156),(255,255,255)),('bni',(0,106,113),(255,130,60)),('honda',(200,16,46),(255,255,255)),('ahass',(200,16,46),(255,255,255)),
  ('yamaha',(20,40,140),(255,255,255)),('starbucks',(0,98,65),(255,255,255)),('pizza hut',(200,16,46),(255,255,255)),('burger king',(190,60,20),(255,240,210)),('kimia farma',(0,70,140),(255,150,40)),('apotek',(0,120,80),(255,255,255)),
@@ -50,17 +50,17 @@ class Street:
             cur+=t
         if cur: n+=1;o[f'Street{n}']='return {\n'+cur+'}\n'
         return o
-def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid,open_,keepout,dressed={},views=None,boards=Point(0,0).buffer(0),islands=(),paint=Point(0,0).buffer(0)):
+def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid,open_,keepout,dressed={},views=None,boards=Point(0,0).buffer(0),islands=(),paint=Point(0,0).buffer(0),whole=Point(0,0).buffer(0),local=(),plant=()):
     """rides: [(id,line)], the commute is called main; fr, br: (width, two_way, line); placed: buildings; avoid: water, bridges and
     underpasses; open_: things overhead; keepout: petrol stations and landmarks"""
     rnd=random.Random(11);H=lambda x,y:float(high(x,y)[0]) if np.ndim(high(x,y)) else float(high(x,y))
-    lines=rides+[('shortcut',l) for l in cuts]
+    shapely.prepare(whole);lines=rides+[('shortcut',l) for l in cuts]
     def look(p,own=None):
         for id_,l in lines:
             d=l.distance(p)
             if d<30: 
                 km=l.project(p)/1000;return next(q for q in LOOK.get(id_,LOOK['main']) if km<=q['to'])
-        return None
+        return LOOK['kampung'][0] if whole.contains(p) else None
     bp=[shapely.affinity.translate(shapely.affinity.rotate(shapely.box(-l1/2,-l2/2,l1/2,l2/2),an,origin=(0,0),use_radians=True),x,y) for x,y,l1,l2,an,h,nm in placed];bt=STRtree(bp)
     lt=STRtree([g for _,g,_ in allr]);shapely.prepare(avoid);shapely.prepare(open_);shapely.prepare(keepout)
     free=lambda x,y,r=.6:not paved.intersects(Point(x,y)) and not avoid.intersects(Point(x,y)) and not keepout.intersects(Point(x,y)) and not len(bt.query(Point(x,y).buffer(r),predicate='intersects'))
@@ -71,8 +71,8 @@ def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid
     grid={}
     mids=STRtree(list(getattr(divider,'geoms',[divider]))) if not divider.is_empty else None
     # at the side of the road, outside the sidewalk
-    fr_=[t for t in fr if t[2].length>2];br_=[t for t in br if t[2].length>2];carry={}
-    for back_,group in enumerate((fr_,br_)):
+    fr_=[t for t in fr if t[2].length>2];br_=[t for t in br if t[2].length>2]
+    for back_,group in enumerate((fr_,br_,list(local))):
         last={};pole=None
         for w,two,g in group:
             n=int(g.length)
@@ -80,7 +80,7 @@ def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid
                 p=g.interpolate(i);q=g.interpolate(min(i+1,g.length));L=p.distance(q) or 1;ux,uy=(q.x-p.x)/L,(q.y-p.y)/L
                 if i%10==0 or i==0:
                     st=look(p)
-                    if st and st['other'] and back_: st={**st,'tree':st['other'][0],'every':st['other'][1],'big':st['other'][2],'back':None}
+                    if st and st['other'] and back_==1: st={**st,'tree':st['other'][0],'every':st['other'][1],'big':st['other'][2],'back':None}
                 if not st: continue
                 for k in('every','lamp','pole','stall','flag','back'): last[k]=last.get(k,0)+1
                 for sd in((1,-1) if two else (1,)):
@@ -114,6 +114,12 @@ def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid
                     if st['stall'] and last['stall']>=st['stall']*rnd.uniform(.7,1.3):
                         x,y=at(3.3)
                         if free(x,y,1) and not clash(x,y,3) and not hidden(x,y,'T'): stand(x,y);S.put(False,'G',x,y,H(x,y),face,rnd.randint(1,99));last['stall']=0
+    for p,room_ in plant:  # trees in parks and on open land, one for every so many square metres
+        if p.is_empty: continue
+        u0,v0,u1,v1=p.bounds;shapely.prepare(p)
+        for _ in range(int((u1-u0)*(v1-v0)/room_)):
+            x,y=rnd.uniform(u0,u1),rnd.uniform(v0,v1)
+            if p.contains(Point(x,y)) and free(x,y,2) and not clash(x,y,5): stand(x,y);S.put(True,'T',x,y,H(x,y),rnd.uniform(.7,1.2),rnd.randint(1,99))
     # on the median; a broad planted island gets its trees in two rows and no hedge
     it=STRtree([l for l,_ in islands]);isle=lambda p:max((islands[k][1] for k in it.query(p.buffer(.5),predicate='intersects')),default=0) if len(islands) else 0
     for m in getattr(divider,'geoms',[divider]) if not divider.is_empty else []:
@@ -153,13 +159,13 @@ def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid
     for nm,x,y,kind,cat in json.load(open(os.path.join(here,'data/places.json'),encoding='utf-8')):
         if nm in MISPLACED: continue
         p=Point(x-S.origin[0],y-S.origin[1])
-        if kind=='fuel' or not any(l.distance(p)<70 for _,l in lines): continue
+        if kind=='fuel' or not (whole.contains(p) or any(l.distance(p)<70 for _,l in lines)): continue
         i=bt.nearest(p)
         if len(nm)<40 and bp[i].distance(p)<9: names.setdefault(int(i),[]).append((nm,kind))
     for i,(x,y,l1,l2,an,h,nm) in enumerate(placed):
         j=lt.nearest(Point(x,y));g=allr[j][1];q=g.interpolate(g.project(Point(x,y)));vx,vy=q.x-x,q.y-y
         best=max(range(4),key=lambda k:math.cos(an+k*math.pi/2)*vx+math.sin(an+k*math.pi/2)*vy);t=an+best*math.pi/2;fx,fy=math.cos(t),math.sin(t)
-        w,d=(l2,l1) if best%2==0 else (l1,l2);gap=q.distance(Point(x+fx*d/2,y+fy*d/2))-allr[j][0]/2;near=min(l.distance(bp[i]) for _,l in lines)
+        w,d=(l2,l1) if best%2==0 else (l1,l2);gap=q.distance(Point(x+fx*d/2,y+fy*d/2))-allr[j][0]/2;near=0 if whole.contains(Point(x,y)) else min(l.distance(bp[i]) for _,l in lines)
         st=look(Point(x,y).buffer(0) if 0 else Point(q.x,q.y));area=l1*l2;mine=names.get(i,[])
         if (x,y) in dressed: mine=[q for q in mine if q[1]!='public' and not any(t in q[0].lower() for t in('mall','living world','hospital','summarecon'))]
         if keepout.contains(Point(x,y)): continue

@@ -130,7 +130,8 @@ def load(n,cols):
     t=pq.read_table(f'{a.data}/{n}.parquet',columns=cols+['bbox','geometry']);b=t['bbox'].combine_chunks();g=lambda k:pc.struct_field(b,k)
     return t.filter(pc.and_(pc.and_(pc.less(g('xmin'),E),pc.greater(g('xmax'),W)),pc.and_(pc.less(g('ymin'),N),pc.greater(g('ymax'),S)))).to_pylist()
 WIDTH={'trunk':12,'primary':10,'secondary':8,'tertiary':6.5,'unclassified':5,'residential':4.5,'living_street':2.8,'service':3.5}
-RANK=list(WIDTH)
+RANK=list(WIDTH);WIDTH.update(footway=1.8,path=1.8,track=2.8,unknown=2.8);RANK+=['track','unknown','footway','path']  # the last four only in a neighbourhood that is built whole
+AREA=shapely.union_all([shapely.Polygon([((x-cx)*LS,(y-cy)*LS) for x,y in q['outline']]) for q in R.get('areas',[])]+[Point(0,0).buffer(0)]) if WHOLE and LS==1 else Point(0,0).buffer(0);AREA_=AREA.buffer(25) if not AREA.is_empty else AREA;shapely.prepare(AREA);shapely.prepare(AREA_)
 # real widths where the map data has them, otherwise a usual width for the kind of road
 REALW=json.load(open(HERE+'/data/widths.json'));wkey=lambda c:'%.6f,%.6f,%.6f,%.6f'%(*c[0][:2],*c[-1][:2])
 SEG=load('segment',['class','names','access_restrictions']);wl=[];wv=[]
@@ -276,12 +277,12 @@ cuts=[with_width(ps,l,True) for ps,l in cuts]
 under=[(now(u),now(v)) for u,v in under]
 all_rl=shapely.union_all([rl]+[r['rl'] for r in rides]);lines_=[rl,bl]+[r['rl'] for r in rides]+[r['back'][1] for r in rides if r['back']]
 near_route=shapely.union_all([rl]+[l for _,l in cuts]+[r['rl'] for r in rides])
-corr=shapely.unary_union([near_route.buffer(ROAD_REACH)]+[l.buffer(15) for l in lines_]+[q.buffer(170) for j in junc for q in j[:1]]);shapely.prepare(corr);cand=[];big1=[];big2=[]
+corr=shapely.unary_union([near_route.buffer(ROAD_REACH)]+[l.buffer(15) for l in lines_]+[q.buffer(170) for j in junc for q in j[:1]]+[AREA_]);shapely.prepare(corr);cand=[];big1=[];big2=[]
 # follow every road that meets the ride for a good distance, so a junction looks like one and the road carries on
 FOLLOW={'trunk':330,'primary':330,'secondary':330,'tertiary':330,'unclassified':170,'residential':120,'living_street':80,'service':40}
 knot=lambda p:(round(p[0]*10),round(p[1]*10));adj={};onride=shapely.union_all([l.buffer(.4) for l in first_]);shapely.prepare(onride)
 for k,s in enumerate(SEG):
-    if s['class'] not in WIDTH: continue
+    if s['class'] not in RANK[:8]: continue
     c=[loc(*p) for p in s['coords']]
     for j,(p,q) in enumerate(zip(c,c[1:])):
         a_,b_=knot(p),knot(q)
@@ -314,6 +315,7 @@ for k,s in enumerate(SEG):
     if s['class'] not in WIDTH: continue
     bb=s['bbox'];p0,p1=loc(bb['xmin'],bb['ymin']),loc(bb['xmax'],bb['ymax'])
     if k not in traced and not corr.intersects(shapely.box(*p0,*p1)): continue
+    if RANK.index(s['class'])>7 and not AREA.intersects(shapely.box(*p0,*p1)): continue
     one='ring' in s or any(r['access_type']=='denied' and (r['when'] or {}).get('heading') and not (r['when'] or {}).get('mode') for r in s['access_restrictions'] or [])
     g=LineString([loc(*p) for p in s['coords']]);g=g.intersection(corr.union(shapely.union_all(traced[k]).buffer(.3,cap_style='flat')) if k in traced and not corr.contains(g) else corr)
     if g.geom_type=='GeometryCollection': g=shapely.union_all([q for q in g.geoms if q.geom_type=='LineString'])
@@ -508,11 +510,12 @@ monuments=[((l['at'][0]-cx)*LS,(l['at'][1]-cy)*LS) for l in R.get('landmarks',[]
 bs=[];bigs=[];named=[];roofs=[];roofid=set();mosques=[]
 for b in load('building',['height','num_floors','names','measured_height','class']):
     g=shapely.from_wkb(b['geometry']);c=g.centroid;gx,gy=loc(c.x,c.y)
-    if near_route.distance(Point(gx,gy))>BUILD_REACH+350 and not along_branch(Point(gx,gy).buffer(20),99): continue
+    home_=AREA.contains(Point(gx,gy))
+    if near_route.distance(Point(gx,gy))>BUILD_REACH+350 and not home_ and not along_branch(Point(gx,gy).buffer(20),99): continue
     real=shapely.make_valid(shapely.transform(g,lambda q:(q-[c.x,c.y])*[K*CX,K]))
     # measured from the wall, so a mall counts as near even though its middle is far; big ones show from further away
     d=near_route.distance(translate(real,gx,gy))
-    if d>(BUILD_REACH+120 if real.area>800 else (8 if real.area>120 else -12 if ALL else 0)+BUILD_REACH if real.area>60 else BUILD_REACH-(20 if ALL else 8)) and not along_branch(translate(real,gx,gy),real.area): continue
+    if d>(BUILD_REACH+120 if real.area>800 else (8 if real.area>120 else -12 if ALL else 0)+BUILD_REACH if real.area>60 else BUILD_REACH-(20 if ALL else 8)) and not home_ and not along_branch(translate(real,gx,gy),real.area): continue
     if any(math.dist((gx,gy),m)<20 for m in monuments): continue
     if b['class']=='mosque': mosques.append(id(b))
     if real.area>400: bigs.append((translate(real,gx,gy),id(b)))
@@ -619,6 +622,15 @@ for h in loose:
     if cores: h=h.difference(shapely.union_all([c for c in cores if c.distance(h)<1]))
     for q in getattr(h,'geoms',[h]):
         if q.geom_type=='Polygon': pave(q)
+def unpaved():
+    done_=shapely.unary_union([tarmac.buffer(.05)]+[t.buffer(.02) for t in fills+slabs]);o=[]
+    for q in between():
+        if len(htree.query(q,predicate='intersects')): continue
+        g=q.difference(done_).difference(shapely.union_all([c.buffer(.3) for c in cores if c.intersects(q)])).buffer(-.2).buffer(.2)
+        o+=[h for h in getattr(g,'geoms',[g]) if h.area>.7]
+    return o
+for q in unpaved(): fills+=[t for t in shapely.constrained_delaunay_triangles(q.simplify(.1).buffer(.1,join_style='mitre')).geoms if t.area>.1]  # what the slabs missed
+left_=[(round(h.centroid.x+cx),round(h.centroid.y+cy),round(h.area,1)) for h in unpaved()]
 for m in slabs:
     c=list(m.exterior.coords);x,y=m.centroid.coords[0];folders['Roads'].append(part('Corner',x*SPM,.045,-y*SPM,math.dist(c[0],c[1])*SPM+.5,.09,math.dist(c[1],c[2])*SPM+.5,yaw(c[1][0]-c[0][0],-(c[1][1]-c[0][1])),tone(x*SPM,-y*SPM),272,False))
 # median: long pieces of tarmac just under the road top, right up to the divider on both sides, cut where the median bends or widens.
@@ -690,7 +702,6 @@ for q in getattr(divider,'geoms',[divider]):
         dx_,dz_=(u-x)/L,(v-z)/L
         for sd in(1,-1):
             a_,b_=((X_0-dz_*sd*(W_[m]/2-.2)*SPM,Z_0+dx_*sd*(W_[m]/2-.2)*SPM) for X_0,Z_0,m in((x,z,i0),(u,v,k)));folders['Roads'].append(part('Kerb',(a_[0]+b_[0])/2,.21*SPM,(a_[1]+b_[1])/2,math.dist(a_,b_)+.6,.42*SPM,.6*SPM,yaw(b_[0]-a_[0],b_[1]-a_[1]),(196,196,190),816,False))
-paved_=shapely.unary_union([tarmac.buffer(.05)]+[t.buffer(.02) for t in fills+slabs]);left_=[(round(p.x+cx),round(p.y+cy),round(h.area,1)) for q in between() if not len(htree.query(q,predicate='intersects')) for g_ in [q.difference(paved_).difference(shapely.union_all([c.buffer(.3) for c in cores if c.intersects(q)])).buffer(-.2).buffer(.2)] for h in getattr(g_,'geoms',[g_]) if h.area>.7 for p in [h.representative_point()]]
 print('loose grass: paved',len(loose),'islands with a kerb',len(cores),'left',len(left_),left_[:20],'slabs',len(slabs),'corner pieces',len(fills))
 lane_=shapely.union_all([g.buffer(w/2-.5,cap_style='flat') for w,g,_ in allr]+[mfill.buffer(-.5)]+[Point(q[:2]).buffer(q[2]+RINGW(q)/2-.6).difference(Point(q[:2]).buffer(q[2]-RINGW(q)/2+.6)) for q in rings]);shapely.prepare(lane_)
 clear_=lambda L_:[k for g in L_ for h in [g.difference(lane_) if lane_.intersects(g) else g] for k in getattr(h,'geoms',[h]) if k.geom_type=='LineString' and k.length>(3 if h is not g else .5)]
@@ -788,7 +799,7 @@ PAL=[(222,214,200),(205,196,180),(236,230,218),(190,198,200),(214,184,160),(180,
 labels=[]
 # ---- the land: a net of triangles through the roads, with river beds and underpasses cut into a copy of it
 far=lambda x,y:terrain.ground(np.asarray(x)/LS+cx,np.asarray(y)/LS+cy)
-zone=shapely.union_all([near_route.buffer(ROAD_REACH+85,quad_segs=4)]+[b.buffer(45,quad_segs=2) for b in branch]);C0=hills.Corners();rows=[]
+zone=shapely.union_all([near_route.buffer(ROAD_REACH+85,quad_segs=4)]+[b.buffer(45,quad_segs=2) for b in branch]+[AREA.buffer(70)]);C0=hills.Corners();rows=[]
 # the station at the end or the start of a ride: hall, platforms, footbridge and tracks, from the commuter line
 STOP=None;where_='Palmerah' if WHOLE else 'Cisauk' if a.section=='cisauk' else None
 if a.world: WD=world.World(cx,cy);STOP=WD.stop;own_zone=zone;shapely.prepare(own_zone);zone=zone.union(WD.zone);C0=WD.corners()
@@ -811,6 +822,9 @@ for (x,y,tx,ty,o_),h in zip(rows,hh_):
 if WD: WD.more(C0)
 x0,y0,x1,y1=zone.bounds;STEP=150;hull=zone.buffer(170,quad_segs=2);shapely.prepare(hull);gx_,gy_=np.meshgrid(np.arange(x0-170,x1+170,STEP),np.arange(y0-170,y1+170,STEP));gx_,gy_=gx_.ravel(),gy_.ravel();m_=shapely.contains_xy(hull,gx_,gy_);gx_,gy_=gx_[m_],gy_[m_]
 for x,y,h in zip(gx_,gy_,far(gx_,gy_)): C0.add(x,y,h,45)
+if not AREA.is_empty:  # finer where every street can be ridden
+    u0,v0,u1,v1=AREA_.bounds;gx_,gy_=(q.ravel() for q in np.meshgrid(np.arange(u0,u1,75),np.arange(v0,v1,75)));m_=shapely.contains_xy(AREA_,gx_,gy_)
+    for x,y,h in zip(gx_[m_],gy_[m_],far(gx_[m_],gy_[m_])): C0.add(x,y,h,40)
 C0.p=hills.settle(C0.p)
 if WD: C0.p=WD.level(C0.p)
 land=hills.Net(C0.p);high=lambda x,y:land.height(x,y,far)
@@ -855,9 +869,9 @@ if not nogo.is_empty:
 soil=hills.Net(C1.p,zone);dirt=lambda x,y:soil.height(x,y,high)
 r3=lambda p:(p[0]*SPM,p[2]*SPM,-p[1]*SPM)
 TOWN=[*[stretch(u*LS,min(v*LS,rl0.length)) for u,v in((3500,5800),(8760,9430),(11400,13750),(14900,1e6)) if WHOLE],shapely.ops.substring(rl,10880,rl.length) if a.section=='cisauk' else None,*[r['rl'] for r in rides if r['id']=='palmerah']]  # packed older streets: hardly any grass there
-TOWN=shapely.union_all([l.buffer(75) for l in TOWN if l]+[l.buffer(60) for _,l in cuts]).difference(wetz);shapely.prepare(TOWN)
+TOWN=shapely.union_all([l.buffer(75) for l in TOWN if l]+[l.buffer(60) for _,l in cuts]+[AREA.buffer(40)]).difference(wetz);shapely.prepare(TOWN)
 # beyond the sidewalk most of Joglo is rocky dirt (ran, who rides there)
-DIRT=shapely.union_all([stretch(u,v).buffer(75) for u,v in((8790,9420),(14940,16250),(18370,23750))]+[l.buffer(60) for _,l in cuts]).difference(wetz) if WHOLE and LS==1 else Point(0,0).buffer(0);shapely.prepare(DIRT)
+DIRT=shapely.union_all([stretch(u,v).buffer(75) for u,v in((8790,9420),(14940,16250),(18370,23750))]+[l.buffer(60) for _,l in cuts]+[AREA.buffer(40)]).difference(wetz) if WHOLE and LS==1 else Point(0,0).buffer(0);shapely.prepare(DIRT)
 if WD: WD.settle(land,allr,soil);box_=lambda p:translate(shapely.affinity.rotate(shapely.box(-p[2]/2,-p[3]/2,p[2]/2,p[3]/2),p[4],origin=(0,0),use_radians=True),p[0],p[1]);placed=WD.free(placed,box_);STOP['ground']=WD.keep
 if BLISS and not WD: placed=[p for p in placed if not plot_.contains(Point(p[:2]))]
 for t,h in zip(soil.co,soil.h):
@@ -873,6 +887,21 @@ for t in fills:
     c=list(t.exterior.coords)[:3];h=np.maximum(high([p[0] for p in c],[p[1] for p in c]),dirt([p[0] for p in c],[p[1] for p in c]))
     if TR and TRZ.intersects(t): continue
     for c_,r_,sz in hills.wedges(*[(p[0]*SPM,float(k)*SPM+.2+.09,-p[1]*SPM) for p,k in zip(c,h)],.5): folders['Roads'].append(part('Corner',*c_,*sz,r_,tone(c_[0],c_[2]),272,False,1,'WedgePart')+('fixed',))
+# parks, sports fields and open land in a neighbourhood that is built whole: a thin cover that follows the land, and trees
+GREEN={'park':((98,132,72),1280),'pitch':((104,146,84),1280),'court':((84,126,112),816),'field':((112,134,76),1280),'wood':((84,112,62),1280)};plant=[];used_=Point(0,0).buffer(0)
+for g_ in sorted(json.load(open(HERE+'/data/parks.json',encoding='utf-8'))['greens'] if not AREA.is_empty else [],key=lambda g:g['kind']!='pitch'):
+    p_=shapely.make_valid(shapely.Polygon([((x-cx)*LS,(y-cy)*LS) for x,y in g_['outline']]));k_='court' if g_['kind']=='pitch' and p_.area<1200 else g_['kind']
+    near_=[homes[i] for i in htree.query(p_)];p_=p_.difference(shapely.union_all([used_]+[h.buffer(.5) for h in near_]+[shapely.union_all([g.buffer(w/2+.3) for w,g,_ in allr if g.distance(p_)<12])]));used_=used_.union(p_)
+    u0,v0,u1,v1=p_.bounds if not p_.is_empty else (0,0,0,0)
+    for i in range(int(u0//40),int(u1//40)+1):
+        for j in range(int(v0//40),int(v1//40)+1):
+            q_=p_.intersection(shapely.box(i*40,j*40,i*40+40,j*40+40)).simplify(.5)
+            for h in getattr(q_,'geoms',[q_]):
+                if h.geom_type!='Polygon' or h.area<8 or not h.is_valid: continue
+                for t in shapely.constrained_delaunay_triangles(h).geoms:
+                    c=list(t.exterior.coords)[:3];h_=np.maximum(high([p[0] for p in c],[p[1] for p in c]),dirt([p[0] for p in c],[p[1] for p in c]))
+                    if t.area>1: folders['Side streets']+=[part('Green',*c_,*sz,r_,*GREEN[k_],False,1,'WedgePart')+('fixed',) for c_,r_,sz in hills.wedges(*[(p[0]*SPM,float(k)*SPM+.1,-p[1]*SPM) for p,k in zip(c,h_)],.4)]
+    if g_['kind']!='pitch': plant.append((p_,{'park':110,'field':420,'wood':60}[g_['kind']]))
 def profile(x0,y0,x1,y1,hf,gap=4,tol=.03):
     L=math.dist((x0,y0),(x1,y1));n=max(1,math.ceil(L/gap));t=np.linspace(0,1,n+1);h=hf(x0+(x1-x0)*t,y0+(y1-y0)*t);return [(float(t[k]),float(h[k])) for k in hills.simplify(t*L,h,tol)]
 # bridge decks: solid road over a river bed or over an underpass
@@ -992,6 +1021,8 @@ for fb in X_['footbridges']:
     l=LineString([mv(p) for p in fb])
     if all_rl.distance(l)<1: landmarks.footbridge(MARK,l,fb,(mid_(l).x,mid_(l).y),clear)
 landmarks.name_buildings(MARK,[(nm,g,[p for p in placed if owner.get(p[:2])==i],c) for nm,g,i,c in named])
+PARKS=json.load(open(HERE+'/data/parks.json',encoding='utf-8')) if not AREA.is_empty else {'greens':[],'masts':[]}
+for x,y,h in PARKS['masts']: landmarks.mast(MARK,*wanted(x,y),h)
 for i in mosques: landmarks.mosque(MARK,[p for p in placed if owner.get(p[:2])==i])
 folders['Landmarks']=MARK.parts;keepout=MARK.keepout+([STOP['ground'].buffer(1.5)] if STOP else [])+([plot_] if BLISS else []);print('landmarks',len(MARK.parts),'parts',MARK.notes)
 for l in R.get('landmarks',[]):
@@ -1173,6 +1204,15 @@ for r in rides:
         if nme not in(l,'Unnamed road') and not any(t==nme and math.dist((x_,z_),(a_,b_))<250 for a_,_,b_,t,_ in labels): labels.append((x_,14,z_,nme,True))
         l=nme
     x_,z_=c[-1][:2];r['id']!='palmerah' and labels.append((x_,29,z_,r['end']+' (finish)',True))
+# the names of the streets in a neighbourhood that is built whole, once each
+longest={}
+for s in SEG if not AREA.is_empty else []:
+    nm=(s['names'] or {}).get('primary');g=LineString([loc(*p) for p in s['coords']])
+    if nm and AREA.contains(g.centroid): longest.setdefault(nm,[]).append(g)
+for nm,gs in longest.items():
+    if sum(g.length for g in gs)<90: continue
+    g=max(gs,key=lambda g:g.length);p=g.interpolate(.5,normalized=True);x_,z_=p.x*SPM,-p.y*SPM
+    if not any(t==nm and math.dist((x_,z_),(a_,b_))<300 for a_,_,b_,t,_ in labels): labels.append((x_,14,z_,nm,True))
 P3=rise([(*p,n) for p,n in zip(P,names)],Hlow);P=[p[:2] for p in P3]
 paths=[(rise(p,Hlow if i<2 else high),st_,c) for i,(p,st_,c) in enumerate(paths)];small=[rise(sp,high) for sp in small]
 lh=high([l[0]/SPM for l in labels],[-l[2]/SPM for l in labels]);labels=[(x,y+float(h)*SPM,z,t,b) for (x,y,z,t,b),h in zip(labels,lh)]
@@ -1184,7 +1224,7 @@ for s_ in SS:
 # trees, poles, shop fronts and signs are drawn by the player's own computer, only near the rider
 wetland=[g.buffer(w/2+6) for w,g in wet]+[TRZ.buffer(5)];overhead_=[LineString([mv(p) for p in q]) for q in X_['footbridges']]+[LineString([mv(p) for p in q['points']]).buffer(6) for q in X_['overpasses']]
 none_=Point(0,0).buffer(0);street.build(STREET,HERE,high,[('main' if WHOLE or a.section.isdigit() else a.section,rl)]+[(r['id'],r['rl']) for r in rides],[l for _,l in cuts],fr_,br_,walks,med,divider,paved,placed,allr,
- shapely.union_all(wetland),shapely.union_all([q.buffer(2) for q in overhead_]) if overhead_ else none_,covered,MARK.colour,shapely.union_all(MARK.views) if MARK.views else none_,shapely.union_all(MARK.clear) if MARK.clear else none_,islands,PAINT)
+ shapely.union_all(wetland),shapely.union_all([q.buffer(2) for q in overhead_]) if overhead_ else none_,covered,MARK.colour,shapely.union_all(MARK.views) if MARK.views else none_,shapely.union_all(MARK.clear) if MARK.clear else none_,islands,PAINT,AREA,[(w,True,g) for w,g,_ in sideok if AREA.contains(g) and w>=4 and g.length>12],plant)
 print('street',STREET.n,'map centre',(round(cx,1),round(cy,1)))
 # Studio cannot edit scripts over 200,000 characters, so the data is split over child modules
 mods={'Points':'return {\n'+''.join(f'\t{{ x = {x:.2f}, y = {y:.2f}, z = {z:.2f}, name = {q(n)} }},\n' for x,z,y,n in P3)+'}\n',
