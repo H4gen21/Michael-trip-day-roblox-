@@ -19,11 +19,13 @@ LOOK={'main':[S_(.4,'T',12,None,0,30,shop=.1,big=.7),S_(1.03,'T',12,'T',12,40),S
   S_(16.25,'T',80,None,0,0,26,stall=45,shop=.9),S_(17.35,'T',55,None,0,0,28,True,35,.95),S_(18.4,'T',50,None,0,0,28,False,60,.9),S_(18.8,'T',50,None,0,0,26,stall=45,shop=.85),S_(21.1,'T',50,None,0,0,30,True,55,.85),S_(22.05,'T',12,'T',11,36,shop=.8,big=1.15),
   S_(22.48,'T',22,None,0,0,34,shop=.7),S_(23.75,'T',34,None,0,34,32,True,80,.85),S_(25.7,'T',22,None,0,0,34,True,80,.8),S_(27.2,'T',34,None,0,0,28,True,60,.85),S_(27.55,'T',18,None,0,0,34,True,25,.8),S_(99,'T',14,None,0,30,shop=.3)],
  'cisauk':[S_(1.2,'T',15,'T',15,36),S_(2,'T',24,None,0,30),S_(2.78,'T',16,'P',12,36),S_(3.35,'T',14,'T',15,36,flag=18),S_(4.55,'T',14,'T',14,36),S_(5.2,'T',12,'P',14,36,flag=30),S_(10.6,'T',16,'T',16,36),S_(99,'T',35,None,0,0,32,stall=60,shop=.8)],
+ 'syahdan':[S_(99,None,0,None,0,0,22,stall=20,shop=.95)],'syahdan2':[S_(99,'T',70,None,0,0,24,stall=45,shop=.85)],
  'palmerah':[S_(.2,'T',40,None,0,0,30,True,18,.95),S_(1.0,'T',16,None,0,0,34,True,55,.85,big=1.2),S_(99,'T',11,None,0,0,34,True,60,.7,big=1.3)],'alsut':[S_(99,'T',13,'T',14,40)],'alsut2':[S_(99,'T',16,'T',18,40)],'kampung':[S_(1e9,'T',38,None,0,0,36,shop=.12,big=.65)],'shortcut':[S_(.62,'T',11,None,0,0,34,shop=.2,big=1.1),S_(1,'T',16,None,0,0,34,stall=60,shop=.5),S_(99,'T',55,None,0,0,34,shop=.5,big=.7)]}
 BRAND=[('indomaret',(0,84,166),(255,221,0)),('alfamart',(206,17,38),(255,240,240)),('alfamidi',(206,17,38),(255,221,0)),('kfc',(196,18,48),(255,255,255)),("mcdonald",(190,20,25),(255,199,44)),
  ('bca',(0,94,170),(255,255,255)),('mandiri',(0,48,107),(255,184,28)),('bri',(0,82,156),(255,255,255)),('bni',(0,106,113),(255,130,60)),('honda',(200,16,46),(255,255,255)),('ahass',(200,16,46),(255,255,255)),
  ('yamaha',(20,40,140),(255,255,255)),('starbucks',(0,98,65),(255,255,255)),('pizza hut',(200,16,46),(255,255,255)),('burger king',(190,60,20),(255,240,210)),('kimia farma',(0,70,140),(255,150,40)),('apotek',(0,120,80),(255,255,255)),
  ('janji jiwa',(30,30,30),(255,255,255)),('kopi kenangan',(170,30,40),(255,255,255)),('hokben',(200,16,46),(255,215,0)),('solaria',(200,90,20),(255,255,255)),('jne',(20,40,110),(255,255,255)),('j&t',(210,20,30),(255,255,255))]
+RENAMED={'Lucky Futsal':'Lucky Tennis Indoor'}  # as ran's own map names it
 MISPLACED={'Kodaigiri'}  # the open data puts this shop inside the BINUS Anggrek campus; it stands on its own by the road
 KIND={'food':[(176,42,34),(224,150,30),(36,96,60),(60,44,36)],'shop':[(26,86,156),(196,40,48),(240,190,40),(40,120,90)],'motor':[(30,34,44),(190,30,36),(24,70,150)],'money':[(20,70,140),(0,100,90)],'service':[(60,70,90),(110,50,110),(20,110,130)],'public':[(30,90,70),(60,70,80)]}
 def colours(name,kind,rnd):
@@ -34,7 +36,7 @@ def colours(name,kind,rnd):
 rgb=lambda c:'%02x%02x%02x'%c
 def turn(dx,dy): return math.atan2(-dx,dy)  # yaw that makes a part look along (dx,dy) on the map; Z runs south
 class Street:
-    def __init__(s): s.c={};s.n={}
+    def __init__(s): s.c={};s.n={};s.tiled=set()  # tiled: campus blocks with a tiled roof
     def put(s,far,code,x,y,h,*rest,text=None):
         # x and y in metres on the map, h in metres above sea level
         X,Z=x*SPM,-y*SPM;k=(math.floor(X/CELL),math.floor(Z/CELL));f=lambda v:v if isinstance(v,str) else (f'{v:.2f}'.rstrip('0').rstrip('.') or '0')
@@ -158,6 +160,7 @@ def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid
     names={}  # a business without a building in the map data gets no sign
     for nm,x,y,kind,cat in json.load(open(os.path.join(here,'data/places.json'),encoding='utf-8')):
         if nm in MISPLACED: continue
+        nm=RENAMED.get(nm,nm)
         p=Point(x-S.origin[0],y-S.origin[1])
         if kind=='fuel' or not (whole.contains(p) or any(l.distance(p)<70 for _,l in lines)): continue
         i=bt.nearest(p)
@@ -171,6 +174,7 @@ def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid
         if keepout.contains(Point(x,y)): continue
         big=area>800 or (x,y) in dressed;hall=area>5000 and h<30 or (x,y) in dressed and not dressed[(x,y)][2]  # malls and halls have few windows
         kind='m' if hall else 'o' if h>=13 else 'm' if big else 's' if (mine or (gap<12 and near<45 and rnd.random()<(st or LOOK['main'][0])['shop'])) and w>2.5 else 'h'
+        if (x,y) in S.tiled: kind='h';mine=[]
         S.put(True,'B',x,y,H(x,y),turn(fx,fy),w,d,h,kind,rnd.randint(1,999),1 if near<60 else 0,*([rgb(dressed[(x,y)][2])] if dressed.get((x,y),(0,0,None))[2] else []))
         # signs, side by side on the front
         room=max(1,int(w//4.5));mine=sorted({n:k for n,k in mine if n!=nm}.items(),key=lambda q:q[1]=='public')[:min(room,6)];top=3.35 if kind!='m' else min(h-1.2,6)

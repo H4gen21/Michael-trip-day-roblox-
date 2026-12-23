@@ -25,7 +25,7 @@ for s,g in sorted(zip(T.drop(['geometry']).to_pylist(),G),key=lambda t:-t[0]['co
     if not k or not near.intersects(g) or s['confidence']<(.5 if k=='fuel' or home else .7) or 'closed' in str(s['operating_status']): continue
     far=ride.distance(g)
     if far>(150 if k=='fuel' or s['basic_category'] in('shopping_mall','hospital','college_university') else 60) and not home: continue
-    if not re.search('[A-Za-z]',n) or not n.isascii(): continue
+    if not re.search('[A-Za-z]',n) or not n.isascii() or re.search(r'\d{7}',n): continue  # no telephone numbers
     n=re.split(r'\s[-|~•]\s|\s*[(,]',n.strip())[0].strip()
     if not 2<len(n)<=34: continue
     key=re.sub('[^a-z0-9]','',n.lower())

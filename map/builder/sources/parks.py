@@ -4,12 +4,12 @@ import sys,json
 import pyarrow.parquet as pq,shapely
 from common import HERE,O,K,CX,areas
 D=sys.argv[1];AREA=shapely.union_all([a.buffer(90) for a in areas()]);o=[];masts=[]
-KIND={'park':'park','recreation_ground':'park','garden':'park','pitch':'pitch','greenfield':'field','forest':'wood','wood':'wood','grass':'field','cemetery':'field'}
+KIND={'park':'park','recreation_ground':'park','garden':'park','pitch':'pitch','greenfield':'field','forest':'wood','wood':'wood','grass':'field','cemetery':'field','university':'campus'}
 def load(f,cols):
     T=pq.read_table(f'{D}/{f}.parquet',columns=cols+['geometry']);return T.to_pylist(),shapely.transform(shapely.from_wkb(T['geometry'].to_numpy(zero_copy_only=False)),lambda q:(q-O)*[K*CX,K])
 for f in('land_use','land'):
     for r,g in zip(*load(f,['class','names'])):
-        if r['class'] not in KIND or not AREA.intersects(g): continue
+        if r['class'] not in KIND or not AREA.intersects(g) or r['class']=='university' and not any(a.contains(g.centroid) for a in areas()): continue
         for p in getattr(g,'geoms',[g]):
             if p.geom_type=='Polygon' and p.area>60: o.append({'kind':KIND[r['class']],'name':(r['names'] or {}).get('primary'),'outline':[[round(float(v),1) for v in c] for c in p.simplify(.4).exterior.coords]})
 for r,g in zip(*load('infrastructure',['class','names','height'])):
