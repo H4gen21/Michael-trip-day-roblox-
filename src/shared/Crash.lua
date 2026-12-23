@@ -16,7 +16,7 @@ local SERIOUS = 50 -- from here people come over and an ambulance is called, see
 local STAYS = 12 -- how long a wreck stays
 local MOST = 4 -- wrecks at once
 -- A car or motorbike that is pushed sideways at speed can lose control: it slides to the roadside or across the road
-local SLIP_FROM = 30 -- slower than this a driver always keeps control
+local SLIP_FROM = 20 -- slower than this a driver always keeps control
 local SLIP = 0.85 -- the chance at high speed and a hard push from the side; less speed or a softer push is less
 local STARTLED = 0.2 -- the chance that a fast driver loses control from fright when you cut in, without a touch
 local ACROSS = { 0.25, 0.65 } -- the chance to slide across the road instead of to the roadside: pushed left, pushed right
@@ -559,7 +559,7 @@ local function hit(v, root, going, nx, nz, closing, ox, oz)
 	local ownKmh = v.speed / KMH
 	local aside = (nz * v.dx - nx * v.dz) * v.dir * kmh -- the push to its right, km/h
 	local slips = not v.crash and not standing and force < WRECK and #wrecks < MOST and ownKmh > SLIP_FROM and math.abs(aside) > 4
-		and math.random() < SLIP * math.clamp((ownKmh - SLIP_FROM) / 35, 0.25, 1) * math.min(math.abs(aside) / 18, 1)
+		and math.random() < SLIP * math.clamp((ownKmh - SLIP_FROM) / 30, 0.25, 1) * math.min(math.abs(aside) / 18, 1)
 	local own = Vector3.new(ox, 0, oz)
 	local shove = flat(px / other, pz / other)
 	if v.crash then
@@ -695,11 +695,17 @@ end
 -- The same for everything else on the road: people, loose parts and the ambulance
 function Crash.clear(v)
 	local free = math.huge
+	-- the strip it is about to use: also where it is moving to sideways
+	local drift = math.clamp((v.goal or v.side) - v.side, -1.5, 1.5) * M * v.dir
+	local left, right = math.min(drift, 0), math.max(drift, 0)
 	for _, list in ipairs({ Crash.obstacles, flying }) do
 		for _, o in ipairs(list) do
 			local x, z = o.x - v.x, o.z - v.z
 			local forward = (x * v.dx + z * v.dz) * v.dir
-			if not o.wreck and forward > 0 and forward < 80 * M and math.abs(o.y - v.y) < 4 * M and math.abs(z * v.dx - x * v.dz) < ((o.width + v.width) / 2 + 0.1) * M then
+			local side = (z * v.dx - x * v.dz) * v.dir
+			local apart = ((o.width + v.width) / 2 + 0.1) * M
+			local near = forward < 12 * M
+			if not o.wreck and forward > 0 and forward < 80 * M and math.abs(o.y - v.y) < 4 * M and side > (near and left or 0) - apart and side < (near and right or 0) + apart then
 				free = math.min(free, forward - (o.long + v.long) / 2 * M - 1 * M)
 			end
 		end
@@ -712,7 +718,7 @@ local FAST = 6 * M -- what goes faster than this is still in the middle of the c
 local LOW = 1.6 * M -- what is still in the air above this does not count yet
 local function listObstacles()
 	local count, flown = 0, 0
-	local function put(x, y, z, dx, dz, width, long, wreck, speed)
+	local function put(x, y, z, dx, dz, width, long, what, speed)
 		local list, number = Crash.obstacles, nil
 		if speed and speed.Magnitude > FAST then
 			flown = flown + 1
@@ -723,7 +729,7 @@ local function listObstacles()
 		end
 		local o = list[number] or {}
 		list[number] = o
-		o.x, o.y, o.z, o.dx, o.dz, o.width, o.long, o.wreck = x, y, z, dx, dz, width, long, wreck
+		o.x, o.y, o.z, o.dx, o.dz, o.width, o.long, o.what, o.wreck = x, y, z, dx, dz, width, long, what, what == "wreck"
 	end
 	local scene
 	for _, wreck in ipairs(wrecks) do
@@ -731,25 +737,25 @@ local function listObstacles()
 		local ground = wreck.v.y
 		local at, look = wreck.body.Position, wreck.body.CFrame.LookVector
 		local flatLook = math.max(math.sqrt(look.X * look.X + look.Z * look.Z), 0.001)
-		put(at.X, ground, at.Z, look.X / flatLook, look.Z / flatLook, wreck.v.kind == "Motorbike" and 1.1 or wreck.width, wreck.long, true, wreck.body.AssemblyLinearVelocity)
+		put(at.X, ground, at.Z, look.X / flatLook, look.Z / flatLook, wreck.v.kind == "Motorbike" and 1.1 or wreck.width, wreck.long, "wreck", wreck.body.AssemblyLinearVelocity)
 		if not wreck.scene and not wreck.hidden then
 			for _, body in ipairs(wreck.bodies) do
 				local p = body.Position
-				if p.Y - ground < LOW then put(p.X, ground, p.Z, wreck.v.dx, wreck.v.dz, 0.9, 0.9, nil, body.AssemblyLinearVelocity) end
+				if p.Y - ground < LOW then put(p.X, ground, p.Z, wreck.v.dx, wreck.v.dz, 0.9, 0.9, "rider", body.AssemblyLinearVelocity) end
 			end
 		end
 		if wreck.age < STAYS then
 			for _, big in ipairs(wreck.debris) do
 				local p = big.part.Position
-				if p.Y - ground < LOW then put(p.X, ground, p.Z, wreck.v.dx, wreck.v.dz, big.long, big.long, nil, big.part.AssemblyLinearVelocity) end
+				if p.Y - ground < LOW then put(p.X, ground, p.Z, wreck.v.dx, wreck.v.dz, big.long, big.long, "part", big.part.AssemblyLinearVelocity) end
 			end
 		end
 	end
 	if scene then
-		Scene.inTheWay(function(x, z, width, long) put(x, scene.v.y, z, scene.v.dx, scene.v.dz, width, long) end)
+		Scene.inTheWay(function(x, z, width, long, dx, dz) put(x, scene.v.y, z, dx or scene.v.dx, dz or scene.v.dz, width, long, dx and "ambulance" or "person") end)
 	end
 	local me = down and wrecks[#wrecks] and player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-	if me then put(me.Position.X, wrecks[#wrecks].v.y, me.Position.Z, 1, 0, 1.4, 1.4, nil, me.AssemblyLinearVelocity) end
+	if me then put(me.Position.X, wrecks[#wrecks].v.y, me.Position.Z, 1, 0, 1.4, 1.4, "player", me.AssemblyLinearVelocity) end
 	for i = #Crash.obstacles, count + 1, -1 do Crash.obstacles[i] = nil end
 	for i = #flying, flown + 1, -1 do flying[i] = nil end
 end

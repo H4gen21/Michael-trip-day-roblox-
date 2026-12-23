@@ -720,6 +720,7 @@ local function wayRound(v, hw, two, others, pos, velocity)
 			local a, along = z * v.dx - x * v.dz, math.min(math.abs(o.dx * v.dx + o.dz * v.dz), 1)
 			local across = math.sqrt(1 - along * along)
 			local long, wide = (o.long * along + o.width * across) / 2, (o.long * across + o.width * along) / 2
+			if o.what == "person" or o.what == "ambulance" then long, wide = long + 0.4, wide + 0.25 end -- they move
 			if f + long > -v.long / 2 and math.abs(a) < 2 * hw + 4 then
 				count = count + 1
 				local h = found[count] or {}
