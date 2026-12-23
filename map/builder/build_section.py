@@ -892,6 +892,9 @@ TOWN=shapely.union_all([l.buffer(75) for l in TOWN if l]+[l.buffer(60) for _,l i
 DIRT=shapely.union_all([stretch(u,v).buffer(75) for u,v in((8790,9420),(14940,16250),(18370,23750))]+[l.buffer(60) for _,l in cuts]+[shapely.Polygon([mv(p) for p in q['outline']]).buffer(40) for q in R.get('areas',[]) if q['id']=='joglo']).difference(wetz) if WHOLE and LS==1 else Point(0,0).buffer(0);shapely.prepare(DIRT)
 if WD: WD.settle(land,allr,soil);box_=lambda p:translate(shapely.affinity.rotate(shapely.box(-p[2]/2,-p[3]/2,p[2]/2,p[3]/2),p[4],origin=(0,0),use_radians=True),p[0],p[1]);placed=WD.free(placed,box_);STOP['ground']=WD.keep
 if BLISS and not WD: placed=[p for p in placed if not plot_.contains(Point(p[:2]))]
+# between houses the ground is paved or bare earth too, also far behind the road; grass stays where nothing is built
+YARDS=shapely.union_all([g.buffer(16,quad_segs=1) for g,_ in behind]+[Point(p[:2]).buffer(max(p[2:4])/2+14,quad_segs=2) for p in placed],grid_size=.01).buffer(8,quad_segs=1).buffer(-8,quad_segs=1).difference(wetz) if ALL else Point(0,0).buffer(0);shapely.prepare(YARDS)
+DIRT=DIRT.union(shapely.union_all([stretch(u,v).buffer(190) for u,v in((8790,9420),(14940,16250),(18370,23750))]).intersection(YARDS)) if WHOLE and LS==1 else DIRT;shapely.prepare(DIRT);TOWN=TOWN.union(YARDS);shapely.prepare(TOWN)
 for t,h in zip(soil.co,soil.h):
     if WD and WD.cover(t,h): continue
     skin=((150,150,146),816) if TR and TRZ.contains(Point(t.mean(axis=0))) else ((134,112,86),1360) if DIRT.contains(Point(t.mean(axis=0))) else ((158,151,138),816) if TOWN.contains(Point(t.mean(axis=0))) else ((104,132,78),1280)  # underpass walls are concrete
@@ -1011,9 +1014,17 @@ for fb in X_['footbridges']:
     for sd in(-1.15,1.15): box('Overhead','Footbridge rail',(c[0][0]-uy*sd,c[0][1]+ux*sd),(c[1][0]-uy*sd,c[1][1]+ux*sd),.1,6.4,1.2,landmarks.rail_colour(fb),272,False)
     for e in c:
         if not clear.intersects(Point(e).buffer(.4)): folders['Overhead'].append(part('Footbridge post',e[0]*SPM,2.7*SPM,-e[1]*SPM,.6*SPM,5.4*SPM,.6*SPM,I3,(150,152,156),816,True))
+# the toll road over Silk Town runs on until it is out of sight, 7.6 m above the land, smoothed over its dips
+long_toll=[LineString([mv(p) for p in t]) for t in json.load(open(HERE+'/data/power.json'))['toll']] if WHOLE and LS==1 else []
+for l in long_toll:
+    at_=np.arange(0,l.length,40);c=[l.interpolate(s) for s in at_];g_=np.asarray(high([p.x for p in c],[p.y for p in c]),float);h_=[max(float(np.mean(g_[max(0,i-4):i+5])),float(np.max(g_[max(0,i-1):i+2])))+9 for i in range(len(c))]
+    h_=[float(np.mean(h_[max(0,i-2):i+3])) for i in range(len(h_))]
+    for i,(p,q) in enumerate(zip(c,c[1:])):
+        folders['Overhead'].append(slab('Toll road',(p.x,p.y,h_[i]),(q.x,q.y,h_[i+1]),12,1.4,(158,158,154),816,True,1))
+        if not clear.intersects(p.buffer(1.4)): AT=(p.x,p.y);folders['Overhead'].append(part('Toll road pillar',p.x*SPM,(h_[i]-1.4-g_[i])/2*SPM,-p.y*SPM,(h_[i]-1.4-g_[i])*SPM,2.2*SPM,2.2*SPM,FLAT,(158,158,154),816,True,2));AT=None
 for ov in X_['overpasses']:
     l=LineString([mv(p) for p in ov['points']])
-    if all_rl.distance(l)>1: continue
+    if all_rl.distance(l)>1 or any(t.distance(mid_(l))<4 for t in long_toll): continue
     c=list(l.coords);overs+=1;AT=(mid_(l).x,mid_(l).y)
     for a_,b_ in zip(c,c[1:]):
         box('Overhead','Toll road',a_,b_,12,7.6,1.4,(158,158,154),816,True,.6)
@@ -1042,7 +1053,7 @@ for fb in X_['footbridges']:
 landmarks.name_buildings(MARK,[(nm,g,[p for p in placed if owner.get(p[:2])==i],c) for nm,g,i,c in named])
 PARKS=json.load(open(HERE+'/data/parks.json',encoding='utf-8')) if not AREA.is_empty else {'greens':[],'masts':[]}
 for x,y,h in PARKS['masts']: landmarks.mast(MARK,*wanted(x,y),h)
-if WHOLE and LS==1: sights.build(MARK,json.load(open(HERE+'/data/power.json')),wanted)
+if WHOLE and LS==1: sights.build(MARK,json.load(open(HERE+'/data/power.json'))['lines'],wanted)
 for i in mosques: landmarks.mosque(MARK,[p for p in placed if owner.get(p[:2])==i])
 folders['Landmarks']=MARK.parts;keepout=MARK.keepout+([STOP['ground'].buffer(1.5)] if STOP else [])+([plot_] if BLISS else []);print('landmarks',len(MARK.parts),'parts',MARK.notes)
 for l in R.get('landmarks',[]):
