@@ -9,7 +9,7 @@ from shapely.strtree import STRtree
 SPM=1/.28;CELL=250
 # per stretch: up to which km, tree at the side and its spacing in metres, tree on the median, lamp posts, power poles, striped kerb, stalls, share of shops, upright banners
 S_=lambda to,tree=None,every=0,mid=None,mevery=0,lamp=0,pole=0,kerb=False,stall=0,shop=.45,flag=0:dict(flag=flag,to=to,tree=tree,every=every,mid=mid,mevery=mevery,lamp=lamp,pole=pole,kerb=kerb,stall=stall,shop=shop)
-LOOK={'main':[S_(.4,'T',12,None,0,30,shop=.1),S_(1.03,'T',15,'T',14,40),S_(1.12,'P',12,'P',12,36,flag=22),S_(1.72,'T',22,'T',14,40,flag=30),S_(2.57,'T',13,'P',12,40),S_(3.67,'T',26,'T',22,40),S_(5.97,'T',30,'T',30,40,40),S_(8.71,'T',13,'T',14,36),
+LOOK={'main':[S_(.4,'T',12,None,0,30,shop=.1),S_(1.03,'T',15,'T',14,40),S_(1.12,'P',12,'P',12,36,flag=22),S_(1.72,'T',22,'T',14,40,flag=30),S_(2.57,'T',13,'P',12,40),S_(3.67,'T',26,'T',22,40),S_(5.97,'T',30,'T',30,40,40,True,120),S_(8.71,'T',13,'T',14,36),
   S_(9.36,'T',60,None,0,0,32,stall=60,shop=.8),S_(14.93,'T',14,'T',12,40,shop=.8),S_(15.62,'T',55,None,0,0,34,stall=70,shop=.8),S_(20.62,'T',70,None,0,0,30,True,60,.85),S_(21.97,'T',14,'T',13,36,shop=.8),
   S_(23.27,'T',60,None,0,0,32,True,60,.85),S_(24.76,'T',14,None,0,0,36,True,120,.8),S_(99,'T',30,'T',30,0,36,True,90,.8)],
  'cisauk':[S_(1.2,'T',15,'T',15,36),S_(2,'T',24,None,0,30),S_(2.78,'T',16,'P',12,36),S_(3.35,'T',14,'T',15,36,flag=18),S_(4.55,'T',14,'T',14,36),S_(5.2,'T',12,'P',14,36,flag=30),S_(10.6,'T',16,'T',16,36),S_(99,'T',35,None,0,0,32,stall=60,shop=.8)],

@@ -227,26 +227,49 @@ def mall_sms(k,L,h):
     for i in range(n):
         for u in range(rows): k.box('Louvres',(i-(n-1)/2)*9,3+u*4.4,.05,7,2.4,.3,(104,84,70),SMOOTH,False)
     k.box('Ramp',0,2.2,2.4,W_*.6,1.1,4,WHITE,CONC,True,5)
+ORANGE,TEAL_=(236,122,32),(0,140,150)
 def mall_sms_entrance(k,L,h):
-    # what a rider sees from the start: a glass front with a canopy under the name (a guess, no photo shows it)
-    W_=min(L*.9,46);k.box('Mall glass',0,0,.1,W_,h*.55,.4,(92,130,160),SMOOTH,False)
-    for i in range(7): k.box('Mall column',(i-3)*W_/6.2,0,.4,1,h*.55,.8,WHITE,CONC,False)
-    k.box('Mall canopy',0,5,2.2,W_*.6,.6,4.5,(200,40,40),SMOOTH,False);k.box('Mall band',0,h*.55,.35,W_+1,.9,.9,(200,40,40),SMOOTH,False)
+    # dark glass that bows out between higher orange-red slabs, and a tan tent roof on white columns that branch
+    W_=min(L*.9,46);FLAME=(214,72,34);n=5;w_=(W_-7)/n
+    for i in range(n): k.box('Mall glass',(i-(n-1)/2)*w_,0,.3+1.6*math.cos((i-(n-1)/2)*.75),w_*1.06,h-7,.5,(40,50,60),SMOOTH,False)
+    for i in(-1,1): k.box('Mall slab',i*(W_/2-1.2),0,1,3.4,h+2.5,3,FLAME,SMOOTH,False)
+    k.box('Mall slab',0,h-7,.35,W_-5,7,.6,FLAME,SMOOTH,False);k.box('Drop-off',0,4.1,2.2,W_*.8,.35,3.6,(190,44,36),SMOOTH,False)
+    for i in(-1,1):
+        c=i*W_*.2;k.pillar('Tent column',c,0,5.4,5.6,.45,WHITE,METAL,False)
+        for e in(-1,1): k.box('Tent roof',c+e*W_*.095,6.2,5.2,W_*.2,.25,6,(206,178,136),SMOOTH,False,-e*24);k.box('Tent branch',c+e*1.1,5,5.4,.25,2.6,.25,WHITE,METAL,False,-e*42)
+def triangle(k,name,r,u,o,w,h,d,col,flip):
+    # half of a rectangle in the plane of the facade, cut from corner to corner
+    a,b=k.t[0],-k.t[1];f=-1 if flip else 1;x,y=k.at(r,o);k._p(name,x,y,u+h/2,d,h,w,((-b*f,0,-a*f),(0,1,0),(a*f,0,-b*f)),col,SMOOTH,False,1,'WedgePart')
 def mall_alsut(k,L,h):
-    # red mosaic panels over a grey base
-    tones=[(150,52,44),(172,70,52),(128,44,44),(186,112,60),(160,60,48)];n=max(6,int(min(L,120)//4));w_=min(L,120)/n
-    k.box('Mall base',0,0,.2,min(L,120),4.6,.5,(120,122,124),CONC,False)
-    for i in range(n):
-        for u in range(4): k.box('Mosaic panel',(i-(n-1)/2)*w_,4.7+u*(h-5)/4,.2+.1*((i+u)%2),w_*.98,(h-5)/4*.97,.3,tones[(i*3+u*2+i*u)%5],SMOOTH,False)
-def binus_alsut(k,L,h):
-    for i in(-1,1): k.box('Campus fin',i*(L/2-.6),0,.3,1.2,h+1.5,1,(0,120,190),SMOOTH,False)
-    k.box('Campus entrance',0,0,3,min(L*.5,18),.35,6,WHITE,CONC);k.box('Campus entrance roof',0,5,3,min(L*.5,18),.5,6.5,(240,130,40),SMOOTH)
-    k.sign(0,6.3,6.4,12,1.4,'BINUS UNIVERSITY',(0,110,180))
-def binus_anggrek(k,L,h):
-    for i in(-1,1): k.box('Campus glass',i*L*.32,2,.1,L*.14,h-4,.3,(54,104,150),SMOOTH,False)
+    # a long wall of triangles, red above, gold in the middle, cream below; glass and an open ground floor under it; a round roof over the steps
+    W_=min(L,110);n=max(6,round(W_/7.4));w_=W_/n;TONES=[[(226,212,180),(204,176,130)],[(206,160,76),(184,140,92)],[(176,46,40),(146,36,36)]];H_=(h-5.4)/3
+    k.box('Mall ground floor',0,0,.15,W_,3.2,.3,(44,46,50),SMOOTH,False);k.box('Mall glass band',0,3.2,.3,W_,2.2,.6,(70,96,116),SMOOTH,False)
+    for i in range(0,n+1,2): k.box('Mall column',(i-n/2)*w_,0,.7,.8,3.3,.8,WHITE,CONC,False)
+    for u in range(3):
+        k.box('Triangle wall',0,5.4+u*H_,.2,W_,H_,.4,TONES[u][0],SMOOTH,False)
+        for i in range(n): triangle(k,'Triangle',(i-(n-1)/2)*w_,5.4+u*H_,.5,w_*.96,H_*.96,.25,(66,52,50) if (i*5+u*3)%11==0 else TONES[u][1],(i+u)%2)
+    r=-W_*.32;k.box('Orange wall',r,0,1,16,5.4,.5,(222,112,40),SMOOTH,False);k.pillar('Round roof',r,6.2,8,1,17,(236,232,224),CONC,False)
+    for i in(-1,1): k.box('Round roof column',r+i*5,0,11,.6,6.4,.6,WHITE,CONC,False,i*10)
+    k.box('Mall steps',r,0,8,18,.5,9,(70,70,72),CONC,False)
+def binus_alsut(k,L,h,D=31.1):
+    # a grey-blue glass tower with a narrower top; at its foot parking floors with plants on brown bands and a white block with dark slots
+    for u in range(4): k.box('Parking band',0,1.8+u*3.4,-D/2,L+1,1.1,D+1,(122,88,64),CONC,False);k.box('Parking plants',0,2.9+u*3.4,-D/2,L+1.3,.55,D+1.3,(74,122,58),GRASS,False)
+    k.box('White block',L*.27,0,1.4,L*.4,15,3.4,WHITE,CONC)
+    for i in range(7): k.box('Slot',L*.27+((i*5)%7-3)*L*.052,2+(i*3)%8,3.15,.9+(i%3)*.5,2+(i%2)*2.6,.1,(44,50,58),SMOOTH,False)
+    a,b,t=L*.66,D*.72,9.5;c=k.turned(0,0,-D/2);c.box('Tower top',0,h,0,a,t,b,(122,146,166),SMOOTH)
+    for q,l,d in((0,a,b),(90,b,a),(180,a,b),(270,b,a)): c.turned(q).sign(0,h+t-3.2,d/2+.15,l*.82,4.4,'BINUS',(244,246,248))
+    k.box('Campus entrance',-L*.2,0,3,min(L*.4,16),.35,6,WHITE,CONC);k.box('Campus entrance roof',-L*.2,5,3,min(L*.4,16),.5,6.5,(240,130,40),SMOOTH)
+def binus_anggrek(k,L,h,D=19.8):
+    # grey panels, a wide orange band with the name, a second orange line, glass below, a stepped top
+    k.box('Orange band',0,h-5.2,-D/2,L+.9,4.6,D+.9,ORANGE,SMOOTH,False);k.box('Orange line',0,h-11,-D/2,L+.8,.8,D+.8,ORANGE,SMOOTH,False)
+    k.box('Campus glass',0,1,.1,L*.5,h-13,.4,(70,92,112),SMOOTH,False);k.box('Stepped top',-L*.12,h,-D/2,L*.6,2.8,D*.8,(118,122,128),CONC);k.box('Stepped top',-L*.2,h+2.8,-D/2,L*.3,2.4,D*.6,(168,170,174),CONC)
+    for i in(-1,1): k.box('Dark panel',i*L*.39,0,.15,L*.16,h-5.4,.4,(98,102,108),CONC,False)
 def hospital(k,L,h):
-    k.box('Hospital entrance roof',0,4.2,3,min(L*.35,16),.6,7,WHITE,CONC);k.sign(0,4.5,6.6,9,1,'UGD  EMERGENCY',(255,255,255),(200,30,36))
-    c=min(L*.42,24);k.box('Cross',c,h-4.4,.4,3,.9,.3,(0,140,90),SMOOTH,False);k.box('Cross',c,h-5.45,.4,.9,3,.3,(0,140,90),SMOOTH,False)
+    # white panels, a corner of dark blue mirror glass, a part with light grey slats
+    k.box('Hospital entrance roof',0,4.2,3,min(L*.35,16),.6,7,WHITE,CONC);k.sign(0,4.5,6.6,9,1,'UGD  EMERGENCY',(255,255,255),(200,30,36));k.box('Hospital glass',0,.2,.1,L*.5,6,.3,(74,112,150),SMOOTH,False)
+    k.box('Mirror corner',-L/2+2.6,0,-2.4,5.8,h+.8,6,(30,52,104),SMOOTH,False)
+    for i in range(6): k.box('Slats',L/2-3,7+i*1.6,.2,5.4,.8,.4,(196,200,204),SMOOTH,False)
+    c=min(L*.3,24);k.box('Cross',c,h-4.4,.5,3,.9,.3,TEAL_,SMOOTH,False);k.box('Cross',c,h-5.45,.5,.9,3,.3,TEAL_,SMOOTH,False)
 def living_world(k,L,h):
     n=12;W_=min(L,110)
     for i in range(n):  # the white roof that sweeps down over the entrance
@@ -277,19 +300,37 @@ def bronze_columns(w,x,y):
             k.box('Bronze column',o,0,0,1.1,h,1.1,(128,98,56),METAL);k.box('Orange wall',o+(.9 if o>0 else -.9)*0,0,0,1.5,1,2.7,(176,84,44),CONC)
     w.keepout.append(shapely.ops.substring(r,s0-3,s0+38).buffer(26,cap_style='flat'))
 def anggrek_gate(w,x,y):
-    # the grey corrugated fence and guard post in front of the campus
+    # a grey bar fence on a low wall with a hedge, the guard post and the flag in front of the campus
     r=min(w.rides,key=lambda q:q.distance(Point(x,y)));s=r.length;n=0
     for d in range(12,64,4):
         p,q=r.interpolate(s-d),r.interpolate(s-d+1);k=Kit(w,p.x,p.y,p.x-q.x,p.y-q.y)
         for v in range(8,30):
             c=Point(k.at(-v*.5,0))
             if not w.paved.intersects(c.buffer(.3)):
-                k.box('Campus fence',-v*.5-.3,0,0,.25,2.6,4.05,(150,154,156),METAL)
-                if n%3==1: k.box('Campus mural',-v*.5-.16,.5,0,.1,1.7,3,[(196,40,44),(60,140,80),(240,150,40),(0,110,180)][n//3%4],SMOOTH,False)
+                k.box('Fence wall',-v*.5-.3,0,0,.4,.7,4.05,(196,196,192),CONC);seen=any(g.distance(c)<2.5 for g in w.clear)  # only the low wall where the name board stands behind it
+                if not seen: k.box('Campus fence',-v*.5-.3,.7,0,.15,1.5,4.05,(132,136,140),METAL)
+                if n%3!=1 and not seen: k.box('Campus hedge',-v*.5-1.1,0,0,.9,1.7,4.05,(62,104,50),GRASS,False)
                 n+=1;break
     p=r.interpolate(s-10);q=r.interpolate(s-9);k=Kit(w,p.x,p.y,p.x-q.x,p.y-q.y);x_,y_=w.spot(*k.at(-7,0),1.8);g=Kit(w,x_,y_,p.x-x_,p.y-y_)
-    g.box('Guard post',0,0,0,2.6,2.8,2.4,WHITE,CONC);g.box('Guard post window',0,1,.05,2,1.1,2.5,GLASS,SMOOTH,False);g.box('Guard post roof',0,2.8,0,3.6,.35,3.4,(90,94,98),CONC);g.sign(0,3.75,1.6,6,1.1,'BINUS UNIVERSITY',(255,255,255),(0,110,180))
-    w.keepout.append(Point(x_,y_).buffer(4))
+    g.box('Guard post',0,0,0,2.6,2.8,2.4,(150,154,158),CONC);g.box('Guard post window',0,1,.05,2,1.1,2.5,GLASS,SMOOTH,False);g.box('Guard post roof',0,2.8,0,3.6,.35,3.4,(90,94,98),CONC);g.sign(0,3.75,1.6,6,1.1,'BINUS UNIVERSITY',(255,255,255),ORANGE)
+    w.keepout.append(Point(x_,y_).buffer(4));g.pillar('Flag pole',2.6,0,-1,8.5,.14,(210,210,210),METAL,False);g.box('Flag',3.5,7.5,-1,1.7,.55,.06,(206,28,36),SMOOTH,False);g.box('Flag',3.5,6.95,-1,1.7,.55,.06,WHITE,SMOOTH,False)
+def kampung_gate(w,x,y):
+    # the red and yellow gateway over the lane before the petrol station
+    k=Kit(w,x,y,43,-17)
+    for i in(-1,1): k.box('Gateway post',i*4.4,0,0,.8,4.6,.8,(200,36,36),CONC);k.box('Gateway cap',i*4.4,4.6,0,1.1,.4,1.1,(240,196,40),CONC)
+    k.box('Gateway beam',0,4.7,0,9.6,1.7,.5,(240,196,40),CONC);k.sign(0,5.95,.3,8.4,.7,'SELAMAT DATANG',(180,24,28));k.sign(0,5.2,.3,8.4,.7,'KP. KALIPATEN',(180,24,28));w.view(x,y)
+def burger_king(w,x,y):
+    # two storeys of brown brick, cream and black-framed glass, and the very tall black pole with an oval sign
+    p=w.road(x,y);n=(p.x-x,p.y-y);d=math.hypot(*n);n=(n[0]/d,n[1]/d);t=(-n[1],n[0]);solid=shapely.union_all([g for g,_ in w.boxes if g.distance(p)<90]+[q for q in w.keepout if q.distance(p)<90])
+    c=next(((x+n[0]*a+t[0]*b,y+n[1]*a+t[1]*b) for a in range(0,int(d),2) for b in sorted(range(-44,45,2),key=abs) if not any(g.intersects(Point(x+n[0]*a+t[0]*b,y+n[1]*a+t[1]*b).buffer(9.5)) for g in(solid,w.paved))),None)
+    if not c: w.notes.append('no room for Burger King');return
+    k=Kit(w,*c,*n);k.box('Restaurant',0,-.4,0,13,8,10,(112,72,50),816);k.box('Restaurant band',0,3.7,0,13.2,.8,10.2,(236,220,188),SMOOTH,False);k.box('Restaurant corner',3.4,0,.3,5,8.6,10,(236,220,188),CONC)
+    for u in(.5,4.8): k.box('Restaurant frame',-2.2,u-.15,5.02,7.4,2.9,.14,(24,24,26),SMOOTH,False);k.box('Restaurant glass',-2.2,u,5.08,7,2.6,.14,(92,120,136),SMOOTH,False)
+    k.sign(3.4,7.2,5.4,4.6,1.2,'BURGER KING',(150,16,16));k.pillar('Sign pole',-7.6,0,5,15.5,.6,(24,24,26),METAL)
+    r=min(w.rides,key=lambda q:q.distance(Point(*c)));q_=r.project(Point(*c));a,b=r.interpolate(q_-5),r.interpolate(q_+5);f=Kit(w,*k.at(-7.6,5),a.x-b.x,a.y-b.y).same(k)
+    f.disc('Oval sign',0,17,0,5,.7,(236,220,188))
+    for q in(0,180): f.turned(q).sign(0,17,.42,4.3,2.2,'BURGER KING',(150,16,16))
+    w.keepout.append(Point(*c).buffer(10))
 def mosque(w,blocks):
     # a dome over the largest block and one minaret; real outline, the look is a guess
     if not blocks: return
@@ -320,11 +361,11 @@ def name_buildings(w,named):
         wall,glass,ink=next(((a,b,c) for t,a,b,c in STYLES if re.search(r'(?:^|\b)(?:%s)'%t,name,re.I)),(PALE,None,NAVY))
         text=re.split(r' - | \(',re.sub(r'(\w)\s*-\s+(?=\w{2,3}\b)',r'\1 ',name))[-1 if name.startswith('Yayasan') else 0].strip(' )');c=g.representative_point();dress(w,c.x,c.y,name,wall,glass,WHITE if sum(ink)<560 else ink,size=max(26,min(60,g.area**.5*.35)),back=ink if sum(ink)<560 else wall,text=text.upper() if len(text)<4 else text,blocks=blocks);n+=1
     print('buildings with large names',n)
-BUILDINGS=[('SUMMARECON MALL SERPONG',99,-71,WHITE,None,(200,30,36),mall_sms),('Mall @ Alam Sutera',2882,1987,(196,192,184),None,(255,255,255),mall_alsut),('BINUS UNIVERSITY',2406,1796,(232,234,236),(44,92,140),(0,110,180),binus_alsut),
- ('BINUS UNIVERSITY',17137,4286,(224,226,226),(54,104,150),(0,110,180),binus_anggrek),('BINUS UNIVERSITY',17044,4238,(214,208,192),(54,104,150),(0,110,180),None),('RS EMC ALAM SUTERA',2626,-555,WHITE,(86,132,150),(0,120,110),hospital),
+BUILDINGS=[('SUMMARECON MALL SERPONG',99,-71,WHITE,None,WHITE,mall_sms,dict(back=(206,66,34))),('Mall @ Alam Sutera',2882,1987,(206,196,176),None,WHITE,mall_alsut,dict(back=(126,30,32))),('BINUS UNIVERSITY',2406,1796,(150,170,186),(74,104,130),WHITE,binus_alsut,dict(text=False)),
+ ('BINUS UNIVERSITY',17137,4286,(160,162,166),(74,82,92),WHITE,binus_anggrek,dict(back=ORANGE,size=25)),('BINUS UNIVERSITY',17044,4238,(108,112,118),(62,68,76),WHITE,None,dict(back=ORANGE,size=25)),('RS EMC ALAM SUTERA',2626,-555,WHITE,(62,104,168),TEAL_,hospital),
  ('LIVING WORLD',2890,-508,(222,222,218),None,(24,92,168),living_world),('BETHSAIDA HOSPITAL',-547,-1644,(226,232,238),(36,104,176),(255,255,255),None),('CBD CILEDUG',8947,1798,(222,196,150),None,(200,30,36),None),
  ('RAMAYANA',9997,1449,(226,214,190),None,(200,30,36),None),('RS SARI ASIH',10096,1291,WHITE,(70,130,110),(0,130,80),None)]
-BOARDS=[('SUMMARECON MALL SERPONG',14,62,0,WHITE,(176,28,36)),('HACHI GRILL',3490,728,8,WHITE,(150,30,30)),('BINUS UNIVERSITY',17172,4215,22,WHITE,(0,96,170)),('BINUS UNIVERSITY',2478,1800,25,WHITE,(0,96,170)),('Mall @ Alam Sutera',2700,1930,0,WHITE,(150,40,36)),('RS EMC ALAM SUTERA',2570,-492,20,WHITE,(0,120,110)),('LIVING WORLD',2800,-380,10,WHITE,(24,92,168)),
+BOARDS=[('SUMMARECON MALL SERPONG',14,62,0,WHITE,(206,66,34)),('HACHI GRILL',3490,728,8,WHITE,(150,30,30)),('BINUS UNIVERSITY',17172,4215,22,WHITE,ORANGE),('BINUS UNIVERSITY',2478,1800,25,WHITE,(0,96,170)),('Mall @ Alam Sutera',2700,1930,0,WHITE,(150,40,36)),('RS EMC ALAM SUTERA',2570,-492,20,WHITE,TEAL_),('LIVING WORLD',2800,-380,10,WHITE,(24,92,168)),
  ('TRANSMART GRAHA RAYA',5325,-46,25,WHITE,RED),('QBIG BSD CITY',1130,-4860,0,WHITE,(230,110,20)),('NATIONAL HIGH',15103,2516,15,WHITE,(20,60,120)),('PASAR MODERN INTERMODA',1690,-8925,-70,WHITE,(30,110,70))]
 ALSO={'SUMMARECON MALL SERPONG':((14,55),mall_sms_entrance)}  # a second spot from which the name must be readable: here the start of the ride
 # footbridges as the street photos show them: position, billboard, side panels, handrail. Billboards carry no real advert.
@@ -403,9 +444,9 @@ def build(w,places,roofs,landmarks,shape,roadway,wanted):
     for x,y,f in((1486,1151,tangsel_gate),(1428,1246,bronze_columns)):
         x,y=wanted(x,y)
         if w.near(x,y,25): f(w,x,y)
-    for name,x,y,wall,glass,ink,extra in BUILDINGS:
+    for name,x,y,wall,glass,ink,extra,*more in BUILDINGS:
         x,y=wanted(x,y)
-        if w.near(x,y,200): dress(w,x,y,name,wall,glass,ink,extra=extra,back=WHITE if 'BINUS' in name else 'none',end=glass==(54,104,150))
+        if w.near(x,y,200): dress(w,x,y,name,wall,glass,ink,extra=extra,**(more[0] if more else {}))
     for x,y,near,f in((-496,-1955,25,paramount_gate),(2625,1800,25,gantry),(18590,3599,25,market_fence)):
         x,y=wanted(x,y)
         if w.near(x,y,near): f(w,x,y)
@@ -426,4 +467,7 @@ def build(w,places,roofs,landmarks,shape,roadway,wanted):
         if kind!='fuel' or 'hotdog' in t or not w.near(x,y,60) or any(math.dist((x,y),q)<75 for q in done): continue
         roof=min((q for q in roofs if math.dist(q[:2],(x,y))<48),key=lambda q:math.dist(q[:2],(x,y)),default=None);done.append((x,y))
         brand='shell' if 'shell' in t else 'bp' if 'bp' in t.split() or 'bp-akr' in t else 'pertamina';station(w,x,y,brand,nm,roof)
+    for x,y,near,f in((669,1078,40,kampung_gate),(702,1215.4,60,burger_king)):  # the restaurant stands in the open places data
+        x,y=wanted(x,y)
+        if w.near(x,y,near): f(w,x,y)
     return w
