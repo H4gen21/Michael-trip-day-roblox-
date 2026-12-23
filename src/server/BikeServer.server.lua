@@ -118,7 +118,8 @@ local function startCFrame(slot)
 	return CFrame.lookAt(pos, pos + dir)
 end
 
-local function giveBike(player, cf)
+-- parked: the bike stands there and the player stays where they are
+local function giveBike(player, cf, parked)
 	local character = player.Character
 	local humanoid = character and character:FindFirstChild("Humanoid")
 	if not humanoid or humanoid.Health <= 0 then return end
@@ -127,6 +128,7 @@ local function giveBike(player, cf)
 	if player.Character ~= character or humanoid.Health <= 0 then return end
 	local model, seat = buildBike(player, cf)
 	bikes[player] = model
+	if parked then return end
 	character:PivotTo(seat.CFrame * CFrame.new(0, 3, 0))
 	for _ = 1, 20 do
 		task.wait(0.1)
@@ -177,13 +179,18 @@ event.OnServerEvent:Connect(function(player, what, x, y, z, yaw)
 			root.Anchored = false
 			root:SetNetworkOwner(player)
 		end
-	elseif what == "new bike" then
+	elseif what == "get on" then
+		local humanoid = player.Character and player.Character:FindFirstChild("Humanoid")
+		local body = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		local seat = model and model.Parent and model:FindFirstChild("Seat")
+		if humanoid and body and seat and not seat.Occupant and (seat.Position - body.Position).Magnitude < 40 then seat:Sit(humanoid) end
+	elseif what == "new bike" or what == "park bike" then
 		for _, n in ipairs({ x or false, y or false, z or false, yaw or false }) do
 			if type(n) ~= "number" or n ~= n or math.abs(n) > 100000 then return end
 		end
 		if lastAsked[player] and os.clock() - lastAsked[player] < 1 then return end
 		lastAsked[player] = os.clock()
-		giveBike(player, CFrame.new(x, y + 2.4, z) * CFrame.Angles(0, yaw, 0))
+		giveBike(player, CFrame.new(x, y + 2.4, z) * CFrame.Angles(0, yaw, 0), what == "park bike")
 	end
 end)
 
