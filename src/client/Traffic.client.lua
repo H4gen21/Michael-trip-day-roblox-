@@ -50,15 +50,15 @@ local BOX_BIG, BOX, FULL = 62, 28, 2
 local BLINKERS = 12 -- turn signals that can be seen at the same time
 -- Horns: how they sound is in ReplicatedStorage.Horns
 local WRONG_WAY = { 12, 40 } -- seconds a rider stays on the wrong side at most; sooner when it gets crowded there
-local HORN_REST = { 7, 14 } -- seconds before the same vehicle can honk again
--- Outside the sections of WILD_SECTIONS people honk much less: the share of honks that is left there, for one to warn you
--- just before a crash, and for all others (you block the way, someone squeezes through, the jam after a crash)
-local WARN_KEPT, HONKS_KEPT = 0.5, 0.12
+local HORN_REST = { 20, 40 } -- seconds before the same vehicle can honk again
+-- Horns are kept rare everywhere, also when you cut in, block the way or crash: the share of all reasons to honk that
+-- someone really honks for. Whoever lets one pass leaves the horn alone for HORN_REST as well.
+local HONKS_KEPT = 0.12
 local HONKS_APART = 1.2 -- seconds between honks anywhere nearby, so it never becomes one long noise
 -- The big junction where everyone waiting honks as soon as it turns green, and where the crossing road honks at you
 -- if you run the red: a section of the commute, and which of its lights
 local HONK_SECTION, HONK_LIGHT = "Pos Pengumben", 1 -- the crossing with Jalan Panjang
-local HONK_SHARE = { Motorbike = 0.9, Car = 0.5 } -- how many join in
+local HONK_SHARE = { Motorbike = 0.18, Car = 0.1 } -- how many join in
 local MOST_HORNS = 8 -- sounding at the same time
 
 local Players = game:GetService("Players")
@@ -104,7 +104,7 @@ local function pointAt(path, s)
 	local a, b = path.points[lo], path.points[lo + 1]
 	local len = path.along[lo + 1] - path.along[lo]
 	local t = len > 0 and (s - path.along[lo]) / len or 0
-	return a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, a.hw, a.two, a.y + (b.y - a.y) * t, a.wild, a.crowd, a.eager, a.noisy
+	return a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, a.hw, a.two, a.y + (b.y - a.y) * t, a.wild, a.crowd, a.eager
 end
 
 -- Position beside the path, with the direction smoothed so vehicles do not snap round bends
@@ -142,7 +142,7 @@ end
 local function markWild()
 	local CELL = 200
 	local cells = {}
-	local function put(points, isWild, noisy)
+	local function put(points, isWild)
 		for i = 1, #points - 1 do
 			local a, b = points[i], points[i + 1]
 			local n = math.max(1, math.ceil(math.sqrt((b.x - a.x) ^ 2 + (b.z - a.z) ^ 2) / 50))
@@ -150,7 +150,7 @@ local function markWild()
 				local x, z = a.x + (b.x - a.x) * k / n, a.z + (b.z - a.z) * k / n
 				local key = math.floor(x / CELL) * 100000 + math.floor(z / CELL)
 				cells[key] = cells[key] or {}
-				table.insert(cells[key], { x, z, isWild(i), noisy and isWild(i) })
+				table.insert(cells[key], { x, z, isWild(i) })
 			end
 		end
 	end
@@ -169,20 +169,19 @@ local function markWild()
 		put(ride.points, function() return wild end)
 	end
 	local function wildAt(x, z)
-		local best, found, noisy = math.huge, false, false
+		local best, found = math.huge, false
 		for cx = -2, 2 do
 			for cz = -2, 2 do
 				for _, p in ipairs(cells[(math.floor(x / CELL) + cx) * 100000 + math.floor(z / CELL) + cz] or {}) do
 					local d = (p[1] - x) ^ 2 + (p[2] - z) ^ 2
 					if d < best then best, found = d, p[3] end
-					if p[4] and d < (80 * M) ^ 2 then noisy = true end
 				end
 			end
 		end
-		return found, noisy
+		return found
 	end
 	for _, path in ipairs(paths) do
-		for _, p in ipairs(path.points) do p.wild, p.noisy = wildAt(p.x, p.z) end
+		for _, p in ipairs(path.points) do p.wild = wildAt(p.x, p.z) end
 	end
 	for _, path in ipairs(paths) do
 		for _, stop in ipairs(path.stops) do
@@ -263,6 +262,17 @@ for index, path in ipairs(paths) do
 		end
 		path.last = path.length - 11 * M -- the last bit already lies on the ride
 		path.into, path.intoAt = on(path.last)
+	end
+end
+-- A shortcut that runs into the start of a crossing road hands its riders over there, so they wait for the light as well
+for _, path in ipairs(paths) do
+	for i, cross in ipairs(path.small and paths or {}) do
+		if cross.cross then
+			local x, z, dx, dz = pose(cross, 1 * M, 0)
+			local at, away = project(path, x, z)
+			local _, _, ex, ez = pose(path, at, 0)
+			if away < 1.5 * M and dx * ex + dz * ez > 0.9 then path.last, path.into, path.intoAt = at, i, 1 * M end
+		end
 	end
 end
 
@@ -410,30 +420,39 @@ local DARK = Color3.fromRGB(45, 45, 45)
 local lights = {}
 local clock = 0 -- seconds since the start, for the lights
 -- The pole stands left of the road, or where the map says (stop.at, metres to the right of the path). With stop.arm the
--- lamps hang over the middle of the lanes.
+-- lamps hang over the middle of the lanes. Junctions that were looked up list all their poles (stop.poles): each with its
+-- own place, metres past the stop line, and a low pole or how far its arm reaches to the right. They change together.
 local function lightAt(path, stop)
+	local function pole(s, at, reach, low)
+		local x, z, dx, dz, y = pose(path, s, at * M)
+		local face = CFrame.new(x, y, z) * CFrame.Angles(0, math.atan2(-dx, -dz), 0)
+		local gray = Color3.fromRGB(70, 70, 74)
+		local head = face
+		if reach then
+			block("Pole", Vector3.new(0.7, 22, 0.7), gray, folder).CFrame = face * CFrame.new(0, 11, 0)
+			block("Arm", Vector3.new(math.abs(reach) * M, 0.4, 0.4), gray, folder).CFrame = face * CFrame.new(reach * M / 2, 21.6, 0)
+			head = face * CFrame.new(reach * M, 3, 0) -- 4.8 m free below the lamps
+		else
+			local high = low and 7.5 or 15
+			block("Pole", Vector3.new(0.6, high, 0.6), gray, folder).CFrame = face * CFrame.new(0, high / 2, 0)
+			if low then head = face * CFrame.new(0, -7.5, 0) end
+		end
+		block("Head", Vector3.new(2, 5.4, 1), Color3.fromRGB(25, 25, 28), folder).CFrame = head * CFrame.new(0, 17, 0)
+		local lamps = {}
+		for i, name in ipairs({ "Red", "Yellow", "Green" }) do
+			local lamp = block(name, Vector3.new(1.3, 1.3, 0.3), DARK, folder)
+			lamp.CFrame = head * CFrame.new(0, 20.4 - i * 1.7, 0.6)
+			lamps[name] = lamp
+		end
+		table.insert(lights, { stop = stop, lamps = lamps })
+	end
+	if stop.poles then
+		for _, p in ipairs(stop.poles) do pole(stop.pole + p.ahead * M, p.at, p.reach, p.low) end
+		return
+	end
 	local _, _, hw, two = pointAt(path, stop.pole)
 	local at = stop.at or -(hw + 1.7)
-	local x, z, dx, dz, y = pose(path, stop.at and stop.pole or stop.s, at * M)
-	local face = CFrame.new(x, y, z) * CFrame.Angles(0, math.atan2(-dx, -dz), 0)
-	local gray = Color3.fromRGB(70, 70, 74)
-	local head = face
-	if stop.arm then
-		local reach = ((two and -hw / 2 or 0) - at) * M
-		block("Pole", Vector3.new(0.7, 22, 0.7), gray, folder).CFrame = face * CFrame.new(0, 11, 0)
-		block("Arm", Vector3.new(math.abs(reach), 0.4, 0.4), gray, folder).CFrame = face * CFrame.new(reach / 2, 21.6, 0)
-		head = face * CFrame.new(reach, 3, 0) -- 4.8 m free below the lamps
-	else
-		block("Pole", Vector3.new(0.6, 15, 0.6), gray, folder).CFrame = face * CFrame.new(0, 7.5, 0)
-	end
-	block("Head", Vector3.new(2, 5.4, 1), Color3.fromRGB(25, 25, 28), folder).CFrame = head * CFrame.new(0, 17, 0)
-	local lamps = {}
-	for i, name in ipairs({ "Red", "Yellow", "Green" }) do
-		local lamp = block(name, Vector3.new(1.3, 1.3, 0.3), DARK, folder)
-		lamp.CFrame = head * CFrame.new(0, 20.4 - i * 1.7, 0.6)
-		lamps[name] = lamp
-	end
-	table.insert(lights, { stop = stop, lamps = lamps })
+	pole(stop.at and stop.pole or stop.s, at, stop.arm and (two and -hw / 2 or 0) - at or nil)
 end
 for _, path in ipairs(paths) do
 	for _, stop in ipairs(path.shown) do lightAt(path, stop) end
@@ -840,16 +859,15 @@ end
 -- Honking: pressed by a driver who is about to hit something in front, unless they honked a moment ago
 local quiet = 0
 local loud, sounding = 0, 0 -- horns sounding in the last frame, and so far in this one
--- Whether this one keeps quiet this time; kept is the share that honks
-local function holdsBack(v, kept)
-	if math.random() < kept or select(9, pointAt(v.path, v.s)) then return false end
+-- Whether this one keeps quiet this time
+local function holdsBack(v)
+	if math.random() < HONKS_KEPT then return false end
 	v.rest = between(HORN_REST)
 	return true
 end
--- warns: just before a crash with you
-local function honk(v, away, atPlayer, warns)
+local function honk(v, away, atPlayer)
 	if v.rest > 0 or v.blast or away > Horns.Reach or (quiet > 0 and not (atPlayer and quiet < HONKS_APART - 0.3)) then return end
-	if holdsBack(v, warns and WARN_KEPT or HONKS_KEPT) then return end
+	if holdsBack(v) then return end
 	quiet = HONKS_APART
 	v.rest = between(HORN_REST)
 	v.blast, v.blasts, v.blastLeft = 0, Horns[v.horn].blasts, 0.1 + math.random() * 0.2 -- the time to react
@@ -893,9 +911,9 @@ local function soundHorn(v, dt)
 	end
 	if v.speaker and v.speaker[1].Playing then sounding = sounding + 1 end
 end
--- After a crash everyone close by honks long and angrily, whoever honked a moment ago as well
+-- After a crash some of those close by honk long and angrily
 Crash.traffic(vehicles, function(v)
-	if v.blast or holdsBack(v, HONKS_KEPT) then return end
+	if v.blast or v.rest > 0 or holdsBack(v) then return end
 	v.rest = between(HORN_REST)
 	v.blast, v.blasts, v.blastLeft = 0, SPAM[math.random(#SPAM)], 0.3 + math.random() * 0.5
 end, pose, pointAt)
@@ -1187,7 +1205,7 @@ RunService.Heartbeat:Connect(function(dt)
 				local closing = v.speed - (velocity.X * v.dx + velocity.Z * v.dz) * v.dir
 				atPlayer = nearMiss(forward - (v.long / 2 + 1) * M, closing, aside, drift, (v.width / 2 + 0.7) * M)
 			end
-			if danger or atPlayer then honk(v, away, atPlayer, atPlayer) end
+			if danger or atPlayer then honk(v, away, atPlayer) end
 			if nearBusy and away < Horns.Reach then
 				for _, stop in ipairs(path.stops) do
 					if stop.busy and v.dir == 1 then
@@ -1316,7 +1334,7 @@ RunService.Heartbeat:Connect(function(dt)
 				local wanted = v.lane and math.abs(aside - (v.laneSide - v.side)) < v.width / 2 + 0.9
 				local beside = math.abs(aside) < v.width / 2 + 1.6
 				if wanted and v.speed > 2 * M or beside and toward > 0.8 and v.speed > 3 * M and forward > v.long / 2 * M then
-					if v.startled <= 0 then honk(v, away, true, true) end
+					if v.startled <= 0 then honk(v, away, true) end
 					v.startled = 0.9
 					if v.lane then v.laneIn = math.max(v.laneIn, 1.2) end -- lets you in first
 				end
