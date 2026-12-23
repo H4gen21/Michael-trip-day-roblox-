@@ -355,7 +355,7 @@ class Bus(rail.Builder):
         for g,b in sorted(todo,key=lambda t:-t[0].area):
             area=g.area;nm=b['name'] or b['place'];hit=shapely.union_all(geo[tr.query(g,predicate='intersects')]) if len(tr.query(g,predicate='intersects')) else None;cl=b['class'] or '';c=g.centroid;base=s.high(c.x,c.y);H=b['height'] or (b['num_floors'] or 0)*3.6 or b['measured_height'] or rnd.choice([4,4,7]);H=max(3.2,H)
             if cl=='roof' or nm in('Pertamina',) or nm and 'Shell' in nm:
-                fuel='Pertamina' if not nm or 'Shell' not in nm else 'Shell'
+                fuel='Pertamuani' if not nm or 'Shell' not in nm else 'Shell'
                 if area>150 and A.canopy(s,g if hit is None else g,5,base,'Fuel station roof' if nm else 'Canopy',h=5,col=(206,44,44) if nm else (190,194,196)) and nm: Z=A.boxes(s,g);A.words(s,Z[0],fuel.upper(),base+5.8,1.1,(206,44,44) if fuel!='Shell' else (236,190,30),sides=4);s.labels.append((c.x,c.y,base+8,fuel))
                 continue
             if hit is not None:

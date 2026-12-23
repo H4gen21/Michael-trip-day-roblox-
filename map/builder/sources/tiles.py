@@ -1,9 +1,9 @@
 import json,pyproj,shapely,math,subprocess,os
 from concurrent.futures import ThreadPoolExecutor
-from common import O,CX as cx,lines
+from common import O,CX as cx,lines,areas
 T=pyproj.Transformer.from_crs(4326,32748,always_xy=True)
-L=[shapely.LineString([T.transform(O[0]+x/(111320*cx),O[1]+y/111320) for x,y in l.coords]) for l in lines()]
-c=shapely.unary_union(L).buffer(150)
+to=lambda q:[T.transform(O[0]+x/(111320*cx),O[1]+y/111320) for x,y in q.coords]
+c=shapely.unary_union([shapely.LineString(to(l)).buffer(150) for l in lines()]+[shapely.Polygon(to(a.exterior)) for a in areas()])
 M=json.load(open('/tmp/ob/2f_EPSG_32748_2023_06_30.json'));need=[]
 for ts in M['tilesets']:
     for s in ts['sources']:

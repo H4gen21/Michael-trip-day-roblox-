@@ -128,7 +128,7 @@ def monument(w,x,y):
     for q in range(8):  # leaves of the crown, leaning outwards
         f=k.turned(45*q);f.box('Monument leaf',0,19.8,1.5,1.4,2,.7,(92,40,34) if q%2 else (84,84,46),SMOOTH,False)
     k.ball('Monument top',0,21.2,0,2.6,(92,40,34));w.keepout.append(Point(x,y).buffer(15));w.view(x,y)
-BRANDS={'pertamina':((206,32,40),(0,92,170),'PERTAMINA',['Pertalite','Pertamax','Pertamax Turbo','Dexlite']),'shell':((250,205,20),(214,30,36),'Shell',['Super','V-Power','V-Power Diesel']),'bp':((0,130,62),(250,220,40),'bp',['BP 90','BP 92','BP Ultimate'])}
+BRANDS={'pertamina':((206,32,40),(0,92,170),'PERTAMUANI',['Pertalite','Pertamax','Pertamax Turbo','Dexlite']),'shell':((250,205,20),(214,30,36),'Shell',['Super','V-Power','V-Power Diesel']),'bp':((0,130,62),(250,220,40),'bp',['BP 90','BP 92','BP Ultimate'])}
 def station(w,x,y,brand,name,roof=None):
     """A petrol station: raised canopy on columns, pumps, a price board at the road and a small shop behind."""
     col,col2,text,fuels=BRANDS[brand];v=w.road(x,y)
@@ -303,18 +303,6 @@ def kampung_gate(w,x,y):
     k=Kit(w,x,y,43,-17)
     for i in(-1,1): k.box('Gateway post',i*4.4,0,0,.8,4.6,.8,(200,36,36),CONC);k.box('Gateway cap',i*4.4,4.6,0,1.1,.4,1.1,(240,196,40),CONC)
     k.box('Gateway beam',0,4.7,0,9.6,1.7,.5,(240,196,40),CONC);k.sign(0,5.95,.3,8.4,.7,'SELAMAT DATANG',(180,24,28));k.sign(0,5.2,.3,8.4,.7,'KP. KALIPATEN',(180,24,28));w.view(x,y)
-def burger_king(w,x,y):
-    # two storeys of brown brick, cream and black-framed glass, and the very tall black pole with an oval sign
-    p=w.road(x,y);n=(p.x-x,p.y-y);d=math.hypot(*n);n=(n[0]/d,n[1]/d);t=(-n[1],n[0]);solid=shapely.union_all([g for g,_ in w.boxes if g.distance(p)<90]+[q for q in w.keepout if q.distance(p)<90])
-    c=next(((x+n[0]*a+t[0]*b,y+n[1]*a+t[1]*b) for a in range(0,int(d),2) for b in sorted(range(-44,45,2),key=abs) if not any(g.intersects(Point(x+n[0]*a+t[0]*b,y+n[1]*a+t[1]*b).buffer(9.5)) for g in(solid,w.paved))),None)
-    if not c: w.notes.append('no room for Burger King');return
-    k=Kit(w,*c,*n);k.box('Restaurant',0,-.4,0,13,8,10,(112,72,50),816);k.box('Restaurant band',0,3.7,0,13.2,.8,10.2,(236,220,188),SMOOTH,False);k.box('Restaurant corner',3.4,0,.3,5,8.6,10,(236,220,188),CONC)
-    for u in(.5,4.8): k.box('Restaurant frame',-2.2,u-.15,5.02,7.4,2.9,.14,(24,24,26),SMOOTH,False);k.box('Restaurant glass',-2.2,u,5.08,7,2.6,.14,(92,120,136),SMOOTH,False)
-    k.sign(3.4,7.2,5.4,4.6,1.2,'BURGER KING',(150,16,16));k.pillar('Sign pole',-7.6,0,5,15.5,.6,(24,24,26),METAL)
-    r=min(w.rides,key=lambda q:q.distance(Point(*c)));q_=r.project(Point(*c));a,b=r.interpolate(q_-5),r.interpolate(q_+5);f=Kit(w,*k.at(-7.6,5),a.x-b.x,a.y-b.y).same(k)
-    f.disc('Oval sign',0,17,0,5,.7,(236,220,188))
-    for q in(0,180): f.turned(q).sign(0,17,.42,4.3,2.2,'BURGER KING',(150,16,16))
-    w.keepout.append(Point(*c).buffer(10))
 def syahdan(w,wanted):
     """BINUS Syahdan: joined white-grey blocks of three floors with orange-red tiles above every floor, behind a wire fence with a hedge."""
     TILE,WALL_,LINE=(188,84,48),(232,231,225),(224,120,44);plot=Polygon([wanted(*p) for p in((17428,4384),(17547,4391),(17544,4461),(17530,4476),(17428,4458))])
@@ -478,7 +466,8 @@ def build(w,places,roofs,landmarks,shape,roadway,wanted):
     if w.near(x,y,5): anggrek_gate(w,x,y)
     if w.near(*wanted(17431,4384),5): syahdan(w,wanted)
     for r in w.rides: w.views.append(shapely.ops.substring(r,max(r.length-110,0),r.length).buffer(9))  # the finish arch stays in sight
-    done=[]
+    done=[];x,y=wanted(701,1209)
+    if w.near(x,y,60): import gading_serpong;gading_serpong.station(w);done.append((x,y))
     for nm,x,y,kind,cat in places:
         x,y=wanted(x,y);t=nm.lower()
         if kind!='fuel' or 'hotdog' in t or not w.near(x,y,60) or any(math.dist((x,y),q)<75 for q in done): continue
@@ -486,7 +475,6 @@ def build(w,places,roofs,landmarks,shape,roadway,wanted):
         if not roof and w.paved.intersects(Point(x,y).buffer(3)): continue  # a loose point on a road, with no station roof near it, is not a station
         done.append((x,y))
         brand='shell' if 'shell' in t else 'bp' if 'bp' in t.split() or 'bp-akr' in t else 'pertamina';station(w,x,y,brand,nm,roof)
-    for x,y,near,f in((669,1078,40,kampung_gate),(702,1215.4,60,burger_king)):  # the restaurant stands in the open places data
-        x,y=wanted(x,y)
-        if w.near(x,y,near): f(w,x,y)
+    x,y=wanted(669,1078)
+    if w.near(x,y,40): kampung_gate(w,x,y)
     return w

@@ -4,7 +4,8 @@ import sys,json
 import pyarrow.parquet as pq,shapely
 from common import HERE,O,K,CX,areas
 D=sys.argv[1];AREA=shapely.union_all([a.buffer(90) for a in areas()]);o=[];masts=[]
-KIND={'park':'park','recreation_ground':'park','garden':'park','pitch':'pitch','greenfield':'field','forest':'wood','wood':'wood','grass':'field','cemetery':'field','university':'campus'}
+KIND={'park':'park','recreation_ground':'park','garden':'park','pitch':'pitch','greenfield':'field','forest':'wood','wood':'wood','grass':'field','cemetery':'field','university':'campus',
+ 'golf_course':'golf','driving_range':'fairway','fairway':'fairway','green':'putting','tee':'putting','bunker':'sand','farmland':'field','plant_nursery':'field'}
 def load(f,cols):
     T=pq.read_table(f'{D}/{f}.parquet',columns=cols+['geometry']);return T.to_pylist(),shapely.transform(shapely.from_wkb(T['geometry'].to_numpy(zero_copy_only=False)),lambda q:(q-O)*[K*CX,K])
 for f in('land_use','land'):

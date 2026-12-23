@@ -16,10 +16,11 @@ A=argparse.ArgumentParser();A.add_argument('--section',default='5',help='1 to 5,
 A.add_argument('--world',action='store_true',help='with --section all: also Stasiun Cisauk, the commuter line and the buses, see world.py');A.add_argument('--all-parts',action='store_true',help='with --world: small things as real parts too, for the checks')
 HERE=os.path.dirname(os.path.abspath(__file__));A.add_argument('--data',default=HERE+'/data');A.add_argument('--out',required=True);a=A.parse_args()
 LS=a.length_scale;WHOLE=a.section=='all';ALL=not a.section.isdigit();APART=set() if a.world else {'cisauk'};WD=None  # APART: rides with a map of their own
-sys.path.insert(0,HERE);import terrain,hills,street,landmarks,refresh_scripts
+sys.path.insert(0,HERE);import terrain,hills,street,landmarks,refresh_scripts,gading_serpong
 SPM=1/0.28;ROAD_REACH=45 if ALL else 60;BUILD_REACH=38 if ALL else 55
 random.seed(7)
 R=json.load(open(HERE+'/../route.json',encoding='utf-8'))
+R['areas']=[q for q in R.get('areas',[]) if a.world or q.get('only')!='world']  # Gading Serpong as a whole is too much for the smaller map
 ORG=R['origin_lonlat'];CX=math.cos(math.radians(6.22));K=111320
 unpack=lambda ds:[(p[0],p[1],d['name'] or 'Unnamed road',d['road_class'],d['two_way']) for d in ds for p in d['points']]
 def join(parts):
@@ -90,6 +91,7 @@ all_rl=shapely.union_all([rl]+[r['rl'] for r in rides]);lines_=[rl,bl]+[r['rl'] 
 near_route=shapely.union_all([rl]+[l for _,l in cuts]+[r['rl'] for r in rides])
 X_=json.load(open(HERE+'/data/extras.json',encoding='utf-8'));mv=lambda p:((p[0]-cx)*LS,(p[1]-cy)*LS)
 # underpasses on the ride: (from, to) in metres along it, the covered part; the ramps are RAMP long on both sides
+GS=gading_serpong.Area(R['areas'] if WHOLE and LS==1 else [],cx,cy);GS.water(X_)
 RAMP=115;DEEP=6;under=[]
 for up_ in X_.get('underpasses',[]):
     g=LineString([mv(p) for p in up_['points']])
@@ -142,9 +144,9 @@ for s in SEG:
     s['coords']=list(shapely.from_wkb(s['geometry']).coords);s['key']=wkey(s['coords']);s['width']=REALW.get(s['key'])
 # roundabouts: the map data draws them with corners; here each one becomes a true circle of one width, with a kerbed island inside
 rings=[]
-for p in shapely.ops.polygonize(shapely.unary_union([l for s in SEG if s['class'] in RANK[:7] for l in [LineString([loc(*p) for p in s['coords']])] if near_route.distance(l)<140])):
+for p in shapely.ops.polygonize(shapely.unary_union([l for s in SEG if s['class'] in RANK[:7] for l in [LineString([loc(*p) for p in s['coords']])] if near_route.distance(l)<140 or GS.town.intersects(l)])):
     c=p.centroid;d=[math.dist(v,(c.x,c.y)) for v in p.exterior.coords]
-    if len(d)>8 and 7<max(d)<60 and max(d)-min(d)<.13*max(d) and near_route.distance(p.exterior)<45: rings.append((c.x,c.y,sum(d[1:])/len(d[1:])))
+    if len(d)>8 and 7<max(d)<60 and max(d)-min(d)<.13*max(d) and (near_route.distance(p.exterior)<45 or GS.town.contains(p)): rings.append((c.x,c.y,sum(d[1:])/len(d[1:])))
 RINGW=lambda q:11 if q[2]>25 else 7 if q[2]>12 else 5.5
 def round_(c):
     # the points of a line with its stretches along a roundabout laid on the circle: (x, y, index of the old point it belongs to)
@@ -247,6 +249,7 @@ def with_width(ps,line,cut=False):
         w=min(14,max(3 if cut else 6 if q[4] else 5.5,w)) if w else SEEN.get(q[2],usual) if not q[4] else usual
         if not cut and not (lone and TR and TRZ.distance(lone)<45): w=roomy(w,q[4],RANK.index(q[3])<3)  # an underpass has fixed walls
         if not cut and q[4]: w=NARROW.get(q[2],w)
+        if lone and not cut and q[4] and RANK.index(q[3])>3 and GS.sector.contains(lone.centroid): w=gading_serpong.SECTOR_STREET
         want=w
         if lone and not cut and not q[4]: w=max(4.5,min(w,room(lone)-.5))
         o.append((q,w,want));out_e.append(min(OUT,(want-w)/2))
@@ -325,7 +328,7 @@ for k,s in enumerate(SEG):
     g=LineString([loc(*p) for p in s['coords']]);g=g.intersection(corr.union(shapely.union_all(traced[k]).buffer(.3,cap_style='flat')) if k in traced and not corr.contains(g) else corr)
     if g.geom_type=='GeometryCollection': g=shapely.union_all([q for q in g.geoms if q.geom_type=='LineString'])
     w=WIDTH[s['class']];w=max(7,w*.7) if one and w>=8 else w;w=min(14,max(2.5,s['width'])) if s['width'] else w
-    if RANK.index(s['class'])<6: w=roomy(w,not one,RANK.index(s['class'])<3)
+    if RANK.index(s['class'])<6 and not (RANK.index(s['class'])>3 and GS.all.intersects(g)): w=roomy(w,not one,RANK.index(s['class'])<3)
     if one and 'ring' not in s and RANK.index(s['class'])<4:  # as wide as fits beside the other direction
         c=[loc(*p) for p in s['coords']];sp=[room(LineString(t)) for t in zip(c,c[1:]) if math.dist(*t)>8]
         if sp: w=max(4.5,min(w,min(sp)-.5))
@@ -401,11 +404,9 @@ for _c,_,w,g,one in sorted(cand,key=lambda t:t[:2]):
     if one and _c<4: oneway.add(id(g))
     side.append((w,g,False));cover(g.buffer(w/2+(4 if LS<1 else .5),cap_style='flat'))
 # keep only side streets that connect back to the route
-net=shapely.unary_union([g.buffer(w/2+.3) for w,g,_ in roads]);left=side;sideok=[]
-while True:
-    shapely.prepare(net);hit=[s for s in left if s[1].buffer(s[0]/2+.3).intersects(net)]
-    if not hit: break
-    left=[s for s in left if s not in hit];sideok+=hit;net=shapely.unary_union([net]+[g.buffer(w/2+.3) for w,g,_ in hit])
+shapes_=[g.buffer(w/2+.3) for w,g,_ in side];touch=STRtree(shapes_);new_=[g.buffer(w/2+.3) for w,g,_ in roads];left=set(range(len(side)));sideok=[]
+while new_:
+    hit=sorted({int(i) for i in touch.query(new_,predicate='intersects')[1]}&left);left-=set(hit);sideok+=[side[i] for i in hit];new_=[shapes_[i] for i in hit]
 if under:  # streets beside an underpass stop at its walls, only the covered part can be crossed
     ramp_=TRZ.difference(CV);o=[]
     for w,g,m_ in sideok:
@@ -422,16 +423,17 @@ if BLISS: import flavor_bliss;own_,plot_=translate(flavor_bliss.SITE,-cx,-cy),tr
 allr=roads+sideok
 # sidewalks on the outer (left) side of each direction, open where a street joins
 SW=1.6;tar=shapely.unary_union([g.buffer(w/2) for w,g,_ in allr]).buffer(SW/2-.15).union(TRZ);walks=[]
+tar_t=STRtree([g.buffer(w/2).buffer(SW/2-.15) for w,g,_ in allr]+[TRZ]);off_tar=lambda o:o.difference(shapely.union_all(tar_t.geometries[tar_t.query(o)]))  # the same as difference(tar), but only looks nearby
 for w,_,g in fr_+br_:
-    o=g.offset_curve(w/2-.05+SW/2).difference(tar) if g.length>3 else LineString()
+    o=off_tar(g.offset_curve(w/2-.05+SW/2)) if g.length>3 else LineString()
     walks+=[q for q in getattr(o,'geoms',[o]) if q.geom_type=='LineString' and q.length>1.5]
-NOWALK=shapely.union_all([stretch(u,v).buffer(14) for u,v in((8790,9420),(14940,16250),(18370,18790))]+[r['rl'].buffer(14).intersection(AREA.buffer(40)) for r in rides if r['id'] in('syahdan','syahdan2')]) if WHOLE and LS==1 else Point(0,0).buffer(0)  # packed earth right up to the road
+NOWALK=shapely.union_all([stretch(u,v).buffer(14) for u,v in((8790,9420),(14940,16250),(18370,18790))]+[r['rl'].buffer(14).intersection(AREA.buffer(40)) for r in rides if r['id'] in('syahdan','syahdan2')]+[l.buffer(14).intersection(GS.sector) for l in lines_]) if WHOLE and LS==1 else Point(0,0).buffer(0)  # packed earth right up to the road
 walks=[q for g in walks for q in getattr(g.difference(NOWALK),'geoms',[g.difference(NOWALK)]) if q.length>1.5] if not NOWALK.is_empty else walks
 # roads that lead away from a junction: sidewalks on the big ones
 for w,g,_ in sideok if ALL else []:
     if id(g) not in bigside or g.length<12: continue
     for sd in((1,) if id(g) in oneway else (1,-1)):
-        o=g.offset_curve(sd*(w/2-.05+SW/2)).difference(tar)
+        o=off_tar(g.offset_curve(sd*(w/2-.05+SW/2)))
         walks+=[q for q in getattr(o,'geoms',[o]) if q.geom_type=='LineString' and q.length>4]
 # median of a divided road: the gap between the two directions is paved over, with a concrete divider
 # down the middle that opens at the lights, at crossing streets and at U-turn gaps. The other direction is
@@ -536,6 +538,7 @@ for b in load('building',['height','num_floors','names','measured_height','class
         roofid.add(id(b));roofs.append((gx,gy,math.dist(*u_),math.dist(*v_),math.atan2(u_[1][1]-u_[0][1],u_[1][0]-u_[0][0])))
     ps=sorted((q for o in getattr(real,'geoms',[real]) if o.geom_type=='Polygon' for q in pieces(o)),key=lambda q:-q.area)
     hh=b['height'] or (b['num_floors'] and b['num_floors']*3.5) or b['measured_height'] or random.choice([4,4,7,7,10])
+    if GS.sector.contains(Point(gx,gy)) and real.area<260: hh=min(hh,gading_serpong.SECTOR_HOUSE)
     for i,m in enumerate(ps):
         q=list(m.exterior.coords);l1,l2=math.dist(q[0],q[1]),math.dist(q[1],q[2])
         if min(l1,l2)<2 or max(l1,l2)>(35 if LS<1 else 500): continue
@@ -602,12 +605,16 @@ def road(w,g,main):
         elif not main and ALL and w>3: continue
         f.append(part('Joint',x,top/2,z,top,ws,ws,FLAT,col or tone(x,z),272,False,2))
 for r in allr: road(*r)
+if WHOLE and LS==1:  # the court of the petrol station in Gading Serpong lies a little lower than the drives through it
+    def strip_(p,q,w): u,v=(q[0]-p[0])*SPM,-(q[1]-p[1])*SPM;folders['Side streets'].append(part('Road',(p[0]+q[0])/2*SPM,.02,-(p[1]+q[1])/2*SPM,math.hypot(u,v),.04,w*SPM,yaw(u,v),(74,75,80),272,False))
+    GS.yard(strip_)
 # corners: junctions get rounded corners, and thin strips and small triangles between roads are paved instead of left as grass
 tarmac=shapely.unary_union([g.buffer(w/2,quad_segs=4) for w,g,_ in allr]+[mfill]);R_=4.5
+closeby=shapely.union_all([l.buffer(25) for l in lines_+[l for _,l in cuts]]);tar_near=tarmac.intersection(closeby.buffer(90)) if not GS.town.is_empty else tarmac
 def between(R=R_):
     # everything that lies between roads: corners, wedges, small islands and the odd sliver
-    inside=shapely.unary_union([shapely.Polygon(h) for p in getattr(tarmac,'geoms',[tarmac]) for h in p.interiors if shapely.Polygon(h).area<1200]);shapely.prepare(inside)
-    g=shapely.unary_union([tarmac.buffer(R,quad_segs=2).buffer(-R-.02,quad_segs=2),inside]).difference(tarmac)
+    inside=shapely.unary_union([shapely.Polygon(h) for p in getattr(tar_near,'geoms',[tar_near]) for h in p.interiors if shapely.Polygon(h).area<1200]);shapely.prepare(inside)
+    g=shapely.unary_union([tar_near.buffer(R,quad_segs=2).buffer(-R-.02,quad_segs=2),inside]).difference(tarmac)
     return [q for q in getattr(g,'geoms',[g]) if q.geom_type=='Polygon' and closeby.intersects(q) and q.area>(.7 if inside.intersects(q) else 1.5 if lanes_near.intersects(q) else 5) and not q.buffer(-.15).is_empty]
 fills=[];kerbs=[];cores=[];closeby,lanes_near=(shapely.union_all([l.buffer(d_) for l in lines_+[l for _,l in cuts]]) for d_ in(25,11));shapely.prepare(closeby);shapely.prepare(lanes_near);slabs=[]
 homes=[shapely.affinity.translate(shapely.affinity.rotate(shapely.box(-p[2]/2,-p[3]/2,p[2]/2,p[3]/2),p[4],origin=(0,0),use_radians=True),p[0],p[1]) for p in placed];htree=STRtree(homes)
@@ -617,6 +624,7 @@ for q in between():
     if len(htree.query(q,predicate='intersects')): continue  # a block with a building on it
     core=[c for h in [q.buffer(-1.2).buffer(1.25,quad_segs=1).intersection(q)] for c in getattr(h,'geoms',[h]) if c.geom_type=='Polygon' and c.area>14]
     cores+=core;loose.append(q.difference(shapely.union_all(core)) if core else q);kerbs+=[LineString(e.exterior.simplify(.2).coords) for c in core for h in [c.buffer(-.25,join_style='mitre')] for e in getattr(h,'geoms',[h]) if e.geom_type=='Polygon' and not e.is_empty]
+verges=GS.verges(sideok,bigside,oneway,tarmac);kerbs+=[LineString(e.exterior.simplify(.2).coords) for c in verges for h in [c.buffer(-.25,join_style='mitre')] for e in getattr(h,'geoms',[h]) if e.geom_type=='Polygon' and not e.is_empty]
 def pave(q,deep=0):
     # one slab just under the road top where it stays hidden below the roads around it, otherwise in halves, at last in triangles
     q=q.simplify(.15);m=q.minimum_rotated_rectangle
@@ -628,15 +636,16 @@ def pave(q,deep=0):
         for h in shapely.ops.split(q,cut_).geoms: pave(h,deep+1)
     elif q.geom_type=='Polygon' and q.is_valid: fills.extend(t for t in shapely.constrained_delaunay_triangles(q).geoms if t.area>.3)
 tartree=STRtree([g.buffer(w/2-.05) for w,g,_ in allr]+[p for p in getattr(mfill,'geoms',[mfill])]);tarmac_near=lambda m:shapely.union_all(tartree.geometries[tartree.query(m)])
+ctree=STRtree(cores)
 for h in loose:
-    if cores: h=h.difference(shapely.union_all([c for c in cores if c.distance(h)<1]))
+    if cores: h=h.difference(shapely.union_all(ctree.geometries[ctree.query(h,predicate='dwithin',distance=1)]))
     for q in getattr(h,'geoms',[h]):
         if q.geom_type=='Polygon': pave(q)
 def unpaved():
-    done_=shapely.unary_union([tarmac.buffer(.05)]+[t.buffer(.02) for t in fills+slabs]);o=[]
+    done_=STRtree([g.buffer(w/2+.05,quad_segs=4) for w,g,_ in allr]+[p.buffer(.05) for p in getattr(mfill,'geoms',[mfill])]+[t.buffer(.02) for t in fills+slabs]);o=[]
     for q in between():
         if len(htree.query(q,predicate='intersects')): continue
-        g=q.difference(done_).difference(shapely.union_all([c.buffer(.3) for c in cores if c.intersects(q)])).buffer(-.2).buffer(.2)
+        g=q.difference(shapely.union_all(done_.geometries[done_.query(q)])).difference(shapely.union_all([c.buffer(.3) for c in cores if c.intersects(q)])).buffer(-.2).buffer(.2)
         o+=[h for h in getattr(g,'geoms',[g]) if h.area>.7]
     return o
 for q in unpaved(): fills+=[t for t in shapely.constrained_delaunay_triangles(q.simplify(.1).buffer(.1,join_style='mitre')).geoms if t.area>.1]  # what the slabs missed
@@ -716,6 +725,7 @@ print('loose grass: paved',len(loose),'islands with a kerb',len(cores),'left',le
 lane_=shapely.union_all([g.buffer(w/2-.5,cap_style='flat') for w,g,_ in allr]+[mfill.buffer(-.5)]+[Point(q[:2]).buffer(q[2]+RINGW(q)/2-.6).difference(Point(q[:2]).buffer(q[2]-RINGW(q)/2+.6)) for q in rings]);shapely.prepare(lane_)
 clear_=lambda L_:[k for g in L_ for h in [g.difference(lane_) if lane_.intersects(g) else g] for k in getattr(h,'geoms',[h]) if k.geom_type=='LineString' and k.length>(3 if h is not g else .5)]
 kerbs,walks=clear_(kerbs),clear_(walks)
+if WHOLE and LS==1: kerbs=[k for g in kerbs for h in [g.difference(GS.court)] for k in getattr(h,'geoms',[h]) if k.geom_type=='LineString' and k.length>.5]
 kerbs=[k for g in kerbs for h in [g.difference(shapely.union_all(DISC))] for k in getattr(h,'geoms',[h]) if k.geom_type=='LineString' and k.length>1] if DISC else kerbs
 for q in rings:  # the island in a roundabout: its grass and kerb lie over the ends of the roads that join the ring
     W_=roomy(RINGW(q),False);r_=q[2]-W_/2;m=max(14,round(2*math.pi/(2*math.acos(1-.08/q[2]))))
@@ -833,8 +843,10 @@ if WD: WD.more(C0)
 x0,y0,x1,y1=zone.bounds;STEP=150;hull=zone.buffer(170,quad_segs=2);shapely.prepare(hull);gx_,gy_=np.meshgrid(np.arange(x0-170,x1+170,STEP),np.arange(y0-170,y1+170,STEP));gx_,gy_=gx_.ravel(),gy_.ravel();m_=shapely.contains_xy(hull,gx_,gy_);gx_,gy_=gx_[m_],gy_[m_]
 for x,y,h in zip(gx_,gy_,far(gx_,gy_)): C0.add(x,y,h,45)
 if not AREA.is_empty:  # finer where every street can be ridden
-    u0,v0,u1,v1=AREA_.bounds;gx_,gy_=(q.ravel() for q in np.meshgrid(np.arange(u0,u1,75),np.arange(v0,v1,75)));m_=shapely.contains_xy(AREA_,gx_,gy_)
-    for x,y,h in zip(gx_[m_],gy_[m_],far(gx_[m_],gy_[m_])): C0.add(x,y,h,40)
+    for where_a,apart_ in((AREA_.difference(GS.town),75),(GS.town,100)):
+        if where_a.is_empty: continue
+        shapely.prepare(where_a);u0,v0,u1,v1=where_a.bounds;gx_,gy_=(q.ravel() for q in np.meshgrid(np.arange(u0,u1,apart_),np.arange(v0,v1,apart_)));m_=shapely.contains_xy(where_a,gx_,gy_)
+        for x,y,h in zip(gx_[m_],gy_[m_],far(gx_[m_],gy_[m_])): C0.add(x,y,h,apart_*.55)
 C0.p=hills.settle(C0.p)
 if WD: C0.p=WD.level(C0.p)
 land=hills.Net(C0.p);high=lambda x,y:land.height(x,y,far)
@@ -866,7 +878,7 @@ for i,ch in enumerate(beds):
             for off,hh in((w[j]/2+b_,None),(w[j]/2,lv[j]-.7)):
                 X,Y=x[j]-ty*e*off,y[j]+tx*e*off;C1.add(X,Y,float(high(X,Y)[0]) if hh is None else float(hh),1.2)
     cut_+=[LineString([(x[j],y[j]),(x[j+1],y[j+1])]).buffer(max(w[j],w[j+1])/2+(10 if w[j]>=16 else 2),quad_segs=2) for j in k_[:-1]]
-wetz=shapely.union_all(cut_) if cut_ else Point(0,0).buffer(0);nogo=shapely.union_all([wetz.buffer(2),TRZ.buffer(1)]);shapely.prepare(nogo);shapely.prepare(wetz)
+wetz=shapely.union_all(cut_) if cut_ else Point(0,0).buffer(0);LAKE=GS.dig(C1,high,allr);nogo=shapely.union_all([wetz.buffer(2),TRZ.buffer(1),LAKE.buffer(2)]);shapely.prepare(nogo);shapely.prepare(wetz)
 for i,(x,y,h) in enumerate(C0.p):
     if not nogo.intersects(Point(x,y)): C1.add(x,y,h,.3 if WD and i<len(WD.fixed) else 3)
 # close to a cut the net follows the uncut land and its roads more finely, so no road ends up buried there
@@ -879,6 +891,7 @@ if not nogo.is_empty:
 soil=hills.Net(C1.p,zone);dirt=lambda x,y:soil.height(x,y,high)
 r3=lambda p:(p[0]*SPM,p[2]*SPM,-p[1]*SPM)
 TOWN=[*[stretch(u*LS,min(v*LS,rl0.length)) for u,v in((3500,5800),(8760,9430),(11400,13750),(14900,1e6)) if WHOLE],shapely.ops.substring(rl,10880,rl.length) if a.section=='cisauk' else None,*[r['rl'] for r in rides if r['id'] in('palmerah','syahdan2')]]  # packed older streets: hardly any grass there
+GS.ground(allr,homes)
 TOWN=shapely.union_all([l.buffer(75) for l in TOWN if l]+[l.buffer(60) for _,l in cuts]+[AREA.buffer(40)]).difference(wetz);shapely.prepare(TOWN)
 # beyond the sidewalk most of Joglo is rocky dirt (ran, who rides there)
 DIRT=shapely.union_all([stretch(u,v).buffer(75) for u,v in((8790,9420),(14940,16250),(18370,23750))]+[l.buffer(60) for _,l in cuts]+[shapely.Polygon([mv(p) for p in q['outline']]).buffer(40) for q in R.get('areas',[]) if q['id']=='joglo']).difference(wetz) if WHOLE and LS==1 else Point(0,0).buffer(0);shapely.prepare(DIRT)
@@ -887,6 +900,7 @@ if BLISS and not WD: placed=[p for p in placed if not plot_.contains(Point(p[:2]
 for t,h in zip(soil.co,soil.h):
     if WD and WD.cover(t,h): continue
     skin=((150,150,146),816) if TR and TRZ.contains(Point(t.mean(axis=0))) else ((134,112,86),1360) if DIRT.contains(Point(t.mean(axis=0))) else ((158,151,138),816) if TOWN.contains(Point(t.mean(axis=0))) else ((104,132,78),1280)  # underpass walls are concrete
+    skin=GS.skin(t) or skin
     if WD: m_=t.mean(axis=0);skin=WD.skin(*m_,own_zone.contains(Point(m_))) or skin
     for c_,r,sz in hills.wedges(*[r3((x,y,z)) for (x,y),z in zip(t,h)],6): folders['Ground'].append(part('Ground',*c_,*sz,r,*skin,True,1,'WedgePart')+('fixed',))
 def slab(name,p,q,wide_,thick,col,mat,solid_,over=0,roll=0):  # roll: rise per metre to the right
@@ -898,9 +912,11 @@ for t in fills:
     if TR and TRZ.intersects(t): continue
     for c_,r_,sz in hills.wedges(*[(p[0]*SPM,float(k)*SPM+.2+.09,-p[1]*SPM) for p,k in zip(c,h)],.5): folders['Roads'].append(part('Corner',*c_,*sz,r_,tone(c_[0],c_[2]),272,False,1,'WedgePart')+('fixed',))
 # parks, sports fields and open land in a neighbourhood that is built whole: a thin cover that follows the land, and trees
-GREEN={'park':((98,132,72),1280),'pitch':((104,146,84),1280),'court':((84,126,112),816),'bare':((142,112,78),1360),'campus':((158,158,154),816),'field':((112,134,76),1280),'wood':((84,112,62),1280)};plant=[];used_=Point(0,0).buffer(0)
-for g_ in sorted(json.load(open(HERE+'/data/parks.json',encoding='utf-8'))['greens'] if not AREA.is_empty else [],key=lambda g:g['kind']!='pitch'):
-    p_=shapely.make_valid(shapely.Polygon([((x-cx)*LS,(y-cy)*LS) for x,y in g_['outline']]));k_='court' if g_['kind']=='pitch' and p_.area<1200 and not g_.get('size') else 'bare' if g_['kind']=='pitch' and p_.distance(Point(*mv((12264,1913))))<5 else g_['kind']  # Lapangan Putra Harapan is brown earth
+GREEN={'park':((98,132,72),1280),'pitch':((104,146,84),1280),'court':((84,126,112),816),'bare':((142,112,78),1360),'campus':((158,158,154),816),'field':((112,134,76),1280),'wood':((84,112,62),1280),**gading_serpong.GREENS};plant=[];used_=LAKE
+for g_ in sorted(json.load(open(HERE+'/data/parks.json',encoding='utf-8'))['greens']+[dict(kind='verge',outline=[(x+cx,y+cy) for x,y in q.exterior.coords]) for q in verges] if not AREA.is_empty else [],key=lambda g:gading_serpong.FIRST.index(g['kind']) if g['kind'] in gading_serpong.FIRST else 9):
+    p_=shapely.make_valid(shapely.Polygon([((x-cx)*LS,(y-cy)*LS) for x,y in g_['outline']]))
+    if not AREA.buffer(90).intersects(p_): continue
+    k_='court' if g_['kind']=='pitch' and p_.area<1200 and not g_.get('size') else 'bare' if g_['kind']=='pitch' and p_.distance(Point(*mv((12264,1913))))<5 else g_['kind']  # Lapangan Putra Harapan is brown earth
     near_=[homes[i] for i in htree.query(p_)];p_=p_.difference(shapely.union_all([used_]+[h.buffer(.5) for h in near_]+[shapely.union_all([g.buffer(w/2+.3) for w,g,_ in allr if g.distance(p_)<12])]));used_=used_.union(p_)
     u0,v0,u1,v1=p_.bounds if not p_.is_empty else (0,0,0,0)
     for i in range(int(u0//40),int(u1//40)+1):
@@ -912,7 +928,7 @@ for g_ in sorted(json.load(open(HERE+'/data/parks.json',encoding='utf-8'))['gree
                     c=list(t.exterior.coords)[:3];h_=np.maximum(high([p[0] for p in c],[p[1] for p in c]),dirt([p[0] for p in c],[p[1] for p in c]))
                     if t.area>1: folders['Side streets']+=[part('Green',*c_,*sz,r_,*GREEN[k_],False,1,'WedgePart')+('fixed',) for c_,r_,sz in hills.wedges(*[(p[0]*SPM,float(k)*SPM+.1,-p[1]*SPM) for p,k in zip(c,h_)],.4)]
     if g_.get('trees'): plant.append((p_.difference(p_.buffer(-3.5)),55))  # trees round the field
-    if g_['kind'] not in('pitch','campus'): plant.append((p_,{'park':110,'field':420,'wood':60}[g_['kind']]))
+    if g_['kind'] in(n_:={'park':110,'field':420,'wood':60,**gading_serpong.TREES}): plant.append((p_,n_[g_['kind']]))
 def profile(x0,y0,x1,y1,hf,gap=4,tol=.03):
     L=math.dist((x0,y0),(x1,y1));n=max(1,math.ceil(L/gap));t=np.linspace(0,1,n+1);h=hf(x0+(x1-x0)*t,y0+(y1-y0)*t);return [(float(t[k]),float(h[k])) for k in hills.simplify(t*L,h,tol)]
 # bridge decks: solid road over a river bed or over an underpass
@@ -965,6 +981,7 @@ for rv in X_['rivers']:
 for ch in beds:
     for (x,y,w,lv),(u,v,w2,lv2) in zip(ch,ch[1:]):
         if math.dist((x,y),(u,v))>.5: folders['Water'].append(slab('River',(x,y,lv),(u,v,lv2),max(w,w2)+1.5,.3,BLUE,272,False,3))
+folders['Water']+=GS.surface(hills.wedges,part,SPM,BLUE);plant+=GS.banks(beds)
 wet=[(w,LineString([(x,y),(u,v)])) for ch in beds for (x,y,w,_),(u,v,_,_) in zip(ch,ch[1:])]
 for pd in X_['ponds']:
     g=shapely.Polygon([mv(p) for p in pd])
@@ -1021,11 +1038,13 @@ for c_ in X_.get('crossings',[]):  # zebra crossings: white bars side by side ac
         for j_ in range(n_):
             o_=(j_-(n_-1)/2)*1.1;box('Markings','Zebra',(m0.x-uy*o_,m0.y+ux*o_),(m1.x-uy*o_,m1.y+ux*o_),.55,.045,.012,(235,235,235),272,False)
 print('overhead',overs,'river pieces',len(wet))
+if WHOLE and LS==1: print('garden walls',GS.fences(allr,homes,box,paved))
 # landmarks and petrol stations
 STREET=street.Street();STREET.origin=(cx,cy);wanted=lambda x,y:((x-cx)*LS,(y-cy)*LS)
 def footprint(x,y):  # the blocks of the real building around this spot
     g=min(((g,i) for g,i in bigs if g.distance(Point(x,y))<3),key=lambda t:(round(t[0].distance(Point(x,y))),-t[0].area),default=None)
     return g and [p for p in placed if owner.get(p[:2])==g[1]]
+print('rows of trees',GS.rows(STREET,high,paved));street.CLUSTER=GS.all
 MARK=landmarks.World(STREET,street.turn,high,paved,placed,allr,lines_[:1]+[r['rl'] for r in rides])
 landmarks.build(MARK,json.load(open(HERE+'/data/places.json',encoding='utf-8')),roofs,[{**l,'x':wanted(*l['at'])[0],'y':wanted(*l['at'])[1]} for l in R.get('landmarks',[])],footprint,clear,wanted)
 for fb in X_['footbridges']:
@@ -1219,7 +1238,7 @@ for r in rides:
 longest={}
 for s in SEG if not AREA.is_empty else []:
     nm=(s['names'] or {}).get('primary');g=LineString([loc(*p) for p in s['coords']])
-    if nm and AREA.contains(g.centroid): longest.setdefault(nm,[]).append(g)
+    if nm and AREA.contains(g.centroid) and not (GS.all.contains(g.centroid) and s['class'] not in RANK[:4]): longest.setdefault(nm,[]).append(g)
 for nm,gs in longest.items():
     if sum(g.length for g in gs)<90: continue
     g=max(gs,key=lambda g:g.length);p=g.interpolate(.5,normalized=True);x_,z_=p.x*SPM,-p.y*SPM
@@ -1233,7 +1252,7 @@ for s_ in SS:
     p=s_['roads'][0]['points'][0];d_=rl.project(Point((p[0]-cx)*LS,(p[1]-cy)*LS))*SPM
     i=max(1,min(range(1,len(P)),key=lambda i:abs(RP.project(Point(P[i-1]))-d_)));starts.append((s_['start'],1 if s_ is SS[0] else i))
 # trees, poles, shop fronts and signs are drawn by the player's own computer, only near the rider
-wetland=[g.buffer(w/2+6) for w,g in wet]+[TRZ.buffer(5)];overhead_=[LineString([mv(p) for p in q]) for q in X_['footbridges']]+[LineString([mv(p) for p in q['points']]).buffer(6) for q in X_['overpasses']]
+wetland=[g.buffer(w/2+6) for w,g in wet]+[TRZ.buffer(5),LAKE.buffer(1)];overhead_=[LineString([mv(p) for p in q]) for q in X_['footbridges']]+[LineString([mv(p) for p in q['points']]).buffer(6) for q in X_['overpasses']]
 none_=Point(0,0).buffer(0);street.build(STREET,HERE,high,[('main' if WHOLE or a.section.isdigit() else a.section,rl)]+[(r['id'],r['rl']) for r in rides],[l for _,l in cuts],fr_,br_,walks,med,divider,paved,placed,allr,
  shapely.union_all(wetland),shapely.union_all([q.buffer(2) for q in overhead_]) if overhead_ else none_,covered,MARK.colour,shapely.union_all(MARK.views) if MARK.views else none_,shapely.union_all(MARK.clear) if MARK.clear else none_,islands,PAINT,AREA,[(w,True,g) for w,g,_ in sideok if AREA.contains(g) and w>=4 and g.length>12],plant)
 # the names of the small streets, for the line at the top of the screen

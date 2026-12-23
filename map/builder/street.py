@@ -2,14 +2,15 @@
 kerbs, shop fronts, windows, roofs and signs. This file only decides what stands where; the shapes are in
 src/client/Street.client.lua. The look of each stretch follows public street photos (KartaView, mostly 2020);
 the exact spot of a single tree or pole is not real. Shop names and their places come from Overture Maps."""
-import json,math,os,random
+import json,math,os,random,re
 import numpy as np,shapely
 from shapely.geometry import LineString,Point
 from shapely.strtree import STRtree
 SPM=1/.28;CELL=250
 # per stretch: up to which km, tree at the side and its spacing in metres, tree on the median, lamp posts, power poles, striped kerb, stalls, share of shops, upright banners, size of the trees, size of those on the median, a second row further back (tree, spacing, size), other side of the road (tree, spacing, size) if it differs
 S_=lambda to,tree=None,every=0,mid=None,mevery=0,lamp=0,pole=0,kerb=False,stall=0,shop=.45,flag=0,big=1,mbig=1,back=None,other=None:dict(big=big,mbig=mbig,back=back,other=other,flag=flag,to=to,tree=tree,every=every,mid=mid,mevery=mevery,lamp=lamp,pole=pole,kerb=kerb,stall=stall,shop=shop)
-LOOK={'main':[S_(.4,'T',12,None,0,30,shop=.1,big=.7),S_(1.03,'T',12,'T',12,40),S_(1.12,'P',12,'P',12,36,flag=22),S_(1.72,'T',22,'T',14,40,flag=30),S_(2.1,None,0,None,0,30),S_(2.9,'T',14,'P',10,40,shop=.8,big=1.2),S_(3.55,'C',7,'T',22,40),
+CLUSTER=Point(0,0).buffer(0)  # housing sectors, where hardly any house has a shop; set by build_section.py
+LOOK={'main':[S_(.4,'T',30,None,0,0,34,shop=.03,big=.5),S_(1.03,'T',12,'T',12,40),S_(1.12,'P',12,'P',12,36,flag=22),S_(1.72,'T',22,'T',14,40,flag=30),S_(2.1,None,0,None,0,30),S_(2.9,'T',14,'P',10,40,shop=.8,big=1.2),S_(3.55,'C',7,'T',22,40),
   S_(4.2,'P',12,'T',26,40,shop=.3),S_(5.7,'T',34,'T',30,40,40,True,90,.75),
   # Alam Sutera, from the tree notes: mostly wide rain trees in single rows
   S_(5.97,'T',75,'T',20,40,40,True,90,.75,big=.8,mbig=.65,other=(None,0,1)),S_(6.03,None,0,None,0,36),S_(6.3,'T',12,'P',10,36,big=1.55,back=('T',10,.95),other=('T',12,1.45)),S_(6.4,'T',14,'T',14,36,big=1.4,mbig=.7,other=('T',13,1.5)),
@@ -20,11 +21,12 @@ LOOK={'main':[S_(.4,'T',12,None,0,30,shop=.1,big=.7),S_(1.03,'T',12,'T',12,40),S
   S_(22.48,'T',22,None,0,0,34,shop=.7),S_(23.75,'T',34,None,0,34,32,True,80,.85),S_(25.7,'T',22,None,0,0,34,True,80,.8),S_(27.2,'T',34,None,0,0,28,True,60,.85),S_(27.55,'T',18,None,0,0,34,True,25,.8),S_(99,'T',14,None,0,30,shop=.3)],
  'cisauk':[S_(1.2,'T',15,'T',15,36),S_(2,'T',24,None,0,30),S_(2.78,'T',16,'P',12,36),S_(3.35,'T',14,'T',15,36,flag=18),S_(4.55,'T',14,'T',14,36),S_(5.2,'T',12,'P',14,36,flag=30),S_(10.6,'T',16,'T',16,36),S_(99,'T',35,None,0,0,32,stall=60,shop=.8)],
  'syahdan':[S_(99,None,0,None,0,0,22,stall=20,shop=.95)],'syahdan2':[S_(99,'T',70,None,0,0,24,stall=45,shop=.85)],
- 'palmerah':[S_(.2,'T',40,None,0,0,30,True,18,.95),S_(1.0,'T',16,None,0,0,34,True,55,.85,big=1.2),S_(99,'T',11,None,0,0,34,True,60,.7,big=1.3)],'alsut':[S_(99,'T',13,'T',14,40)],'alsut2':[S_(99,'T',16,'T',18,40)],'kampung':[S_(1e9,'T',38,None,0,0,36,shop=.12,big=.65)],'shortcut':[S_(.62,'T',11,None,0,0,34,shop=.2,big=1.1),S_(1,'T',16,None,0,0,34,stall=60,shop=.5),S_(99,'T',55,None,0,0,34,shop=.5,big=.7)]}
+ 'palmerah':[S_(.2,'T',40,None,0,0,30,True,18,.95),S_(1.0,'T',16,None,0,0,34,True,55,.85,big=1.2),S_(99,'T',11,None,0,0,34,True,60,.7,big=1.3)],'alsut':[S_(99,'T',13,'T',14,40)],'alsut2':[S_(99,'T',16,'T',18,40)],'cluster':[S_(1e9,'T',26,None,0,0,42,shop=.03,big=.6)],'kampung':[S_(1e9,'T',38,None,0,0,36,shop=.12,big=.65)],'shortcut':[S_(.62,'T',11,None,0,0,34,shop=.2,big=1.1),S_(1,'T',16,None,0,0,34,stall=60,shop=.5),S_(99,'T',55,None,0,0,34,shop=.5,big=.7)]}
 BRAND=[('indomaret',(0,84,166),(255,221,0)),('alfamart',(206,17,38),(255,240,240)),('alfamidi',(206,17,38),(255,221,0)),('kfc',(196,18,48),(255,255,255)),("mcdonald",(190,20,25),(255,199,44)),
  ('bca',(0,94,170),(255,255,255)),('mandiri',(0,48,107),(255,184,28)),('bri',(0,82,156),(255,255,255)),('bni',(0,106,113),(255,130,60)),('honda',(200,16,46),(255,255,255)),('ahass',(200,16,46),(255,255,255)),
- ('yamaha',(20,40,140),(255,255,255)),('starbucks',(0,98,65),(255,255,255)),('pizza hut',(200,16,46),(255,255,255)),('burger king',(190,60,20),(255,240,210)),('kimia farma',(0,70,140),(255,150,40)),('apotek',(0,120,80),(255,255,255)),
+ ('yamaha',(20,40,140),(255,255,255)),('starbucks',(0,98,65),(255,255,255)),('pizza hut',(200,16,46),(255,255,255)),('burger',(190,60,20),(255,240,210)),('kimia farma',(0,70,140),(255,150,40)),('apotek',(0,120,80),(255,255,255)),
  ('janji jiwa',(30,30,30),(255,255,255)),('kopi kenangan',(170,30,40),(255,255,255)),('hokben',(200,16,46),(255,215,0)),('solaria',(200,90,20),(255,255,255)),('jne',(20,40,110),(255,255,255)),('j&t',(210,20,30),(255,255,255))]
+OURS=((r'burger king','Burger'),(r'pertamina','Pertamuani'))  # names ran changed for the release
 RENAMED={'Lucky Futsal':'Lucky Tennis Indoor'}  # as ran's own map names it
 MISPLACED={'Kodaigiri'}  # the open data puts this shop inside the BINUS Anggrek campus; it stands on its own by the road
 KIND={'food':[(176,42,34),(224,150,30),(36,96,60),(60,44,36)],'shop':[(26,86,156),(196,40,48),(240,190,40),(40,120,90)],'motor':[(30,34,44),(190,30,36),(24,70,150)],'money':[(20,70,140),(0,100,90)],'service':[(60,70,90),(110,50,110),(20,110,130)],'public':[(30,90,70),(60,70,80)]}
@@ -62,7 +64,7 @@ def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid
             d=l.distance(p)
             if d<30: 
                 km=l.project(p)/1000;return next(q for q in LOOK.get(id_,LOOK['main']) if km<=q['to'])
-        return LOOK['kampung'][0] if whole.contains(p) else None
+        return LOOK['cluster' if CLUSTER.contains(p) else 'kampung'][0] if whole.contains(p) else None
     bp=[shapely.affinity.translate(shapely.affinity.rotate(shapely.box(-l1/2,-l2/2,l1/2,l2/2),an,origin=(0,0),use_radians=True),x,y) for x,y,l1,l2,an,h,nm in placed];bt=STRtree(bp)
     lt=STRtree([g for _,g,_ in allr]);shapely.prepare(avoid);shapely.prepare(open_);shapely.prepare(keepout)
     free=lambda x,y,r=.6:not paved.intersects(Point(x,y)) and not avoid.intersects(Point(x,y)) and not keepout.intersects(Point(x,y)) and not len(bt.query(Point(x,y).buffer(r),predicate='intersects'))
@@ -161,6 +163,7 @@ def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid
     for nm,x,y,kind,cat in json.load(open(os.path.join(here,'data/places.json'),encoding='utf-8')):
         if nm in MISPLACED: continue
         nm=RENAMED.get(nm,nm)
+        for real,ours in OURS: nm=re.sub(real,ours,nm,flags=re.I)
         p=Point(x-S.origin[0],y-S.origin[1])
         if kind=='fuel' or not (whole.contains(p) or any(l.distance(p)<70 for _,l in lines)): continue
         i=bt.nearest(p)

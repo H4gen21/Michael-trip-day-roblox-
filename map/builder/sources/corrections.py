@@ -45,7 +45,10 @@ print('shortcut',S['length_m'],list(dict.fromkeys(d['name'] for d in S['roads'])
 p=[d['points'] for s in R['sections'] for d in s['roads']];print('gaps',[(x[-1],y[0]) for x,y in zip(p,p[1:]) if math.dist(x[-1],y[0])>.1],'length',round(sum(math.dist(*q) for d in p for q in zip(d,d[1:]))))
 # Neighbourhoods built whole, with every street and building. Joglo: the extent ran marked, south of Jalan Joglo Raya
 R['areas']=[{'id':'joglo','name':'Joglo','outline':[[10700,2098],[10833,2178],[10926,2212],[10931,2280],[11121,2296],[11388,2298],[11466,2268],[11588,2284],[11710,2246],[11876,2189],[12076,2171],[12509,2166],[12529,2053],[12509,1962],[12453,1894],[12354,1883],[12254,1814],[12165,1735],[12054,1710],[11854,1701],[11588,1690],[11432,1678],[11210,1708],[11033,1735],[10922,1776],[10833,1848],[10744,1962]]},
- {'id':'syahdan','name':'BINUS Syahdan','outline':[[17150,4225],[17800,4235],[17800,4400],[17735,4590],[17150,4590]]}]
+ {'id':'syahdan','name':'BINUS Syahdan','outline':[[17150,4225],[17800,4235],[17800,4400],[17735,4590],[17150,4590]]},
+ # Gading Serpong, the part ran marked on a map: Sektor 1D is in every map, all of it only in the map with everything (only='world')
+ {"id":"sektor1d","name":"Sektor 1D","outline":[[-190,1085],[-182,1240],[-105,1412],[52,1362],[72,1262],[142,1190],[112,1040],[-60,1016],[-162,1052]]},
+ {"id":"gading","name":"Gading Serpong","only":"world","outline":[[-1581,-2526],[2842,-2526],[2842,941],[1560,941],[1300,1260],[1000,1440],[-200,1440],[-200,941],[-1581,941]]}]
 # BINUS Syahdan, as ran asked: the whole commute and on past BINUS Anggrek, and from Stasiun Palmerah by Jalan Palmerah Barat II and IX. Both end inside the west gate. A ride with after='commute' holds only what follows on the commute; the builder puts the two together
 gate=(17431.2,4383.6);corner=(17169.2,4350);station=next(r for r in R['rides'] if r['id']=='palmerah')['roads'][0]['points'][0]
 corner=min(P.values(),key=lambda p:math.dist(p,corner));chain=lambda k,o:[d for s in R['sections'][::o] for d in s[k]]
