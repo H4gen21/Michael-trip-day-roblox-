@@ -12,6 +12,7 @@ local ARRIVES = 60 -- when the ambulance gets there after the crash; later if th
 local APPROACH = 6 -- metres per second it makes in traffic, to work out when it has to set off
 local CROWD = 14 -- bystanders at once, the first four included
 local JOIN_FROM, JOIN_EVERY = 7, { 2, 6 } -- when more people start to come, and how often
+local SHOCKED = 0.45 -- the share of the crowd that stands there with both hands on the head
 local STAYERS = 3 -- riders who pull over at the kerb to watch until the ambulance has left
 local LOOK_FROM, LOOK_KMH = 35, { 7, 14 } -- where drivers start slowing down, and to what
 local STOP_SHARE, STOP_TIME = 0.25, { 1.5, 4.5 } -- some stop altogether for a moment
@@ -67,15 +68,18 @@ end
 
 -- People -----------------------------------------------------------------------
 local SHIRTS = { { 200, 60, 50 }, { 60, 90, 150 }, { 235, 232, 224 }, { 70, 110, 80 }, { 225, 170, 60 }, { 90, 70, 110 } }
+local SKIN = { 158, 112, 82 }
+local UPPER, LOWER = 0.28, 0.29 -- the two halves of an arm
 local MEDIC = { 235, 240, 240 }
 local function person(s, side, shirt, trousers)
 	local who = { s = s, side = side, yaw = 0, step = math.random() * 6, stride = 0, pose = "stand", age = 0 }
 	who.torso = part("Torso", 0.42, 0.58, 0.24, shirt)
-	who.head = part("Head", 0.24, 0.24, 0.24, { 158, 112, 82 }, "Ball")
+	who.head = part("Head", 0.24, 0.24, 0.24, SKIN, "Ball")
 	who.hair = part("Hair", 0.25, 0.25, 0.25, { 26, 21, 19 }, "Ball")
-	who.arms = { part("Arm", 0.11, 0.56, 0.11, shirt), part("Arm", 0.11, 0.56, 0.11, shirt) }
+	who.arms = {}
+	for i = 1, 2 do who.arms[i] = { part("Arm", 0.12, UPPER + 0.05, 0.12, shirt), part("Forearm", 0.1, LOWER + 0.05, 0.1, SKIN) } end
 	who.legs = { part("Leg", 0.16, 0.82, 0.16, trousers or { 48, 52, 66 }), part("Leg", 0.16, 0.82, 0.16, trousers or { 48, 52, 66 }) }
-	who.all = { who.torso, who.head, who.hair, who.arms[1], who.arms[2], who.legs[1], who.legs[2] }
+	who.all = { who.torso, who.head, who.hair, who.arms[1][1], who.arms[1][2], who.arms[2][1], who.arms[2][2], who.legs[1], who.legs[2] }
 	for _, p in ipairs(who.all) do p.Transparency = 1 end
 	table.insert(now.people, who)
 	return who
@@ -95,13 +99,47 @@ local function say(who, text, time)
 	who.words.Text, who.bubble.Enabled, who.quiet = text, true, time
 end
 local function walkTo(who, s, side, speed)
-	who.toS, who.toSide, who.speed = s, side, speed or WALK
+	who.toS, who.toSide, who.speed, who.lets = s, side, speed or WALK, nil
 end
 local function there(who) return who.toS == nil end
 local function facing(who, s, side)
 	local x, _, z = road(who.s, who.side)
 	local x2, _, z2 = road(s, side)
 	who.wantYaw = math.atan2(-(x2 - x), -(z2 - z))
+end
+
+-- Would somebody who drives be at (s, side) within a moment? Then whoever wants to walk there lets them pass first.
+local function driverComes(s, side)
+	local x, y, z = road(s, side)
+	for _, v in ipairs(vehicles) do
+		if v.active and v.x and not v.crash and v.speed > 0.2 * M and math.abs(v.x - x) < 60 and math.abs(v.z - z) < 60 and math.abs(v.y - y) < 9 then
+			local rx, rz = x - v.x, z - v.z
+			local forward = (rx * v.dx + rz * v.dz) * v.dir
+			if forward > -(v.long / 2 + 0.4) * M and forward < (v.long / 2 + 0.6) * M + v.speed * 0.7 and math.abs(rz * v.dx - rx * v.dz) < (v.width / 2 + 0.5) * M then return true end
+		end
+	end
+	return false
+end
+
+-- Where the elbow and the hand of the right arm are, seen from the hips: right, up, forward, in metres. The left arm
+-- mirrors it. Both arms forward is only for hands that hold something.
+local SHOULDER = { 0.27, 0.55, 0 }
+local ARMS = {
+	shock = { { 0.47, 0.75, 0.02 }, { 0.16, 0.8, 0.02 } }, -- both hands on the head, elbows out
+	phone = { { 0.4, 0.34, 0.1 }, { 0.17, 0.66, 0.06 } }, -- one hand at the ear
+	film = { { 0.33, 0.4, 0.22 }, { 0.2, 0.62, 0.4 } }, -- one hand holds a phone up
+	drag = { { 0.27, 0.34, 0.18 }, { 0.2, 0.22, 0.42 } }, -- both hands on the wreck
+	tend = { { 0.27, 0.3, 0.12 }, { 0.16, 0.05, 0.22 } }, -- bent over the victim
+	carry = { { 0.27, 0.28, 0.08 }, { 0.27, 0.04, 0.24 } }, -- behind the stretcher
+	lead = { { 0.28, 0.28, -0.08 }, { 0.28, 0.02, -0.2 } }, -- before the stretcher, hands behind
+}
+local ONE_ARM = { phone = true, film = true }
+-- Half an arm between two such points, for the side `way`
+local function bone(p, base, a, b, way)
+	local x, y, z = (b[1] - a[1]) * way, b[2] - a[2], a[3] - b[3]
+	local long = math.sqrt(x * x + y * y + z * z)
+	move(p, base * CFrame.new((a[1] + b[1]) / 2 * way * M, (a[2] + b[2]) / 2 * M, -(a[3] + b[3]) / 2 * M)
+		* CFrame.Angles(0, 0, math.atan2(x, -y)) * CFrame.Angles(math.asin(math.clamp(-z / long, -1, 1)), 0, 0))
 end
 
 local function stepPerson(who, dt)
@@ -124,8 +162,14 @@ local function stepPerson(who, dt)
 			who.s, who.side, who.toS = who.toS, who.toSide, nil
 		else
 			facing(who, who.toS, who.toSide)
-			who.s, who.side = who.s + ds / left * go * M, who.side + dside / left * go
-			walking = true
+			local s, side = who.s + ds / left * go * M, who.side + dside / left * go
+			who.lets = who.lets or 5 -- seconds of patience, so that nobody waits forever
+			if who.lets > 0 and driverComes(who.s + ds / left * math.min(left, 0.6) * M, who.side + dside / left * math.min(left, 0.6)) then
+				who.lets = who.lets - dt
+			else
+				who.s, who.side = s, side
+				walking = true
+			end
 		end
 	end
 	who.stride = who.stride + ((walking and 1 or 0) - who.stride) * math.min(dt * 8, 1)
@@ -141,23 +185,24 @@ local function stepPerson(who, dt)
 	local swing = math.sin(who.step) * 0.6 * who.stride
 	local sit = who.pose == "sit"
 	if sit then cf = cf * CFrame.new(0, -0.62 * M, 0) end
-	local bend = who.pose == "drag" and -0.5 or 0
+	local bend = who.pose == "tend" and -0.8 or who.pose == "drag" and -0.35 or 0
 	local upper = cf * CFrame.new(0, 0.82 * M, 0) * CFrame.Angles(bend, 0, 0)
 	move(who.torso, upper * CFrame.new(0, 0.3 * M, 0))
 	move(who.head, upper * CFrame.new(0, 0.71 * M, 0))
 	move(who.hair, upper * CFrame.new(0, 0.745 * M, 0.02 * M))
 	for i, way in ipairs({ -1, 1 }) do
-		local arm = -swing * way
-		if who.pose == "drag" or who.pose == "carry" then arm = who.pose == "drag" and 1.3 or 0.5 end
-		if sit then arm = 0.6 end
-		local at = upper * CFrame.new(way * 0.27 * M, 0.55 * M, 0)
-		if who.pose == "phone" and way == 1 then
-			move(who.arms[i], at * CFrame.Angles(2.6, 0, 0.35) * CFrame.new(0, -0.22 * M, 0))
-		elseif who.pose == "film" then -- holds a phone up to film
-			move(who.arms[i], at * CFrame.Angles(1.5, 0, 0) * CFrame.new(0, -0.24 * M, 0))
-		else
-			move(who.arms[i], at * CFrame.Angles(arm, 0, 0) * CFrame.new(0, -0.25 * M, 0))
+		local hold = ARMS[sit and "shock" or who.pose]
+		if ONE_ARM[who.pose] and way == -1 then hold = nil end
+		local elbow, hand
+		if hold then
+			elbow, hand = hold[1], hold[2]
+		else -- hangs, or swings while walking
+			local arm = -swing * way
+			elbow = { 0.29, SHOULDER[2] - math.cos(arm) * UPPER, math.sin(arm) * UPPER }
+			hand = { 0.28, elbow[2] - math.cos(arm + 0.15) * LOWER, elbow[3] + math.sin(arm + 0.15) * LOWER }
 		end
+		bone(who.arms[i][1], upper, SHOULDER, elbow, way)
+		bone(who.arms[i][2], upper, elbow, hand, way)
 		local leg = sit and 1.4 or swing * way
 		move(who.legs[i], cf * CFrame.new(way * 0.1 * M, 0.82 * M, 0) * CFrame.Angles(leg, 0, 0) * CFrame.new(0, -0.41 * M, 0))
 	end
@@ -397,6 +442,7 @@ function Scene.step(dt)
 		else -- a car: the driver gets out and sits down at the roadside
 			local driver = person(s, side + 1.3, SHIRTS[math.random(#SHIRTS)])
 			now.driver, now.vs, now.vside = driver, s - 4 * M, -(hw + 0.5)
+			driver.pose = "shock"
 			walkTo(driver, now.vs, now.vside, 1)
 		end
 		walkTo(now.caller, now.vs + 0.9 * M, now.vside - 0.5, HURRY)
@@ -461,7 +507,7 @@ function Scene.step(dt)
 		if who.watches and there(who) and not who.leaving and not who.settled then
 			who.settled = true
 			facing(who, now.vs, now.vside)
-			if who.films then who.pose = "film" end
+			if who.films then who.pose = "film" elseif math.random() < SHOCKED then who.pose = "shock" end
 			if who.line then say(who, who.line, 3) end
 		end
 	end
@@ -487,7 +533,7 @@ function Scene.step(dt)
 		elseif now.medics and not now.carried and there(now.medics[1]) and there(now.medics[2]) then
 			now.tending = (now.tending or 0) + dt
 			for _, who in ipairs(now.medics) do
-				who.pose = "drag"
+				who.pose = "tend"
 				facing(who, now.vs, now.vside)
 			end
 			if now.tending > 2.5 then
@@ -500,7 +546,7 @@ function Scene.step(dt)
 			now.carried = math.min(now.carried + dt * WALK / math.max(far, 0.5), 1)
 			local s, side = now.vs + (now.carryS - now.vs) * now.carried, now.vside + (now.carrySide - now.vside) * now.carried
 			for i, who in ipairs(now.medics) do
-				who.s, who.side, who.toS, who.pose, who.stride = s + (i == 1 and -1.25 or 1.25) * M, side, nil, "carry", 1
+				who.s, who.side, who.toS, who.pose, who.stride = s + (i == 1 and -1.25 or 1.25) * M, side, nil, i == 1 and "lead" or "carry", 1
 				facing(who, now.carryS - 5 * M, now.carrySide)
 			end
 			local x, y, z, dx, dz = road(s, side)
@@ -542,7 +588,7 @@ function Scene.step(dt)
 end
 
 -- How traffic sees it ------------------------------------------------------------------
--- Calls see(x, z, width, long) for everything of the scene that stands on the road
+-- Calls see(x, z, width, long, dx, dz) for everything of the scene that stands on the road
 function Scene.inTheWay(see)
 	if not now then return end
 	for _, body in ipairs(now.victims) do
@@ -556,7 +602,7 @@ function Scene.inTheWay(see)
 		end
 	end
 	local a = now.ambulance
-	if a and a.x then see(a.x, a.z, WIDE, LONG) end
+	if a and a.x then see(a.x, a.z, WIDE, LONG, a.dx, a.dz) end
 end
 
 -- The most a driver likes to drive here: past a crash everyone slows down to look, and some stop for a moment.

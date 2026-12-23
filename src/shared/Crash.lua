@@ -16,7 +16,7 @@ local SERIOUS = 50 -- from here people come over and an ambulance is called, see
 local STAYS = 12 -- how long a wreck stays
 local MOST = 4 -- wrecks at once
 -- A car or motorbike that is pushed sideways at speed can lose control: it slides to the roadside or across the road
-local SLIP_FROM = 30 -- slower than this a driver always keeps control
+local SLIP_FROM = 20 -- slower than this a driver always keeps control
 local SLIP = 0.85 -- the chance at high speed and a hard push from the side; less speed or a softer push is less
 local STARTLED = 0.2 -- the chance that a fast driver loses control from fright when you cut in, without a touch
 local ACROSS = { 0.25, 0.65 } -- the chance to slide across the road instead of to the roadside: pushed left, pushed right
@@ -65,46 +65,64 @@ local function velocityOf(v)
 end
 
 -- Sounds and sparks ----------------------------------------------------------
--- All in one file, map/sounds/crashes.wav, made by map/sounds/crashes.py, which prints where each one starts and ends.
--- After it is uploaded to Roblox, put its id in SOUNDS. Until then a metal gate from Roblox's documentation stands in.
+-- Recordings from Roblox's Creator Store, some played together: a big crash is metal and glass. Each layer: asset id,
+-- volume, pitch, and the most seconds of it to play.
+-- map/sounds/crashes.wav, made by map/sounds/crashes.py, has them all as well, for when nothing in the store fits: upload
+-- it and put its id in SOUNDS. at: where each one starts and ends in that file, as crashes.py prints them.
 local SOUNDS = "" -- "rbxassetid://..."
-local STAND_IN = "rbxassetid://5930776613"
+local METAL_CRASH, METAL_IMPACT, METAL_BENDS = 9116546593, 9116669896, 9116554136
+local GLASS, THUD, TYRES = 9113850618, 9113471570, 4421207506
 local KINDS = {
-	scrape = { volume = 0.35, pitch = 1.7, length = 0.4, at = { { 0.000, 0.550 }, { 0.670, 1.220 } } },
-	knock = { volume = 0.4, pitch = 0.8, length = 0.12, at = { { 1.340, 1.640 }, { 1.760, 2.060 } } },
-	crunch = { volume = 0.8, pitch = 1, length = 0.6, at = { { 2.180, 2.980 }, { 3.100, 3.900 } } },
-	crash = { volume = 1.3, pitch = 0.75, length = 1.5, at = { { 4.020, 5.920 }, { 6.040, 7.940 } } },
-	skid = { volume = 0.5, pitch = 2.2, length = 0.9, at = { { 8.060, 9.360 }, { 9.480, 10.780 } } },
+	scrape = { volume = 0.35, at = { { 0.000, 0.550 }, { 0.670, 1.220 } }, layers = { { METAL_BENDS, 0.3, 1.5, 0.5 } } },
+	knock = { volume = 0.4, at = { { 1.340, 1.640 }, { 1.760, 2.060 } }, layers = { { THUD, 0.5, 1.25, 0.5 } } },
+	crunch = { volume = 0.8, at = { { 2.180, 2.980 }, { 3.100, 3.900 } }, layers = { { METAL_IMPACT, 0.6, 0.9, 1 }, { METAL_BENDS, 0.4, 1.1, 0.8 } } },
+	crash = { volume = 1.3, at = { { 4.020, 5.920 }, { 6.040, 7.940 } }, layers = { { METAL_CRASH, 1, 0.95, 2.5 }, { GLASS, 0.7, 0.9, 2 }, { METAL_BENDS, 0.5, 0.9, 1.2 } } },
+	skid = { volume = 0.5, at = { { 8.060, 9.360 }, { 9.480, 10.780 } }, layers = { { TYRES, 0.4, 1, 1.4 } } },
 }
+local SPOTS = 9
 local spots, nextSpot, sparks = {}, 0, nil -- a few spots that take turns, so that one hit does not cut off the other
-local function sound(kind, at, loudness)
-	nextSpot = nextSpot % 4 + 1
+local function play(kind, id, at, volume, pitch, from, to)
+	nextSpot = nextSpot % SPOTS + 1
 	local s = spots[nextSpot]
 	if not s then
 		local spot = Instance.new("Part")
 		spot.Name, spot.Size, spot.Transparency = "Impact", Vector3.new(1, 1, 1), 1
 		spot.Anchored, spot.CanCollide, spot.CanQuery, spot.CanTouch = true, false, false, false
 		s = Instance.new("Sound")
-		s.SoundId = SOUNDS ~= "" and SOUNDS or STAND_IN
 		s.RollOffMode, s.RollOffMinDistance, s.RollOffMaxDistance = Enum.RollOffMode.InverseTapered, 12, 400
 		s.PlaybackRegionsEnabled = true
 		s.Parent = spot
 		spot.Parent = workspace
 		spots[nextSpot] = s
 	end
-	local this = KINDS[kind]
-	s.Name = kind
+	s.Name, s.SoundId = kind, id
 	s.Parent.CFrame = CFrame.new(at.X, at.Y, at.Z)
-	s.Volume = this.volume * loudness
+	s.Volume, s.PlaybackSpeed, s.PlaybackRegion = volume, pitch * between(0.92, 1.08), NumberRange.new(from, to)
+	s:Play()
+end
+local function sound(kind, at, loudness)
+	local this = KINDS[kind]
 	if SOUNDS ~= "" then
 		local from = this.at[math.random(#this.at)]
-		s.PlaybackRegion, s.PlaybackSpeed = NumberRange.new(from[1], from[2]), between(0.92, 1.08)
+		play(kind, SOUNDS, at, this.volume * loudness, 1, from[1], from[2])
 	else
-		s.PlaybackRegion, s.PlaybackSpeed = NumberRange.new(0.1, 0.1 + this.length * this.pitch), this.pitch * between(0.92, 1.08)
+		for _, layer in ipairs(this.layers) do
+			play(kind, "rbxassetid://" .. layer[1], at, layer[2] * loudness, layer[3], 0, layer[4] * layer[3])
+		end
 	end
-	s:Play()
-	return s
 end
+-- Loaded beforehand, or the first crash is silent
+task.spawn(function()
+	pcall(function()
+		local all = {}
+		for _, id in ipairs(SOUNDS ~= "" and { SOUNDS } or { METAL_CRASH, METAL_IMPACT, METAL_BENDS, GLASS, THUD, TYRES }) do
+			local s = Instance.new("Sound")
+			s.SoundId = SOUNDS ~= "" and id or "rbxassetid://" .. id
+			table.insert(all, s)
+		end
+		game:GetService("ContentProvider"):PreloadAsync(all)
+	end)
+end)
 -- A bump is a dull knock, or a scrape when the two mostly slide along each other; bodywork crunches; only a big crash
 -- is loud and breaks glass
 local function impact(at, force, sliding)
@@ -559,7 +577,7 @@ local function hit(v, root, going, nx, nz, closing, ox, oz)
 	local ownKmh = v.speed / KMH
 	local aside = (nz * v.dx - nx * v.dz) * v.dir * kmh -- the push to its right, km/h
 	local slips = not v.crash and not standing and force < WRECK and #wrecks < MOST and ownKmh > SLIP_FROM and math.abs(aside) > 4
-		and math.random() < SLIP * math.clamp((ownKmh - SLIP_FROM) / 35, 0.25, 1) * math.min(math.abs(aside) / 18, 1)
+		and math.random() < SLIP * math.clamp((ownKmh - SLIP_FROM) / 30, 0.25, 1) * math.min(math.abs(aside) / 18, 1)
 	local own = Vector3.new(ox, 0, oz)
 	local shove = flat(px / other, pz / other)
 	if v.crash then
@@ -695,11 +713,17 @@ end
 -- The same for everything else on the road: people, loose parts and the ambulance
 function Crash.clear(v)
 	local free = math.huge
+	-- the strip it is about to use: also where it is moving to sideways
+	local drift = math.clamp((v.goal or v.side) - v.side, -1.5, 1.5) * M * v.dir
+	local left, right = math.min(drift, 0), math.max(drift, 0)
 	for _, list in ipairs({ Crash.obstacles, flying }) do
 		for _, o in ipairs(list) do
 			local x, z = o.x - v.x, o.z - v.z
 			local forward = (x * v.dx + z * v.dz) * v.dir
-			if not o.wreck and forward > 0 and forward < 80 * M and math.abs(o.y - v.y) < 4 * M and math.abs(z * v.dx - x * v.dz) < ((o.width + v.width) / 2 + 0.1) * M then
+			local side = (z * v.dx - x * v.dz) * v.dir
+			local apart = ((o.width + v.width) / 2 + 0.1) * M
+			local near = forward < 12 * M
+			if not o.wreck and forward > 0 and forward < 80 * M and math.abs(o.y - v.y) < 4 * M and side > (near and left or 0) - apart and side < (near and right or 0) + apart then
 				free = math.min(free, forward - (o.long + v.long) / 2 * M - 1 * M)
 			end
 		end
@@ -712,7 +736,7 @@ local FAST = 6 * M -- what goes faster than this is still in the middle of the c
 local LOW = 1.6 * M -- what is still in the air above this does not count yet
 local function listObstacles()
 	local count, flown = 0, 0
-	local function put(x, y, z, dx, dz, width, long, wreck, speed)
+	local function put(x, y, z, dx, dz, width, long, what, speed)
 		local list, number = Crash.obstacles, nil
 		if speed and speed.Magnitude > FAST then
 			flown = flown + 1
@@ -723,7 +747,7 @@ local function listObstacles()
 		end
 		local o = list[number] or {}
 		list[number] = o
-		o.x, o.y, o.z, o.dx, o.dz, o.width, o.long, o.wreck = x, y, z, dx, dz, width, long, wreck
+		o.x, o.y, o.z, o.dx, o.dz, o.width, o.long, o.what, o.wreck = x, y, z, dx, dz, width, long, what, what == "wreck"
 	end
 	local scene
 	for _, wreck in ipairs(wrecks) do
@@ -731,25 +755,25 @@ local function listObstacles()
 		local ground = wreck.v.y
 		local at, look = wreck.body.Position, wreck.body.CFrame.LookVector
 		local flatLook = math.max(math.sqrt(look.X * look.X + look.Z * look.Z), 0.001)
-		put(at.X, ground, at.Z, look.X / flatLook, look.Z / flatLook, wreck.v.kind == "Motorbike" and 1.1 or wreck.width, wreck.long, true, wreck.body.AssemblyLinearVelocity)
+		put(at.X, ground, at.Z, look.X / flatLook, look.Z / flatLook, wreck.v.kind == "Motorbike" and 1.1 or wreck.width, wreck.long, "wreck", wreck.body.AssemblyLinearVelocity)
 		if not wreck.scene and not wreck.hidden then
 			for _, body in ipairs(wreck.bodies) do
 				local p = body.Position
-				if p.Y - ground < LOW then put(p.X, ground, p.Z, wreck.v.dx, wreck.v.dz, 0.9, 0.9, nil, body.AssemblyLinearVelocity) end
+				if p.Y - ground < LOW then put(p.X, ground, p.Z, wreck.v.dx, wreck.v.dz, 0.9, 0.9, "rider", body.AssemblyLinearVelocity) end
 			end
 		end
 		if wreck.age < STAYS then
 			for _, big in ipairs(wreck.debris) do
 				local p = big.part.Position
-				if p.Y - ground < LOW then put(p.X, ground, p.Z, wreck.v.dx, wreck.v.dz, big.long, big.long, nil, big.part.AssemblyLinearVelocity) end
+				if p.Y - ground < LOW then put(p.X, ground, p.Z, wreck.v.dx, wreck.v.dz, big.long, big.long, "part", big.part.AssemblyLinearVelocity) end
 			end
 		end
 	end
 	if scene then
-		Scene.inTheWay(function(x, z, width, long) put(x, scene.v.y, z, scene.v.dx, scene.v.dz, width, long) end)
+		Scene.inTheWay(function(x, z, width, long, dx, dz) put(x, scene.v.y, z, dx or scene.v.dx, dz or scene.v.dz, width, long, dx and "ambulance" or "person") end)
 	end
 	local me = down and wrecks[#wrecks] and player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-	if me then put(me.Position.X, wrecks[#wrecks].v.y, me.Position.Z, 1, 0, 1.4, 1.4, nil, me.AssemblyLinearVelocity) end
+	if me then put(me.Position.X, wrecks[#wrecks].v.y, me.Position.Z, 1, 0, 1.4, 1.4, "player", me.AssemblyLinearVelocity) end
 	for i = #Crash.obstacles, count + 1, -1 do Crash.obstacles[i] = nil end
 	for i = #flying, flown + 1, -1 do flying[i] = nil end
 end
