@@ -7,17 +7,25 @@ local MOTORBIKES = 40
 local WILD_SECTIONS = { "Joglo", "Pos Pengumben" }
 local WILD_RIDES = { "Palmerah" }
 -- share: part of all motorbikes, the rest is Normal. patience: how long they follow someone slow before going round.
--- gap: following time. runsRed, wrongWay and sidewalk only count in the areas above.
+-- gap: following time. runsRed, wrongWay, sidewalk, sneaks and cuts only count in the areas above.
+-- fast: part of them that goes at the speeds in fastKmh. past: part that waits past the stop line at a red light, anywhere.
+-- sneaks: part that then inches on and goes through the red when nothing comes. cuts: part that goes to the other side
+-- of the road to get past the queue at a light (2.5 times as many while it is red); one car can still pass there. signals: part that uses turn signals.
 local RIDERS = {
-	Normal = { kmh = { 28, 46 }, pickup = 2.2, gap = 1.0, patience = 4, runsRed = 0.05, wrongWay = 0, sidewalk = 0 },
-	Ojol = { share = 0.27, kmh = { 32, 54 }, pickup = 2.6, gap = 0.8, patience = 1.5, runsRed = 0.1, wrongWay = 0, sidewalk = 0 },
-	Reckless = { share = 0.18, kmh = { 52, 78 }, pickup = 3.8, gap = 0.35, patience = 0.2, runsRed = 0.85, wrongWay = 0.4, sidewalk = 0.12 },
+	Normal = { kmh = { 28, 46 }, pickup = 2.2, gap = 1.0, patience = 4, runsRed = 0.02, wrongWay = 0, sidewalk = 0, past = 0.45, sneaks = 0.12, cuts = 0.15, signals = 0.8 },
+	Ojol = { share = 0.27, kmh = { 32, 54 }, pickup = 2.6, gap = 0.8, patience = 1.5, runsRed = 0.04, wrongWay = 0, sidewalk = 0, past = 0.6, sneaks = 0.25, cuts = 0.3, signals = 0.7 },
+	Reckless = { share = 0.18, kmh = { 52, 75 }, fast = 0.45, fastKmh = { 80, 105 }, pickup = 3.8, gap = 0.35, patience = 0.2, runsRed = 0.4, wrongWay = 0.3, sidewalk = 0.12, past = 0.95, sneaks = 0.9, cuts = 0.6, signals = 0.05 },
 }
-local DRIVER = { kmh = { 26, 46 }, pickup = 1.6, gap = 1.3, patience = 5, runsRed = 0 }
+local DRIVER = { kmh = { 26, 46 }, pickup = 1.6, gap = 1.3, patience = 5, runsRed = 0, past = 0, sneaks = 0, cuts = 0, signals = 0.95 }
 -- How common each vehicle is
 local BIKE_TYPES = { Vario125 = 30, Vario150 = 20, Scoopy2017 = 28, NMAX = 22 }
 local CAR_TYPES = { Xpander = 16, Xenia = 17, Pajero = 9, Calya = 15, Ayla = 12, Brio = 12, Carry = 4, CarrySacks = 3, CarryTarpaulin = 3, Angkot = 9 }
 local GREEN, YELLOW, ALL_RED = 20, 3, 2
+local GREEN_BIG = 14 -- at the big crossing, where each side has its turn on its own
+local LAST_U_TURN = 164 -- metres before the light of the big crossing: from here riders use the other side
+local QUEUE_CUT = 60 -- the same at the other lights in those areas, on roads without a divider
+local ONE_CAR = 2.8 -- metres they leave free for the cars that come the other way
+local BLINKERS = 12 -- turn signals that can be seen at the same time
 -- Horns: how they sound is in ReplicatedStorage.Horns
 local HORN_REST = { 7, 14 } -- seconds before the same vehicle can honk again
 local HONKS_APART = 1.2 -- seconds between honks anywhere nearby, so it never becomes one long noise
@@ -200,11 +208,13 @@ local function markBusy()
 		end
 	end
 	if not busy then return end
+	local arms = {}
 	for _, path in ipairs(paths) do
 		for _, stop in ipairs(path.stops) do
 			local x, z = pointAt(path, stop.s)
 			if (x - busy.x) ^ 2 + (z - busy.z) ^ 2 < (60 * M) ^ 2 then
 				stop.busy, path.busy = true, true
+				table.insert(arms, stop)
 				-- Where the road gets narrow just before the light, everyone waits before that, side by side
 				local _, _, hw = pointAt(path, stop.s)
 				for back = 2, 40 do
@@ -217,14 +227,70 @@ local function markBusy()
 			end
 		end
 	end
+	-- One side after the other
+	local turn = GREEN_BIG + YELLOW + ALL_RED
+	for i, stop in ipairs(arms) do stop.start, stop.green, stop.cycle = (i - 1) * turn, GREEN_BIG, #arms * turn end
 end
 markBusy()
 
+-- The other side of the road before a light, for those who cut the queue. A zone has, for every 5 m, the places nearest
+-- to and furthest from their own side where they still leave room for one car.
+for index, path in ipairs(paths) do
+	path.zones = {}
+	for _, stop in ipairs(path.ride and path.stops or {}) do
+		local x, z, _, two = pointAt(path, stop.s)
+		_, _, _, two = pointAt(path, stop.s - 5 * M)
+		local main = stop.busy and index == 1
+		if stop.wild and (main or two) then
+			local zone = { stop = stop, from = math.max(stop.s - (main and LAST_U_TURN or QUEUE_CUT) * M, 0), to = stop.s + (main and 45 or 8) * M, near = {}, far = {} }
+			for step = 0, math.floor((zone.to - zone.from) / (5 * M)) + 1 do
+				local s = zone.from + step * 5 * M
+				local dx, dz, wide
+				x, z, dx, dz = pose(path, s, 0)
+				_, _, wide, two = pointAt(path, s)
+				if two then
+					zone.near[step], zone.far[step] = 0.6, math.max(wide - ONE_CAR, 0.6)
+				elseif main then
+					for i, other in ipairs(paths) do
+						if i ~= index and other.ride and not zone.near[step] then
+							local at, away = project(other, x, z)
+							local ox, oz, ex, ez = pose(other, at, 0)
+							local side = ((oz - z) * dx - (ox - x) * dz) / M
+							_, _, wide, two = pointAt(other, at)
+							if away < 25 * M and side > -0.5 and dx * ex + dz * ez < -0.8 then
+								if two then
+									zone.near[step], zone.far[step] = 0.6, math.max(wide - ONE_CAR, 0.6)
+								else
+									zone.near[step] = side - wide + 0.7
+									zone.far[step] = math.max(side + wide - ONE_CAR, zone.near[step])
+								end
+							end
+						end
+					end
+				end
+			end
+			table.insert(path.zones, zone)
+		end
+	end
+end
+-- Sideways place of someone who cuts the queue, or nil where there is no other side
+local function cutSide(v, s)
+	local zone = v.zone
+	local step = math.floor((s - zone.from) / (5 * M) + 0.5)
+	local near = zone.near[step]
+	return near and s <= zone.to and near + (zone.far[step] - near) * v.cutAt
+end
+
 -- Traffic lights -----------------------------------------------------------
 local HALF = GREEN + YELLOW + ALL_RED
-local function lightColor(phase, now)
-	local t = (now - phase * HALF) % (2 * HALF)
-	if t < GREEN then return "Green" elseif t < GREEN + YELLOW then return "Yellow" end
+for _, path in ipairs(paths) do
+	for _, stop in ipairs(path.stops) do
+		if not stop.cycle then stop.start, stop.green, stop.cycle = stop.phase * HALF, GREEN, 2 * HALF end
+	end
+end
+local function lightColor(stop, now)
+	local t = (now - stop.start) % stop.cycle
+	if t < stop.green then return "Green" elseif t < stop.green + YELLOW then return "Yellow" end
 	return "Red"
 end
 local function block(name, size, color, parent, class)
@@ -243,6 +309,7 @@ end
 local LIT = { Red = Color3.fromRGB(255, 50, 40), Yellow = Color3.fromRGB(255, 200, 40), Green = Color3.fromRGB(60, 230, 90) }
 local DARK = Color3.fromRGB(45, 45, 45)
 local lights = {}
+local clock = 0 -- seconds since the start, for the lights
 for _, path in ipairs(paths) do
 	for _, stop in ipairs(path.stops) do
 		local _, _, hw, two = pointAt(path, stop.s)
@@ -344,8 +411,12 @@ local function lanes(hw, two) return math.max(1, math.floor((two and hw or 2 * h
 local function sideFor(v, hw, two, place)
 	place = place or v.place
 	if v.manner == "sidewalk" then return -(hw + 1.1) end
-	-- Hugs the kerb, and on a narrow road climbs onto the sidewalk to get past you
-	if v.manner == "lawan arah" then return -math.max(hw + 0.35, 3.6) end
+	-- Keeps to the kerb on the wrong side of the road; only those who ride the right way take the sidewalk, on their left
+	if v.manner == "lawan arah" then return -(hw - 0.4) end
+	if v.manner == "cutting" then
+		local side = cutSide(v, v.s)
+		if side then return side end
+	end
 	if v.kind == "Car" then
 		local n = lanes(hw, two)
 		if n == 1 then return two and -(hw / 2 + 0.2) or 0 end
@@ -356,6 +427,12 @@ local function sideFor(v, hw, two, place)
 	return left + (right - left) * place
 end
 
+-- Whether this one goes to the other side of the road here, to get past the queue
+local function cutQueue(v, zone, s)
+	if v.cutDice >= v.habit.cuts * (lightColor(zone.stop, clock) == "Green" and 1 or 2.5) then return end
+	v.zone = zone
+	if cutSide(v, s) then v.manner, v.lane = "cutting", nil end
+end
 local nearBusy = false -- more vehicles on the crossing road there
 local function spawnVehicle(v, here, filling)
 	-- A direction of a ride, or a crossing road or shortcut, close to the player
@@ -390,6 +467,13 @@ local function spawnVehicle(v, here, filling)
 	v.place = math.random()
 	if v.kind == "Motorbike" and math.random() < (v.rider == "Reckless" and 0.2 or 0.65) then v.place = v.place * 0.3 end
 	v.home = v.place
+	v.cutDice, v.cutAt = math.random(), math.random()
+	if v.manner == "normal" then
+		for _, zone in ipairs(path.zones) do
+			if s > zone.from and s < zone.stop.s then cutQueue(v, zone, s) end
+		end
+	end
+	v.s = s
 	v.runsRed = v.manner == "sidewalk" or math.random() < v.habit.runsRed
 	v.side = sideFor(v, hw, two)
 	v.goal = v.side
@@ -397,8 +481,11 @@ local function spawnVehicle(v, here, filling)
 		if o.active and o.path == path and math.abs(o.s - s) < 9 * M and math.abs(o.side - v.side) < (o.width + v.width) / 2 + 0.1 then return end
 	end
 	v.path, v.index, v.s = path, index, s
-	Crash.mend(v)
-	v.want = between(v.habit.kmh) * KMH
+	v.want = between(math.random() < (v.habit.fast or 0) and v.habit.fastKmh or v.habit.kmh) * KMH
+	v.past = math.random() < v.habit.past and 1 + math.random() * 4 or 0 -- metres past the stop line where they wait
+	v.sneaks, v.signals = math.random() < v.habit.sneaks, math.random() < v.habit.signals
+	v.over, v.inch, v.blocked, v.through, v.lane, v.signal, v.startled = 0, 0, 0, nil, nil, 0, 0
+	v.pushed, v.turning, v.signalLeft, v.swerve, v.annoyed, v.back, v.waited = false, 0, nil, nil, 0, false, 0
 	if v.manner == "sidewalk" or v.manner == "lawan arah" then v.want = math.min(v.want * 0.6, 32 * KMH) elseif path.small then v.want = v.want * 0.6 end
 	v.speed, v.stuck, v.held, v.waiting, v.active = v.want * 0.7, 0, 0, false, true
 	v.bend, v.think, v.lean, v.flip, v.yaw, v.x = math.huge, math.random() * 0.4, 0, 0, nil, nil
@@ -445,9 +532,18 @@ local function roomAt(v, side, others, me, mySpeed)
 	return room, theirs
 end
 
+-- Moves over to another place on the road, after signalling for a moment if this driver does that
+local function change(v, place, side)
+	v.held = 0
+	if v.signals and math.abs(side - v.side) > 0.8 then
+		v.lane, v.laneSide, v.laneIn, v.signal = place, side, v.kind == "Car" and 1.1 + math.random() * 0.6 or 0.6, side > v.side and 1 or -1
+	else
+		v.place = place
+	end
+end
 -- Goes round a slow vehicle: another lane for a car, any gap wide enough for a motorbike (lane splitting)
 local function chooseGap(v, hw, two, others, me, mySpeed)
-	if v.manner ~= "normal" then return end
+	if v.manner ~= "normal" or v.lane then return end
 	local tries
 	if v.kind == "Car" then
 		local n = lanes(hw, two)
@@ -468,9 +564,9 @@ local function chooseGap(v, hw, two, others, me, mySpeed)
 			local score = r + t - math.abs(side - v.side) * M
 			if r > 1.5 * M and score > bestScore then best, bestScore = place, score end
 		end
-		if best then v.place, v.held = best, 0 end
+		if best then change(v, best, sideFor(v, hw, two, best)) end
 	elseif v.place ~= v.home and roomAt(v, sideFor(v, hw, two, v.home), others, me, mySpeed) > 25 * M then
-		v.place = v.home
+		change(v, v.home, sideFor(v, hw, two, v.home))
 	end
 end
 
@@ -479,6 +575,9 @@ local function bendSpeed(v, dx, dz)
 	local look = math.max(v.speed * 1.1, 6 * M)
 	local _, _, x2, z2 = pose(v.path, math.clamp(v.s + look * v.dir, 0, v.path.length), 0)
 	local turn = math.acos(math.clamp(dx * x2 + dz * z2, -1, 1))
+	-- Signals before a sharp turn
+	local _, _, x3, z3 = pose(v.path, math.clamp(v.s + 28 * M * v.dir, 0, v.path.length), 0)
+	v.turning = v.signals and dx * x3 + dz * z3 < 0.75 and (dx * z3 - dz * x3 > 0 and 1 or -1) * v.dir or 0
 	if turn < 0.12 then return math.huge end
 	return math.max(math.sqrt((v.rider == "Reckless" and 4.5 or 2.6) * M * look / turn), 9 * KMH)
 end
@@ -540,6 +639,30 @@ local function nearMiss(gap, closing, aside, drift, room)
 	return time < 1.5 and closing * closing / (2 * math.max(gap, 1)) > 4.5 * M and math.abs(aside + drift * time) < room
 end
 
+-- Turn signals: a few orange lights that go to whichever vehicles near you are signalling
+local blinkers = {}
+for i = 1, BLINKERS do
+	local p = block("Turn signal", Vector3.new(0.45, 0.45, 1), Color3.fromRGB(255, 150, 20), folder)
+	p.Material = Enum.Material.Neon
+	p.CastShadow = false
+	p.CFrame = CFrame.new(i * 5, 2100, 0)
+	blinkers[i] = { part = p, home = p.CFrame, away = true }
+end
+
+-- Riders who wait past the line or use the wrong side: everyone else has to look out for them
+local inTheWay, wayCount = {}, 0
+-- Is anyone from another road about to come past here?
+local function clear(v)
+	for _, o in ipairs(vehicles) do
+		if o.active and o.x and o.path ~= v.path and o.speed > 1.5 * M then
+			local x, z = v.x + v.dx * 5 * M - o.x, v.z + v.dz * 5 * M - o.z
+			local forward = (x * o.dx + z * o.dz) * o.dir
+			if forward > -4 * M and forward < o.speed * 3 + 4 * M and math.abs(z * o.dx - x * o.dz) < 6 * M then return false end
+		end
+	end
+	return true
+end
+
 -- In a bus or a train the traffic cannot push the player about, and it makes way for the bus.
 local function passenger() return player:GetAttribute("OnBus") or player:GetAttribute("OnTrain") or false end
 local function setSolid()
@@ -549,7 +672,8 @@ end
 player:GetAttributeChangedSignal("OnBus"):Connect(setSolid)
 player:GetAttributeChangedSignal("OnTrain"):Connect(setSolid)
 
-local first, clock = true, 0
+local first = true
+local lastWay = 0
 local angry, angryPhase = -100, 0 -- when you last ran the red at the big junction, and which light
 local here, turn, frame = {}, 0, 0
 local onPath = {}
@@ -566,7 +690,7 @@ RunService.Heartbeat:Connect(function(dt)
 	local velocity = hrp.AssemblyLinearVelocity or Vector3.new(0, 0, 0)
 
 	for _, l in ipairs(lights) do
-		local now = lightColor(l.stop.phase, clock)
+		local now = lightColor(l.stop, clock)
 		if l.now ~= now then
 			if now == "Green" and l.now and l.stop.busy then l.stop.turned = clock end
 			l.now = now
@@ -587,7 +711,7 @@ RunService.Heartbeat:Connect(function(dt)
 			-- You run the red at the big junction: whoever has green there lets you know
 			if me and away < 12 * M and s > me.s and s - me.s < 8 * M then
 				for _, stop in ipairs(path.stops) do
-					if stop.busy and me.s < stop.s and s >= stop.s and lightColor(stop.phase, clock) == "Red" and not passenger() then
+					if stop.busy and me.s < stop.s and s >= stop.s and lightColor(stop, clock) == "Red" and not passenger() then
 						angry, angryPhase = clock, stop.phase
 					end
 				end
@@ -614,6 +738,8 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 
 	quiet = quiet - dt
+	lastWay, wayCount = wayCount, 0
+	local blinking = 0
 	loud, sounding = sounding, 0
 	nearBusy = busy and (pos.X - busy.x) ^ 2 + (pos.Z - busy.z) ^ 2 < (400 * M) ^ 2
 	local riding = passenger()
@@ -670,6 +796,33 @@ RunService.Heartbeat:Connect(function(dt)
 					if nearMiss(o.s - v.s - (o.long + v.long) / 2 * M, v.speed + o.speed, (o.side - v.side) * M, 0, ((o.width + v.width) / 2 + 0.15) * M) then danger = true end
 				end
 			end
+			-- Someone standing in the middle of the crossing or coming at you on your side: round them if there is room,
+			-- else brake and honk
+			local dodge
+			for i = 1, lastWay do
+				local o = inTheWay[i]
+				if o ~= v and o.active and o.x and (o.path ~= path or o.dir ~= v.dir) then
+					local ox, oz = o.x - v.x, o.z - v.z
+					local ahead_ = (ox * v.dx + oz * v.dz) * v.dir
+					if ahead_ > -(v.long + o.long) / 2 * M and ahead_ < 30 * M and math.abs(o.y - v.y) < 3 * M then
+						local side = (oz * v.dx - ox * v.dz) / M -- of o, seen from v; positive is right
+						local along = math.abs(o.dx * v.dx + o.dz * v.dz)
+						local room = (v.width + o.width * along + o.long * (1 - along)) / 2 + 0.15
+						if math.abs(side) < room + 0.4 then
+							local left, right = v.side + side - room - 0.4, v.side + side + room + 0.4
+							local facing = (o.dx * v.dx + o.dz * v.dz) * o.dir * v.dir < 0
+							dodge = (side > 0 or facing and left > v.width / 2 - hw - 0.3) and left or right
+						end
+						if ahead_ > 0 and math.abs(side) < room and v.blocked < 5 then -- or squeezes past in the end, so nothing locks up
+							local gap = ahead_ - (v.long + o.long * along) / 2 * M - 0.6 * M
+							if gap < free then free, ahead, waiting = gap, 0, false end
+							if gap < v.speed * 1.2 + 2 * M then danger = true end
+							if v.speed < 1 * M then v.blocked = v.blocked + dt end
+							if v.blocked > 2.5 then o.pushed = true end -- they get out of the way
+						end
+					end
+				end
+			end
 			-- Close to where its road runs into a ride: those already there are ahead too
 			if path.into and path.last - v.s < 40 * M then
 				for _, o in ipairs(onPath[path.into]) do
@@ -712,17 +865,104 @@ RunService.Heartbeat:Connect(function(dt)
 				local gap = forward - (v.long / 2 + 1.5) * M
 				if gap < free then free, ahead, waiting = gap, math.max((velocity.X * v.dx + velocity.Z * v.dz) * v.dir, 0), false end
 			end
+			local past = false -- stands past the stop line
 			if v.dir == 1 then
 				for _, stop in ipairs(path.stops) do
-					local gap = stop.s - v.s - v.long / 2 * M
-					if gap > -1 and gap < 300 and not (v.runsRed and stop.wild) and lightColor(stop.phase, clock) ~= "Green" and gap >= v.speed * v.speed / (2 * BRAKE) - 4 then
-						if gap < free then free, ahead, waiting = gap, 0, gap < 60 end
+					local line = stop.s - v.s - v.long / 2 * M
+					local gap = line + (v.past + v.over) * M
+					if v.pushed and line < 0 and gap > -1 then v.through, v.pushed = stop, false end
+					if gap > -1 and line < 300 and v.through ~= stop and not (v.runsRed and stop.wild) then
+						if lightColor(stop, clock) == "Green" then
+							v.over = 0
+							if line < 0 then v.through = stop end
+						elseif gap >= v.speed * v.speed / (2 * BRAKE) - 4 then
+							if gap < free then free, ahead, waiting = gap, 0, gap < 60 end
+							past = line < 0
+							-- Inches on, a bit every few seconds, and goes when nothing comes
+							if v.sneaks and stop.wild and gap < 1.5 * M and v.speed < 1 * M then
+								v.inch = v.inch - dt
+								if v.inch < 0 then
+									v.inch = 1.2 + math.random() * 2.2
+									if v.past + v.over > 5 and clear(v) then v.through = stop
+									elseif v.past + v.over < 11 then v.over = v.over + 0.5 + math.random() * 0.9 end
+								end
+							end
+						end
 					end
 				end
 			end
-			local wreck = Crash.ahead(v)
-			if wreck < free then free, ahead, waiting = wreck, 0, false end
+			if (past or v.manner == "lawan arah" or v.manner == "cutting") and v.x and away < 260 * M then
+				wayCount = wayCount + 1
+				inTheWay[wayCount] = v
+			end
+			-- You stand or crawl in front of someone who could go on, or come at them on their side: they honk and go round
+			-- you, over the middle if need be
+			local yours = (velocity.X * v.dx + velocity.Z * v.dz) * v.dir -- your speed in their direction
+			local facing = yours < -1.5 * M
+			local blocking = level and not riding and forward > 0 and forward < v.long / 2 * M + math.max(12 * M, (v.speed - yours) * 1.8) and across < (v.width / 2 + 0.6) * M
+				and yours < math.min(v.want * 0.4, 4 * M)
+			if blocking and not v.swerve then
+				for _, stop in ipairs(path.stops) do
+					local gap = (stop.s - v.s) * v.dir
+					if gap > 0 and gap < 90 * M and lightColor(stop, clock) ~= "Green" then blocking = false end -- waiting for the light
+				end
+				v.annoyed = blocking and v.annoyed + dt or 0
+				v.waited = blocking and v.waited + dt or 0
+				if v.annoyed > (facing and 0.15 or v.habit.patience * 0.25 + 0.5) then
+					honk(v, away, true)
+					local you = v.side + (pz * v.dx - px * v.dz) / M
+					local best, most
+					for way = -1, 1, 2 do
+						local side = you + way * (v.width / 2 + 0.75)
+						-- a motorbike may also use the edge of the sidewalk on its left, where people ride like that
+						local edge = v.kind == "Motorbike" and v.dir == 1 and select(6, pointAt(path, v.s)) and 1.1 or 0.4
+						if side > v.width / 2 - hw - edge and side < hw - v.width / 2 + 0.4 then
+							local room = roomAt(v, side, others, {}, 0)
+							-- on the side of those who come the other way only when it is free
+							if two and side + v.width / 2 > 0.3 then
+								room = room - 2 * M
+								for _, o in ipairs(vehicles) do
+									if o.active and o.x and o.path ~= path then
+										local x, z = o.x - v.x, o.z - v.z
+										local f = x * v.dx + z * v.dz
+										if f > -4 * M and f < (v.waited > 5 and 18 or 35) * M and math.abs(z * v.dx - x * v.dz) < 8 * M and o.dx * v.dx + o.dz * v.dz < 0 then room = 0 end
+									end
+								end
+							end
+							if room > 3 * M and (not best or room > most) then best, most = side, room end
+						end
+					end
+					if best then v.swerve, v.swerveLeft, v.annoyed = best, 9, 0 else v.annoyed = v.annoyed - 1 end
+				end
+			elseif v.swerve then
+				v.swerveLeft = v.swerveLeft - dt
+				v.waited = 0
+				if v.swerveLeft < 0 or forward < -(v.long / 2 + 1.5) * M or forward > 25 * M then v.swerve = nil end
+			else
+				v.annoyed = 0
+			end
+			-- You push into the place this driver is signalling for, or right in front of them: they brake and honk
+			if level and not riding and forward > -v.long / 2 * M and forward < v.speed * 0.9 + 4 * M then
+				local aside = (pz * v.dx - px * v.dz) * v.dir / M
+				local toward = -(velocity.Z * v.dx - velocity.X * v.dz) * v.dir / M * (aside > 0 and 1 or -1)
+				local wanted = v.lane and math.abs(aside - (v.laneSide - v.side)) < v.width / 2 + 0.9
+				local beside = math.abs(aside) < v.width / 2 + 1.6
+				if wanted and v.speed > 2 * M or beside and toward > 0.8 and v.speed > 3 * M and forward > v.long / 2 * M then
+					if v.startled <= 0 then honk(v, away, true) end
+					v.startled = 0.9
+					if v.lane then v.laneIn = math.max(v.laneIn, 1.2) end -- lets you in first
+				end
+			end
 			v.waiting = waiting
+			if v.speed > 1.5 * M then v.blocked = 0 end
+			-- The lane change it was signalling for
+			if v.lane then
+				v.laneIn = v.laneIn - dt
+				if v.laneIn <= 0 then v.place, v.lane, v.signalLeft = v.lane, nil, 1.2 end
+			elseif v.signalLeft then
+				v.signalLeft = v.signalLeft - dt
+				if v.signalLeft < 0 then v.signal, v.signalLeft = 0, nil end
+			end
 
 			-- A few times a second: look at the bend ahead and for a way round
 			v.held = (free < math.max(v.speed * 1.6, 7 * M) and ahead < v.want * 0.8) and v.held + dt or 0
@@ -736,7 +976,7 @@ RunService.Heartbeat:Connect(function(dt)
 			-- Speed: heads for the speed this driver likes here and now, and keeps a following distance that grows
 			-- with speed (the "intelligent driver model")
 			local width = two and hw or 2 * hw
-			local like = math.max(math.min(v.want * math.clamp(0.72 + width * 0.06, 0.8, 1.3) * mood(v, dt), v.bend), 0.1)
+			local like = math.max(math.min(v.want * math.clamp(0.72 + width * 0.06, 0.8, 1.3) * mood(v, dt), v.bend, 108 * KMH), 0.1)
 			local pickup, brake = habit.pickup * M, 3 * M
 			local change
 			if v.speed > like then change = -math.min((v.speed - like) * 1.5, brake) else change = pickup * (1 - (v.speed / like) ^ 4) end
@@ -744,9 +984,9 @@ RunService.Heartbeat:Connect(function(dt)
 				local distance = 0.6 * M + math.max(v.speed * habit.gap + v.speed * (v.speed - ahead) / (2 * math.sqrt(pickup * brake)), 0)
 				change = change - pickup * (distance / math.max(free, 0.3)) ^ 2
 			end
-			if v.halt then -- just got bumped: stops for a moment
-				change = -BRAKE
-				v.halt = v.halt > dt and v.halt - dt or nil
+			if v.startled > 0 then
+				v.startled = v.startled - dt
+				change = math.min(change, -5.5 * M)
 			end
 			v.speed = math.max(v.speed + math.max(change, -BRAKE * 1.6) * dt, 0)
 			-- Whatever happens, able to stop before what is ahead
@@ -755,6 +995,14 @@ RunService.Heartbeat:Connect(function(dt)
 			local before = v.s
 			v.s = v.s + v.speed * v.dir * dt
 			-- Changes over to or from a crossing road
+			if v.manner == "normal" and v.dir == 1 then
+				for _, zone in ipairs(path.zones) do
+					if before < zone.from and v.s >= zone.from then cutQueue(v, zone, v.s) end
+				end
+			elseif v.manner == "cutting" and not cutSide(v, v.s) then
+				v.manner, v.back = "normal", true -- squeezes back in where there is room
+			end
+			if v.manner == "cutting" or v.manner == "sidewalk" then v.swerve = nil end
 			local on, at
 			if path.into and v.s >= path.last then on, at = path.into, path.intoAt + v.s - path.last end
 			if v.dir == 1 and v.manner == "normal" then
@@ -779,9 +1027,12 @@ RunService.Heartbeat:Connect(function(dt)
 			if merging and v.path == path and path.into then hw, nextHw = merging, merging end
 			v.goal = sideFor(v, nextHw, nextTwo)
 			local to = sideFor(v, hw, two) - v.side
-			local most = v.kind == "Car" and math.min(v.speed / M * 0.2, 1.2) or math.min(0.35 + v.speed / M * 0.25, v.rider == "Reckless" and 2.6 or 1.6)
+			if v.swerve then to = v.swerve - v.side end
+			if dodge and v.manner == "normal" then to = math.clamp(dodge, -(hw - v.width / 2), two and -v.width / 2 or hw - v.width / 2) - v.side end
+			local most = v.kind == "Car" and (v.swerve and math.max(math.min(v.speed / M * 0.35, 1.8), 0.7) or math.min(v.speed / M * 0.2, 1.2)) or v.swerve and math.max(1.2, math.min(v.speed / M * 0.4, 2.6)) or v.manner == "cutting" and math.min(v.speed / M * 0.6, 4) or math.min(0.35 + v.speed / M * 0.25, v.rider == "Reckless" and 2.6 or 1.6)
 			local step = math.clamp(to * math.min(dt * 2.5, 1), -most * dt, most * dt)
-			if v.manner == "normal" and math.abs(v.side) > hw - v.width / 2 + 0.1 then
+			if math.abs(v.side) <= hw - v.width / 2 + 0.1 then v.back = false end
+			if v.manner == "normal" and not v.back and math.abs(v.side) > hw - v.width / 2 + 0.1 then
 				step = math.clamp(to * math.min(dt * 2.5, 1), -4 * dt, 4 * dt) -- the road got narrower
 			elseif step > 0 then
 				step = math.clamp(rightmost - v.side, 0, step)
@@ -825,6 +1076,16 @@ RunService.Heartbeat:Connect(function(dt)
 					local solid = away < SOLID
 					if solid then move(v.solid, cf * v.solidAt) elseif v.solidOut ~= false then move(v.solid, v.parked) end
 					v.detailed, v.shown, v.solidOut = detailed, true, solid
+					local signal = v.signal ~= 0 and v.signal or v.turning or 0
+					if signal ~= 0 and away < 160 and blinking < BLINKERS and (clock + v.phase) % 0.7 < 0.4 then
+						blinking = blinking + 1
+						local b = blinkers[blinking]
+						-- on a car as long as the car, so it shows at both ends; on a motorbike a small light at the back
+						local car = v.kind == "Car"
+						if b.v ~= v then b.v, b.part.Size = v, car and Vector3.new(0.6, 0.4, (v.long - 0.06) * M) or Vector3.new(0.3, 0.3, 0.3) end
+						b.away = false
+						move(b.part, cf * CFrame.new(signal * (car and v.width / 2 - 0.22 or 0.17) * M, 0.72 * M, car and 0 or v.long * 0.45 * M))
+					end
 				end
 			end
 		end
@@ -835,6 +1096,13 @@ RunService.Heartbeat:Connect(function(dt)
 			if v.speaker then v.speaker.Playing = false end
 			v.blasts = nil
 			v.shown, v.detailed, v.solidOut, v.blast = false, false, false, nil
+		end
+	end
+	for i = blinking + 1, BLINKERS do
+		local b = blinkers[i]
+		if not b.away then
+			b.away = true
+			move(b.part, b.home)
 		end
 	end
 	first = false
