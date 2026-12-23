@@ -238,9 +238,9 @@ for _,kind in ipairs({"Car","Motorbike"}) do
  -- waits 15 m before the crash and watches: with people and an ambulance the jam has to build up and go away again
  while (v.crash==w or Scene.current()) and NOW-t0<240 do HRP.Position=R.Position;step(1/20,0,0);local n=0
   for _,o in ipairs(vehicles) do if o.active and not o.crash and o.x and (o.x-cx)^2+(o.z-cz)^2<(60/.28)^2 and o.speed<15/3.6/.28 then n=n+1 end end;most=math.max(most,n);crowd=math.max(crowd or 0,Scene.current() and #Scene.current().people or 0);if NOW-t0>15 and NOW-t0-(asked or 0)>2 and Scene.current() then asked=NOW-t0;ROOM(Scene.current()) end
-  local c=Scene.current();if c then if c.medics and not came then came=NOW-t0 end if c.loaded and not off then off=NOW-t0 end end end
+  local c=Scene.current();if c then if c.medics and not came then came=c.age end if c.loaded and not off then off=NOW-t0 end end end
  assert(v.crash~=w and not Scene.current() and body.Parent==nil,"never cleared")
- CRASH=CRASH..(busy and string.format("ambulance there after %.0f s, off at %.0f s, ",came or -1,off or -1) or "no scene, ")..string.format("all over at %.0f s, at most %d slow or waiting, %d people, room to squeeze past %d of %d times, longest wait for it %d s; ",NOW-t0,most,crowd,ROOMY or 0,ROOMS or 0,(TIGHT or 0)*2);crowd,asked,ROOMY,ROOMS,TIGHT,NARROW=nil,nil,nil,nil,nil,nil
+ CRASH=CRASH..(busy and string.format("ambulance there %.0f s after its crash, off at %.0f s, ",came or -1,off or -1) or "no scene, ")..string.format("all over at %.0f s, at most %d slow or waiting, %d people, room to squeeze past %d of %d times, longest wait for it %d s; ",NOW-t0,most,crowd,ROOMY or 0,ROOMS or 0,(TIGHT or 0)*2);crowd,asked,ROOMY,ROOMS,TIGHT,NARROW=nil,nil,nil,nil,nil,nil
  for i=1,30*20 do HRP.Position=R.Position;step(1/20,0,0) end;for _,o in ipairs(Crash.wrecks) do if o.v.crash and o.scene then error("scene stays") end end
  local worst=0 for _,o in ipairs(vehicles) do if o.active then worst=math.max(worst,o.stuck) end end;CRASH=CRASH..string.format("longest wait after it cleared %.0f s; ",worst)
 end""");print('crashes:',G.CRASH)
