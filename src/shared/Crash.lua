@@ -65,46 +65,70 @@ local function velocityOf(v)
 end
 
 -- Sounds and sparks ----------------------------------------------------------
--- All in one file, map/sounds/crashes.wav, made by map/sounds/crashes.py, which prints where each one starts and ends.
--- After it is uploaded to Roblox, put its id in SOUNDS. Until then a metal gate from Roblox's documentation stands in.
+-- Recordings from Roblox's Creator Store, some played together: a big crash is metal and glass. Each layer: asset id,
+-- volume, pitch, and from which second to which second of the recording. They are not equally loud: measured in Studio, the
+-- metal crash peaks at 278, the impact at 98, the glass at 153, the fall at 97 and the tyres at 248.
+-- map/sounds/crashes.wav, made by map/sounds/crashes.py, has them all as well, for when nothing in the store fits: upload
+-- it and put its id in SOUNDS. at: where each one starts and ends in that file, as crashes.py prints them.
 local SOUNDS = "" -- "rbxassetid://..."
-local STAND_IN = "rbxassetid://5930776613"
+local METAL_CRASH, METAL_IMPACT, METAL_BENDS = 9116546593, 9116669896, 9116554136
+local GLASS, THUD, TYRES = 9113850618, 9113471570, 4421207506
 local KINDS = {
-	scrape = { volume = 0.35, pitch = 1.7, length = 0.4, at = { { 0.000, 0.550 }, { 0.670, 1.220 } } },
-	knock = { volume = 0.4, pitch = 0.8, length = 0.12, at = { { 1.340, 1.640 }, { 1.760, 2.060 } } },
-	crunch = { volume = 0.8, pitch = 1, length = 0.6, at = { { 2.180, 2.980 }, { 3.100, 3.900 } } },
-	crash = { volume = 1.3, pitch = 0.75, length = 1.5, at = { { 4.020, 5.920 }, { 6.040, 7.940 } } },
-	skid = { volume = 0.5, pitch = 2.2, length = 0.9, at = { { 8.060, 9.360 }, { 9.480, 10.780 } } },
+	scrape = { volume = 0.35, at = { { 0.000, 0.550 }, { 0.670, 1.220 } }, layers = { { METAL_BENDS, 0.25, 1.5, 0.5, 1.1 } } },
+	knock = { volume = 0.4, at = { { 1.340, 1.640 }, { 1.760, 2.060 } }, layers = { { THUD, 1.2, 1.25, 4.7, 5.3 } } },
+	crunch = { volume = 0.8, at = { { 2.180, 2.980 }, { 3.100, 3.900 } }, layers = { { METAL_IMPACT, 1.6, 0.9, 0, 0.5 }, { METAL_CRASH, 0.35, 1.15, 0.15, 0.9 }, { METAL_BENDS, 0.45, 1.1, 0.5, 1.2 } } },
+	crash = { volume = 1.3, at = { { 4.020, 5.920 }, { 6.040, 7.940 } }, layers = { { METAL_CRASH, 1.1, 0.95, 0.15, 2.2 }, { GLASS, 1.2, 0.9, 0.1, 0.8 }, { METAL_BENDS, 0.35, 0.9, 8.1, 9 } } },
+	skid = { volume = 0.5, at = { { 8.060, 9.360 }, { 9.480, 10.780 } }, layers = { { TYRES, 0.45, 0.95, 0.15, 0.97 } } },
 }
+local SPOTS = 9
+local FADE = 0.3 -- seconds: a recording is cut off, so it goes quiet at the end
+local fades = {}
 local spots, nextSpot, sparks = {}, 0, nil -- a few spots that take turns, so that one hit does not cut off the other
-local function sound(kind, at, loudness)
-	nextSpot = nextSpot % 4 + 1
+local function play(kind, id, at, volume, pitch, from, to)
+	nextSpot = nextSpot % SPOTS + 1
 	local s = spots[nextSpot]
 	if not s then
 		local spot = Instance.new("Part")
 		spot.Name, spot.Size, spot.Transparency = "Impact", Vector3.new(1, 1, 1), 1
 		spot.Anchored, spot.CanCollide, spot.CanQuery, spot.CanTouch = true, false, false, false
 		s = Instance.new("Sound")
-		s.SoundId = SOUNDS ~= "" and SOUNDS or STAND_IN
 		s.RollOffMode, s.RollOffMinDistance, s.RollOffMaxDistance = Enum.RollOffMode.InverseTapered, 12, 400
 		s.PlaybackRegionsEnabled = true
 		s.Parent = spot
 		spot.Parent = workspace
 		spots[nextSpot] = s
 	end
-	local this = KINDS[kind]
-	s.Name = kind
+	s.Name, s.SoundId = kind, id
 	s.Parent.CFrame = CFrame.new(at.X, at.Y, at.Z)
-	s.Volume = this.volume * loudness
+	pitch = pitch * between(0.92, 1.08)
+	s.Volume, s.PlaybackSpeed, s.PlaybackRegion = volume, pitch, NumberRange.new(from, to)
+	local long = (to - from) / pitch
+	fades[s] = { ends = clock + long, over = math.min(FADE, long / 2), volume = volume }
+	s:Play()
+end
+local function sound(kind, at, loudness)
+	local this = KINDS[kind]
 	if SOUNDS ~= "" then
 		local from = this.at[math.random(#this.at)]
-		s.PlaybackRegion, s.PlaybackSpeed = NumberRange.new(from[1], from[2]), between(0.92, 1.08)
+		play(kind, SOUNDS, at, this.volume * loudness, 1, from[1], from[2])
 	else
-		s.PlaybackRegion, s.PlaybackSpeed = NumberRange.new(0.1, 0.1 + this.length * this.pitch), this.pitch * between(0.92, 1.08)
+		for _, layer in ipairs(this.layers) do
+			play(kind, "rbxassetid://" .. layer[1], at, layer[2] * loudness, layer[3], layer[4], layer[5])
+		end
 	end
-	s:Play()
-	return s
 end
+-- Loaded beforehand, or the first crash is silent
+task.spawn(function()
+	pcall(function()
+		local all = {}
+		for _, id in ipairs(SOUNDS ~= "" and { SOUNDS } or { METAL_CRASH, METAL_IMPACT, METAL_BENDS, GLASS, THUD, TYRES }) do
+			local s = Instance.new("Sound")
+			s.SoundId = SOUNDS ~= "" and id or "rbxassetid://" .. id
+			table.insert(all, s)
+		end
+		game:GetService("ContentProvider"):PreloadAsync(all)
+	end)
+end)
 -- A bump is a dull knock, or a scrape when the two mostly slide along each other; bodywork crunches; only a big crash
 -- is loud and breaks glass
 local function impact(at, force, sliding)
@@ -900,6 +924,11 @@ end
 RunService.Heartbeat:Connect(function(dt)
 	clock = clock + dt
 	Scene.step(math.min(dt, 0.1))
+	for s, fade in pairs(fades) do
+		local left = fade.ends - clock
+		if left < fade.over then s.Volume = fade.volume * math.max(left / fade.over, 0) end
+		if left < 0 then fades[s] = nil end
+	end
 	listObstacles()
 	others(math.min(dt, 0.1))
 	for i = #wrecks, 1, -1 do

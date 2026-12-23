@@ -726,7 +726,8 @@ local function wayRound(v, hw, two, others, pos, velocity)
 				local h = found[count] or {}
 				found[count] = h
 				h.near, h.left, h.right = f - long - v.long / 2, v.side + a - wide, v.side + a + wide
-				if h.near > -0.5 and h.left < v.side + v.width / 2 + 0.15 and h.right > v.side - v.width / 2 - 0.15 then first = math.min(first, h.near) end
+				-- also what came to lie or stepped in right at its nose: then it stands until that is gone
+				if (h.near > -0.5 or f > v.long * 0.2) and h.left < v.side + v.width / 2 + 0.15 and h.right > v.side - v.width / 2 - 0.15 then first = math.min(first, h.near) end
 			end
 		end
 	end

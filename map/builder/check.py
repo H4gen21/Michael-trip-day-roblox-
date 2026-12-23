@@ -250,7 +250,7 @@ for _,kind in ipairs({"Car","Motorbike"}) do
  local seen={};S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode.R},false);local start,yaw=R.CFrame.p,R.CFrame.yaw;local lx,lz=-math.sin(yaw),-math.cos(yaw)
  for i=1,160 do local vx,vz=step(1/20,1,0);moved(start.X+70*lz,start.Z-70*lx,vx,vz,yaw,start.Y+20) end -- gets up to speed beside the road, out of reach
  local v,tried=nil,{} for try=1,4 do local best=-2 v=nil for _,o in ipairs(vehicles) do if o.active and not o.crash and not tried[o] and o.x and o.yaw and o.kind==kind and math.cos(o.yaw-yaw)>best then v,best=o,math.cos(o.yaw-yaw) end end assert(v,"nobody to hit");tried[v]=true
- local fast=math.max(R.AssemblyLinearVelocity.Magnitude,v.speed+40);moved(v.x-lx*16,v.z-lz*16,lx*fast,lz*fast,yaw,v.y+.4)
+ local fast=math.max(R.AssemblyLinearVelocity.Magnitude,v.speed+70);moved(v.x-lx*16,v.z-lz*16,lx*fast,lz*fast,yaw,v.y+.4)
  for i=1,30 do step(1/20,1,0);if #Crash.wrecks>0 then break end local ax,az=v.x-R.Position.X,v.z-R.Position.Z;local n=math.sqrt(ax*ax+az*az);if n>3 then lx,lz=ax/n,az/n;yaw=math.atan2(-lx,-lz) end moved(R.Position.X+lx*fast/20,R.Position.Z+lz*fast/20,lx*fast,lz*fast,yaw,v.y+.4) end -- keeps aiming, they may swerve
  if #Crash.wrecks>0 then break end end -- a slight touch is only a dent: then the next one
  assert(#Crash.wrecks>0,"no crash with the "..v.type);v=Crash.wrecks[#Crash.wrecks].v;CRASH=CRASH..kind..string.format(" hit at %.0f km/h; ",v.crash.force)

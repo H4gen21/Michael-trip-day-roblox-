@@ -10,9 +10,9 @@ These credits must also appear in the published game.
 - **The Flavor Bliss:** what is in the garden and over The Broadway, from articles by [Orami](https://www.orami.co.id/magazine/the-flavor-bliss-alam-sutera) and [Popmama](https://www.popmama.com/big-kid/6-9-years-old/tempat-makan-di-broadway-area-the-flavor-bliss-yang-ramah-anak-00-yx1d8-b9rx9p); no text or picture from them is used.
 - **Street photos used as reference:** KartaView contributors, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), [kartaview.org](https://kartaview.org). They were looked at for colours and shapes; no photo is in the game or in this repository.
 - **Horns in traffic:** Roblox Creator Store sounds: 9120382947, 9120382656 and 9112971706 by ProSoundEffects, and 98887155647851 and 132801953673382 (siren), uploaded by users. A user's upload can disappear or turn out not to be theirs, so check those two before publishing.
+- **Crash sounds:** from the Creator Store, free: "Metal Crash 4" (9116546593), "Metal Impact 3" (9116669896), "Metal Creak Twisting Apart Cracking Breaks 5" (9116554136), "Coke Glass Smash 1" (9113850618) and "Body Fall Master 3" (9113471570), all from the "(SFX)" series, and "Tire Screech Sound Effect" (4421207506). The spare file `map/sounds/crashes.wav` is calculated from scratch by `map/sounds/crashes.py`; nothing to credit there.
 - **Your own horn:** asset 98887155647851, "Car horn 5" by diman's group in the Creator Store, free; its description says "feel free to use in games".
 - **Horns not in use yet:** `map/sounds/horns/`, calculated from scratch by `map/sounds/horns.py`; no recordings. Nothing to credit.
-- **Crash sounds:** `map/sounds/crashes.wav`, calculated from scratch by `map/sounds/crashes.py`; no recordings. Nothing to credit. They are used once the file is uploaded and its id is in `src/shared/Crash.lua`. Until then the metal gate sound from Roblox's own documentation stands in (asset 5930776613).
 
 Files that contain this data: everything in `map/builder/data/`, `map/route.json`, `map/commute-route.png` and the maps in `places/`. If this repository is made public, the ODbL applies to the map databases in it.
 
