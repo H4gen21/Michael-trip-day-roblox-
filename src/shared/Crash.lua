@@ -695,11 +695,17 @@ end
 -- The same for everything else on the road: people, loose parts and the ambulance
 function Crash.clear(v)
 	local free = math.huge
+	-- the strip it is about to use: also where it is moving to sideways
+	local drift = math.clamp((v.goal or v.side) - v.side, -1.5, 1.5) * M * v.dir
+	local left, right = math.min(drift, 0), math.max(drift, 0)
 	for _, list in ipairs({ Crash.obstacles, flying }) do
 		for _, o in ipairs(list) do
 			local x, z = o.x - v.x, o.z - v.z
 			local forward = (x * v.dx + z * v.dz) * v.dir
-			if not o.wreck and forward > 0 and forward < 80 * M and math.abs(o.y - v.y) < 4 * M and math.abs(z * v.dx - x * v.dz) < ((o.width + v.width) / 2 + 0.1) * M then
+			local side = (z * v.dx - x * v.dz) * v.dir
+			local apart = ((o.width + v.width) / 2 + 0.1) * M
+			local near = forward < 12 * M
+			if not o.wreck and forward > 0 and forward < 80 * M and math.abs(o.y - v.y) < 4 * M and side > (near and left or 0) - apart and side < (near and right or 0) + apart then
 				free = math.min(free, forward - (o.long + v.long) / 2 * M - 1 * M)
 			end
 		end

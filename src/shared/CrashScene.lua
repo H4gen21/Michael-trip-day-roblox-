@@ -112,7 +112,7 @@ end
 local function driverComes(s, side)
 	local x, y, z = road(s, side)
 	for _, v in ipairs(vehicles) do
-		if v.active and v.x and not v.crash and v.speed > 1 * M and math.abs(v.x - x) < 60 and math.abs(v.z - z) < 60 and math.abs(v.y - y) < 9 then
+		if v.active and v.x and not v.crash and v.speed > 0.2 * M and math.abs(v.x - x) < 60 and math.abs(v.z - z) < 60 and math.abs(v.y - y) < 9 then
 			local rx, rz = x - v.x, z - v.z
 			local forward = (rx * v.dx + rz * v.dz) * v.dir
 			if forward > -(v.long / 2 + 0.4) * M and forward < (v.long / 2 + 0.6) * M + v.speed * 0.7 and math.abs(rz * v.dx - rx * v.dz) < (v.width / 2 + 0.5) * M then return true end

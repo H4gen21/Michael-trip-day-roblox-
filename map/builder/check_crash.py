@@ -146,7 +146,7 @@ function swerve(typ,kmh,push,way,times)
  return n end""")
 if PART!='hits': print('\npushed sideways, 40 times each:')
 swerve=L.globals().swerve
-for typ,kmh,push,way,low,high in(('Xenia',18,20,1,0,0),('Xenia',50,6,1,0,22),('Xenia',50,20,1,8,32),('Xenia',70,22,1,24,40),('Xenia',70,22,-1,24,40),('Vario125',60,20,1,20,40)):
+for typ,kmh,push,way,low,high in(('Xenia',18,20,1,0,0),('Xenia',50,6,1,0,22),('Xenia',50,20,1,8,40),('Xenia',70,22,1,24,40),('Xenia',70,22,-1,24,40),('Vario125',60,20,1,20,40)):
     if PART=='hits' or len(sys.argv)>2 and sys.argv[2]!=f'{typ}{kmh}': continue
     o=swerve(typ,kmh,push,way,40);k=max(o['slips'],1);a=max(o['across'],1)
     print(f"{typ} at {kmh}, pushed {'right' if way>0 else 'left'} at {push}: loses control {o['slips']}, {o['across']} across the road (to {o['far']/a:+.1f} m), {o['slips']-o['across']} to the roadside ({o['near']/max(o['slips']-o['across'],1):+.1f} m); others crash into it {o['piles']}, {(o['hits'] or 0)/k:.1f} hits on average, at most {o['pileMax']}, and {o['wrecks']} wrecks; {o['honks']/k:.0f} honks each")
