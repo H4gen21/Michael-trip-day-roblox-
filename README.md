@@ -34,7 +34,7 @@ A Roblox game about riding a motorbike from Gading Serpong to BINUS Anggrek befo
 ## Every time you work
 
 1. In the repository folder, run `rojo serve` and leave the window open.
-2. In Roblox Studio, open `places/full-route.rbxlx` (Mall SMS to BINUS Anggrek), `places/gading-serpong-to-cisauk.rbxlx` for the ride to Stasiun Cisauk, or `places/pos-pengumben-to-binus.rbxlx` for only the last section.
+2. In Roblox Studio, open `places/full-route.rbxlx` (Sektor 1D Gading Serpong to BINUS Anggrek), `places/gading-serpong-to-cisauk.rbxlx` for the ride to Stasiun Cisauk, or `places/pos-pengumben-to-binus.rbxlx` for only the last section.
 3. On the **Plugins** tab, open **Rojo** and press **Connect**.
 4. Press Play to ride: W and S to go and brake, A and D to steer, R to get back on the road.
 
@@ -55,7 +55,7 @@ Building over a place file replaces it, including anything added by hand in Stud
 
 | Section | From | To |
 | --- | --- | --- |
-| 1 | Summarecon Mall Serpong | Graha Raya |
+| 1 | Sektor 1D Gading Serpong | Graha Raya |
 | 2 | Graha Raya | Ciledug |
 | 3 | Ciledug | Joglo |
 | 4 | Joglo | Pos Pengumben |

@@ -324,7 +324,7 @@ BUILDINGS=[('SUMMARECON MALL SERPONG',99,-71,WHITE,None,(200,30,36),mall_sms),('
  ('BINUS UNIVERSITY',17137,4286,(224,226,226),(54,104,150),(0,110,180),binus_anggrek),('BINUS UNIVERSITY',17044,4238,(214,208,192),(54,104,150),(0,110,180),None),('RS EMC ALAM SUTERA',2626,-555,WHITE,(86,132,150),(0,120,110),hospital),
  ('LIVING WORLD',2890,-508,(222,222,218),None,(24,92,168),living_world),('BETHSAIDA HOSPITAL',-547,-1644,(226,232,238),(36,104,176),(255,255,255),None),('CBD CILEDUG',8947,1798,(222,196,150),None,(200,30,36),None),
  ('RAMAYANA',9997,1449,(226,214,190),None,(200,30,36),None),('RS SARI ASIH',10096,1291,WHITE,(70,130,110),(0,130,80),None)]
-BOARDS=[('SUMMARECON MALL SERPONG',14,62,0,WHITE,(176,28,36)),('BINUS UNIVERSITY',17172,4215,22,WHITE,(0,96,170)),('BINUS UNIVERSITY',2478,1800,25,WHITE,(0,96,170)),('Mall @ Alam Sutera',2700,1930,0,WHITE,(150,40,36)),('RS EMC ALAM SUTERA',2570,-492,20,WHITE,(0,120,110)),('LIVING WORLD',2800,-380,10,WHITE,(24,92,168)),
+BOARDS=[('SUMMARECON MALL SERPONG',14,62,0,WHITE,(176,28,36)),('HACHI GRILL',3490,728,8,WHITE,(150,30,30)),('BINUS UNIVERSITY',17172,4215,22,WHITE,(0,96,170)),('BINUS UNIVERSITY',2478,1800,25,WHITE,(0,96,170)),('Mall @ Alam Sutera',2700,1930,0,WHITE,(150,40,36)),('RS EMC ALAM SUTERA',2570,-492,20,WHITE,(0,120,110)),('LIVING WORLD',2800,-380,10,WHITE,(24,92,168)),
  ('TRANSMART GRAHA RAYA',5325,-46,25,WHITE,RED),('QBIG BSD CITY',1130,-4860,0,WHITE,(230,110,20)),('NATIONAL HIGH',15103,2516,15,WHITE,(20,60,120)),('PASAR MODERN INTERMODA',1690,-8925,-70,WHITE,(30,110,70))]
 ALSO={'SUMMARECON MALL SERPONG':((14,55),mall_sms_entrance)}  # a second spot from which the name must be readable: here the start of the ride
 # footbridges as the street photos show them: position, billboard, side panels, handrail. Billboards carry no real advert.
@@ -410,7 +410,8 @@ def build(w,places,roofs,landmarks,shape,roadway,wanted):
         x,y=wanted(x,y)
         if w.near(x,y,near): f(w,x,y)
     if w.near(*wanted(4312,-33),15):
-        x,y=w.spot(*wanted(4320,-44),6);k=Kit(w,x,y,-1,.35);k.box('Letter hedge',0,0,0,13,1,1.2,(66,100,48),GRASS);k.box('Letter wall',0,.6,0,13,2.7,.3,(28,74,52),CONC);k.sign(0,1.95,.25,12,2.1,'GRAHA RAYA',WHITE);w.keepout.append(Point(x,y).buffer(8))
+        x,y=w.spot(*wanted(4320,-44),6);k=Kit(w,x,y,-1,.35);k.box('Letter hedge',0,0,0,13,.7,1.6,(66,100,48),GRASS);k.sign(0,1.75,0,12,2.1,'GRAHA RAYA',WHITE)
+        for r_ in(-5,0,5): k.pillar('Letter tree trunk',r_,0,-5,3.2,.35,(96,76,56));k.ball('Letter tree',r_,4.6,-5,4.6,(58,98,46),GRASS);w.keepout.append(Point(x,y).buffer(8))
     for name,x,y,back_by,ink,col in BOARDS:
         left='MALL' not in name.upper() and x<17000;x,y=wanted(x,y)
         if w.near(x,y,60): w.board(x,y,name,ink,col,back_by,left=left)
