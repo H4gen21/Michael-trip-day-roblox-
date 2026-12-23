@@ -105,7 +105,7 @@ os.clock=function() return NOW end; NOW=0;warn=print
 WAITS=0;GROUND=nil;task={wait=function() WAITS=WAITS+1; if WAITS==50 then anchoredWithoutGround=workspace["ran_Motor"].Root.Anchored; GROUND=Obj("Ground");GROUND.Parent=workspace end end,spawn=function(f,...) f(...) end}
 S={};game={GetService=function(_,n) S[n]=S[n] or Obj(n,n) return S[n] end};workspace=Obj("workspace");Obj("Terrain").Parent=workspace
 Obj("RouteData").Parent=game:GetService("ReplicatedStorage");workspace.CurrentCamera=Obj("Camera","Camera",{ViewportSize=Vector2.new(844,390)})
-player=Obj("ran","Player",{UserId=5});Obj("PlayerGui").Parent=player;char=Obj("ran","Model");hum=Obj("Humanoid","Humanoid",{Health=100});hum.Parent=char;HRP=Obj("HumanoidRootPart");HRP.Parent=char;char.Parent=workspace;player.Character=char;player.Parent=game:GetService("Players");S.Players._p.LocalPlayer=player
+player=Obj("ran","Player",{UserId=5});Obj("PlayerGui").Parent=player;char=Obj("ran","Model");hum=Obj("Humanoid","Humanoid",{Health=100});hum.Parent=char;HRP=Obj("HumanoidRootPart");HRP.CFrame=CFrame.new(0,0,0);HRP.Parent=char;char.Parent=workspace;player.Character=char;player.Parent=game:GetService("Players");S.Players._p.LocalPlayer=player
 ''')
 L.globals().SRC=L.table_from(src);L.globals().SEED=int(sys.argv[3]) if len(sys.argv)>3 else 1
 L.execute('''script={WaitForChild=function(_,k) return k end}
@@ -224,11 +224,22 @@ ax.scatter([c[3] for c in cars],[c[4] for c in cars],s=3,color='yellow',zorder=9
 if ride>1: sys.exit()
 # speed is dropped on a crash, R puts the bike back on the road
 G.moved(x,z,0,0,yaw);vx,vz,_=G.step(1/30,0,0);print('after dead stop speed',round(math.hypot(vx,vz),1))
-G.moved(x+60,z+60,0,0,yaw);L.execute('S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode.R},false)');p=G.R.CFrame.p;print('reset distance from road',round(rl.distance(Point(p.X,p.Z)),2))
+G.moved(x+60,z+60,0,0,yaw);L.execute('S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode.R},false)');p=G.R.CFrame.p;print("reset lands on the nearest road, from the ride",round(rl.distance(Point(p.X,p.Z)),2))
 L.execute('''local p=R.CFrame.p;R.AssemblyMass=20;local gy=RAY(p.X,p.Z,p.Y+7);R.Position=Vector3.new(p.X,gy-0.4,p.Z);R.CFrame=CFrame.new(p.X,gy-0.4,p.Z);S.RunService.Heartbeat:fire(1/60);lifted=R.CFrame.p.Y-gy
 local old=B;B:Destroy();hum.SeatPart=nil;hum.Seated:fire(false,nil);HRP.Position=p;S.RunService.Heartbeat:fire(1/60);owner=nil;NOW=NOW+5
-S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode.R},false);grab();assert(B~=old);R.Position=R.CFrame.p;R.AssemblyMass=20;R.AssemblyLinearVelocity=Vector3.new();step(1/20,1,0);newspeed=R.Velocity.VectorVelocity''')
+S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode.R},false);assert(not hum.SeatPart,"getting the bike moved the player");S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode.R},false);grab();assert(B~=old);R.Position=R.CFrame.p;R.AssemblyMass=20;R.AssemblyLinearVelocity=Vector3.new();step(1/20,1,0);newspeed=R.Velocity.VectorVelocity''')
 p=G.R.CFrame.p;print('sunk bike lifted to height',round(G.lifted,1),'| R after losing the bike gives a new one',round(rl.distance(Point(p.X,p.Z)),2),'studs from the road, moves on W:',math.hypot(G.newspeed.X,G.newspeed.Z)>0)
+# on foot anywhere: R brings the bike to a road near the player, who stays there, and R next to it gets on
+L.execute('''function summon(x,y,z) if B then B:Destroy() end hum.SeatPart=nil;hum.Seated:fire(false,nil);HRP.CFrame=CFrame.new(x,y+3,z);HRP.Position=Vector3.new(x,y+3,z);S.RunService.Heartbeat:fire(1/60);owner=nil;NOW=NOW+5
+S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode.R},false);B=workspace["ran_Motor"];local p=B.Root.CFrame.p;local stayed=not hum.SeatPart;if stayed then HRP.Position=p;S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode.R},false) end;grab();return stayed,p.X,p.Y,p.Z end''')
+spots=[('ride end',*[(q.x,q.y,q.z) for q in list(r.values())][-1]) for r in [G.ROUTE.Points]]
+spots+=[(n,float(x),float(y),float(z)) for n,x,y,z in re.findall(r'name = "([^"]*)", x = ([-\d.]+), y = ([-\d.]+), z = ([-\d.]+)',src.get('BusData',''))]
+spots+=[(n,float(x),float(y),float(z)) for n,x,y,z in re.findall(r'name = "([^"]*)".*?px = ([-\d.]+), py = ([-\d.]+), pz = ([-\d.]+)',src.get('RailData',''))]
+got=[(n,bool(o[0]),round(math.dist((o[1],o[3]),(x,z))*.28),round((o[2]-y)*.28,1)) for n,x,y,z in spots for o in [G.summon(x,y,z)]]
+if spots: # a road that only Scenery draws, 40 studs from where the player stands
+    x,y,z=spots[-1][1:];L.execute('SF=Obj("Scenery");SF.Parent=workspace;local p=Obj("B");p.Size=Vector3.new(200,.18,24);p.Color={R=62/255,G=62/255,B=68/255};p.CFrame=CFrame.new(%f,%f,%f);p.CanCollide=false;p.Parent=SF'%(x,y,z+52))
+    o=G.summon(x,y,z);L.execute('SF:Destroy()');print('with a drawn road 40 studs away the bike stands',round(o[3]-z),'studs away');assert o[0] and (len(spots)==1 or 40<=o[3]-z<=64)
+print('motorbike fetched on foot at',len(got),'places (place, player stayed, bike m away, m higher):',got);assert all(o[1] and o[2]<=125 for o in got),'fetching the motorbike moves the player or leaves it far away'
 # ground that loads late: a hidden floor carries the bike and it slows down, and the floor goes once the ground is back
 q=rl.interpolate(rl.length*.4);b_=rl.interpolate(rl.length*.4+5);y_=surface(q.x,q.y,road_y(FULL.project(q))+15)[0];G.moved(q.x,q.y,0,0,math.atan2(-(b_.x-q.x),-(b_.y-q.y)),y_)
 L.execute('NOW=NOW+5;for i=1,400 do step(1/20,1,0);local v=R.Velocity.VectorVelocity;R.AssemblyLinearVelocity=v end;FAST=R.Velocity.VectorVelocity.Magnitude;local g=GROUND;GROUND=nil;for i=1,60 do step(1/20,1,0);R.AssemblyLinearVelocity=R.Velocity.VectorVelocity end;FLOORY=workspace["Safety floor"].CFrame.p.Y+1;SLOW=R.Velocity.VectorVelocity.Magnitude;GROUND=g;step(1/20,1,0);AWAYY=workspace["Safety floor"].CFrame.p.Y')

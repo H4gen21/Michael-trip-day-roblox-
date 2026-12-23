@@ -80,10 +80,9 @@ end
 
 -- The name of the street under the bike when it has left the route: the streets come with the street detail, cell by cell
 local streetCell, streets, streetName, namedAt = nil, {}, nil, 0
-local function sideStreet(pos)
+local function streetsAround(pos)
 	local cells, size = Route.Street, Route.StreetCell
-	if not cells or os.clock() - namedAt < 0.4 then return streetName end
-	namedAt = os.clock()
+	if not cells then return streets end
 	local ci, cj = math.floor(pos.X / size), math.floor(pos.Z / size)
 	if streetCell ~= ci .. "," .. cj then
 		streetCell, streets = ci .. "," .. cj, {}
@@ -96,6 +95,12 @@ local function sideStreet(pos)
 			end
 		end
 	end
+	return streets
+end
+local function sideStreet(pos)
+	if os.clock() - namedAt < 0.4 then return streetName end
+	namedAt = os.clock()
+	streetsAround(pos)
 	local best = 6
 	streetName = nil
 	for _, s in ipairs(streets) do
@@ -165,11 +170,28 @@ local function yawOf(cf)
 	return math.atan2(-look.X, -look.Z)
 end
 
-local function place(x, y, z, i, line)
-	line = line or points
+-- The ground or bridge under the bike: nil until it has loaded here. Looks from just above the bike,
+-- so the road over an underpass does not count.
+local params
+local function groundUnder(pos)
+	if not params then
+		local ground = workspace:FindFirstChild("Ground")
+		if not ground then return nil end
+		params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Include
+		params.FilterDescendantsInstances = { ground }
+	end
+	return workspace:Raycast(pos + Vector3.new(0, 7, 0), Vector3.new(0, -60, 0), params)
+end
+
+-- Puts the bike at a spot with the player on it. parked: only brings the bike, the player stays where they are.
+local function placeAt(x, y, z, heading, parked)
 	Crash.standUp()
-	local a, b = line[i], line[i + 1]
-	yaw = math.atan2(-(b.x - a.x), -(b.z - a.z))
+	if parked then
+		event:FireServer("park bike", x, y, z, heading)
+		return
+	end
+	yaw = heading
 	speed, lean, pitch, stuckFor = 0, 0, 0, 0
 	if not root or not root.Parent or (root.Position - Vector3.new(x, y, z)).Magnitude > 250 then
 		-- Off the bike, or going far: ask for a new one there. It waits until the ground has loaded.
@@ -180,21 +202,118 @@ local function place(x, y, z, i, line)
 	root.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
 	root.Parent:PivotTo(CFrame.new(x, y + 2.4, z) * CFrame.Angles(0, yaw, 0))
 end
-local function returnTo(pos)
+local function place(x, y, z, i, line, parked)
+	line = line or points
+	local a, b = line[i], line[i + 1]
+	placeAt(x, y, z, math.atan2(-(b.x - a.x), -(b.z - a.z)), parked)
+end
+
+-- The road closest to a spot, whichever it is, not only the ride: away, x, y, z, yaw. Nothing if there is none within reach.
+local REACH = 420 -- studs, about 120 m
+local ROAD_FOLDERS = { "Roads", "Side streets", "Rail roads", "Scenery" }
+-- In the map with everything in it, Scenery draws the roads: flat, wide, dark blocks without a name of their own
+local function isRoad(p)
+	if p.Name == "Road" then return true end
+	return p.Name == "B" and not p.CanCollide and p.Size.Y < 0.3 and p.Size.X > 6 and p.Size.Z > 10 and p.Color.R < 0.27 and p.Color.B < 0.3
+end
+local function nearestRoad(pos, facing)
+	local best, bx, by, bz, dx, dz, half = REACH, nil, nil, nil, nil, nil, 0
+	local function try(line, wide, flat)
+		local _, away, i, x, z, y = closest(line, pos)
+		if away >= best then return end
+		if flat then
+			-- the streets have no heights of their own
+			local ground = groundUnder(Vector3.new(x, pos.Y + 8, z))
+			if not ground then return end
+			y = ground.Position.Y
+		elseif math.abs(y - pos.Y) > 60 then
+			return -- on a bridge far above, or under one
+		end
+		best, bx, by, bz, half = away, x, y, z, wide
+		dx, dz = line[i + 1].x - line[i].x, line[i + 1].z - line[i].z
+	end
+	for _, ride in ipairs(rides) do try(ride.points, 0) end
+	for _, line in ipairs(Route.Shortcuts or {}) do try(line, 0) end
+	for _, s in ipairs(streetsAround(pos)) do try(s, s.half, true) end
+	for _, name in ipairs(ROAD_FOLDERS) do
+		local folder = workspace:FindFirstChild(name)
+		for _, p in ipairs(folder and folder:GetChildren() or {}) do
+			if isRoad(p) and (p.Position - pos).Magnitude < REACH + p.Size.X / 2 then
+				local a, b = (p.CFrame * CFrame.new(-p.Size.X / 2, p.Size.Y / 2, 0)).Position, (p.CFrame * CFrame.new(p.Size.X / 2, p.Size.Y / 2, 0)).Position
+				try({ { x = a.X, y = a.Y, z = a.Z }, { x = b.X, y = b.Y, z = b.Z } }, p.Size.Z / 2)
+			end
+		end
+	end
+	if not bx then return nil end
+	local length = math.sqrt(dx * dx + dz * dz)
+	dx, dz = dx / length, dz / length
+	-- The way the player looks, on the left side of the road
+	if dx * -math.sin(facing) + dz * -math.cos(facing) < 0 then dx, dz = -dx, -dz end
+	local side = math.min(half / 2, 7)
+	return best, bx + dz * side, by, bz - dx * side, math.atan2(-dx, -dz)
+end
+local safe -- the last spot with ground under the bike
+-- parked: bring the bike to the player, instead of the player to the road
+local function returnTo(pos, parked)
 	local _, away, i, x, z, y = locate(pos)
 	local line, li, lx, lz, ly = onShortcut(pos, away)
-	if line then place(lx, ly, lz, li, line) else place(x, y, z, i) end
+	if line then
+		x, y, z, i = lx, ly, lz, li
+		away = math.sqrt((pos.X - lx) ^ 2 + (pos.Z - lz) ^ 2)
+	end
+	local body = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	local facing = body and yawOf(body.CFrame) or yaw
+	if away < 60 and math.abs(y - pos.Y) < 60 and not parked then
+		place(x, y, z, i, line)
+		return
+	end
+	-- Away from the ride, also after its end: the road right here, never a jump to the ride
+	local near, rx, ry, rz, heading = nearestRoad(pos, facing)
+	if not near then
+		-- No road here: at the player's feet, or on the last ground that was under the bike
+		local ground = not parked and groundUnder(pos)
+		local spot = ground and ground.Position or (not parked and safe) or pos - Vector3.new(0, 3, 0)
+		rx, ry, rz, heading = spot.X, spot.Y, spot.Z, facing
+	end
+	if parked and math.sqrt((rx - pos.X) ^ 2 + (rz - pos.Z) ^ 2) < 6 then
+		local all = RaycastParams.new()
+		all.FilterType = Enum.RaycastFilterType.Exclude
+		all.FilterDescendantsInstances = { player.Character, workspace:FindFirstChild(player.Name .. "_Motor") }
+		-- not on top of the player: ahead, or where the ground goes on, as on a platform
+		for _, turn in ipairs({ 0, math.pi, math.pi / 2, -math.pi / 2 }) do
+			local sx, sz = rx - math.sin(heading + turn) * 8, rz - math.cos(heading + turn) * 8
+			local ground = workspace:Raycast(Vector3.new(sx, ry + 5, sz), Vector3.new(0, -8, 0), all)
+			if ground and math.abs(ground.Position.Y - ry) < 2 then
+				rx, ry, rz = sx, ground.Position.Y, sz
+				break
+			end
+		end
+	end
+	placeAt(rx, ry, rz, heading, parked)
 end
+Crash.back = returnTo
+-- The bike standing somewhere without its rider: how far from the player, in studs
+local function parkedAway()
+	local bike = workspace:FindFirstChild(player.Name .. "_Motor")
+	local r, body = bike and bike:FindFirstChild("Root"), player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	return r and body and (r.Position - body.Position).Magnitude or math.huge
+end
+local MOUNT = 30 -- studs: from this close you can get on
 local function backToRoad()
 	if Crash.isDown() then return end -- lying on the road: Crash brings the player back
-	local body = root and root.Parent and root or (player.Character and player.Character:FindFirstChild("HumanoidRootPart"))
-	if body then returnTo(body.Position) end
+	if root and root.Parent then
+		returnTo(root.Position)
+	elseif parkedAway() < MOUNT then
+		event:FireServer("get on")
+	else
+		local body = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		if body then returnTo(body.Position, true) end
+	end
 end
 local function startOver()
 	startedAt, finishedIn, skipped, lastSegment = nil, nil, false, 1
 	place(points[1].x, points[1].y, points[1].z, 1)
 end
-Crash.back = returnTo
 Hud.item(1, "Back to road" .. Hud.key("R"), backToRoad)
 Hud.item(2, "Restart ride", startOver)
 if #rides > 1 then
@@ -302,20 +421,6 @@ if UserInputService.TouchEnabled then
 	end)
 end
 
--- The ground or bridge under the bike: nil until it has loaded here. Looks from just above the bike,
--- so the road over an underpass does not count.
-local params
-local function groundUnder(pos)
-	if not params then
-		local ground = workspace:FindFirstChild("Ground")
-		if not ground then return nil end
-		params = RaycastParams.new()
-		params.FilterType = Enum.RaycastFilterType.Include
-		params.FilterDescendantsInstances = { ground }
-	end
-	return workspace:Raycast(pos + Vector3.new(0, 7, 0), Vector3.new(0, -60, 0), params)
-end
-
 -- A fast bike can get ahead of the ground that is still loading. Then a hidden floor carries it at the height of the
 -- road, and it slows down until the ground is there. Returns whether the floor is in use.
 local floor = Instance.new("Part")
@@ -397,7 +502,9 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 	if not root or not root.Parent then
 		-- On foot. A station or bus stop close by has the status instead.
-		status.show("On foot", { filler = true }, { "Get my motorbike" .. Hud.key("R"), backToRoad })
+		local away = parkedAway()
+		status.show(away < 400 and string.format("Your motorbike is %d m away", math.floor(away / Route.StudsPerMetre + 0.5)) or "On foot", { filler = true },
+			{ (away < MOUNT and "Get on" or "Get my motorbike") .. Hud.key("R"), backToRoad })
 		return
 	end
 	if root.Anchored then
@@ -411,12 +518,13 @@ RunService.Heartbeat:Connect(function(dt)
 		root.Parent:PivotTo(CFrame.new(p.X, ground.Position.Y + 2.4, p.Z) * CFrame.Angles(0, yaw, 0))
 		root.AssemblyLinearVelocity = Vector3.new(v.X, 0, v.Z)
 	end
+	if ground then safe = ground.Position end
 	-- Fallen through or off the map: back onto the road at the same spot, with the ride still running.
 	if not ground and os.clock() - rescuedAt > 2 then
-		local _, _, _, _, _, roadY = locate(root.Position)
-		if root.Position.Y < roadY - 45 then
+		if safe and root.Position.Y < safe.Y - 45 then
 			rescuedAt = os.clock()
-			backToRoad()
+			-- at the height of the last ground, or no road would be close enough
+			returnTo(Vector3.new(root.Position.X, safe.Y + 2, root.Position.Z))
 			return
 		end
 	end
@@ -484,7 +592,10 @@ RunService.Heartbeat:Connect(function(dt)
 	local road = line and line[li].name or side > 6 * Route.StudsPerMetre and sideStreet(root.Position) or points[i].name
 	local following = nextSection()
 	skip.set(following and "Skip to " .. following.name or "Skip ahead", #sections > 1)
-	if finishedIn then
+	if finishedIn and side > 100 then
+		-- Riding on after the end
+		status.show(string.format("%s\n%d km/h", road, math.floor(math.abs(speed) / KMH + 0.5)), nil, stuckFor > 1.5 and { "Back to road" .. Hud.key("R"), backToRoad } or nil)
+	elseif finishedIn then
 		status.show("You reached " .. rides[chosen].finish .. " in " .. clock .. (skipped and " (skipped ahead)" or ""), nil, { "Ride again", startOver })
 	else
 		status.show(string.format("%s\n%d km/h   %s   %.1f km", road, math.floor(math.abs(speed) / KMH + 0.5), clock, left / Route.StudsPerMetre / 1000),
