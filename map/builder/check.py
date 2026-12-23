@@ -143,7 +143,7 @@ from collections import Counter,defaultdict
 snaps=0;where=[];inwhere=Counter();kinds=Counter();sp=defaultdict(list);inb=over=0;maxstuck=0;prev={};red=Counter();cars=[];waited=0
 LG=[(i,st.s,st.phase) for i,p in G.ROUTE.Paths.items() for st in p.stops.values()];STEP=1/20;n=0
 import time;T0=time.time()
-while t<1500 and time.time()-T0<100:
+while t<1500 and time.time()-T0<240:
     # rides 1.9 m left of the middle and only brakes for what is in front
     s=rl.project(Point(x,z));a=rl.interpolate(s+8+v*.35);b0=rl.interpolate(s+12+v*.35);h=math.hypot(b0.x-a.x,b0.y-a.y) or 1
     ax_,az_=a.x+(b0.y-a.y)/h*7,a.y-(b0.x-a.x)/h*7
@@ -196,6 +196,10 @@ L.execute('''local p=R.CFrame.p;R.AssemblyMass=20;local gy=RAY(p.X,p.Z,p.Y+7);R.
 local old=B;B:Destroy();hum.SeatPart=nil;hum.Seated:fire(false,nil);HRP.Position=p;S.RunService.Heartbeat:fire(1/60);owner=nil;NOW=NOW+5
 S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode.R},false);grab();assert(B~=old);R.Position=R.CFrame.p;R.AssemblyMass=20;R.AssemblyLinearVelocity=Vector3.new();step(1/20,1,0);newspeed=R.Velocity.VectorVelocity''')
 p=G.R.CFrame.p;print('sunk bike lifted to height',round(G.lifted,1),'| R after losing the bike gives a new one',round(rl.distance(Point(p.X,p.Z)),2),'studs from the road, moves on W:',math.hypot(G.newspeed.X,G.newspeed.Z)>0)
+# ground that loads late: a hidden floor carries the bike and it slows down, and the floor goes once the ground is back
+q=rl.interpolate(rl.length*.4);b_=rl.interpolate(rl.length*.4+5);y_=surface(q.x,q.y,road_y(FULL.project(q))+15)[0];G.moved(q.x,q.y,0,0,math.atan2(-(b_.x-q.x),-(b_.y-q.y)),y_)
+L.execute('NOW=NOW+5;for i=1,400 do step(1/20,1,0);local v=R.Velocity.VectorVelocity;R.AssemblyLinearVelocity=v end;FAST=R.Velocity.VectorVelocity.Magnitude;local g=GROUND;GROUND=nil;for i=1,60 do step(1/20,1,0);R.AssemblyLinearVelocity=R.Velocity.VectorVelocity end;FLOORY=workspace["Safety floor"].CFrame.p.Y+1;SLOW=R.Velocity.VectorVelocity.Magnitude;GROUND=g;step(1/20,1,0);AWAYY=workspace["Safety floor"].CFrame.p.Y')
+print('late ground: floor',round(G.FLOORY-y_,2),'studs above the road, speed',round(G.FAST),'to',round(G.SLOW),', floor gone after:',G.AWAYY<-1000);assert abs(G.FLOORY-y_)<1 and G.SLOW<22 and G.AWAYY<-1000
 # is any road buried in the land, or floating above it?
 gap=[]
 for c,r,z in RD:

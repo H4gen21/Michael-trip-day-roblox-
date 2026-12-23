@@ -138,6 +138,22 @@ local function onCharacter(player, character)
 	if player.Character == character then giveBike(player, startCFrame(player.UserId % 4)) end
 end
 
+-- Asks for the ground a few seconds ahead of every moving bike, so that it is there before the bike is.
+local AHEAD_SECONDS = { 2.5, 5 }
+task.spawn(function()
+	while task.wait(0.8) do
+		for player, model in pairs(bikes) do
+			local root = model.Parent and model:FindFirstChild("Root")
+			local v = root and not root.Anchored and root.AssemblyLinearVelocity
+			if v and v.Magnitude > 20 then
+				for _, seconds in ipairs(AHEAD_SECONDS) do
+					task.spawn(pcall, player.RequestStreamAroundAsync, player, root.Position + v * seconds, 3)
+				end
+			end
+		end
+	end
+end)
+
 local lastAsked = {}
 event.OnServerEvent:Connect(function(player, what, x, y, z, yaw)
 	local model = bikes[player]

@@ -205,6 +205,44 @@ local function groundUnder(pos)
 	return workspace:Raycast(pos + Vector3.new(0, 7, 0), Vector3.new(0, -60, 0), params)
 end
 
+-- A fast bike can get ahead of the ground that is still loading. Then a hidden floor carries it at the height of the
+-- road, and it slows down until the ground is there. Returns whether the floor is in use.
+local floor = Instance.new("Part")
+floor.Name, floor.Size = "Safety floor", Vector3.new(24, 2, 40)
+floor.Anchored, floor.Transparency, floor.CanQuery, floor.CanTouch = true, 1, false, false
+floor.CustomPhysicalProperties = PhysicalProperties.new(1, 0, 0, 100, 100)
+local FLOOR_AWAY = CFrame.new(0, -5000, 0)
+floor.CFrame = FLOOR_AWAY
+floor.Parent = workspace
+local lastGround -- where the ground was last seen: { position, normal, when, root }
+local floorUsed = false
+local function carry(ground, heading)
+	local pos = root.Position
+	if ground then lastGround = { ground.Position, ground.Normal, os.clock(), root } end
+	local soon = pos + heading * math.max(speed * 0.12, 0)
+	local height
+	if not (ground and groundUnder(soon)) and lastGround and lastGround[4] == root then
+		local at, normal = lastGround[1], lastGround[2]
+		local _, away, _, _, _, y = locate(pos)
+		local line, _, _, _, ly = onShortcut(pos, away)
+		if line then y, away = ly, 0 end
+		if away < 60 then
+			height = y
+		elseif os.clock() - lastGround[3] < 5 then
+			height = at.Y - (normal.X * (pos.X - at.X) + normal.Z * (pos.Z - at.Z)) / math.max(normal.Y, 0.9)
+		end
+		-- far below: it fell off something, and gets put back on the road. Far above: it is on a bridge.
+		if height and (pos.Y < height - 4 or pos.Y > height + 12) then height = nil end
+	end
+	if height then
+		floor.CFrame = CFrame.new(pos.X, height - 1.05, pos.Z) * CFrame.Angles(0, yaw, 0)
+	elseif floorUsed then
+		floor.CFrame = FLOOR_AWAY
+	end
+	floorUsed = height ~= nil
+	return floorUsed
+end
+
 local function onSeated(humanoid, active, seatPart)
 	if active and seatPart and seatPart:IsA("VehicleSeat") then
 		local r = seatPart.Parent:WaitForChild("Root", 10)
@@ -271,6 +309,8 @@ RunService.Heartbeat:Connect(function(dt)
 	local throttle, steer = seat.ThrottleFloat, seat.SteerFloat
 	local look = Vector3.new(-math.sin(yaw), 0, -math.cos(yaw))
 
+	local late = carry(ground, look)
+
 	-- Hitting something: lose the speed instead of pushing against the wall.
 	local actual = root.AssemblyLinearVelocity:Dot(look)
 	if speed > actual + 15 then speed = math.max(actual, 0) end
@@ -289,6 +329,8 @@ RunService.Heartbeat:Connect(function(dt)
 	else
 		speed = math.min(speed + COASTING * dt, 0)
 	end
+
+	if late then speed = math.min(speed, math.max(speed - 2 * BRAKING * dt, 20)) end
 
 	local grip = math.clamp(math.abs(speed) / 10, 0, 1) * (2.2 - 1.3 * math.clamp(speed / TOP, 0, 1))
 	yaw = yaw - steer * grip * dt * (speed < 0 and -1 or 1)
