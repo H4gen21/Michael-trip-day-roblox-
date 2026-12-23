@@ -51184,6 +51184,12 @@ RunService.Heartbeat:Connect(function(dt)
 		if not wreck.scene and wreck.age &gt; STAYS + 1 or fallen then
 			clear(wreck)
 		elseif wreck.age &gt; STAYS then -- fades out
+			if not wreck.scene and not wreck.told then
+				wreck.told = true
+				for _, hurt in ipairs(wreck.bodies) do
+					if hurt.Name ~= "Delivery box" then Scene.alsoHurt(hurt.Position, v.y, hurt.Color) end
+				end
+			end
 			local step = math.floor((wreck.age - STAYS) * 5)
 			if step ~= wreck.step then
 				wreck.step = step
@@ -51217,6 +51223,9 @@ local ARRIVES = 60 -- when the ambulance gets there after the crash; later if th
 local APPROACH = 6 -- metres per second it makes in traffic, to work out when it has to set off
 local CROWD = 14 -- bystanders at once, the first four included
 local JOIN_FROM, JOIN_EVERY = 7, { 2, 6 } -- when more people start to come, and how often
+local FILMS = 0.45 -- the share of the crowd that takes pictures
+local FLASH_EVERY = { 1.5, 5 } -- seconds between two pictures of the same phone
+local MORE_VICTIMS = 2 -- riders of other wrecks in the pile-up who are carried off as well
 local SHOCKED = 0.45 -- the share of the crowd that stands there with both hands on the head
 local STAYERS = 3 -- riders who pull over at the kerb to watch until the ambulance has left
 local LOOK_FROM, LOOK_KMH = 35, { 7, 14 } -- where drivers start slowing down, and to what
@@ -51347,8 +51356,36 @@ local function bone(p, base, a, b, way)
 		* CFrame.Angles(0, 0, math.atan2(x, -y)) * CFrame.Angles(math.asin(math.clamp(-z / long, -1, 1)), 0, 0))
 end
 
+-- A phone in the hand of whoever takes pictures, with a flash now and then
+local function stepPhone(who, dt)
+	local films = who.pose == "film" and not who.toS and not who.gone
+	if films and not who.phone then
+		who.phone = part("Phone", 0.08, 0.165, 0.02, { 22, 23, 27 })
+		who.flash = part("Flash", 0.07, 0.07, 0.03, { 255, 255, 255 })
+		who.flash.Material = Enum.Material.Neon
+		who.light = Instance.new("PointLight")
+		who.light.Range, who.light.Brightness, who.light.Enabled = 14, 4, false
+		who.light.Parent = who.flash
+		who.nextFlash, who.flashes = between(FLASH_EVERY[1], FLASH_EVERY[2]), 0
+		who.shown = nil
+	end
+	if not who.phone then return end
+	who.phone.Transparency = films and 0 or 1
+	who.nextFlash = who.nextFlash - dt
+	local on = films and who.nextFlash &lt; 0
+	if who.nextFlash &lt; -0.12 then
+		who.nextFlash, who.flashes = between(FLASH_EVERY[1], FLASH_EVERY[2]), who.flashes + 1
+		on = false
+	end
+	if on ~= who.lit then
+		who.lit = on
+		who.flash.Transparency, who.light.Enabled = on and 0 or 1, on
+	end
+end
+
 local function stepPerson(who, dt)
 	who.age = who.age + dt
+	stepPhone(who, dt)
 	local clear = who.gone and math.min(who.gone / 0.6, 1) or math.max(1 - who.age / 0.6, 0)
 	if who.gone then who.gone = who.gone + dt end
 	if clear ~= who.clear then
@@ -51408,6 +51445,11 @@ local function stepPerson(who, dt)
 		end
 		bone(who.arms[i][1], upper, SHOULDER, elbow, way)
 		bone(who.arms[i][2], upper, elbow, hand, way)
+		if way == 1 and who.phone and who.pose == "film" then
+			local held = upper * CFrame.new(hand[1] * M, (hand[2] + 0.07) * M, -(hand[3] + 0.03) * M)
+			move(who.phone, held)
+			move(who.flash, held * CFrame.new(0, 0.05 * M, -0.02 * M))
+		end
 		local leg = sit and 1.4 or swing * way
 		move(who.legs[i], cf * CFrame.new(way * 0.1 * M, 0.82 * M, 0) * CFrame.Angles(leg, 0, 0) * CFrame.new(0, -0.41 * M, 0))
 	end
@@ -51582,6 +51624,109 @@ local function leave(who)
 	who.leaving = true
 end
 
+-- Stretchers -------------------------------------------------------------------------
+-- A stretcher with somebody on it. load: body (a rider from a wreck) or who (one of the people here), and s, side
+local function makeStretcher()
+	return {
+		{ part("Stretcher", 0.56, 0.06, 1.9, { 230, 120, 30 }), CFrame.new(0, 0, 0) },
+		{ part("Pole", 0.05, 0.05, 2.7, { 205, 208, 212 }), CFrame.new(0.3 * M, 0, 0) },
+		{ part("Pole", 0.05, 0.05, 2.7, { 205, 208, 212 }), CFrame.new(-0.3 * M, 0, 0) },
+		{ part("Pillow", 0.4, 0.08, 0.28, { 240, 241, 240 }), CFrame.new(0, 0.07 * M, 0.78 * M) },
+	}
+end
+local function lay(load, flat) -- flat: the middle of the bed
+	local lying = flat * CFrame.new(0, 0.16 * M, 0) * CFrame.Angles(math.pi / 2, 0, 0)
+	if load.who then
+		load.who.pose, load.who.at = "stand", lying * CFrame.new(0, -0.85 * M, 0)
+		load.who.s, load.who.side, load.who.toS = load.s, load.side, nil
+	else
+		load.body.Anchored = true
+		load.body.CFrame = lying
+	end
+end
+-- Whoever is close and has nothing to do helps to carry
+local function helper(load)
+	local best, nearest = nil, math.huge
+	for _, who in ipairs(now.people) do
+		if who.homeS and not who.busy and not who.leaving and there(who) and who ~= now.filmer and who ~= now.caller then
+			local away = math.abs(who.s - load.s) / M + math.abs(who.side - load.side)
+			if away &lt; nearest then best, nearest = who, away end
+		end
+	end
+	return best
+end
+-- One medic and one bystander for every victim; a medic without a victim walks along
+local function fetch(load, medic)
+	local other = helper(load) or now.medics[medic == now.medics[1] and 2 or 1]
+	load.back = now.carryS &lt; load.s and -1 or 1 -- the way to the ambulance
+	load.carriers = { medic, other }
+	for i, who in ipairs(load.carriers) do
+		who.busy = true
+		who.pose = "stand"
+		walkTo(who, load.s + (i == 1 and 1.35 or -1.35) * load.back * M, load.side, HURRY)
+	end
+	if other.homeS then say(other, "Ayo bantu angkat!", 3) end
+end
+local function carry(load, dt)
+	if not load.stretcher then
+		if not (there(load.carriers[1]) and there(load.carriers[2])) then return end
+		load.tending = (load.tending or 0) + dt
+		for _, who in ipairs(load.carriers) do
+			who.pose = "tend"
+			facing(who, load.s, load.side)
+		end
+		if load.tending &gt; 2.5 then
+			now.carried = true
+			load.stretcher, load.done, load.fromS, load.fromSide = makeStretcher(), 0, load.s, load.side
+		end
+		return
+	end
+	local ds, dside = now.carryS - load.fromS, now.carrySide - load.fromSide
+	load.done = math.min(load.done + dt * WALK / math.max(math.sqrt((ds / M) ^ 2 + dside ^ 2), 0.5), 1)
+	load.s, load.side = load.fromS + ds * load.done, load.fromSide + dside * load.done
+	for i, who in ipairs(load.carriers) do
+		who.s, who.side, who.toS = load.s + (i == 1 and 1.35 or -1.35) * load.back * M, load.side, nil
+		who.pose, who.stride = i == 1 and "lead" or "carry", 1
+		facing(who, who.s + 5 * load.back * M, load.side)
+	end
+	local x, y, z, dx, dz = road(load.s, load.side)
+	local flat = CFrame.new(x, y + 0.84 * M, z) * CFrame.Angles(0, math.atan2(-dx * load.back, -dz * load.back), 0)
+	for _, q in ipairs(load.stretcher) do move(q[1], flat * q[2]) end
+	lay(load, flat)
+	if load.done &lt; 1 then return end
+	-- Into the ambulance
+	load.loaded = true
+	for _, q in ipairs(load.stretcher) do q[1].Transparency = 1 end
+	if load.who then
+		load.who.gone = 0
+	else
+		local mine = load.body.Position
+		for p in pairs(now.wreck.riders) do
+			local close = true
+			for _, o in ipairs(now.loads) do
+				if o ~= load and o.body and not o.loaded and (o.body.Position - p.Position).Magnitude &lt; (mine - p.Position).Magnitude then close = false end
+			end
+			if close then p.Transparency = 1 end
+		end
+	end
+	for _, who in ipairs(load.carriers) do
+		who.busy, who.pose = nil, "stand"
+		if who.homeS then leave(who) end
+	end
+end
+
+-- A rider from another wreck of the same pile-up, who would vanish with it: lies here until carried off as well
+function Scene.alsoHurt(at, y, color)
+	if not now or not now.loads or now.loaded or (now.more or 0) &gt;= MORE_VICTIMS then return end
+	if (at.X - now.x) ^ 2 + (at.Z - now.z) ^ 2 &gt; (45 * M) ^ 2 or math.abs(y - now.y) &gt; 4 * M then return end
+	now.more = (now.more or 0) + 1
+	local s, side = onRoad(at)
+	local who = person(s, side, { color.R * 255, color.G * 255, color.B * 255 })
+	local x, ground, z, dx, dz = road(s, side)
+	who.at = CFrame.new(x, ground + 0.16 * M, z) * CFrame.Angles(0, math.atan2(-dx, -dz) + between(-0.8, 0.8), 0) * CFrame.Angles(math.pi / 2, 0, 0) * CFrame.new(0, -0.85 * M, 0)
+	table.insert(now.loads, { who = who, s = s, side = side })
+end
+
 -- More and more people come to look. They stand round the victim, off the road, so there is room to get past.
 local WORDS = { "Ada apa? Ada apa?", "Waduh, parah banget...", "Kasihan ya...", "Videoin, videoin!", "Ambulansnya mana?", "Jangan dikerumunin!" }
 local function joinCrowd(hw)
@@ -51603,7 +51748,7 @@ local function joinCrowd(hw)
 			local from = between(14, 24) * (math.random() &lt; 0.5 and -1 or 1)
 			local who = person(math.clamp(now.vs + from * M, 0, now.path.length), -(hw + between(1, 2)), SHIRTS[math.random(#SHIRTS)])
 			who.homeS, who.homeSide, who.watches = who.s, who.side, true
-			who.films = math.random() &lt; 0.35
+			who.films = math.random() &lt; FILMS
 			walkTo(who, s, side, between(WALK, HURRY))
 			if math.random() &lt; 0.4 then who.line = WORDS[math.random(#WORDS)] end
 			return
@@ -51651,6 +51796,12 @@ function Scene.step(dt)
 			walkTo(driver, now.vs, now.vside, 1)
 		end
 		walkTo(now.caller, now.vs + 0.9 * M, now.vside - 0.5, HURRY)
+		now.loads = {}
+		for _, v in ipairs(now.victims) do
+			local vs, vside = onRoad(v.Position)
+			table.insert(now.loads, { body = v, s = vs, side = vside })
+		end
+		if now.driver then table.insert(now.loads, { who = now.driver, s = now.vs, side = now.vside }) end
 	end
 
 	if now.draggers then
@@ -51685,9 +51836,12 @@ function Scene.step(dt)
 				end
 			end
 		elseif there(a) and there(b) and now.stage == "aside" and not a.leaving then
-			facing(a, now.vs, now.vside)
-			facing(b, now.vs, now.vside)
-			a.pose = "shock"
+			for _, who in ipairs({ a, b }) do
+				if not who.busy then
+					facing(who, now.vs, now.vside)
+					if who == a then who.pose = "shock" end
+				end
+			end
 		end
 	end
 	if now.caller and there(now.caller) and not now.called then
@@ -51700,7 +51854,7 @@ function Scene.step(dt)
 		now.filmer.pose = "film"
 		facing(now.filmer, now.vs, now.vside)
 	end
-	if now.driver and there(now.driver) and not now.carried then
+	if now.driver and there(now.driver) and not now.driver.at then
 		now.driver.pose = "sit"
 		now.driver.wantYaw = nil
 	end
@@ -51739,41 +51893,35 @@ function Scene.step(dt)
 		if arrived and not now.medics then
 			local back = a.s - (LONG / 2 + 0.6) * M
 			now.medics = { person(back, a.side - 0.4, MEDIC, { 180, 40, 40 }), person(back, a.side + 0.4, MEDIC, { 180, 40, 40 }) }
-			walkTo(now.medics[1], now.vs - 1 * M, now.vside, HURRY)
-			walkTo(now.medics[2], now.vs + 1 * M, now.vside, HURRY)
-		elseif now.medics and not now.carried and there(now.medics[1]) and there(now.medics[2]) then
-			now.tending = (now.tending or 0) + dt
-			for _, who in ipairs(now.medics) do
-				who.pose = "tend"
-				facing(who, now.vs, now.vside)
+			now.carryS, now.carrySide = a.s - (LONG / 2 + 1.6) * M, a.side
+			walkTo(now.medics[2], now.vs + 0.5 * M, now.vside + 0.8, HURRY)
+		elseif now.medics and not now.loaded then
+			local left, before = 0, nil
+			for _, load in ipairs(now.loads) do
+				if not load.loaded then
+					left = left + 1
+					if not load.carriers then
+						for _, medic in ipairs(now.medics) do
+							-- the second one only for a second victim
+							if not medic.busy and not load.carriers and (medic == now.medics[1] or #now.loads &gt; 1) then fetch(load, medic) end
+						end
+					end
+					-- one stretcher at a time at the back door
+					if load.carriers and not (load.tending and load.tending &gt; 2.3 and before and before.carriers and (before.done or 0) &lt; 0.6) then carry(load, dt) end
+					before = load
+				end
 			end
-			if now.tending &gt; 2.5 then
-				now.carried = 0
-				now.stretcher = part("Stretcher", 0.55, 0.06, 1.9, { 230, 120, 30 })
-				now.carryS, now.carrySide = a.s - (LONG / 2 + 1.4) * M, a.side
+			local second = now.medics[2]
+			local first = now.loads[1]
+			if not second.busy and first and first.stretcher and not first.loaded then -- walks along beside it
+				second.s, second.side, second.toS, second.stride, second.pose = first.s, first.side + 0.75, nil, 1, "stand"
+				facing(second, first.s + 5 * first.back * M, first.side + 0.75)
+			elseif not second.busy and there(second) and first and not first.loaded then
+				second.pose = "tend"
+				facing(second, first.s, first.side)
 			end
-		elseif now.carried and not now.loaded then
-			local far = math.sqrt(((now.carryS - now.vs) / M) ^ 2 + (now.carrySide - now.vside) ^ 2)
-			now.carried = math.min(now.carried + dt * WALK / math.max(far, 0.5), 1)
-			local s, side = now.vs + (now.carryS - now.vs) * now.carried, now.vside + (now.carrySide - now.vside) * now.carried
-			for i, who in ipairs(now.medics) do
-				who.s, who.side, who.toS, who.pose, who.stride = s + (i == 1 and -1.25 or 1.25) * M, side, nil, i == 1 and "lead" or "carry", 1
-				facing(who, now.carryS - 5 * M, now.carrySide)
-			end
-			local x, y, z, dx, dz = road(s, side)
-			local flat = CFrame.new(x, y + 0.75 * M, z) * CFrame.Angles(0, math.atan2(-dx, -dz), 0)
-			move(now.stretcher, flat)
-			local lying = flat * CFrame.new(0, 0.18 * M, 0) * CFrame.Angles(math.pi / 2, 0, 0)
-			if now.driver then
-				now.driver.pose, now.driver.at = "stand", lying * CFrame.new(0, -0.85 * M, 0)
-			else
-				now.victims[1].Anchored = true
-				now.victims[1].CFrame = lying
-			end
-			if now.carried &gt;= 1 then -- into the ambulance, and off it goes
+			if left == 0 then -- and off it goes
 				now.loaded = now.age
-				now.stretcher.Transparency = 1
-				if now.driver then now.driver.gone = 0 end
 				wreck.hideRider = true
 				for _, who in ipairs(now.medics) do who.gone, who.pose = 0, "stand" end
 				for _, who in ipairs(now.people) do if who.homeS then leave(who) end end
@@ -51791,6 +51939,7 @@ function Scene.step(dt)
 		if who.leaving and there(who) and not who.gone then who.gone = 0 end
 		if who.gone and who.gone &gt; 0.7 then
 			for _, p in ipairs(who.all) do p.CFrame = CFrame.new(0, 2100, 0) end
+			if who.phone then who.phone:Destroy() who.flash:Destroy() end
 			table.remove(now.people, i)
 		end
 	end
@@ -51802,8 +51951,16 @@ end
 -- Calls see(x, z, width, long, dx, dz) for everything of the scene that stands on the road
 function Scene.inTheWay(see)
 	if not now then return end
-	for _, body in ipairs(now.victims) do
-		if not now.loaded then see(body.Position.X, body.Position.Z, 0.9, 0.9) end
+	for _, load in ipairs(now.loads or {}) do
+		if not load.loaded then
+			local at = load.body and load.body.Position
+			local x, _, z
+			if at then x, z = at.X, at.Z else x, _, z = road(load.s, load.side) end
+			if load.body or load.who.at then see(x, z, load.stretcher and 0.7 or 0.9, load.stretcher and 2.7 or 0.9) end
+		end
+	end
+	if not now.loads then
+		for _, body in ipairs(now.victims) do see(body.Position.X, body.Position.Z, 0.9, 0.9) end
 	end
 	for _, who in ipairs(now.people) do
 		local _, _, hw = pointAt(now.path, math.clamp(who.s, 0, now.path.length))
