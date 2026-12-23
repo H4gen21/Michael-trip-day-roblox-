@@ -304,16 +304,16 @@ def kampung_gate(w,x,y):
     for i in(-1,1): k.box('Gateway post',i*4.4,0,0,.8,4.6,.8,(200,36,36),CONC);k.box('Gateway cap',i*4.4,4.6,0,1.1,.4,1.1,(240,196,40),CONC)
     k.box('Gateway beam',0,4.7,0,9.6,1.7,.5,(240,196,40),CONC);k.sign(0,5.95,.3,8.4,.7,'SELAMAT DATANG',(180,24,28));k.sign(0,5.2,.3,8.4,.7,'KP. KALIPATEN',(180,24,28));w.view(x,y)
 def burger_king(w,x,y):
-    # two storeys of brown brick, cream and black-framed glass, and the very tall black pole with an oval sign
+    # two storeys of brown brick, cream and black-framed glass, and the very tall black pole with a sign on it, a plain board unlike the real logo
     p=w.road(x,y);n=(p.x-x,p.y-y);d=math.hypot(*n);n=(n[0]/d,n[1]/d);t=(-n[1],n[0]);solid=shapely.union_all([g for g,_ in w.boxes if g.distance(p)<90]+[q for q in w.keepout if q.distance(p)<90])
     c=next(((x+n[0]*a+t[0]*b,y+n[1]*a+t[1]*b) for a in range(0,int(d),2) for b in sorted(range(-44,45,2),key=abs) if not any(g.intersects(Point(x+n[0]*a+t[0]*b,y+n[1]*a+t[1]*b).buffer(9.5)) for g in(solid,w.paved))),None)
     if not c: w.notes.append('no room for Burger King');return
     k=Kit(w,*c,*n);k.box('Restaurant',0,-.4,0,13,8,10,(112,72,50),816);k.box('Restaurant band',0,3.7,0,13.2,.8,10.2,(236,220,188),SMOOTH,False);k.box('Restaurant corner',3.4,0,.3,5,8.6,10,(236,220,188),CONC)
     for u in(.5,4.8): k.box('Restaurant frame',-2.2,u-.15,5.02,7.4,2.9,.14,(24,24,26),SMOOTH,False);k.box('Restaurant glass',-2.2,u,5.08,7,2.6,.14,(92,120,136),SMOOTH,False)
-    k.sign(3.4,7.2,5.4,4.6,1.2,'BURGER KING',(150,16,16));k.pillar('Sign pole',-7.6,0,5,15.5,.6,(24,24,26),METAL)
+    k.sign(3.4,7.2,5.4,4.6,1.2,'BURGER KING',(34,74,66));k.pillar('Sign pole',-7.6,0,5,15.5,.6,(24,24,26),METAL)
     r=min(w.rides,key=lambda q:q.distance(Point(*c)));q_=r.project(Point(*c));a,b=r.interpolate(q_-5),r.interpolate(q_+5);f=Kit(w,*k.at(-7.6,5),a.x-b.x,a.y-b.y).same(k)
-    f.disc('Oval sign',0,17,0,5,.7,(236,220,188))
-    for q in(0,180): f.turned(q).sign(0,17,.42,4.3,2.2,'BURGER KING',(150,16,16))
+    f.box('Sign board',0,15.4,0,5.2,3.2,.7,(34,74,66),SMOOTH,False)
+    for q in(0,180): f.turned(q).sign(0,17,.42,4.6,1.8,'BURGER KING',(250,236,200))
     w.keepout.append(Point(*c).buffer(10))
 def syahdan(w,wanted):
     """BINUS Syahdan: joined white-grey blocks of three floors with orange-red tiles above every floor, behind a wire fence with a hedge."""

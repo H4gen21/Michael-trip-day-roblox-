@@ -76,6 +76,10 @@ The scripts in `map/builder/sources/` made the route and data files. They are ke
 
 The looks of all vehicles and riders are plain data in `src/shared/VehicleModels.lua`; how they behave is in `src/client/Traffic.client.lua`, with the numbers to tune at the top. There are three kinds of motorbike riders: normal, ojol (green jacket) and reckless (no helmet, fast, squeezes between lanes). Riding against traffic, on the sidewalk or through red lights only happens in the sections named in `WILD_SECTIONS` (Joglo, Pos Pengumben) and on the rides in `WILD_RIDES` (Palmerah). If the PC is slow, lower `CARS` and `MOTORBIKES` first.
 
+Engines (`src/shared/Engines.lua`) follow the speed and the throttle: your own bike, and the few closest vehicles in traffic. The clips, their loudness and how many sound at once are at the top.
+
+On Jalan Dokter Sutomo (`EAGER`) motorbikes ride on the other side as long as nobody comes the other way. Cars never cross the middle line. Outside Joglo and Pos Pengumben drivers honk much less (`WARN_KEPT`, `HONKS_KEPT`).
+
 Drivers honk when something right in front nearly makes them crash: you, someone cutting in, or a rider coming the wrong way. At the big crossing of Jalan Raya Pos Pengumben and Jalan Panjang (`HONK_SECTION` and `HONK_LIGHT`), everyone waiting honks as soon as it turns green, and the crossing road honks at you if you run the red. Crossing roads that share part of their length with the ride are added by `BUSY` in `build_section.py`. Every vehicle has its own horn in `src/shared/Horns.lua`; these are Creator Store sounds tuned to the real pitch. `map/sounds/horns.py` makes sounds to measure in `map/sounds/horns/`; they need an upload to Roblox before they can be used (`IDS`). There each side has its own green in turn, riders use the other side of the road from the last U-turn on (`LAST_U_TURN`), and they leave one car's width free (`ONE_CAR`). While you are in the queue there, its green stays on longer (`GREEN_MORE`), so you usually get across on one green.
 
 Crashes are in `src/shared/Crash.lua`, with the numbers to tune at the top; the people and the ambulance are in `src/shared/CrashScene.lua`. The crash sounds are recordings from the Creator Store, listed in `KINDS`. `map/sounds/crashes.py` writes a file with calculated ones, `map/sounds/crashes.wav`, to use instead: upload it and put its id in `SOUNDS`. `check_crash.py` tests the outcomes without a map.
@@ -83,6 +87,10 @@ Crashes are in `src/shared/Crash.lua`, with the numbers to tune at the top; the 
 At red lights many riders wait past the line. In the areas above some then inch on and go through the red when nothing comes. Drivers signal before they turn or change lane, brake and honk when you push in, and go round you when you block the way. The shares per kind of rider are in `RIDERS`. How crowded each stretch is, by km and direction, is one table in `src/shared/Crowds.lua`; its numbers are for a typical weekday around 7:00.
 
 Vehicle names are the real model names and have no logos. They are only shown to players through `Name` in the data, so they can be changed there before publishing.
+
+## Brand names
+
+`map/builder/brandnames.py` lists the real brand names that players do not get to see and the name the game shows instead. The builders and `refresh_scripts.py` apply it when they write a place file; the map data itself keeps the real names. To rename one more brand, add it there and run `refresh_scripts.py` on the maps.
 
 ## Everything in one map
 
