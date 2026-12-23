@@ -188,9 +188,8 @@ local function makeAmbulance()
 	-- One plain box to bump into, as with the other vehicles
 	a.solid = part("Solid", WIDE, 1.9, LONG, DARK)
 	a.solid.Transparency, a.solid.CanCollide = 1, true
-	-- A two-tone siren out of the horn sound
-	a.siren = Horns.make("Car")
-	a.siren.Volume, a.siren.RollOffMaxDistance = 0.3, 500
+	a.siren = Horns.make("Ambulance")
+	a.siren.RollOffMaxDistance = 500
 	a.siren.Parent = a.body
 	return a
 end
@@ -272,7 +271,8 @@ local function driveAmbulance(a, dt, stopAt)
 	end
 	local loud = not arrived
 	if a.siren.Playing ~= loud then a.siren.Playing = loud end
-	a.siren.PlaybackSpeed = math.floor(now.age * 1.6) % 2 == 0 and 1.45 or 1.95
+	-- Until the real siren is uploaded: two tones out of the horn sound
+	if not Horns.Own then a.siren.PlaybackSpeed = math.floor(now.age * 1.6) % 2 == 0 and 1.45 or 1.95 end
 	return arrived
 end
 
