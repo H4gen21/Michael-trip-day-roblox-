@@ -210,7 +210,12 @@ end
 
 -- The road closest to a spot, whichever it is, not only the ride: away, x, y, z, yaw. Nothing if there is none within reach.
 local REACH = 420 -- studs, about 120 m
-local ROAD_FOLDERS = { "Roads", "Side streets", "Rail roads" }
+local ROAD_FOLDERS = { "Roads", "Side streets", "Rail roads", "Scenery" }
+-- In the map with everything in it, Scenery draws the roads: flat, wide, dark blocks without a name of their own
+local function isRoad(p)
+	if p.Name == "Road" then return true end
+	return p.Name == "B" and not p.CanCollide and p.Size.Y < 0.3 and p.Size.X > 6 and p.Size.Z > 10 and p.Color.R < 0.27 and p.Color.B < 0.3
+end
 local function nearestRoad(pos, facing)
 	local best, bx, by, bz, dx, dz, half = REACH, nil, nil, nil, nil, nil, 0
 	local function try(line, wide, flat)
@@ -233,8 +238,8 @@ local function nearestRoad(pos, facing)
 	for _, name in ipairs(ROAD_FOLDERS) do
 		local folder = workspace:FindFirstChild(name)
 		for _, p in ipairs(folder and folder:GetChildren() or {}) do
-			if p.Name == "Road" and (p.Position - pos).Magnitude < REACH + p.Size.X / 2 then
-				local a, b = p.CFrame * CFrame.new(-p.Size.X / 2, p.Size.Y / 2, 0), p.CFrame * CFrame.new(p.Size.X / 2, p.Size.Y / 2, 0)
+			if isRoad(p) and (p.Position - pos).Magnitude < REACH + p.Size.X / 2 then
+				local a, b = (p.CFrame * CFrame.new(-p.Size.X / 2, p.Size.Y / 2, 0)).Position, (p.CFrame * CFrame.new(p.Size.X / 2, p.Size.Y / 2, 0)).Position
 				try({ { x = a.X, y = a.Y, z = a.Z }, { x = b.X, y = b.Y, z = b.Z } }, p.Size.Z / 2)
 			end
 		end
@@ -265,13 +270,24 @@ local function returnTo(pos, parked)
 	-- Away from the ride, also after its end: the road right here, never a jump to the ride
 	local near, rx, ry, rz, heading = nearestRoad(pos, facing)
 	if not near then
-		local ground = groundUnder(pos)
+		-- No road here: at the player's feet, or on the last ground that was under the bike
+		local ground = not parked and groundUnder(pos)
 		local spot = ground and ground.Position or (not parked and safe) or pos - Vector3.new(0, 3, 0)
 		rx, ry, rz, heading = spot.X, spot.Y, spot.Z, facing
 	end
 	if parked and math.sqrt((rx - pos.X) ^ 2 + (rz - pos.Z) ^ 2) < 6 then
-		-- not on top of the player
-		rx, rz = rx - math.sin(heading) * 8, rz - math.cos(heading) * 8
+		local all = RaycastParams.new()
+		all.FilterType = Enum.RaycastFilterType.Exclude
+		all.FilterDescendantsInstances = { player.Character, workspace:FindFirstChild(player.Name .. "_Motor") }
+		-- not on top of the player: ahead, or where the ground goes on, as on a platform
+		for _, turn in ipairs({ 0, math.pi, math.pi / 2, -math.pi / 2 }) do
+			local sx, sz = rx - math.sin(heading + turn) * 8, rz - math.cos(heading + turn) * 8
+			local ground = workspace:Raycast(Vector3.new(sx, ry + 5, sz), Vector3.new(0, -8, 0), all)
+			if ground and math.abs(ground.Position.Y - ry) < 2 then
+				rx, ry, rz = sx, ground.Position.Y, sz
+				break
+			end
+		end
 	end
 	placeAt(rx, ry, rz, heading, parked)
 end
