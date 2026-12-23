@@ -178,22 +178,20 @@ local function joint(wreck, a, b, at)
 	apart.Part0, apart.Part1 = a, b
 end
 
-local LIMBS = { Arm = true, Thigh = true, Shin = true }
+local STAYS_ON = { Rims = true, Wheels = true, ["Door mirrors"] = true } -- one part for both sides: looks odd on its own
+local LIMBS = { Arm = true, Thighs = true, Shin = true }
 local function throwRiders(wreck, people, velocity, force)
-	local roots, thighs = {}, {}
+	local roots, thighs = {}, nil
 	for _, q in ipairs(people) do
 		if q.p.Name == "Torso" or q.p.Name == "Passenger" or q.p.Name == "Delivery box" then roots[q.p.Name] = q end
 	end
-	for _, q in ipairs(people) do if q.p.Name == "Thigh" then table.insert(thighs, q) end end
+	for _, q in ipairs(people) do if q.p.Name == "Thighs" then thighs = q.p end end
 	if not (roots.Torso or roots.Passenger or roots["Delivery box"]) then return end
 	for _, q in ipairs(people) do
 		if roots[q.p.Name] ~= q then
 			local root = q.p.Name:find("^Passenger") and roots.Passenger or roots.Torso or roots.Passenger or roots["Delivery box"]
 			if LIMBS[q.p.Name] then
-				local holder = root.p
-				if q.p.Name == "Shin" then
-					for _, t in ipairs(thighs) do if t.at.Position.X * q.at.Position.X > 0 then holder = t.p end end
-				end
+				local holder = q.p.Name == "Shin" and thighs or root.p
 				-- The end of the limb that is closest to what it hangs on
 				local s = q.p.Size
 				local half = s.Y > s.Z and Vector3.new(0, s.Y / 2, 0) or Vector3.new(0, 0, s.Z / 2)
@@ -249,7 +247,7 @@ local function startWreck(v, velocity, spin, riderVelocity, force)
 	local tries = {}
 	eachPart(v, function(p, _, person)
 		wreck.clearness[p] = p.Transparency
-		if not person and volume(p) < 6 and p.Transparency < 0.5 and not (v.hurt and v.hurt.scar == p) then table.insert(tries, p) end
+		if not person and not STAYS_ON[p.Name] and volume(p) < 6 and p.Transparency < 0.5 and not (v.hurt and v.hurt.scar == p) then table.insert(tries, p) end
 	end)
 	for _ = 1, math.min(count, #tries) do off[table.remove(tries, math.random(#tries))] = true end
 
@@ -333,7 +331,10 @@ local function throwPlayer(root, bikeVelocity, flight, force)
 	down, shake = true, nil
 	Crash.lastHit = force
 	-- The bike tumbles on by itself
-	root.Velocity.Enabled, root.Upright.Enabled = false, false
+	for _, name in ipairs({ "Velocity", "Upright" }) do -- by FindFirstChild: root.Velocity is an old property of parts
+		local drive = root:FindFirstChild(name)
+		if drive then drive.Enabled = false end
+	end
 	for _, p in ipairs(root.Parent:GetChildren()) do
 		if p.Name == "Contact" then p.CustomPhysicalProperties = PhysicalProperties.new(1, 0.15, 0.1, 100, 1) end
 	end

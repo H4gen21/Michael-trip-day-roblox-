@@ -220,7 +220,7 @@ for _,kind in ipairs({"Car","Motorbike"}) do
  local fast=R.AssemblyLinearVelocity.Magnitude;local hit=false;moved(v.x-lx*16,v.z-lz*16,lx*fast,lz*fast,yaw,v.y+.4);Crash.lastHit=nil
  for i=1,30 do local vx,vz=step(1/20,1,0);if Crash.lastHit then break end moved(R.Position.X+vx/20,R.Position.Z+vz/20,vx,vz,yaw,v.y+.4) end
  assert(Crash.lastHit and v.crash,"no crash");CRASH=CRASH..kind..string.format(" hit at %.0f km/h; ",Crash.lastHit)
- local body=v.crash.body;for i=1,12*20 do step(1/20,0,0) end;assert(v.crash and v.active,"cleared too soon");for i=1,40 do step(1/20,0,0) end;assert(#Crash.wrecks==0 and body.Parent==nil and not (v.x and v.crash),"wreck stays")
+ local body=v.crash.body;for i=1,12*20 do HRP.Position=R.Position;step(1/20,0,0) end;assert(v.crash and v.active,"cleared too soon");for i=1,40 do HRP.Position=R.Position;step(1/20,0,0) end;assert(#Crash.wrecks==0 and body.Parent==nil and not (v.x and v.crash),"wreck stays")
  local worst=0 for _,o in ipairs(vehicles) do if o.active then worst=math.max(worst,o.stuck) end end;CRASH=CRASH..string.format("longest wait after it cleared %.0f s; ",worst)
 end""");print('crashes:',G.CRASH)
 # is any road buried in the land, or floating above it?

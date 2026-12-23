@@ -25,12 +25,12 @@ Color3={new=function(r,g,b) return {R=r,G=g,B=b} end,fromRGB=function(r,g,b) ret
 PhysicalProperties={new=bag};NumberRange={new=bag};NumberSequence={new=bag};ColorSequence={new=bag};Vector2={new=bag}
 Enum=setmetatable({},{__index=function(_,k) return setmetatable({},{__index=function(_,j) return k.."."..j end}) end})
 local I,M={},{};alive=0
-I.__index=function(o,k) if M[k] then return M[k] end if o._p[k]~=nil then return o._p[k] end
+I.__index=function(o,k) if k=="Velocity" and o._p.ClassName=="Part" then return Vector3.new() end if M[k] then return M[k] end if o._p[k]~=nil then return o._p[k] end
  if k=="Position" and o._p.CFrame then return o._p.CFrame.Position end for _,c in ipairs(o._c) do if c._p.Name==k then return c end end end
 I.__newindex=function(o,k,v) if k=="Parent" then local was=o._p.Parent if was then for i,c in ipairs(was._c) do if c==o then table.remove(was._c,i) break end end end if v then table.insert(v._c,o) end end o._p[k]=v end
 function Obj(name,class,parent) alive=alive+1 local o=setmetatable({_p={Name=name,ClassName=class or name,AssemblyLinearVelocity=Vector3.new(),AssemblyAngularVelocity=Vector3.new(),Transparency=0,CollisionGroup="Default"},_c={}},I) if parent then o.Parent=parent end return o end
 Instance={new=function(c) return Obj(c,c) end}
-function M:WaitForChild(n) return assert(self[n],n) end function M:FindFirstChild(n) return self[n] end function M:IsA(c) return self.ClassName==c end function M:GetChildren() return {table.unpack(self._c)} end
+function M:WaitForChild(n) return assert(self[n],n) end function M:FindFirstChild(n) for _,c in ipairs(self._c) do if c._p.Name==n then return c end end end function M:IsA(c) return self.ClassName==c end function M:GetChildren() return {table.unpack(self._c)} end
 function M:GetDescendants() local o={} local function go(x) for _,c in ipairs(x._c) do o[#o+1]=c go(c) end end go(self) return o end
 function M:Destroy() assert(not self._p.gone,"destroyed twice") self._p.gone=true alive=alive-1 self.Parent=nil end
 function M:Play() self._p.played=(self._p.played or 0)+1 end function M:Emit() end function M:SetStateEnabled(s,on) self._p[s]=on end function M:ChangeState(s) self._p.State=s end
@@ -86,6 +86,7 @@ function run(kind,typ,theirs,mine,angle,aim,turned)
  out.dented=v.hurt~=nil;out.halt=v.halt~=nil;out.honks=honks;out.hit=hit~=nil
  -- the wreck clears, the player is up again, and everything is as it was
  for _=1,170 do beat(1/10) end
+ if out.thrown then assert(r:FindFirstChild("Velocity").Enabled==false and r.Upright.Enabled==false and r.CanCollide) end
  assert(not v.crash and #Crash.wrecks==0,"wreck stays") assert(not Crash.isDown(),"player stays down") if out.wreck then assert(not v.active) end
  Crash.mend(v);v.solid.CFrame=CFrame.new(0,0,0);assert(print_state(v)==tidy,"vehicle not whole again");assert(math.abs(v.width-Models[typ].Width/MET)<1e-9)
  if out.thrown then assert(h.PlatformStand==false and h["HumanoidStateType.Seated"]==true) for _,m in ipairs(player.Character:GetDescendants()) do if m.ClassName=="Motor6D" then assert(m.Enabled) end assert(m.ClassName~="BallSocketConstraint") end end
