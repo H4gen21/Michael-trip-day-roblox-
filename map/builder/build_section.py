@@ -13,8 +13,9 @@ import shapely.ops,shapely.affinity
 import numpy as np
 from xml.sax.saxutils import escape
 A=argparse.ArgumentParser();A.add_argument('--section',default='5',help='1 to 5, all, or the id of an extra ride that gets its own map, such as cisauk');A.add_argument('--length-scale',type=float,default=1)
+A.add_argument('--world',action='store_true',help='with --section all: also Stasiun Cisauk, the commuter line and the buses, see world.py');A.add_argument('--all-parts',action='store_true',help='with --world: small things as real parts too, for the checks')
 HERE=os.path.dirname(os.path.abspath(__file__));A.add_argument('--data',default=HERE+'/data');A.add_argument('--out',required=True);a=A.parse_args()
-LS=a.length_scale;WHOLE=a.section=='all';ALL=not a.section.isdigit();APART={'cisauk'}  # APART: rides with a map of their own
+LS=a.length_scale;WHOLE=a.section=='all';ALL=not a.section.isdigit();APART=set() if a.world else {'cisauk'};W=None  # APART: rides with a map of their own
 sys.path.insert(0,HERE);import terrain,hills,street,landmarks
 SPM=1/0.28;ROAD_REACH=45 if ALL else 60;BUILD_REACH=38 if ALL else 55
 random.seed(7)
@@ -57,6 +58,7 @@ for i in range(1,len(raw)-1):
     if t>1: raw=raw[i:];break
 xs=[p[0] for p in raw];ys=[p[1] for p in raw];cx,cy=(min(xs)+max(xs))/2,(min(ys)+max(ys))/2
 if WHOLE: more=[p for k in R.get('rides',[]) if k['id'] not in APART for d in k['roads'] for p in d['points']];xs+=[p[0] for p in more];ys+=[p[1] for p in more]  # the middle of the map stays where it was
+if a.world: import world;cx,cy=world.CENTRE
 def loc(lo,la): return (((lo-ORG[0])*K*CX-cx)*LS,((la-ORG[1])*K-cy)*LS)
 rl=LineString([((p[0]-cx)*LS,(p[1]-cy)*LS) for p in raw]);bl=LineString([((p[0]-cx)*LS,(p[1]-cy)*LS) for p in back])
 # shortcuts (jalan tikus) that lie fully inside this map
@@ -529,7 +531,8 @@ far=lambda x,y:terrain.ground(np.asarray(x)/LS+cx,np.asarray(y)/LS+cy)
 zone=shapely.union_all([near_route.buffer(ROAD_REACH+85,quad_segs=4)]+[b.buffer(45,quad_segs=2) for b in branch]);C0=hills.Corners();rows=[]
 # the station at the end or the start of a ride: hall, platforms, footbridge and tracks, from the commuter line
 STOP=None;where_='Palmerah' if WHOLE else 'Cisauk' if a.section=='cisauk' else None
-if where_ and LS==1:
+if a.world: W=world.World(cx,cy);STOP=W.stop;own_zone=zone;shapely.prepare(own_zone);zone=zone.union(W.zone);C0=W.corners()
+if where_ and LS==1 and not W:
     import rail_single;STOP=rail_single.station(where_,cx,cy);STOP['ground']=translate(STOP['ground'],-cx,-cy);zone=zone.union(STOP['ground'].buffer(60))
     for x,y,h in STOP['corners']: C0.add(float(x)-cx,float(y)-cy,float(h))
     # small parts that a rider on the street hardly sees, left out to save memory
@@ -545,9 +548,12 @@ for l,o_ in [(l,14) for l in lines_]+[(l,8) for _,l in cuts]:
 hh_=far([r[0] for r in rows],[r[1] for r in rows])
 for (x,y,tx,ty,o_),h in zip(rows,hh_):
     for e in(o_,-o_): C0.add(x-ty*e,y+tx*e,h,16)
+if W: W.more(C0)
 x0,y0,x1,y1=zone.bounds;STEP=150;hull=zone.buffer(170,quad_segs=2);shapely.prepare(hull);gx_,gy_=np.meshgrid(np.arange(x0-170,x1+170,STEP),np.arange(y0-170,y1+170,STEP));gx_,gy_=gx_.ravel(),gy_.ravel();m_=shapely.contains_xy(hull,gx_,gy_);gx_,gy_=gx_[m_],gy_[m_]
 for x,y,h in zip(gx_,gy_,far(gx_,gy_)): C0.add(x,y,h,45)
-C0.p=hills.settle(C0.p);land=hills.Net(C0.p);high=lambda x,y:land.height(x,y,far)
+C0.p=hills.settle(C0.p)
+if W: C0.p=W.level(C0.p)
+land=hills.Net(C0.p);high=lambda x,y:land.height(x,y,far)
 Hlow=lambda x,y:high(x,y)-depth(np.atleast_1d(x),np.atleast_1d(y))
 WIDE=7;beds=[];cut_=[];C1=hills.Corners()
 for row in trench:
@@ -559,7 +565,7 @@ for rv in X_['rivers']:
     ch=[];last=None
     for x0,y0,x1,y1,w in rv['pieces']+[(0,0,0,0,0)]:
         p,q=mv((x0,y0)),mv((x1,y1));mid=((p[0]+q[0])/2,(p[1]+q[1])/2)
-        if w<WIDE or corr.distance(Point(mid))>250:
+        if w<WIDE or corr.distance(Point(mid))>250 or W and W.wet.contains(Point(mid)):
             if len(ch)>1: beds.append(ch)
             ch=[];continue
         if not ch: ch.append((*p,w))
@@ -577,8 +583,8 @@ for i,ch in enumerate(beds):
                 X,Y=x[j]-ty*e*off,y[j]+tx*e*off;C1.add(X,Y,float(high(X,Y)[0]) if hh is None else float(hh),1.2)
     cut_+=[LineString([(x[j],y[j]),(x[j+1],y[j+1])]).buffer(max(w[j],w[j+1])/2+(10 if w[j]>=16 else 2),quad_segs=2) for j in k_[:-1]]
 wetz=shapely.union_all(cut_) if cut_ else Point(0,0).buffer(0);nogo=shapely.union_all([wetz.buffer(2),TRZ.buffer(1)]);shapely.prepare(nogo);shapely.prepare(wetz)
-for x,y,h in C0.p:
-    if not nogo.intersects(Point(x,y)): C1.add(x,y,h,3)
+for i,(x,y,h) in enumerate(C0.p):
+    if not nogo.intersects(Point(x,y)): C1.add(x,y,h,.3 if W and i<len(W.fixed) else 3)
 # close to a cut the net follows the uncut land and its roads more finely, so no road ends up buried there
 if not nogo.is_empty:
     ex=[];rim=nogo.buffer(10);near_=nogo.buffer(70);shapely.prepare(near_)
@@ -590,8 +596,11 @@ soil=hills.Net(C1.p,zone);dirt=lambda x,y:soil.height(x,y,high)
 r3=lambda p:(p[0]*SPM,p[2]*SPM,-p[1]*SPM)
 TOWN=[shapely.ops.substring(rl,13200*LS,rl.length) if WHOLE else None,*[r['rl'] for r in rides if r['id']=='palmerah']]  # packed older streets: hardly any grass there
 TOWN=shapely.union_all([l.buffer(75) for l in TOWN if l]+[l.buffer(60) for _,l in cuts]).difference(wetz) if WHOLE else Point(0,0).buffer(0);shapely.prepare(TOWN)
+if W: W.settle(land,allr,soil);box_=lambda p:translate(shapely.affinity.rotate(shapely.box(-p[2]/2,-p[3]/2,p[2]/2,p[3]/2),p[4],origin=(0,0),use_radians=True),p[0],p[1]);placed=W.free(placed,box_);STOP['ground']=W.keep
 for t,h in zip(soil.co,soil.h):
+    if W and W.cover(t,h): continue
     skin=((150,150,146),816) if TR and TRZ.contains(Point(t.mean(axis=0))) else ((158,151,138),816) if TOWN.contains(Point(t.mean(axis=0))) else ((104,132,78),1280)  # underpass walls are concrete
+    if W: m_=t.mean(axis=0);skin=W.skin(*m_,own_zone.contains(Point(m_))) or skin
     for c_,r,sz in hills.wedges(*[r3((x,y,z)) for (x,y),z in zip(t,h)],6): folders['Ground'].append(part('Ground',*c_,*sz,r,*skin,True,1,'WedgePart')+('fixed',))
 def slab(name,p,q,wide_,thick,col,mat,solid_,over=0):
     # a sloping box whose top runs from p to q (east, north, height in metres)
@@ -636,7 +645,7 @@ for rv in X_['rivers']:
     last=None
     for x0,y0,x1,y1,w in rv['pieces']:
         p,q=mv((x0,y0)),mv((x1,y1));l=LineString([p,q])
-        if corr.distance(l)>250: continue
+        if corr.distance(l)>250 or W and W.wet.intersects(l): continue
         if rv['name'] and all_rl.distance(l)<1 and last!=rv['name']: m=l.centroid;labels.append((m.x*SPM,16,-m.y*SPM,rv['name'],True));last=rv['name']
         if w>=WIDE: continue
         box('Water','River',p,q,w,.007,.014,BLUE,272,False)
@@ -865,12 +874,14 @@ for k,v in folders.items():
         elif t[0] in FLATS: o+=lay(t,bool(under) and k in('Roads','Markings') and t[0]!='Side dash' and TRZ.contains(Point(t[1]/SPM,-t[3]/SPM)))
     folders[k]=[part_xml(*t) for t in o]
 sp_=P[0][0]-d[1]/n*24,P[0][1]+d[0]/n*24;spawn=list(spawn[:-1]);spawn[2]+=float(high(sp_[0]/SPM,-sp_[1]/SPM)[0])*SPM;spawn=part_xml(*spawn)
+if W: W.draw(placed,box_)
+wtree_=W and W.finish(folders,item,st,script,a.all_parts)  # folders with the line and the buses, modules, server scripts, player scripts
 # everything loads around the player and unloads again behind them, to spare memory; the bike waits for its ground
-kids=''.join(item('Folder',st('Name',k),''.join(v)) for k,v in folders.items())+(item('Folder',st('Name','Station'),''.join(item('Folder',st('Name',k),''.join(v)) for k,v in STOP['folders'].items())) if STOP else '')+spawn
+kids=''.join(item('Folder',st('Name',k),''.join(v)) for k,v in folders.items())+(item('Folder',st('Name','Station'),''.join(item('Folder',st('Name',k),''.join(v)) for k,v in STOP['folders'].items())) if STOP and not W else '')+(wtree_[0] if W else '')+spawn
 xml='<roblox version="4">'+item('Workspace',st('Name','Workspace')+st('StreamingEnabled','true','bool')+st('StreamingMinRadius',250,'int')+st('StreamingTargetRadius',700,'int')+st('StreamOutBehavior',2,'token')+st('FallenPartsDestroyHeight',-200,'float'),kids)\
  +item('Lighting',st('Name','Lighting')+st('TimeOfDay','07:00:00')+st('Brightness',2,'float'),item('Atmosphere',st('Name','Haze')+st('Density',.36,'float')+st('Offset',.1,'float')+st('Haze',1.8,'float')+st('Glare',.1,'float')+'<Color3 name="Color"><R>0.78</R><G>0.8</G><B>0.82</B></Color3><Color3 name="Decay"><R>0.55</R><G>0.57</G><B>0.6</B></Color3>'))\
- +item('ReplicatedStorage',st('Name','ReplicatedStorage'),script('ModuleScript','RouteData',data,''.join(script('ModuleScript',k,v) for k,v in mods.items())))\
- +item('ServerScriptService',st('Name','ServerScriptService'),script('Script','BikeServer',rd('server/BikeServer.server.lua')))\
- +item('StarterPlayer',st('Name','StarterPlayer'),item('StarterPlayerScripts',st('Name','StarterPlayerScripts'),script('LocalScript','BikeClient',rd('client/BikeClient.client.lua'))+script('LocalScript','Traffic',rd('client/Traffic.client.lua'))+script('LocalScript','Street',rd('client/Street.client.lua'))))+'</roblox>'
+ +item('ReplicatedStorage',st('Name','ReplicatedStorage'),script('ModuleScript','RouteData',data,''.join(script('ModuleScript',k,v) for k,v in mods.items()))+(wtree_[1] if W else ''))\
+ +item('ServerScriptService',st('Name','ServerScriptService'),script('Script','BikeServer',rd('server/BikeServer.server.lua'))+(wtree_[2] if W else ''))\
+ +item('StarterPlayer',st('Name','StarterPlayer')+(st('DevCameraOcclusionMode',1,'token') if W else ''),item('StarterPlayerScripts',st('Name','StarterPlayerScripts'),script('LocalScript','BikeClient',rd('client/BikeClient.client.lua'))+script('LocalScript','Traffic',rd('client/Traffic.client.lua'))+script('LocalScript','Street',rd('client/Street.client.lua'))+(wtree_[3] if W else '')))+'</roblox>'
 open(a.out,'w',encoding='utf-8',newline='\n').write(xml)
 print('median',len(med),'runs',round(mline.length),'m, divider',round(divider.length),'m');print(f'scale {LS}: route {RP.length/SPM:.0f} m, main {len(roads)}, side streets {len(sideok)}, buildings {len(placed)}, parts',{k:len(v) for k,v in folders.items()},f'{len(xml)/1e6:.1f} MB')

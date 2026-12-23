@@ -112,6 +112,8 @@ class Bus(rail.Builder):
         # the station yard is drawn as slabs, so the triangles on top of it are left out
         s.drawn=np.array([not(old.contains(t) and all(abs(h-s.bed(*p))<.25 for p,h in zip(c,hh))) for t,c,hh in zip(n.tri,n.co,n.h)])
     # ---- how far each point of the roads stands above the land
+    steep={}    # edge: how much steeper its ramp may be (set by world.py)
+    streets=None  # tar that is there already, on the ground (set by world.py)
     def lifts(s):
         need=collections.defaultdict(float);E=s.edges;up_nodes=set()
         for i,e in enumerate(E):
@@ -143,13 +145,15 @@ class Bus(rail.Builder):
                 a=E[j];w=s.lines_[j].project(p)/a['len'];low=s.lift.get(a['a'],0)*(1-w)+s.lift.get(a['b'],0)*w if E[j]['lv']>=0 else 0
                 for q in(E[i]['a'],E[i]['b']): want[q]=max(want.get(q,0),low+CLEAR)
             for p,a,w in beside: want[p]=max(want.get(p,0),s.rise(a,w))
+            for i,h in getattr(s,'least',()):  # over the railway, in the map with everything
+                for q in(E[i]['a'],E[i]['b']): want[q]=max(want.get(q,0),h)
             heap=[(-v,p) for p,v in want.items() if v>.05];heapq.heapify(heap);got={}
             while heap:
                 v,p=heapq.heappop(heap)
                 if p in got: continue
                 got[p]=-v
                 for i in s.at_node[p]:
-                    e=E[i];q=e['b'] if e['a']==p else e['a'];n=-v-e['len']*SLOPE.get(e['r']['kind'],.08)
+                    e=E[i];q=e['b'] if e['a']==p else e['a'];n=-v-e['len']*SLOPE.get(e['r']['kind'],.08)*s.steep.get(i,1)
                     if q not in got and n>.05: heapq.heappush(heap,(-n,q))
             change=max([abs(got.get(p,0)-s.lift.get(p,0)) for p in set(got)|set(s.lift)] or [0]);s.lift=got
             if change<.02: break
@@ -264,6 +268,10 @@ class Bus(rail.Builder):
             for a,b,ha,hb in zip(q['P'],q['P'][1:],q['H'],q['H'][1:]):
                 L=math.dist(a,b);u=unit(a,b);m=((a[0]+b[0])/2,(a[1]+b[1])/2)
                 if s.hub.contains(Point(m)) or any(math.dist(m,o)<1 and abs((ha+hb)/2-h)<.1 for o,h in laid): continue
+                if s.streets is not None and max(abs(z-s.high(*c)-UP) for z,c in((ha,a),(hb,b)))<.15 and s.streets.distance(Point(m))<12:
+                    # on or beside a street of the road map: thin tar without an edge that a motorbike could hit
+                    if not s.tarred.contains(LineString([a,b]).buffer(1.3,cap_style='flat')): laid.append((m,(ha+hb)/2));s.patched+=1;s.lay('Roads','Road',a,b,3.4,.5,UP-.05,col=TAR,extend=.5)
+                    continue
                 def open_(d,t):
                     x,y=a[0]+u[0]*d-u[1]*t,a[1]+u[1]*d+u[0]*t;h=ha+(hb-ha)*d/L-s.high(x,y)-UP;p=Point(x,y)
                     for i in s.etree.query(p,predicate='dwithin',distance=8):
@@ -327,10 +335,10 @@ class Bus(rail.Builder):
         rnd=random.Random(3);A=rail_areas;s.allrun=s.allrun.union(shapely.union_all([q['line'].buffer(1.7) for q in s.buses]))
         road=shapely.union_all([l.buffer(e['w']/2+.7,quad_segs=2) for l,e in zip(s.lines_,s.edges)]+[Polygon(b) for b in s.stop_areas]);s.built2=[];s.done2=0
         WALL=[(222,214,200),(205,196,180),(236,230,218),(190,198,200),(214,184,160),(200,210,190),(226,206,170),(188,176,164)];ROOF=[(150,78,56),(134,70,54),(164,92,66),(112,104,100)]
-        T=pq.read_table(HERE+'/data/bus_buildings.parquet').to_pylist();todo=[]
+        T=pq.read_table(HERE+'/data/bus_buildings.parquet').to_pylist();todo=[];hub=s.hub.buffer(5);shapely.prepare(hub)
         for b in T:
             g=shapely.make_valid(shapely.from_wkb(b['geometry']));g=max(parts_of(g,'Polygon')+[z for m in parts_of(g,'MultiPolygon') for z in m.geoms],key=lambda z:z.area,default=None)
-            if g is None or s.hub.buffer(5).intersects(g): continue
+            if g is None or hub.intersects(g): continue
             todo.append((g,b))
         tr=STRtree([road]) if road.geom_type=='Polygon' else STRtree(list(road.geoms));geo=tr.geometries
         for g,b in sorted(todo,key=lambda t:-t[0].area):
@@ -379,7 +387,7 @@ class Bus(rail.Builder):
             for u in((1,0),(0,1)): s.part(f,'Clock face',x,y,h+21.5,(3.75,2.7,2.7),u,col=(250,250,245),shape=2)
             s.labels.append((x,y,h+27,q['name']))
     def plants(s):
-        rnd=random.Random(9);road=STRtree([l.buffer(e['w']/2+1.3,quad_segs=2) for l,e in zip(s.lines_,s.edges)]);house=STRtree(s.built2+[Polygon(b) for b in s.stop_areas]);trees=[]
+        hub=s.hub.buffer(10);shapely.prepare(hub);rnd=random.Random(9);road=STRtree([l.buffer(e['w']/2+1.3,quad_segs=2) for l,e in zip(s.lines_,s.edges)]);house=STRtree(s.built2+[Polygon(b) for b in s.stop_areas]);trees=[]
         for q in s.B['lines']:
             l=LineString(q['path']);d=20
             while d<l.length:
@@ -387,7 +395,7 @@ class Bus(rail.Builder):
                 for t in((-1,10.5) if city else (13,) if far else (rnd.uniform(15,30),)):
                     if t<0: t=-(rnd.uniform(9.5,11))
                     t+=rnd.uniform(-1,1);x,y=p.x-u[1]*t,p.y+u[0]*t;z=Point(x,y)
-                    if s.hub.buffer(10).contains(z) or len(road.query(z,predicate='within')) or len(house.query(z.buffer(1.5),predicate='intersects')) or any(math.dist((x,y),o)<9 for o in trees[-40:]): continue
+                    if hub.contains(z) or len(road.query(z,predicate='within')) or len(house.query(z.buffer(1.5),predicate='intersects')) or any(math.dist((x,y),o)<9 for o in trees[-40:]): continue
                     if len(trees)>40 and s.axis.distance(z)<5: continue
                     trees.append((x,y));h=s.high(x,y);k=rnd.uniform(.8,1.25);palm=city and rnd.random()<.3
                     s.part('Trees','Trunk',x,y,h+(3 if palm else 1.5)*k,(.3*k,(6 if palm else 3.2)*k,.3*k),col=(112,88,64),mat=rail_areas.WOOD);s.part('Trees','Leaves',x,y,h+(6.2 if palm else 4.4)*k,(3.8*k,(.5 if palm else 3.4)*k,3.8*k),(math.cos(d),math.sin(d)),col=(84,128,66) if rnd.random()<.6 else (70,112,60),mat=GRASS,shape=1 if palm else 0)

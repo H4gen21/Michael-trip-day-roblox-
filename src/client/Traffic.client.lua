@@ -128,11 +128,12 @@ local function between(range) return range[1] + math.random() * (range[2] - rang
 
 local vehicles = {}
 local function newVehicle(kind)
-	local v = { kind = kind, parts = {}, offsets = {}, active = false }
+	local v = { kind = kind, parts = {}, offsets = {}, solid = {}, active = false }
 	local function add(size, color, offset, solid)
 		local p = block(kind, size * M, color, folder)
 		p.CanCollide = solid
 		table.insert(v.parts, p)
+		table.insert(v.solid, solid)
 		table.insert(v.offsets, CFrame.new(offset.X * M, offset.Y * M, offset.Z * M))
 	end
 	if kind == "Car" then
@@ -203,6 +204,17 @@ local function spawnVehicle(v, here, filling)
 	v.speed, v.stuck, v.active = v.want * 0.7, 0, true
 end
 
+-- In a bus or a train the traffic cannot push the player about, and it makes way for the bus.
+local function passenger() return player:GetAttribute("OnBus") or player:GetAttribute("OnTrain") or false end
+local function setSolid()
+	local solid = not passenger()
+	for _, v in ipairs(vehicles) do
+		for i, p in ipairs(v.parts) do p.CanCollide = solid and v.solid[i] end
+	end
+end
+player:GetAttributeChangedSignal("OnBus"):Connect(setSolid)
+player:GetAttributeChangedSignal("OnTrain"):Connect(setSolid)
+
 local first, clock = true, 0
 local here, turn = {}, 0
 RunService.Heartbeat:Connect(function(dt)
@@ -255,6 +267,7 @@ RunService.Heartbeat:Connect(function(dt)
 			local x, z, dx, dz, y, slope = pose(path, v.s, v.side * M)
 			local px, pz = pos.X - x, pos.Z - z
 			local ahead = (px * dx + pz * dz) * v.dir
+			local close = math.abs(pos.Y - y) < 4 * M and math.abs(pz * dx - px * dz) < 2.4 * M and math.abs(ahead) < 12 * M
 			if ahead > 0 and math.abs(pos.Y - y) < 4 * M and math.abs(pz * dx - px * dz) < (v.width / 2 + 0.6) * M then
 				free = math.min(free, ahead - (v.long / 2 + 1.5) * M)
 			end
@@ -281,7 +294,7 @@ RunService.Heartbeat:Connect(function(dt)
 			local _, _, nextHw, nextTwo = pointAt(path, v.s + 15 * M * v.dir)
 			v.goal = sideFor(v, nextHw, nextTwo)
 			v.side = v.side + (sideFor(v, hw, two) - v.side) * math.min(dt * 2, 1)
-			local gone = v.s < 0 or v.s > path.length
+			local gone = v.s < 0 or v.s > path.length or close and player:GetAttribute("OnBus") == true
 			local far = math.abs(v.s - here[v.index].s)
 			-- a vehicle that cannot get past you gives up after a while, so a queue never locks up
 			if not path.cross and (far > GONE or here[v.index].away > 900 or v.stuck > (far > 250 and 45 or 20)) then gone = true end

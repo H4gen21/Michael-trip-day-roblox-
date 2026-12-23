@@ -116,13 +116,15 @@ for i, t in ipairs(Rail.Timetable.Trains) do
 	services[i] = { east = e, west = w, begin = (e or w).begin, finish = (w or e).finish }
 end
 -- The game's clock starts at a fixed time of day when the server starts, and every player can move their own ahead.
-local offset = 0
+-- How far this player has skipped ahead. The trains and the buses share it, so both always show the same time of day.
+local function ahead() return player:GetAttribute("SkipAhead") or 0 end
+local function skipAhead(seconds) player:SetAttribute("SkipAhead", ahead() + math.max(0, seconds)) end
 local base = workspace:GetAttribute("ClockBase")
 while not base do
 	workspace:GetAttributeChangedSignal("ClockBase"):Wait()
 	base = workspace:GetAttribute("ClockBase")
 end
-local function clock() return workspace:GetServerTimeNow() - base + offset end
+local function clock() return workspace:GetServerTimeNow() - base + ahead() end
 local function timeOfDay(now) return string.format("%02d:%02d", math.floor(now / 3600) % 24, math.floor(now / 60) % 60) end
 
 -- Where a train is. k counts the trains of the day, plus 1000 for each day.
@@ -408,6 +410,7 @@ end
 menu.Activated:Connect(function() list.Visible = not list.Visible end)
 
 local riding -- { k, car, frame } of the car the player stands in
+local seated = false -- on the motorbike: the panel stays away
 local platform -- the station the player is at, and the direction of the nearer track
 local fallen -- the station whose tracks the player stands on
 action.Activated:Connect(function()
@@ -415,15 +418,15 @@ action.Activated:Connect(function()
 	if riding then
 		local o = state(riding.k, now)
 		if o and o.next and not o.at then
-			offset = offset + math.max(0, o.plan.arrive[o.next] - o.t - BRING_SECONDS)
+			skipAhead(o.plan.arrive[o.next] - o.t - BRING_SECONDS)
 		elseif o and o.at then
-			offset = offset + math.max(0, o.closes - 3)
+			skipAhead(o.closes - 3)
 		end
 	elseif fallen then
 		event:FireServer(fallen)
 	elseif platform then
 		local wait = nextArrival(platform.east, platform.name, now)
-		if wait then offset = offset + math.max(0, wait - BRING_SECONDS) end
+		if wait then skipAhead(wait - BRING_SECONDS) end
 	end
 end)
 local function minutes(t)
@@ -478,7 +481,7 @@ local function showStatus(now, position)
 		status.Visible = true
 		return
 	end
-	for _, station in ipairs(Rail.Stations) do
+	for _, station in ipairs(seated and {} or Rail.Stations) do
 		if (Vector3.new(station.x, position.Y, station.z) - position).Magnitude < 170 * M then
 			local _, e = nearest(lines.east5.track, position)
 			local _, w = nearest(lines.west5.track, position)
@@ -529,6 +532,7 @@ RunService.PreSimulation:Connect(function(dt)
 	local humanoid = character and character:FindFirstChild("Humanoid")
 	local camera = workspace.CurrentCamera.CFrame.Position
 	local here = body and body.Position or camera
+	seated = humanoid ~= nil and humanoid.SeatPart ~= nil
 
 	-- The car the player stands in was found with the positions of the last frame.
 	local was = riding
