@@ -188,6 +188,7 @@ def room(l):
     return best
 # widths seen on street photos where the map data has none: three lanes each way
 SEEN={'Jalan Boulevard Graha Raya':9,'Jalan Bulevar Graha Raya':9}
+NARROW={'Jalan KH. Syahdan':6}  # a busy street between stalls, about 5 m wide
 OUT=2.5  # metres a road may move outwards
 def roomy(w,two,big=True):
     # the wide end of what the sources give: full lanes plus the paved edge that motorbikes use (ran: most roads felt too narrow)
@@ -242,6 +243,7 @@ def with_width(ps,line,cut=False):
         usual=WIDTH[q[3]] if cut else max(8,WIDTH[q[3]]) if q[4] else 7
         w=min(14,max(3 if cut else 6 if q[4] else 5.5,w)) if w else SEEN.get(q[2],usual) if not q[4] else usual
         if not cut and not (lone and TR and TRZ.distance(lone)<45): w=roomy(w,q[4],RANK.index(q[3])<3)  # an underpass has fixed walls
+        if not cut and q[4]: w=NARROW.get(q[2],w)
         want=w
         if lone and not cut and not q[4]: w=max(4.5,min(w,room(lone)-.5))
         o.append((q,w,want));out_e.append(min(OUT,(want-w)/2))
@@ -277,7 +279,7 @@ cuts=[with_width(ps,l,True) for ps,l in cuts]
 under=[(now(u),now(v)) for u,v in under]
 all_rl=shapely.union_all([rl]+[r['rl'] for r in rides]);lines_=[rl,bl]+[r['rl'] for r in rides]+[r['back'][1] for r in rides if r['back']]
 near_route=shapely.union_all([rl]+[l for _,l in cuts]+[r['rl'] for r in rides])
-corr=shapely.unary_union([near_route.buffer(ROAD_REACH)]+[l.buffer(15) for l in lines_]+[q.buffer(170) for j in junc for q in j[:1]]+[AREA_]);shapely.prepare(corr);cand=[];big1=[];big2=[]
+corr=shapely.union_all([near_route.buffer(ROAD_REACH)]+[l.buffer(15) for l in lines_]+[q.buffer(170) for j in junc for q in j[:1]]+[AREA_],grid_size=.001);shapely.prepare(corr);cand=[];big1=[];big2=[]
 # follow every road that meets the ride for a good distance, so a junction looks like one and the road carries on
 FOLLOW={'trunk':330,'primary':330,'secondary':330,'tertiary':330,'unclassified':170,'residential':120,'living_street':80,'service':40}
 knot=lambda p:(round(p[0]*10),round(p[1]*10));adj={};onride=shapely.union_all([l.buffer(.4) for l in first_]);shapely.prepare(onride)
@@ -420,7 +422,7 @@ SW=1.6;tar=shapely.unary_union([g.buffer(w/2) for w,g,_ in allr]).buffer(SW/2-.1
 for w,_,g in fr_+br_:
     o=g.offset_curve(w/2-.05+SW/2).difference(tar) if g.length>3 else LineString()
     walks+=[q for q in getattr(o,'geoms',[o]) if q.geom_type=='LineString' and q.length>1.5]
-NOWALK=shapely.union_all([stretch(u,v).buffer(14) for u,v in((8790,9420),(14940,16250),(18370,18790))]) if WHOLE and LS==1 else Point(0,0).buffer(0)  # packed earth right up to the road
+NOWALK=shapely.union_all([stretch(u,v).buffer(14) for u,v in((8790,9420),(14940,16250),(18370,18790))]+[r['rl'].buffer(14).intersection(AREA.buffer(40)) for r in rides if r['id'] in('syahdan','syahdan2')]) if WHOLE and LS==1 else Point(0,0).buffer(0)  # packed earth right up to the road
 walks=[q for g in walks for q in getattr(g.difference(NOWALK),'geoms',[g.difference(NOWALK)]) if q.length>1.5] if not NOWALK.is_empty else walks
 # roads that lead away from a junction: sidewalks on the big ones
 for w,g,_ in sideok if ALL else []:
@@ -782,7 +784,7 @@ gl=guide(fr0)
 for q in getattr(gl,'geoms',[gl]):
     c=list(q.simplify(.3).coords)
     for p,r in zip(c,c[1:]): strip(LineString([p,r]),0,1e9,.7,.3,(66,133,244),'Guide',288)
-TINT={'cisauk':(150,90,220),'palmerah':(240,200,40),'alsut':(40,190,110),'alsut2':(30,200,210)}  # each ride has its own guide line
+TINT={'cisauk':(150,90,220),'palmerah':(240,200,40),'alsut':(40,190,110),'alsut2':(30,200,210),'syahdan':(235,130,40),'syahdan2':(225,90,150)}  # each ride has its own guide line
 for r in rides:
     for c in r['new']:
         g=guide(c)
@@ -868,10 +870,10 @@ if not nogo.is_empty:
     for p,h in zip(ex,high([p.x for p in ex],[p.y for p in ex])): C1.add(p.x,p.y,h,14)
 soil=hills.Net(C1.p,zone);dirt=lambda x,y:soil.height(x,y,high)
 r3=lambda p:(p[0]*SPM,p[2]*SPM,-p[1]*SPM)
-TOWN=[*[stretch(u*LS,min(v*LS,rl0.length)) for u,v in((3500,5800),(8760,9430),(11400,13750),(14900,1e6)) if WHOLE],shapely.ops.substring(rl,10880,rl.length) if a.section=='cisauk' else None,*[r['rl'] for r in rides if r['id']=='palmerah']]  # packed older streets: hardly any grass there
+TOWN=[*[stretch(u*LS,min(v*LS,rl0.length)) for u,v in((3500,5800),(8760,9430),(11400,13750),(14900,1e6)) if WHOLE],shapely.ops.substring(rl,10880,rl.length) if a.section=='cisauk' else None,*[r['rl'] for r in rides if r['id'] in('palmerah','syahdan2')]]  # packed older streets: hardly any grass there
 TOWN=shapely.union_all([l.buffer(75) for l in TOWN if l]+[l.buffer(60) for _,l in cuts]+[AREA.buffer(40)]).difference(wetz);shapely.prepare(TOWN)
 # beyond the sidewalk most of Joglo is rocky dirt (ran, who rides there)
-DIRT=shapely.union_all([stretch(u,v).buffer(75) for u,v in((8790,9420),(14940,16250),(18370,23750))]+[l.buffer(60) for _,l in cuts]+[AREA.buffer(40)]).difference(wetz) if WHOLE and LS==1 else Point(0,0).buffer(0);shapely.prepare(DIRT)
+DIRT=shapely.union_all([stretch(u,v).buffer(75) for u,v in((8790,9420),(14940,16250),(18370,23750))]+[l.buffer(60) for _,l in cuts]+[shapely.Polygon([mv(p) for p in q['outline']]).buffer(40) for q in R.get('areas',[]) if q['id']=='joglo']).difference(wetz) if WHOLE and LS==1 else Point(0,0).buffer(0);shapely.prepare(DIRT)
 if WD: WD.settle(land,allr,soil);box_=lambda p:translate(shapely.affinity.rotate(shapely.box(-p[2]/2,-p[3]/2,p[2]/2,p[3]/2),p[4],origin=(0,0),use_radians=True),p[0],p[1]);placed=WD.free(placed,box_);STOP['ground']=WD.keep
 if BLISS and not WD: placed=[p for p in placed if not plot_.contains(Point(p[:2]))]
 for t,h in zip(soil.co,soil.h):
@@ -888,9 +890,9 @@ for t in fills:
     if TR and TRZ.intersects(t): continue
     for c_,r_,sz in hills.wedges(*[(p[0]*SPM,float(k)*SPM+.2+.09,-p[1]*SPM) for p,k in zip(c,h)],.5): folders['Roads'].append(part('Corner',*c_,*sz,r_,tone(c_[0],c_[2]),272,False,1,'WedgePart')+('fixed',))
 # parks, sports fields and open land in a neighbourhood that is built whole: a thin cover that follows the land, and trees
-GREEN={'park':((98,132,72),1280),'pitch':((104,146,84),1280),'court':((84,126,112),816),'field':((112,134,76),1280),'wood':((84,112,62),1280)};plant=[];used_=Point(0,0).buffer(0)
+GREEN={'park':((98,132,72),1280),'pitch':((104,146,84),1280),'court':((84,126,112),816),'bare':((142,112,78),1360),'campus':((158,158,154),816),'field':((112,134,76),1280),'wood':((84,112,62),1280)};plant=[];used_=Point(0,0).buffer(0)
 for g_ in sorted(json.load(open(HERE+'/data/parks.json',encoding='utf-8'))['greens'] if not AREA.is_empty else [],key=lambda g:g['kind']!='pitch'):
-    p_=shapely.make_valid(shapely.Polygon([((x-cx)*LS,(y-cy)*LS) for x,y in g_['outline']]));k_='court' if g_['kind']=='pitch' and p_.area<1200 else g_['kind']
+    p_=shapely.make_valid(shapely.Polygon([((x-cx)*LS,(y-cy)*LS) for x,y in g_['outline']]));k_='court' if g_['kind']=='pitch' and p_.area<1200 else 'bare' if g_['kind']=='pitch' and p_.distance(Point(*mv((12264,1913))))<5 else g_['kind']  # Lapangan Putra Harapan is brown earth
     near_=[homes[i] for i in htree.query(p_)];p_=p_.difference(shapely.union_all([used_]+[h.buffer(.5) for h in near_]+[shapely.union_all([g.buffer(w/2+.3) for w,g,_ in allr if g.distance(p_)<12])]));used_=used_.union(p_)
     u0,v0,u1,v1=p_.bounds if not p_.is_empty else (0,0,0,0)
     for i in range(int(u0//40),int(u1//40)+1):
@@ -901,7 +903,7 @@ for g_ in sorted(json.load(open(HERE+'/data/parks.json',encoding='utf-8'))['gree
                 for t in shapely.constrained_delaunay_triangles(h).geoms:
                     c=list(t.exterior.coords)[:3];h_=np.maximum(high([p[0] for p in c],[p[1] for p in c]),dirt([p[0] for p in c],[p[1] for p in c]))
                     if t.area>1: folders['Side streets']+=[part('Green',*c_,*sz,r_,*GREEN[k_],False,1,'WedgePart')+('fixed',) for c_,r_,sz in hills.wedges(*[(p[0]*SPM,float(k)*SPM+.1,-p[1]*SPM) for p,k in zip(c,h_)],.4)]
-    if g_['kind']!='pitch': plant.append((p_,{'park':110,'field':420,'wood':60}[g_['kind']]))
+    if g_['kind'] not in('pitch','campus'): plant.append((p_,{'park':110,'field':420,'wood':60}[g_['kind']]))
 def profile(x0,y0,x1,y1,hf,gap=4,tol=.03):
     L=math.dist((x0,y0),(x1,y1));n=max(1,math.ceil(L/gap));t=np.linspace(0,1,n+1);h=hf(x0+(x1-x0)*t,y0+(y1-y0)*t);return [(float(t[k]),float(h[k])) for k in hills.simplify(t*L,h,tol)]
 # bridge decks: solid road over a river bed or over an underpass
@@ -1234,7 +1236,12 @@ for r,p3 in RD_: mods['Ride_'+r['id']]='return {\n'+''.join(f'\t{{ x = {x:.1f}, 
 for i,p in enumerate(paths): mods[f'Path{i+1}']='return '+path_src(*p)+'\n'
 mods.update(STREET.modules())
 assert max(map(len,mods.values()))<190000,{k:len(v) for k,v in mods.items()}
-data=f'-- {R["attribution"]}\nreturn {{\n\tStudsPerMetre = {SPM:.4f},\n\tLengthScale = {LS},\n\tName = {q(sec["start"]+" to "+sec["end"])},\n\tFinish = {q(sec["end"])},\n\tPoints = require(script:WaitForChild("Points")),\n\tLabels = require(script:WaitForChild("Labels")),\n\tShortcuts = require(script:WaitForChild("Shortcuts")),\n\tSections = {{\n'+''.join(f'\t\t{{ name = {q(n)}, point = {i} }},\n' for n,i in starts)+'\t},\n\tRides = {\n'+''.join(f'\t\t{{ name = {q(r["start"]+" to "+r["end"])}, finish = {q(r["end"])}, points = require(script:WaitForChild("Ride_{r["id"]}")) }},\n' for r,_ in RD_)+'\t},\n\tPaths = {\n'+''.join(f'\t\trequire(script:WaitForChild("Path{i+1}")),\n' for i in range(len(paths)))+f'\t}},\n\tStreetCell = {street.CELL},\n\tStreet = (function()\n\t\tlocal all = {{}}\n\t\tfor i = 1, {len(STREET.modules())} do\n\t\t\tfor cell, text in pairs(require(script:WaitForChild("Street" .. i))) do all[cell] = text end\n\t\tend\n\t\treturn all\n\tend)(),\n}}\n'
+# a ride that goes on where the commute ends: the points of the commute, then its own
+def ride_points(r):
+    own=f'require(script:WaitForChild("Ride_{r["id"]}"))'
+    if r.get('after')!='commute': return own
+    return f'(function() local all = {{}} for _, list in ipairs({{ require(script:WaitForChild("Points")), {own} }}) do for _, p in ipairs(list) do table.insert(all, p) end end return all end)(), sections = {{'+''.join(f' {{ name = {q(n)}, point = {i} }},' for n,i in starts+[(r['end'],len(P3))])+' }'
+data=f'-- {R["attribution"]}\nreturn {{\n\tStudsPerMetre = {SPM:.4f},\n\tLengthScale = {LS},\n\tName = {q(sec["start"]+" to "+sec["end"])},\n\tFinish = {q(sec["end"])},\n\tPoints = require(script:WaitForChild("Points")),\n\tLabels = require(script:WaitForChild("Labels")),\n\tShortcuts = require(script:WaitForChild("Shortcuts")),\n\tSections = {{\n'+''.join(f'\t\t{{ name = {q(n)}, point = {i} }},\n' for n,i in starts)+'\t},\n\tRides = {\n'+''.join(f'\t\t{{ name = {q(r["start"]+" to "+r["end"])}, finish = {q(r["end"])}, points = {ride_points(r)} }},\n' for r,_ in RD_)+'\t},\n\tPaths = {\n'+''.join(f'\t\trequire(script:WaitForChild("Path{i+1}")),\n' for i in range(len(paths)))+f'\t}},\n\tStreetCell = {street.CELL},\n\tStreet = (function()\n\t\tlocal all = {{}}\n\t\tfor i = 1, {len(STREET.modules())} do\n\t\t\tfor cell, text in pairs(require(script:WaitForChild("Street" .. i))) do all[cell] = text end\n\t\tend\n\t\treturn all\n\tend)(),\n}}\n'
 def script(cls,name,src,kids=''): return item(cls,st('Name',name)+st('Source',src,'ProtectedString'),kids)
 rd=lambda n:open(f'{HERE}/../../src/{n}',encoding='utf-8').read()
 P=[(x_,z_) for x_,z_,*_ in P3];d=(P[1][0]-P[0][0],P[1][1]-P[0][1]);n=math.hypot(*d)

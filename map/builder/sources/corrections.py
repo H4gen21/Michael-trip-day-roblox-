@@ -44,6 +44,15 @@ S['roads']=q[:i]+path([(11238,1753),(11234,1816),(11528,1842),(12006,1886)])+q[j
 print('shortcut',S['length_m'],list(dict.fromkeys(d['name'] for d in S['roads'])))
 p=[d['points'] for s in R['sections'] for d in s['roads']];print('gaps',[(x[-1],y[0]) for x,y in zip(p,p[1:]) if math.dist(x[-1],y[0])>.1],'length',round(sum(math.dist(*q) for d in p for q in zip(d,d[1:]))))
 # Neighbourhoods built whole, with every street and building. Joglo: the extent ran marked, south of Jalan Joglo Raya
-R['areas']=[{'id':'joglo','name':'Joglo','outline':[[10700,2098],[10833,2178],[10926,2212],[10931,2280],[11121,2296],[11388,2298],[11466,2268],[11588,2284],[11710,2246],[11876,2189],[12076,2171],[12509,2166],[12529,2053],[12509,1962],[12453,1894],[12354,1883],[12254,1814],[12165,1769],[12054,1735],[11854,1701],[11588,1690],[11432,1678],[11210,1708],[11033,1735],[10922,1776],[10833,1848],[10744,1962]]}]
+R['areas']=[{'id':'joglo','name':'Joglo','outline':[[10700,2098],[10833,2178],[10926,2212],[10931,2280],[11121,2296],[11388,2298],[11466,2268],[11588,2284],[11710,2246],[11876,2189],[12076,2171],[12509,2166],[12529,2053],[12509,1962],[12453,1894],[12354,1883],[12254,1814],[12165,1735],[12054,1710],[11854,1701],[11588,1690],[11432,1678],[11210,1708],[11033,1735],[10922,1776],[10833,1848],[10744,1962]]},
+ {'id':'syahdan','name':'BINUS Syahdan','outline':[[17150,4225],[17800,4235],[17800,4400],[17735,4590],[17150,4590]]}]
+# BINUS Syahdan, as ran asked: the whole commute and on past BINUS Anggrek, and from Stasiun Palmerah by Jalan Palmerah Barat II and IX. Both end inside the west gate. A ride with after='commute' holds only what follows on the commute; the builder puts the two together
+gate=(17431.2,4383.6);corner=(17169.2,4350);station=next(r for r in R['rides'] if r['id']=='palmerah')['roads'][0]['points'][0]
+corner=min(P.values(),key=lambda p:math.dist(p,corner));chain=lambda k,o:[d for s in R['sections'][::o] for d in s[k]]
+end_=chain('roads',1)[-1]['points'][-1];home=chain('oncoming',-1)[0]['points'][0]
+R['rides']=[r for r in R['rides'] if not r['id'].startswith('syahdan')]+[
+ dict(id='syahdan',start=R['sections'][0]['start'],end='BINUS Syahdan',after='commute',roads=path([end_,corner,gate]),oncoming=path([gate,corner,home])),
+ dict(id='syahdan2',start='Stasiun Palmerah',end='BINUS Syahdan',roads=path([station,gate]),oncoming=path([gate,station]))]
+for r in R['rides'][-2:]: print(r['id'],list(dict.fromkeys(d['name'] for d in r['roads']))[-9:],round(sum(math.dist(*q) for d in r['roads'] for q in zip(d['points'],d['points'][1:]))))
 json.dump(R,open(ROUTE,'w',encoding='utf-8',newline='\n'),ensure_ascii=False,separators=(',',':'))
 for q in R['sections'][:1]: print([(d['name'],*d['points'][-1]) for d in q['oncoming'][-22:]])

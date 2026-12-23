@@ -285,7 +285,7 @@ def bronze_columns(w,x,y):
     w.keepout.append(shapely.ops.substring(r,s0-3,s0+38).buffer(26,cap_style='flat'))
 def anggrek_gate(w,x,y):
     # a grey bar fence on a low wall with a hedge, the guard post and the flag in front of the campus
-    r=min(w.rides,key=lambda q:q.distance(Point(x,y)));s=r.length;n=0
+    r=min(w.rides,key=lambda q:Point(q.coords[-1]).distance(Point(x,y)));s=r.length;n=0
     for d in range(12,64,4):
         p,q=r.interpolate(s-d),r.interpolate(s-d+1);k=Kit(w,p.x,p.y,p.x-q.x,p.y-q.y)
         for v in range(8,30):
@@ -315,6 +315,34 @@ def burger_king(w,x,y):
     f.disc('Oval sign',0,17,0,5,.7,(236,220,188))
     for q in(0,180): f.turned(q).sign(0,17,.42,4.3,2.2,'BURGER KING',(150,16,16))
     w.keepout.append(Point(*c).buffer(10))
+def syahdan(w,wanted):
+    """BINUS Syahdan: joined white-grey blocks of three floors with orange-red tiles above every floor, behind a wire fence with a hedge."""
+    TILE,WALL_,LINE=(188,84,48),(232,231,225),(224,120,44);plot=Polygon([wanted(*p) for p in((17428,4384),(17547,4391),(17544,4461),(17530,4476),(17428,4458))])
+    for g,p in w.boxes:
+        if not plot.contains(Point(p[0],p[1])) or p[2]*p[3]<60: continue
+        w.colour[(p[0],p[1])]=(WALL_,816,None);w.street.tiled.add((p[0],p[1]));k=Kit(w,p[0],p[1],-math.sin(p[4]),math.cos(p[4]));l,d,h=p[2:4]+(p[5],);n=max(1,round(h/3.6));f=h/n
+        for i in range(n):
+            k.box('Campus window',0,i*f+1,0,l*.9,1.3,d+.12,(58,66,78),SMOOTH,False);k.box('Campus window',0,i*f+1,0,l+.12,1.3,d*.9,(58,66,78),SMOOTH,False)
+            if i: k.box('Campus tiles',0,i*f-.15,0,l+1.7,.3,d+1.7,TILE,SMOOTH,False)
+        k.box('Campus line',0,h-.5,0,l+.25,.25,d+.25,LINE,SMOOTH,False)
+    a,b=wanted(17429.4,4379.6),wanted(17547.2,4389.7);L=math.dist(a,b);tx,ty=(b[0]-a[0])/L,(b[1]-a[1])/L;n=ty,-tx;at=lambda s,o=0:Kit(w,a[0]+tx*s+n[0]*o,a[1]+ty*s+n[1]*o,*n)
+    for i in range(int(L//4)):
+        s=i*4+2;k=at(s)
+        if 9<s<L-15 and not 28<s<40 and not w.paved.intersects(LineString([at(s-2).at(0,0),at(s+2).at(0,0)])):  # open at the west and the east gate
+            k.box('Campus fence',0,0,0,4,.35,.3,(186,186,180),CONC);k.box('Campus fence',0,1.5,0,4,.06,.06,(188,192,164),METAL,False);k.box('Campus fence',2,.35,0,.07,1.2,.07,(188,192,164),METAL,False)
+            k.box('Campus hedge',0,0,-.9,4.05,1.25,.8,(66,106,52),GRASS,False)
+    def booth(s,o,name,ink,sheet,trim):
+        k=at(s,o);x,y=k.at(0,0)
+        if w.paved.intersects(Point(x,y).buffer(1.3)): x,y=w.spot(x,y,1.4);k=Kit(w,x,y,*n)
+        k.box('Guard post',0,0,0,2.2,2.6,2,(158,160,162),CONC);k.box('Guard post window',0,1,0,1.6,1,2.1,GLASS,SMOOTH,False);k.box('Guard post roof',0,2.6,0,3,.3,3,trim,SMOOTH,False);k.sign(0,3.3,1.1,1+.6*len(name),.9,name,ink,sheet);w.keepout.append(Point(x,y).buffer(3))
+    booth(10.5,-5,'P',WHITE,(30,84,170),(150,152,154));booth(L-17,-4,'OUT',(236,120,30),(150,152,154),(236,120,30))
+    k=at(34,-.6)  # the dark stone wall beside the flag
+    k.box('Sign wall',0,0,0,9,2.3,.5,(66,64,66),CONC);k.sign(0,1.35,.32,8.2,1.1,'BINUS UNIVERSITY',WHITE);w.keepout.append(LineString([k.at(-5,0),k.at(5,0)]).buffer(2.5));w.views.append(LineString([k.at(0,1),k.at(0,9)]).buffer(5))
+    k=at(41.5,-.6);k.pillar('Flag pole',0,0,0,9,.14,(210,210,210),METAL,False);k.box('Flag',.9,8.2,0,1.7,.55,.06,(206,28,36),SMOOTH,False);k.box('Flag',.9,7.65,0,1.7,.55,.06,WHITE,SMOOTH,False)
+    q=wanted(17445,4387);B=[t for t in w.boxes if t[0].distance(Point(q))<6 and plot.contains(Point(t[1][:2]))]
+    if B:  # the black mural on the west wing
+        k,l,h=w.front(B,wanted(17447,4372));k.box('Mural',0,.3,.2,l*.9,2.9,.1,(28,28,32),SMOOTH,False)
+        for i,c in enumerate([(226,64,58),(246,188,48),(52,150,196),(98,178,86),(232,120,170),(240,240,236)]): k.box('Mural colour',(i-2.5)*l*.14,.8+(i%3)*.4,.27,l*.09,1.2,.06,c,SMOOTH,False,(-24,14,-8,30,-16,8)[i])
 def mast(w,x,y,high_):
     """A red and white lattice mast on four legs, such as the TV mast at Joglo."""
     RED,WHITE_=(196,44,38),(236,236,232);k=Kit(w,x,y,0,-1);n=max(4,round(high_/15));step=high_/n;half=lambda u:.6+(high_*.04)*(1-u/high_)
@@ -448,6 +476,7 @@ def build(w,places,roofs,landmarks,shape,roadway,wanted):
         for r_ in(-5,0,5): k.pillar('Letter tree trunk',r_,0,-5,3.2,.35,(96,76,56));k.ball('Letter tree',r_,4.6,-5,4.6,(58,98,46),GRASS);w.keepout.append(Point(x,y).buffer(8))
     x,y=wanted(17178,4269)
     if w.near(x,y,5): anggrek_gate(w,x,y)
+    if w.near(*wanted(17431,4384),5): syahdan(w,wanted)
     for r in w.rides: w.views.append(shapely.ops.substring(r,max(r.length-110,0),r.length).buffer(9))  # the finish arch stays in sight
     done=[]
     for nm,x,y,kind,cat in places:
