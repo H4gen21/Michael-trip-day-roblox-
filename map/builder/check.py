@@ -50,7 +50,7 @@ src={P(i,'Name').text:P(i,'Source').text for i in root.iter('Item') if i.get('cl
 L=lupa.LuaRuntime(unpack_returned_tuples=True)
 def ray(x,z,top):
     q=surface(x,z,top) or surface(x+.05,z+.03,top) or surface(x-.05,z-.03,top);return (float(q[0]),*map(float,q[1])) if q else None
-L.globals().RAY=ray;L.execute(r'''
+L.globals().RAY=ray;L.globals().ACROSS=lambda x,z,dx,dz:any(BN[k]=='Divider' for k in T.query(LineString([(x,z),(x+dx,z+dz)]),predicate='intersects'));L.execute(r'''
 math.clamp=function(x,a,b) return math.max(a,math.min(b,x)) end; unpack=table.unpack
 local V={};V.__index=function(v,k) if k=="Unit" then local m=math.sqrt(v.X^2+v.Y^2+v.Z^2);return v/m end if k=="Magnitude" then return math.sqrt(v.X^2+v.Y^2+v.Z^2) end return V[k] end
 Vector3={new=function(x,y,z) return setmetatable({X=x or 0,Y=y or 0,Z=z or 0},V) end}
@@ -96,7 +96,7 @@ function M:Play() self._p.IsPlaying=true end
 function M:Stop() self._p.IsPlaying=false end
 function M:Destroy() local p=self.Parent; if p then for i,c in ipairs(p._c) do if c==self then table.remove(p._c,i) break end end end self._p.Parent=nil end
 function M:FireServer(...) self.OnServerEvent:fire(player,...) end
-function M:Raycast(from,dir) if not GROUND then return nil end local y,nx,ny,nz=RAY(from.X,from.Z,from.Y) if not y or y<from.Y+dir.Y then return nil end return {Position=Vector3.new(from.X,y,from.Z),Normal=Vector3.new(nx,ny,nz)} end
+function M:Raycast(from,dir) if dir.Y==0 then return ACROSS(from.X,from.Z,dir.X,dir.Z) and {} or nil end if not GROUND then return nil end local y,nx,ny,nz=RAY(from.X,from.Z,from.Y) if not y or y<from.Y+dir.Y then return nil end return {Position=Vector3.new(from.X,y,from.Z),Normal=Vector3.new(nx,ny,nz)} end
 RaycastParams={new=function() return {} end}
 function M:Sit(h) self.Occupant=h; self:GetPropertyChangedSignal("Occupant"):fire(); h.Seated:fire(true,nil); h.SeatPart=self; h:GetPropertyChangedSignal("SeatPart"):fire() end -- as when the bike loads late: seated first, seat after
 function M:BulkMoveTo(ps,cs) for i,p in ipairs(ps) do p.CFrame=cs[i] end end
@@ -111,7 +111,7 @@ L.execute('''script={WaitForChild=function(_,k) return k end}
 require=function(m) return assert(load(assert(SRC[m],"no module"),m))() end
 local D=require("RouteData");local ready={RouteData=D};require=function(m) local n=m.Name if not ready[n] then ready[n]=assert(load(assert(SRC[n],"no module "..tostring(n)),n))() end return ready[n] end;ROUTE=D
 game:GetService("TextService").GetTextSize=function(_,t,size,_,room) local n=0 for l in (t.."\\n"):gmatch("(.-)\\n") do n=n+math.max(1,math.ceil(#l*7/room.X)) end return {Y=n*size} end
-for _,n in ipairs({"Hud","Bikes","VehicleModels","Horns","Crash"}) do Obj(n).Parent=S.ReplicatedStorage or game:GetService("ReplicatedStorage") end
+for _,n in ipairs({"Hud","Bikes","VehicleModels","Horns","Crowds","Crash"}) do Obj(n).Parent=S.ReplicatedStorage or game:GetService("ReplicatedStorage") end
 assert(load(SRC.BikeServer,"server"))();assert(load(SRC.BikeClient,"client"))()
 math.randomseed(SEED)
 do local src=SRC.Traffic:gsub("local vehicles = {}","vehicles = {}",1) assert(load(src,"traffic"))() end
@@ -200,7 +200,7 @@ print(f'at {reachedkm:.2f} km, ride {t:.0f}s (standing {waited:.0f}s), building/
 d_=np.diff(ys);st_=np.hypot(*np.diff(np.array(track),axis=0).T)[-len(d_):];m_=st_>1;gr=d_[m_]/st_[m_]
 print('bike height',round(min(ys)),'to',round(max(ys)),'studs, steepest',round(float(abs(gr).max()*100),1),'%, biggest step',round(float(abs(d_).max()),2),'jumps at (x, z, studs):',[(round(track[k+1][0]),round(track[k+1][1]),round(float(d_[k]),1)) for k in np.flatnonzero(abs(d_)>.6)[:8]])
 print('per second on the road:',{' '.join(k):round(v/snaps,1) for k,v in kinds.items()},'avg km/h',{k:round(sum(v)/len(v)) for k,v in sp.items()})
-print('crossing a stop line:',dict(red),'| vehicles inside solids',inb,dict(inwhere.most_common(5)),'at km | same-lane overlaps',over,'| longest stuck',round(maxstuck),'s')
+print('crossing a stop line:',dict(red),'| vehicles inside solids',inb,dict(inwhere.most_common(5)),'at km | same-lane overlaps',over,'| longest stuck',round(maxstuck),'s | came back from the wrong side',L.eval('(function() local n=0 for _,v in ipairs(vehicles) do n=n+(v.returns or 0) end return n end)()'))
 ax.scatter([c[3] for c in cars],[c[4] for c in cars],s=3,color='yellow',zorder=9)
 if ride>1: sys.exit()
 # speed is dropped on a crash, R puts the bike back on the road
