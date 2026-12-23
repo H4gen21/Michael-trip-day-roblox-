@@ -37,7 +37,7 @@ A Roblox game about riding a motorbike from Gading Serpong to BINUS Anggrek befo
 1. In the repository folder, run `rojo serve` and leave the window open.
 2. In Roblox Studio, open `places/world.rbxlx` for everything in one map, or a smaller map if the PC runs short of memory: `places/full-route.rbxlx` (Sektor 1D Gading Serpong to BINUS Anggrek), `places/gading-serpong-to-cisauk.rbxlx` for the ride to Stasiun Cisauk, or `places/pos-pengumben-to-binus.rbxlx` for only the last section.
 3. On the **Plugins** tab, open **Rojo** and press **Connect**.
-4. Press Play to ride: W and S to go and brake, A and D to steer, R to get back on the road, B to pick the Scoopy or the Vario, M for the menu.
+4. Press Play to ride: W and S to go and brake, A and D to steer, R to get back on the road, B to pick the Scoopy or the Vario, H for the horn, M for the menu.
 
 While Rojo is connected, saving a file in `src/` updates the script in Studio. Edit scripts in the files, not in Studio: Rojo replaces a script changed only in Studio. The map is not managed by Rojo, so it stays as it is in the place file.
 
