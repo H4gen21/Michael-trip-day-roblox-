@@ -13,4 +13,4 @@ These credits must also appear in the published game.
 
 Files that contain this data: everything in `map/builder/data/`, `map/route.json`, `map/commute-route.png` and the maps in `places/`. If this repository is made public, the ODbL applies to the map databases in it.
 
-No Google Maps or Street View images, outlines or measurements are used, because Google's terms do not allow copying them. For the commuter line stations and The Flavor Bliss, colours and general shapes were noted in words after looking at photos there; the positions and outlines come from the sources above.
+No Google Maps or Street View images, outlines or measurements are used, because Google's terms do not allow copying them. How crowded each stretch of road is (`src/shared/Crowds.lua`) was rated by eye in four coarse levels after looking at Google's typical traffic. For the commuter line stations and The Flavor Bliss, colours and general shapes were noted in words after looking at photos there; the positions and outlines come from the sources above.

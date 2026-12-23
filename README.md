@@ -78,7 +78,7 @@ The looks of all vehicles and riders are plain data in `src/shared/VehicleModels
 
 Drivers honk when something right in front nearly makes them crash: you, someone cutting in, or a rider coming the wrong way. At the big crossing of Jalan Raya Pos Pengumben and Jalan Panjang (`HONK_SECTION` and `HONK_LIGHT`), everyone waiting honks as soon as it turns green, and the crossing road honks at you if you run the red. Crossing roads that share part of their length with the ride are added by `BUSY` in `build_section.py`. The horn sounds are in `src/shared/Horns.lua`. There each side has its own green in turn, riders use the other side of the road from the last U-turn on (`LAST_U_TURN`), and they leave one car's width free (`ONE_CAR`).
 
-At red lights many riders wait past the line. In the areas above some then inch on and go through the red when nothing comes. Drivers signal before they turn or change lane, brake and honk when you push in, and go round you when you block the way. The shares per kind of rider are in `RIDERS`. How crowded each stretch is, by km and direction, is one table in `src/shared/Crowds.lua`; its numbers are guesses for a weekday morning.
+At red lights many riders wait past the line. In the areas above some then inch on and go through the red when nothing comes. Drivers signal before they turn or change lane, brake and honk when you push in, and go round you when you block the way. The shares per kind of rider are in `RIDERS`. How crowded each stretch is, by km and direction, is one table in `src/shared/Crowds.lua`; its numbers are for a typical weekday around 7:00.
 
 Vehicle names are the real model names and have no logos. They are only shown to players through `Name` in the data, so they can be changed there before publishing.
 
