@@ -1,0 +1,112 @@
+"""Rides the player's motorbike into traffic at many speeds and angles and prints what Crash.lua makes of it.
+usage: check_crash.py     Needs no map. The physics of the wrecks itself only runs in Studio; this checks what goes into it."""
+import os,glob,lupa.lua54 as lupa
+SRC=os.path.dirname(os.path.abspath(__file__))+'/../../src/shared/'
+L=lupa.LuaRuntime(unpack_returned_tuples=True)
+L.globals().SRC=L.table_from({os.path.basename(f)[:-4]:open(f,encoding='utf-8').read() for f in glob.glob(SRC+'*.lua')})
+L.execute(r'''
+math.clamp=function(x,a,b) assert(a<=b) return math.max(a,math.min(b,x)) end;math.atan2=math.atan
+local V={};V.__index=function(v,k) if k=="Magnitude" then return math.sqrt(v.X^2+v.Y^2+v.Z^2) elseif k=="Unit" then return v/v.Magnitude end return V[k] end
+Vector3={new=function(x,y,z) x,y,z=x or 0,y or 0,z or 0 assert(x==x and y==y and z==z and math.abs(x)+math.abs(y)+math.abs(z)<1e6,"bad vector") return setmetatable({X=x,Y=y,Z=z},V) end}
+V.__add=function(a,b)return Vector3.new(a.X+b.X,a.Y+b.Y,a.Z+b.Z)end;V.__sub=function(a,b)return Vector3.new(a.X-b.X,a.Y-b.Y,a.Z-b.Z)end
+V.__mul=function(a,s) if type(a)=="number" then a,s=s,a end return Vector3.new(a.X*s,a.Y*s,a.Z*s)end;V.__div=function(a,s)return a*(1/s)end
+-- frames with a full rotation: r is the matrix, row by row
+local C={};local function frame(p,r) return setmetatable({Position=p,p=p,r=r},C) end
+local function rot(r,v) return Vector3.new(r[1]*v.X+r[2]*v.Y+r[3]*v.Z,r[4]*v.X+r[5]*v.Y+r[6]*v.Z,r[7]*v.X+r[8]*v.Y+r[9]*v.Z) end
+local function mul(a,b) local o={} for i=0,2 do for j=1,3 do o[i*3+j]=a[i*3+1]*b[j]+a[i*3+2]*b[3+j]+a[i*3+3]*b[6+j] end end return o end
+C.__index=function(c,k) if k=="LookVector" then return Vector3.new(-c.r[3],-c.r[6],-c.r[9]) end return C[k] end
+C.__mul=function(a,b) return frame(a.p+rot(a.r,b.p),mul(a.r,b.r)) end
+function C:Inverse() local r=self.r local t={r[1],r[4],r[7],r[2],r[5],r[8],r[3],r[6],r[9]} return frame(rot(t,self.p)*-1,t) end
+function C:PointToWorldSpace(v) return self.p+rot(self.r,v) end;function C:PointToObjectSpace(v) return self:Inverse():PointToWorldSpace(v) end
+CFrame={new=function(x,y,z) return frame(Vector3.new(x,y,z),{1,0,0,0,1,0,0,0,1}) end,Angles=function(x,y,z) local c,s=math.cos,math.sin
+ return frame(Vector3.new(),mul(mul({1,0,0,0,c(x),-s(x),0,s(x),c(x)},{c(y),0,s(y),0,1,0,-s(y),0,c(y)}),{c(z),-s(z),0,s(z),c(z),0,0,0,1})) end}
+local function bag(...) return {...} end
+Color3={new=function(r,g,b) return {R=r,G=g,B=b} end,fromRGB=function(r,g,b) return {R=r/255,G=g/255,B=b/255} end}
+PhysicalProperties={new=bag};NumberRange={new=bag};NumberSequence={new=bag};ColorSequence={new=bag};Vector2={new=bag}
+Enum=setmetatable({},{__index=function(_,k) return setmetatable({},{__index=function(_,j) return k.."."..j end}) end})
+local I,M={},{};alive=0
+I.__index=function(o,k) if k=="Velocity" and o._p.ClassName=="Part" then return Vector3.new() end if M[k] then return M[k] end if o._p[k]~=nil then return o._p[k] end
+ if k=="Position" and o._p.CFrame then return o._p.CFrame.Position end for _,c in ipairs(o._c) do if c._p.Name==k then return c end end end
+I.__newindex=function(o,k,v) if k=="Parent" then local was=o._p.Parent if was then for i,c in ipairs(was._c) do if c==o then table.remove(was._c,i) break end end end if v then table.insert(v._c,o) end end o._p[k]=v end
+function Obj(name,class,parent) alive=alive+1 local o=setmetatable({_p={Name=name,ClassName=class or name,AssemblyLinearVelocity=Vector3.new(),AssemblyAngularVelocity=Vector3.new(),Transparency=0,CollisionGroup="Default"},_c={}},I) if parent then o.Parent=parent end return o end
+Instance={new=function(c) return Obj(c,c) end}
+function M:WaitForChild(n) return assert(self[n],n) end function M:FindFirstChild(n) for _,c in ipairs(self._c) do if c._p.Name==n then return c end end end function M:IsA(c) return self.ClassName==c end function M:GetChildren() return {table.unpack(self._c)} end
+function M:GetDescendants() local o={} local function go(x) for _,c in ipairs(x._c) do o[#o+1]=c go(c) end end go(self) return o end
+function M:Destroy() assert(not self._p.gone,"destroyed twice") self._p.gone=true alive=alive-1 self.Parent=nil end
+function M:Play() self._p.played=(self._p.played or 0)+1 end function M:Emit() end function M:SetStateEnabled(s,on) self._p[s]=on end function M:ChangeState(s) self._p.State=s end
+beats={};S={RunService={Heartbeat={Connect=function(_,f) beats[#beats+1]=f end}},ReplicatedStorage=Obj("RS")}
+workspace=Obj("workspace");S.Players=Obj("Players");player=Obj("ran","Player",S.Players);S.Players.LocalPlayer=player
+game={GetService=function(_,n) return S[n] end}
+for n in pairs(SRC) do Obj(n,"ModuleScript",S.ReplicatedStorage) end;Obj("RouteData","ModuleScript",S.ReplicatedStorage)
+local got={RouteData={StudsPerMetre=1/0.28}};require=function(m) got[m.Name]=got[m.Name] or assert(load(SRC[m.Name],m.Name))() return got[m.Name] end
+-- waiting threads go on when the clock gets there
+now=0;local asleep={};task={spawn=function(f,...) local c=coroutine.create(f) local ok,t=coroutine.resume(c,...) assert(ok,t) if coroutine.status(c)~="dead" then asleep[#asleep+1]={c,now+(t or 0)} end end,wait=function(t) coroutine.yield(t or 0.01) end}
+function beat(dt) now=now+dt for _,f in ipairs(beats) do f(dt) end local was=asleep asleep={} for _,a in ipairs(was) do if a[2]<=now then local ok,t=coroutine.resume(a[1]) assert(ok,t) if coroutine.status(a[1])~="dead" then asleep[#asleep+1]={a[1],now+(t or 0)} end else asleep[#asleep+1]=a end end end
+Crash=require({Name="Crash"});Models=require({Name="VehicleModels"});KMH=1/0.28/3.6;MET=1/0.28
+folder=Obj("Traffic","Folder",workspace)
+local function dress(v,model) local paint=model.Paints[1] for _,d in ipairs(model.Parts) do if not d.Fine then local p=Obj(d.Name,"Part",folder) p.Size=Vector3.new(d.sx,d.sy,d.sz) p.Color=Color3.fromRGB(d.r,d.g,d.b) p.Anchored,p.CanCollide,p.Massless,p.Transparency=true,false,false,d.Transparency or 0
+ table.insert(d.Core and v.big or v.small,p) table.insert(d.Core and v.bigAt or v.smallAt,CFrame.new(d.x,d.y,d.z)*CFrame.Angles(math.rad(d.rx),math.rad(d.ry),math.rad(d.rz))) end end end
+function vehicle(kind,typ,kmh,yaw) -- at the origin, driving north (-z) unless turned
+ local v={kind=kind,type=typ,big={},bigAt={},small={},smallAt={},active=true,x=0,y=0,z=0,dx=-math.sin(yaw),dz=-math.cos(yaw),dir=1,yaw=yaw,speed=kmh*KMH,s=100,side=0,goal=0,lean=0,path={}}
+ local model=Models[typ];v.width,v.long=model.Width/MET,model.Length/MET;dress(v,model)
+ if kind=="Motorbike" then v.people={big=#v.big,small=#v.small};dress(v,Models.Riders.Normal) if typ=="NMAX" then dress(v,Models.Riders.Passenger) end end
+ local tall=(kind=="Motorbike" and 1.6 or model.Height/MET)-0.1;local p=Obj("Solid","Part",folder);p.Size=Vector3.new(kind=="Motorbike" and .6 or v.width,tall,v.long*(kind=="Motorbike" and .85 or 1))*MET;p.Anchored,p.CanCollide=true,true;v.solid=p
+ v.parked=CFrame.new(0,2000,0);pose(v) return v end
+function pose(v) local cf=CFrame.new(v.x,v.y+.35,v.z)*CFrame.Angles(0,v.yaw,0) for i,p in ipairs(v.big) do p.CFrame=cf*v.bigAt[i] end for i,p in ipairs(v.small) do p.CFrame=cf*v.smallAt[i] end end
+function print_state(v) local o={} for _,l in ipairs({{v.big,v.bigAt},{v.small,v.smallAt}}) do for i,p in ipairs(l[1]) do local c=l[2][i] o[#o+1]=string.format("%s %.3f %.3f %.3f %.3f %.3f %s %s %s %.2f %s",p.Name,c.p.X,c.p.Y,c.p.Z,c.r[1],p.Color and p.Color.R or 0,tostring(p.Anchored),tostring(p.CanCollide),tostring(p.Massless),p.Transparency,p.CollisionGroup) end end return table.concat(o,"\n") end
+function bike(x,z,yaw) -- a fresh bike with its rider on it
+ local m=Obj("Bike","Model",workspace);local r=Obj("Root","Part",m);r.CFrame=CFrame.new(x,2,z)*CFrame.Angles(0,yaw,0);r.CanCollide=false
+ for _=1,2 do Obj("Contact","Part",m) end Obj("Velocity","LinearVelocity",r).Enabled=true Obj("Upright","AlignOrientation",r).Enabled=true return r end
+function person() local ch=Obj("ran","Model",workspace);local h=Obj("Humanoid","Humanoid",ch);h.Health=100;h.SeatPart=true;local hr=Obj("HumanoidRootPart","Part",ch);hr.CFrame=CFrame.new(0,3,0)
+ local t=Obj("UpperTorso","Part",ch);t.CFrame=CFrame.new(0,3,0);for _,n in ipairs({"LeftShoulder","RightHip","Neck"}) do local limb=Obj(n.."Part","Part",ch) limb.CanCollide=false local j=Obj(n,"Motor6D",limb) j.Part0,j.Part1,j.C0,j.C1,j.Enabled=t,limb,CFrame.new(1,0,0),CFrame.new(0,1,0),true end player.Character=ch return h,hr end
+''')
+L.execute(r'''
+math.randomseed(4);honks=0;backs=0;Crash.back=function() backs=backs+1 end
+-- One crash: the bike rides from far enough away into the vehicle. aim: sideways offset, angle: direction of the bike against north, in degrees
+function run(kind,typ,theirs,mine,angle,aim,turned)
+ for _=1,200 do beat(1/10) end
+ local h,hr=person();local all={};honks=0;Crash.traffic(all,function() honks=honks+1 end)
+ local yaw=math.rad(angle);local lx,lz=-math.sin(yaw),-math.cos(yaw);local r=bike(-lx*60+aim,-lz*60,yaw)
+ for _=1,130 do Crash.ride(1/60,r,Vector3.new()) beat(1/60) end -- the quiet first seconds on a new bike
+ local v=vehicle(kind,typ,theirs,math.rad(turned or 0));all[1]=v;local tidy=print_state(v)
+ local before=alive;local sp,out=mine*KMH,{};local hit
+ -- starts far enough apart, on course to meet at the origin
+ local vx,vz=v.dx*v.speed,v.dz*v.speed;local lead=.5+18/math.max(math.sqrt((lx*sp-vx)^2+(lz*sp-vz)^2),1);v.x,v.z=-vx*lead,-vz*lead;local bx,bz=aim-lx*sp*lead,-lz*sp*lead
+ for f=1,math.floor(lead*60)+60 do
+  if not v.crash and v.active then v.x,v.z=v.x+v.dx*v.speed/60,v.z+v.dz*v.speed/60 if v.halt then v.speed=math.max(v.speed-25/60,0) end pose(v) end
+  if not Crash.isDown() then bx,bz=bx+lx*sp/60,bz+lz*sp/60;r.CFrame=CFrame.new(bx,2,bz)*CFrame.Angles(0,yaw,0)
+   local q=Crash.ride(1/60,r,Vector3.new(lx,0,lz)*sp)
+   if q then if q.speed then sp=math.min(sp,q.speed);out.after=sp/KMH;hit=hit or f end out.lean=math.max(out.lean or 0,math.abs(math.deg(q.lean))) assert(q.push.Magnitude<=14.01) end end
+  if Crash.isDown() and not out.thrown then out.thrown=true;hit=f;h.SeatPart=nil end
+  if v.crash and not out.wreck then local b=v.crash.body;out.wreck=true;out.v=b.AssemblyLinearVelocity.Magnitude/KMH;out.spin=b.AssemblyAngularVelocity.Y;out.made=alive-before
+   out.loose=0 for _,l in ipairs({v.big,v.small}) do for _,p in ipairs(l) do if not p.Anchored and not p.Massless then out.loose=out.loose+1 end end end end
+  beat(1/60)
+  if out.thrown and not out.flight and hr.AssemblyLinearVelocity.Magnitude>1 then out.flight=hr.AssemblyLinearVelocity end
+ end
+ out.dented=v.hurt~=nil;out.halt=v.halt~=nil;out.honks=honks;out.hit=hit~=nil
+ -- the wreck clears, the player is up again, and everything is as it was
+ for _=1,170 do beat(1/10) end
+ if out.thrown then assert(r:FindFirstChild("Velocity").Enabled==false and r.Upright.Enabled==false and r.CanCollide) end
+ assert(not v.crash and #Crash.wrecks==0,"wreck stays") assert(not Crash.isDown(),"player stays down") if out.wreck then assert(not v.active) end
+ Crash.mend(v);v.solid.CFrame=CFrame.new(0,0,0);assert(print_state(v)==tidy,"vehicle not whole again");assert(math.abs(v.width-Models[typ].Width/MET)<1e-9)
+ if out.thrown then assert(h.PlatformStand==false and h["HumanoidStateType.Seated"]==true) for _,m in ipairs(player.Character:GetDescendants()) do if m.ClassName=="Motor6D" then assert(m.Enabled) end assert(m.ClassName~="BallSocketConstraint") end end
+ return out end
+''')
+run=L.globals().run;n=lambda x:'' if x is None else f'{x:.0f}' if isinstance(x,float) else str(x)
+print(f'{"hit":44}{"result":26}{"bike after":>11}{"other km/h":>11}{"spin":>6}{"loose":>6}{"new":>5}{"honks":>6}')
+def show(name,*a,want=None):
+    o=run(*a);res='thrown off' if o['thrown'] else 'stays on' if o['hit'] else 'nothing';res+=', wreck' if o['wreck'] else ', dent' if o['dented'] else ', bumped' if o['halt'] else ''
+    print(f'{name:44}{res:26}{n(o["after"]):>11}{n(o["v"]):>11}{(f"{o["spin"]:.1f}" if o["spin"] is not None else ""):>6}{n(o["loose"]):>6}{n(o["made"]):>5}{o["honks"]:>6}')
+    if o['flight']: assert o['flight'].Magnitude*.28*3.6<130
+    if want is not None: assert res==want,(name,res,want)
+for k,typ in(('Motorbike','Vario125'),('Car','Xenia')):
+    soft='stays on, bumped' if k=='Motorbike' else 'stays on, dent'
+    for mine,want in((3,'nothing'),(15,soft),(35,'stays on, wreck'),(50,'thrown off, wreck'),(75,'thrown off, wreck'),(100,'thrown off, wreck')): show(f'{typ} standing still, at {mine}',k,typ,0,mine,0,.3,want=want)
+show('Xenia at 60, from behind at 70','Car','Xenia',60,70,0,.3,want='stays on, dent')
+show('Xenia at 40, from behind at 100, one corner','Car','Xenia',40,100,0,2.4,want='thrown off, wreck')
+show('NMAX with passenger at 40, head-on at 60','Motorbike','NMAX',40,60,0,.2,180,want='thrown off, wreck')
+show('Pajero crossing at 40, rides into its side at 60','Car','Pajero',40,60,0,0,90)
+show('Xenia at 50 drives into a standing bike','Car','Xenia',50,0,90,0,want='stays on, dent')
+show('Riding past a standing car, 0.4 m away, at 100','Car','Xenia',0,100,0,3.0+1.1+1.4,want='nothing')
+show('Brushing along a car at 86, 4 degrees','Car','Xenia',0,86,4,4.6)
+print('back on the bike after a fall:',L.eval('backs'),'times | objects left over at the end:',L.eval('alive-(function() local n=0 local function go(x) for _,c in ipairs(x._c) do n=n+1 go(c) end end go(workspace) return n end)()'),'outside the world')

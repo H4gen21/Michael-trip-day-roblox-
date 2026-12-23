@@ -41,6 +41,7 @@ local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Route = require(ReplicatedStorage:WaitForChild("RouteData"))
 local Models = require(ReplicatedStorage:WaitForChild("VehicleModels"))
+local Crash = require(ReplicatedStorage:WaitForChild("Crash"))
 local Horns = require(ReplicatedStorage:WaitForChild("Horns"))
 local Crowds = require(ReplicatedStorage:WaitForChild("Crowds")) -- how crowded each stretch is
 local player = Players.LocalPlayer
@@ -394,6 +395,7 @@ local function newVehicle(kind, rider)
 	dress(v, model)
 	if bike then
 		v.rider, v.habit = rider, RIDERS[rider]
+		v.people = { big = #v.big, small = #v.small } -- the parts after these are people, who fall off in a crash
 		dress(v, Models.Riders[v.rider == "Ojol" and math.random() < 0.45 and "OjolBand" or v.rider])
 		if v.rider == "Ojol" then
 			local r = math.random()
@@ -500,6 +502,7 @@ local function spawnVehicle(v, here, filling)
 		if o.active and o.path == path and math.abs(o.s - s) < 9 * M and math.abs(o.side - v.side) < (o.width + v.width) / 2 + 0.1 then return end
 	end
 	v.path, v.index, v.s = path, index, s
+	Crash.mend(v)
 	v.want = between(math.random() < (v.habit.fast or 0) and v.habit.fastKmh or v.habit.kmh) * KMH
 	v.past = math.random() < v.habit.past and 1 + math.random() * 4 or 0 -- metres past the stop line where they wait
 	v.sneaks, v.signals = math.random() < v.habit.sneaks, math.random() < v.habit.signals
@@ -645,6 +648,12 @@ local function soundHorn(v, dt)
 	end
 	if v.speaker and v.speaker.Playing then sounding = sounding + 1 end
 end
+-- After a crash everyone close by honks long and angrily, whoever honked a moment ago as well
+Crash.traffic(vehicles, function(v)
+	if v.blast then return end
+	v.rest = between(HORN_REST)
+	v.blast, v.blasts, v.blastLeft = 0, SPAM[math.random(#SPAM)], 0.3 + math.random() * 0.5
+end)
 -- Would v hit this if nobody braked hard? gap in studs to it, closing speed, sideways distance now and how fast that
 -- changes (studs), and how far apart the two have to pass
 local function nearMiss(gap, closing, aside, drift, room)
@@ -799,7 +808,9 @@ RunService.Heartbeat:Connect(function(dt)
 			end
 			if v.active then table.insert(onPath[v.index], v) end
 		end
-		if v.active then
+		if v.crash then -- a wreck is moved by Crash, and the others still see it in their way
+			soundHorn(v, dt)
+		elseif v.active then
 			local path, me, others = v.path, here[v.index], onPath[v.index]
 			local habit = v.habit
 			if not v.x then
@@ -990,6 +1001,8 @@ RunService.Heartbeat:Connect(function(dt)
 					if v.lane then v.laneIn = math.max(v.laneIn, 1.2) end -- lets you in first
 				end
 			end
+			local wreck = Crash.ahead(v)
+			if wreck < free then free, ahead, waiting = wreck, 0, false end
 			v.waiting = waiting
 			if v.speed > 1.5 * M then v.blocked = 0 end
 			-- The lane change it was signalling for
@@ -1042,6 +1055,10 @@ RunService.Heartbeat:Connect(function(dt)
 			if v.startled > 0 then
 				v.startled = v.startled - dt
 				change = math.min(change, -5.5 * M)
+			end
+			if v.halt then -- just got bumped: stops for a moment
+				change = -BRAKE
+				v.halt = v.halt > dt and v.halt - dt or nil
 			end
 			v.speed = math.max(v.speed + math.max(change, -BRAKE * 1.6) * dt, 0)
 			-- Whatever happens, able to stop before what is ahead

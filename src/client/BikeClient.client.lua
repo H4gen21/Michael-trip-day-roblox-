@@ -14,6 +14,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Route = require(ReplicatedStorage:WaitForChild("RouteData"))
 local Bikes = require(ReplicatedStorage:WaitForChild("Bikes"))
 local Hud = require(ReplicatedStorage:WaitForChild("Hud"))
+local Crash = require(ReplicatedStorage:WaitForChild("Crash"))
 local event = ReplicatedStorage:WaitForChild("BikeEvent")
 local player = Players.LocalPlayer
 
@@ -137,6 +138,7 @@ end
 
 local function place(x, y, z, i, line)
 	line = line or points
+	Crash.standUp()
 	local a, b = line[i], line[i + 1]
 	yaw = math.atan2(-(b.x - a.x), -(b.z - a.z))
 	speed, lean, pitch, stuckFor = 0, 0, 0, 0
@@ -150,6 +152,7 @@ local function place(x, y, z, i, line)
 	root.Parent:PivotTo(CFrame.new(x, y + 2.4, z) * CFrame.Angles(0, yaw, 0))
 end
 local function backToRoad()
+	if Crash.isDown() then return end -- Crash calls this again once the player is up
 	local body = root and root.Parent and root or (player.Character and player.Character:FindFirstChild("HumanoidRootPart"))
 	if not body then return end
 	local _, away, i, x, z, y = locate(body.Position)
@@ -160,6 +163,7 @@ local function startOver()
 	startedAt, finishedIn, skipped, lastSegment = nil, nil, false, 1
 	place(points[1].x, points[1].y, points[1].z, 1)
 end
+Crash.back = backToRoad
 Hud.item(1, "Back to road  (R)", backToRoad)
 Hud.item(2, "Restart ride", startOver)
 if #rides > 1 then
@@ -299,6 +303,10 @@ if player.Character then task.spawn(onCharacter, player.Character) end
 
 RunService.Heartbeat:Connect(function(dt)
 	if hornButton then hornButton.Visible = root ~= nil and root.Parent ~= nil end
+	if Crash.isDown() then
+		status.show(string.format("You crashed at %d km/h", math.floor(Crash.lastHit + 0.5)))
+		return
+	end
 	if not root or not root.Parent then
 		-- On foot. A station or bus stop close by has the status instead.
 		status.show("On foot", { filler = true }, { "Get my motorbike  (R)", backToRoad })
@@ -332,6 +340,11 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 	local throttle, steer = seat.ThrottleFloat, seat.SteerFloat
 	local look = Vector3.new(-math.sin(yaw), 0, -math.cos(yaw))
+
+	-- Hitting traffic: how hard decides what happens to both.
+	local hit = Crash.ride(dt, root, look * speed)
+	if Crash.isDown() then return end
+	if hit and hit.speed then speed = math.min(speed, hit.speed) end
 
 	-- Hitting something: lose the speed instead of pushing against the wall.
 	local actual = root.AssemblyLinearVelocity:Dot(look)
@@ -368,8 +381,8 @@ RunService.Heartbeat:Connect(function(dt)
 	pitch = pitch + (wantPitch - pitch) * math.min(dt * 10, 1)
 	local force = root.AssemblyMass * 400
 	lv.MaxAxesForce = Vector3.new(force, 0, force)
-	lv.VectorVelocity = look * speed
-	ao.CFrame = CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch, 0, lean)
+	lv.VectorVelocity = hit and look * speed + hit.push or look * speed
+	ao.CFrame = CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch, 0, hit and lean + hit.lean or lean)
 
 	local done, side, i = locate(root.Position)
 	local left = total - done

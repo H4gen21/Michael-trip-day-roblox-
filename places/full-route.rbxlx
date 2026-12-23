@@ -23,6 +23,596 @@ return {
 	Speed = { 1.05, 1, 0.85, 0.6 },
 	WrongWay = { 1, 0.7, 0.3, 0.1 },
 }
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="shared_Crash"><Properties><string name="Name">Crash</string><ProtectedString name="Source">-- What happens when the player's motorbike hits traffic. The outcome follows from the speed and direction of the hit
+-- between the two, not from the player's speed alone. Runs on the player's side, like the traffic itself.
+-- Traffic hands over its vehicles with Crash.traffic, BikeClient calls Crash.ride every frame.
+--
+-- Change these numbers to tune the crashes. Hits are in km/h of closing speed, times in seconds.
+local TOUCH = 5 -- softer than this nothing happens
+local FALL = 28 -- from here a motorbike falls over and a car is shoved aside; softer is a bump or a dent
+local THROWN = 42 -- from here the player flies off the bike
+local WRECK = 60 -- from here parts fly off and a car spins out
+local STANDING = 12 -- slower than this you cannot cause a crash, only get bumped
+local SCRAPE = 0.15 -- how much sliding along something adds to a hit
+local HALT = { 3, 5 } -- how long someone stands still after a bump
+local DOWN = 3.5 -- how long the player lies on the road
+local STAYS = 12 -- how long a wreck stays
+local MOST = 3 -- wrecks at once
+local PLAYER_MASS, BIKE_MASS, CAR_MASS = 180, 180, 1100 -- kg, riders included
+local MASS = { Pajero = 2000, Xpander = 1300, Ayla = 850, Brio = 950 }
+local BOUNCE, SLIDE = 0.15, 0.25
+local FRICTION = 0.11 -- Roblox gravity is 5.6 times the real one, so real tyre grip would stop a wreck on the spot
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Route = require(ReplicatedStorage:WaitForChild("RouteData"))
+local player = Players.LocalPlayer
+local M = Route.StudsPerMetre
+local KMH = M / 3.6
+
+local Crash = { wrecks = {} }
+local wrecks = Crash.wrecks
+local vehicles, honk = {}, function() end
+local clock, down, safeUntil, clearSpot = 0, false, 0, false
+local shake -- the player's wobble after a light hit
+local lastRoot
+
+local function flat(x, z) return Vector3.new(x, 0, z) end
+local function between(a, b) return a + math.random() * (b - a) end
+local function massOf(v) return v.kind == "Motorbike" and BIKE_MASS or MASS[v.type] or CAR_MASS end
+local function velocityOf(v)
+	if v.crash then
+		local now = v.crash.body.AssemblyLinearVelocity
+		return now.X, now.Z
+	end
+	return v.dx * v.dir * v.speed, v.dz * v.dir * v.speed
+end
+
+-- Sound, sparks: one spot that moves to wherever the last hit was
+local spot, sounds, sparks
+local function impact(at, force)
+	if not spot then
+		spot = Instance.new("Part")
+		spot.Name, spot.Size, spot.Transparency = "Impact", Vector3.new(1, 1, 1), 1
+		spot.Anchored, spot.CanCollide, spot.CanQuery, spot.CanTouch = true, false, false, false
+		sounds = {}
+		for name, id in pairs({ bump = "rbxasset://sounds/collide.wav", wreck = "rbxasset://sounds/impact_explosion_03.mp3" }) do
+			local s = Instance.new("Sound")
+			s.Name, s.SoundId, s.RollOffMaxDistance = name, id, 400
+			s.Parent = spot
+			sounds[name] = s
+		end
+		sparks = Instance.new("ParticleEmitter")
+		sparks.Rate, sparks.Enabled = 0, false
+		sparks.Lifetime, sparks.Speed = NumberRange.new(0.2, 0.5), NumberRange.new(12, 30)
+		sparks.SpreadAngle, sparks.Acceleration = Vector2.new(70, 70), Vector3.new(0, -80, 0)
+		sparks.Size, sparks.LightEmission = NumberSequence.new(0.25), 1
+		sparks.Color = ColorSequence.new(Color3.fromRGB(255, 190, 90))
+		sparks.Parent = spot
+		spot.Parent = workspace
+	end
+	spot.CFrame = CFrame.new(at.X, at.Y, at.Z)
+	sounds.bump.Volume = math.clamp(0.4 + force / 60, 0.4, 1.5)
+	sounds.bump.PlaybackSpeed = math.clamp(1.2 - force / 200, 0.7, 1.2) * between(0.92, 1.08)
+	sounds.bump:Play()
+	if force &gt; WRECK then
+		sounds.wreck.Volume, sounds.wreck.PlaybackSpeed = 0.5, 1.5
+		sounds.wreck:Play()
+	end
+	if force &gt; 12 then sparks:Emit(math.floor(math.min(force / 3, 25))) end
+end
+
+-- Dents ----------------------------------------------------------------------
+-- Which parts are vehicle and which are people: the people were added after the first v.people.big and v.people.small
+local function eachPart(v, seen)
+	for _, list in ipairs({ { v.big, v.bigAt, v.people and v.people.big }, { v.small, v.smallAt, v.people and v.people.small } }) do
+		for i, p in ipairs(list[1]) do
+			if p ~= v.solid then seen(p, list[2][i], list[3] ~= nil and i &gt; list[3], list[2], i) end
+		end
+	end
+end
+local function volume(p) return p.Size.X * p.Size.Y * p.Size.Z end
+
+-- Pushes the panels around a spot inwards. (x, z) is the spot and (nx, nz) the push, both seen from the vehicle.
+local function dent(v, x, z, nx, nz, force)
+	local deep = math.clamp(force / 70, 0.12, 1.1)
+	local reach = 2.5 + deep * 3
+	local hurt = v.hurt or { parts = {} }
+	v.hurt = hurt
+	local spotAt = Vector3.new(x, 0.55 * M, z)
+	eachPart(v, function(p, at, person, places, i)
+		if person then return end
+		local big = math.max(p.Size.X, p.Size.Y, p.Size.Z)
+		local away = math.max((at.Position - spotAt).Magnitude - big * 0.35, 0)
+		if away &gt; reach then return end
+		local much = deep * (1 - away / reach)
+		local whole = volume(p) &gt; 60 -- the body itself gives way less than a bumper or a lamp
+		if not hurt.parts[p] then hurt.parts[p] = { places = places, i = i, at = at, color = p.Color } end
+		local push = much * (whole and 0.35 or 1)
+		local turn = whole and 0.02 or 0.35 * much
+		places[i] = CFrame.new(nx * push, 0, nz * push) * at * CFrame.Angles(between(-turn, turn), between(-turn, turn), between(-turn, turn))
+		if not whole and p.Transparency &lt; 0.5 then
+			local c, dark = p.Color, 1 - 0.45 * much
+			p.Color = Color3.new(c.R * dark, c.G * dark, c.B * dark)
+		end
+	end)
+	if v.kind ~= "Car" or hurt.scar then return end
+	-- A dark crumpled patch where it was hit
+	local along = math.abs(nx) &gt; math.abs(nz)
+	local wide = math.clamp(0.4 + deep * 0.7, 0.4, 1.1) * M
+	local scar = Instance.new("Part")
+	scar.Name, scar.Size, scar.Color = "Dent", Vector3.new(along and 0.5 or wide, 0.32 * M, along and wide or 0.5), Color3.fromRGB(38, 38, 41)
+	scar.Material, scar.Transparency = Enum.Material.CorrodedMetal, 0
+	scar.Anchored, scar.CanCollide, scar.CanQuery, scar.CanTouch, scar.CastShadow = true, false, false, false, false
+	scar.Parent = v.solid.Parent
+	hurt.scar = scar
+	table.insert(v.small, scar)
+	table.insert(v.smallAt, CFrame.new(x, 0.62 * M, z) * CFrame.Angles(0, 0, between(-0.12, 0.12)))
+end
+
+-- Takes all dents off a vehicle, for its next life
+function Crash.mend(v)
+	v.halt = nil
+	local hurt = v.hurt
+	if not hurt then return end
+	for p, was in pairs(hurt.parts) do
+		was.places[was.i] = was.at
+		p.Color = was.color
+	end
+	if hurt.scar then
+		for i, p in ipairs(v.small) do
+			if p == hurt.scar then
+				table.remove(v.small, i)
+				table.remove(v.smallAt, i)
+				break
+			end
+		end
+		hurt.scar:Destroy()
+	end
+	v.hurt = nil
+end
+
+-- Wrecks -----------------------------------------------------------------------
+-- From here on the game's own physics moves the vehicle, its riders and what came off, until the wreck is cleared.
+local function loose(p, density)
+	p.CollisionGroup = "Wreckage" -- the player's bike rolls through it, or a small part could throw it into the air
+	p.CustomPhysicalProperties = PhysicalProperties.new(density or 0.7, 0.2, 0.2, 100, 1)
+	p.CanCollide = true
+	p.Massless = false
+	p.Anchored = false
+end
+local function make(wreck, class, parent)
+	local made = Instance.new(class)
+	table.insert(wreck.made, made)
+	made.Parent = parent
+	return made
+end
+local function weld(wreck, root, p, offset)
+	p.CFrame = root.CFrame * offset
+	p.Massless, p.Anchored = true, false
+	local w = make(wreck, "Weld", p)
+	w.Part0, w.Part1, w.C0 = root, p, offset
+end
+-- A loose joint between two parts at a point in the world
+local function joint(wreck, a, b, at)
+	local one, two = make(wreck, "Attachment", a), make(wreck, "Attachment", b)
+	one.Position, two.Position = a.CFrame:PointToObjectSpace(at), b.CFrame:PointToObjectSpace(at)
+	local ball = make(wreck, "BallSocketConstraint", a)
+	ball.Attachment0, ball.Attachment1, ball.LimitsEnabled, ball.UpperAngle = one, two, true, 75
+	local apart = make(wreck, "NoCollisionConstraint", a)
+	apart.Part0, apart.Part1 = a, b
+end
+
+local STAYS_ON = { Rims = true, Wheels = true, ["Door mirrors"] = true } -- one part for both sides: looks odd on its own
+local LIMBS = { Arm = true, Thighs = true, Shin = true }
+local function throwRiders(wreck, people, velocity, force)
+	local roots, thighs = {}, nil
+	for _, q in ipairs(people) do
+		if q.p.Name == "Torso" or q.p.Name == "Passenger" or q.p.Name == "Delivery box" then roots[q.p.Name] = q end
+	end
+	for _, q in ipairs(people) do if q.p.Name == "Thighs" then thighs = q.p end end
+	if not (roots.Torso or roots.Passenger or roots["Delivery box"]) then return end
+	for _, q in ipairs(people) do
+		if roots[q.p.Name] ~= q then
+			local root = q.p.Name:find("^Passenger") and roots.Passenger or roots.Torso or roots.Passenger or roots["Delivery box"]
+			if LIMBS[q.p.Name] then
+				local holder = q.p.Name == "Shin" and thighs or root.p
+				-- The end of the limb that is closest to what it hangs on
+				local s = q.p.Size
+				local half = s.Y &gt; s.Z and Vector3.new(0, s.Y / 2, 0) or Vector3.new(0, 0, s.Z / 2)
+				local one, other = q.p.CFrame:PointToWorldSpace(half), q.p.CFrame:PointToWorldSpace(half * -1)
+				local near = (one - holder.Position).Magnitude &lt; (other - holder.Position).Magnitude and one or other
+				loose(q.p, 0.5)
+				joint(wreck, holder, q.p, near)
+			else
+				weld(wreck, root.p, q.p, root.at:Inverse() * q.at)
+			end
+		end
+	end
+	local up = math.clamp(8 + force * 0.42, 14, 52)
+	for name, q in pairs(roots) do
+		loose(q.p)
+		local spin = math.clamp(force / 9, 2, 11)
+		q.p.AssemblyLinearVelocity = Vector3.new(velocity.X * between(0.85, 1.1), up * (name == "Torso" and 1 or 0.8), velocity.Z * between(0.85, 1.1))
+		q.p.AssemblyAngularVelocity = Vector3.new(between(-spin, spin), between(-spin, spin), between(-spin, spin))
+	end
+end
+
+local function clear(wreck)
+	local v = wreck.v
+	for _, made in ipairs(wreck.made) do made:Destroy() end
+	eachPart(v, function(p)
+		p.Anchored, p.CanCollide, p.Massless, p.CollisionGroup = true, false, false, "Default"
+		p.CustomPhysicalProperties = nil
+		if wreck.clearness[p] then p.Transparency = wreck.clearness[p] end
+	end)
+	v.width, v.long = wreck.width, wreck.long
+	v.crash, v.active = nil, false -- Traffic takes it out of sight and uses it again
+	Crash.mend(v)
+	for i, w in ipairs(wrecks) do if w == wreck then table.remove(wrecks, i) break end end
+end
+
+-- velocity: the vehicle after the hit, spin: turning speed round the upright axis, both in studs and radians per second
+local function startWreck(v, velocity, spin, riderVelocity, force)
+	if #wrecks &gt;= MOST then clear(wrecks[1]) end
+	local bike = v.kind == "Motorbike"
+	local wreck = { v = v, made = {}, clearness = {}, age = 0, force = force, width = v.width, long = v.long, x = v.x, z = v.z, s = v.s, side = v.side }
+	local base = v.big[1].CFrame * (v.hurt and v.hurt.parts[v.big[1]] and v.hurt.parts[v.big[1]].at or v.bigAt[1]):Inverse()
+	local solid = v.solid.Size
+	local size = Vector3.new(solid.X, bike and 1.05 * M or solid.Y + 0.1 * M, bike and v.long * M or solid.Z)
+	local body = make(wreck, "Part", v.solid.Parent)
+	body.Name, body.Size, body.Transparency = "Wreck", size, 1
+	body.CanQuery, body.CanTouch = false, false
+	body.CFrame = base * CFrame.new(0, size.Y / 2, 0)
+	wreck.body = body
+	v.solid.CFrame = v.parked
+
+	-- Small parts that come off
+	local off, count = {}, force &gt; WRECK and 6 or force &gt; (FALL + WRECK) / 2 and 2 or 0
+	local tries = {}
+	eachPart(v, function(p, _, person)
+		wreck.clearness[p] = p.Transparency
+		if not person and not STAYS_ON[p.Name] and volume(p) &lt; 6 and p.Transparency &lt; 0.5 and not (v.hurt and v.hurt.scar == p) then table.insert(tries, p) end
+	end)
+	for _ = 1, math.min(count, #tries) do off[table.remove(tries, math.random(#tries))] = true end
+
+	local people = {}
+	local under = CFrame.new(0, -size.Y / 2, 0)
+	eachPart(v, function(p, at, person)
+		if person then
+			p.CFrame = base * at
+			table.insert(people, { p = p, at = at })
+		elseif off[p] then
+			p.CFrame = base * at
+			loose(p)
+			p.AssemblyLinearVelocity = velocity + Vector3.new(between(-1, 1) * force * 0.3, between(15, 25 + force * 0.25), between(-1, 1) * force * 0.3)
+			p.AssemblyAngularVelocity = Vector3.new(between(-20, 20), between(-20, 20), between(-20, 20))
+		else
+			weld(wreck, body, p, under * at)
+		end
+	end)
+	body.CustomPhysicalProperties = PhysicalProperties.new(0.7, FRICTION, BOUNCE, 100, 1)
+	if bike then body.CollisionGroup = "Wreckage" end
+	body.CanCollide, body.Anchored = true, false
+	local turn = Vector3.new(0, spin, 0)
+	if bike then -- tips over to the side it is pushed to
+		local look = base.LookVector
+		local right = velocity.X * -look.Z + velocity.Z * look.X
+		local way = math.abs(right) &gt; 2 and (right &gt; 0 and 1 or -1) or (math.random() &lt; 0.5 and 1 or -1)
+		turn = turn + Vector3.new(look.X, 0, look.Z) * (way * math.clamp(6 + force / 25, 7, 11))
+	end
+	body.AssemblyLinearVelocity = velocity + Vector3.new(0, bike and math.clamp(force * 0.25, 8, 28) or force &gt; WRECK and 10 or 0, 0)
+	body.AssemblyAngularVelocity = turn
+	if #people &gt; 0 then throwRiders(wreck, people, riderVelocity, force) end
+	if force &gt; WRECK then
+		local smoke = make(wreck, "ParticleEmitter", body)
+		smoke.Texture, smoke.Rate = "rbxasset://textures/particles/smoke_main.dds", 6
+		smoke.Lifetime, smoke.Speed = NumberRange.new(1.5, 2.5), NumberRange.new(4, 7)
+		smoke.Size, smoke.Transparency = NumberSequence.new(1.5, 6), NumberSequence.new(0.5, 1)
+		smoke.Color, smoke.Acceleration = ColorSequence.new(Color3.fromRGB(70, 70, 74)), Vector3.new(0, 4, 0)
+	end
+	v.crash, v.speed, v.halt, v.signal = wreck, 0, nil, 0
+	table.insert(wrecks, wreck)
+end
+
+-- The player comes off -----------------------------------------------------------
+local JOINTS = { "Shoulder", "Elbow", "Hip", "Knee" }
+-- Lets the arms and legs hang loose. Returns a function that puts everything back.
+local function goLimp(character)
+	local made, was = {}, {}
+	for _, m in ipairs(character:GetDescendants()) do
+		if m:IsA("Motor6D") and m.Part0 and m.Part1 then
+			local limb = false
+			for _, name in ipairs(JOINTS) do if m.Name:find(name, 1, true) then limb = true end end
+			if limb then
+				local a, b = Instance.new("Attachment"), Instance.new("Attachment")
+				a.CFrame, b.CFrame = m.C0, m.C1
+				a.Parent, b.Parent = m.Part0, m.Part1
+				local ball = Instance.new("BallSocketConstraint")
+				ball.Attachment0, ball.Attachment1, ball.LimitsEnabled, ball.UpperAngle = a, b, true, 80
+				ball.Parent = m.Part0
+				local apart = Instance.new("NoCollisionConstraint")
+				apart.Part0, apart.Part1 = m.Part0, m.Part1
+				apart.Parent = m.Part0
+				for _, x in ipairs({ a, b, ball, apart }) do table.insert(made, x) end
+				table.insert(was, { m, m.Part1, m.Part1.CanCollide })
+				m.Enabled = false
+				m.Part1.CanCollide = true
+			end
+		end
+	end
+	return function()
+		for _, w in ipairs(was) do w[1].Enabled, w[2].CanCollide = true, w[3] end
+		for _, x in ipairs(made) do x:Destroy() end
+	end
+end
+
+local rise -- gets the player back on their feet
+local function throwPlayer(root, bikeVelocity, flight, force)
+	local character = player.Character
+	local humanoid = character and character:FindFirstChild("Humanoid")
+	local hrp = character and character:FindFirstChild("HumanoidRootPart")
+	if not humanoid or not hrp then return end
+	down, shake = true, nil
+	Crash.lastHit = force
+	-- The bike tumbles on by itself
+	for _, name in ipairs({ "Velocity", "Upright" }) do -- by FindFirstChild: root.Velocity is an old property of parts
+		local drive = root:FindFirstChild(name)
+		if drive then drive.Enabled = false end
+	end
+	for _, p in ipairs(root.Parent:GetChildren()) do
+		if p.Name == "Contact" then p.CustomPhysicalProperties = PhysicalProperties.new(1, 0.15, 0.1, 100, 1) end
+	end
+	root.CanCollide = true
+	root.AssemblyLinearVelocity = bikeVelocity + Vector3.new(0, math.clamp(force * 0.2, 8, 22), 0)
+	local look, way = root.CFrame.LookVector, math.random() &lt; 0.5 and 1 or -1
+	root.AssemblyAngularVelocity = Vector3.new(look.X, 0, look.Z) * (way * 8) + Vector3.new(0, between(-5, 5), 0)
+
+	local getUp
+	local function mine()
+		rise, down, clearSpot = nil, false, true
+		if getUp then getUp() end
+		humanoid:SetStateEnabled(Enum.HumanoidStateType.Seated, true)
+		humanoid.PlatformStand = false
+		if player.Character ~= character or humanoid.Health &lt;= 0 then return false end
+		humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+		return true
+	end
+	rise = mine
+	task.spawn(function()
+		humanoid.Sit = false
+		for try = 1, 20 do
+			if not humanoid.SeatPart then break end
+			if try == 5 then humanoid.Jump = true end
+			task.wait()
+		end
+		if rise ~= mine then return end
+		humanoid:SetStateEnabled(Enum.HumanoidStateType.Seated, false) -- or falling onto the seat would seat them again
+		humanoid.PlatformStand = true
+		humanoid:ChangeState(Enum.HumanoidStateType.Physics)
+		getUp = goLimp(character)
+		hrp.AssemblyLinearVelocity = flight + Vector3.new(0, math.clamp(18 + force * 0.42, 34, 62), 0)
+		local spin = math.clamp(force / 10, 4, 10)
+		-- Head over heels in the direction of flight
+		local along = flight.Magnitude &gt; 1 and flight.Unit or Vector3.new(0, 0, -1)
+		hrp.AssemblyAngularVelocity = Vector3.new(along.Z, 0, -along.X) * spin + Vector3.new(0, between(-2, 2), 0)
+		task.wait(DOWN)
+		if rise == mine and mine() and Crash.back then Crash.back() end
+	end)
+end
+-- Gets the player up at once, for when they restart or skip ahead while lying down
+function Crash.standUp() if rise then rise() end end
+function Crash.isDown() return down end
+
+-- Hits -----------------------------------------------------------------------------
+-- When and how two flat boxes meet within `soon` seconds. The box of the bike is at (x, z), facing (lx, lz); the other at
+-- (ox, oz), facing (ex, ez). (vx, vz) is the speed of the bike as seen from the other one.
+-- Returns the direction of the hit from the bike to the other, and the closing speed.
+local HALF_LONG, HALF_WIDE = 3.1, 1.1
+local function meet(x, z, lx, lz, ox, oz, ex, ez, halfLong, halfWide, vx, vz, soon)
+	local rx, rz = ox - x, oz - z
+	local enter, shallow = -1, -math.huge
+	local nx, nz, closing
+	for i = 1, 4 do
+		local ax, az
+		if i == 1 then ax, az = lx, lz elseif i == 2 then ax, az = -lz, lx elseif i == 3 then ax, az = ex, ez else ax, az = -ez, ex end
+		local apart = rx * ax + rz * az
+		if apart &lt; 0 then ax, az, apart = -ax, -az, -apart end
+		local reach = HALF_LONG * math.abs(lx * ax + lz * az) + HALF_WIDE * math.abs(-lz * ax + lx * az)
+			+ halfLong * math.abs(ex * ax + ez * az) + halfWide * math.abs(-ez * ax + ex * az)
+		local gap, speed = apart - reach, vx * ax + vz * az
+		if gap &gt; 0 then
+			if speed &lt;= 0 or gap / speed &gt; soon then return nil end
+			if gap / speed &gt; enter then enter, nx, nz, closing = gap / speed, ax, az, speed end
+		elseif enter &lt; 0 and gap &gt; shallow then
+			shallow, nx, nz, closing = gap, ax, az, speed
+		end
+	end
+	return nx, nz, closing
+end
+Crash.meet = meet
+
+local function hit(v, root, going, nx, nz, closing, ox, oz)
+	local kmh = closing / KMH
+	local rx, rz = going.X - ox, going.Z - oz
+	local tx, tz = rx - nx * closing, rz - nz * closing
+	local sliding = math.sqrt(tx * tx + tz * tz)
+	local force = kmh + SCRAPE * sliding / KMH
+	if kmh &lt; 2 or force &lt; TOUCH then return nil end
+	-- Someone who drives into you while you stand still slams on the brakes: that is never more than a bump
+	local standing = going.Magnitude &lt; STANDING * KMH
+	if standing then force = math.min(force, FALL - 1) end
+	v.hitAt = clock
+
+	-- Action and reaction: the same push on both, shared out by weight
+	local other = massOf(v)
+	local push = (1 + BOUNCE) * closing * PLAYER_MASS * other / (PLAYER_MASS + other)
+	local grip = sliding &gt; 0.1 and math.min(SLIDE * push, sliding * PLAYER_MASS * 0.5) / sliding or 0
+	local px, pz = nx * push + tx * grip, nz * push + tz * grip
+	local pos = root.Position
+	-- Where on the vehicle: the spot on its outline closest to the front of the bike, seen from the vehicle
+	local fx, fz = -math.sin(v.yaw), -math.cos(v.yaw)
+	local look = root.CFrame.LookVector
+	local bx, bz = pos.X + look.X * 2.5 - v.x, pos.Z + look.Z * 2.5 - v.z
+	local halfWide, halfLong = v.solid.Size.X / 2, v.solid.Size.Z / 2
+	local cx = math.clamp(bx * -fz + bz * fx, -halfWide, halfWide)
+	local cz = math.clamp(-(bx * fx + bz * fz), -halfLong, halfLong)
+	local wx, wz = cx * -fz - cz * fx, cx * fx - cz * fz -- the same spot, turned back to the directions of the map
+	local inertia = other * (halfWide * halfWide + halfLong * halfLong) / 3
+	local spin = (wz * px - wx * pz) / inertia
+	impact(Vector3.new(v.x + wx, pos.Y, v.z + wz), force)
+
+	-- The hit as the vehicle sees it, for the dent
+	local inX, inZ = nx * -fz + nz * fx, -(nx * fx + nz * fz)
+	if v.kind == "Car" or force &gt; FALL then dent(v, cx, cz, inX, inZ, force) end
+	local own = Vector3.new(ox, 0, oz)
+	local shove = flat(px / other, pz / other)
+	if v.crash then
+		local body = v.crash.body
+		body.AssemblyLinearVelocity = body.AssemblyLinearVelocity + shove
+		body.AssemblyAngularVelocity = body.AssemblyAngularVelocity + Vector3.new(0, spin, 0)
+	elseif force &lt; FALL then
+		-- Bumped: rocks, brakes to a halt and honks
+		v.speed = math.max(v.speed + (shove.X * v.dx + shove.Z * v.dz) * v.dir, 0)
+		if standing then v.speed = math.min(v.speed, 5 * KMH) end
+		v.halt = between(HALT[1], HALT[2])
+		if v.kind == "Motorbike" then v.lean = (cx &gt; 0 and 1 or -1) * math.clamp(force / 60, 0.12, 0.45) end
+	else
+		if force &gt; WRECK then -- a hard hit never lands so exactly in the middle that a car does not spin
+			local least = math.clamp(force / 32, 2, 4)
+			if math.abs(spin) &lt; least then spin = (spin &lt; 0 and -1 or 1) * least end
+			shove = shove * 1.3
+		end
+		startWreck(v, own + shove, math.clamp(spin, -7, 7), own + shove * 0.8, force)
+	end
+	honk(v)
+	if force &gt; FALL then -- people close by honk as well
+		local more = 0
+		for _, w in ipairs(vehicles) do
+			if more &lt; 2 and w ~= v and w.active and not w.crash and w.x and math.abs(w.x - v.x) + math.abs(w.z - v.z) &lt; 30 * M and math.random() &lt; 0.4 then
+				more = more + 1
+				honk(w)
+			end
+		end
+	end
+
+	local after = flat(going.X - px / PLAYER_MASS, going.Z - pz / PLAYER_MASS)
+	if force &gt; THROWN then
+		-- The rider flies on where the bike stops
+		throwPlayer(root, after, flat(going.X * 0.7 - px / PLAYER_MASS * 0.15, going.Z * 0.7 - pz / PLAYER_MASS * 0.15), force)
+		return nil
+	end
+	local speed = math.max(after.X * look.X + after.Z * look.Z, 0)
+	local side = after - flat(look.X, look.Z) * speed
+	if side.Magnitude &gt; 14 then side = side.Unit * 14 end
+	shake = { age = 0, push = side, lean = math.rad(math.clamp(force * 0.6, 4, 24)), way = math.random() &lt; 0.5 and 1 or -1 }
+	return speed
+end
+
+-- Every frame while the player rides. root: the bike's root, going: the velocity it is meant to have.
+-- Returns nothing in normal riding. After a light hit: { speed = drop to this, push = sideways velocity, lean = wobble }.
+function Crash.ride(dt, root, going)
+	if down then return nil end
+	if root ~= lastRoot then
+		lastRoot, shake, safeUntil = root, nil, clock + 2
+		for _, p in ipairs(root.Parent:GetChildren()) do
+			if p.Name == "Contact" then p.CollisionGroup = "Bike" end
+		end
+		if clearSpot then -- back after a crash: nobody stands where the bike comes down
+			for _, v in ipairs(vehicles) do
+				if v.active and v.x and (flat(v.x, v.z) - flat(root.Position.X, root.Position.Z)).Magnitude &lt; 7 * M then
+					if v.crash then clear(v.crash) else v.active = false end
+				end
+			end
+			clearSpot = false
+		end
+	end
+	local speed
+	if clock &gt; safeUntil then
+		local pos, look = root.Position, root.CFrame.LookVector
+		local flatLook = math.max(math.sqrt(look.X * look.X + look.Z * look.Z), 0.001)
+		local lx, lz = look.X / flatLook, look.Z / flatLook
+		for _, v in ipairs(vehicles) do
+			local close = v.active and v.x and v.yaw and math.abs(v.x - pos.X) &lt; 18 and math.abs(v.z - pos.Z) &lt; 18 and math.abs(pos.Y - v.y) &lt; 9
+			if close and not (v.crash and v.kind == "Motorbike") and clock - (v.hitAt or -10) &gt; 0.8 then
+				local ox, oz = velocityOf(v)
+				local nx, nz, closing = meet(pos.X, pos.Z, lx, lz, v.x, v.z, -math.sin(v.yaw), -math.cos(v.yaw),
+					v.solid.Size.Z / 2, v.solid.Size.X / 2, going.X - ox, going.Z - oz, math.max(dt * 1.5, 1 / 40))
+				if nx and closing &gt; 0 then
+					speed = hit(v, root, going, nx, nz, closing, ox, oz) or speed
+					if down then return nil end
+				end
+			end
+		end
+	end
+	if not shake then return nil end
+	shake.age = shake.age + dt
+	local left = 1 - shake.age / 1.1
+	if left &lt;= 0 then
+		shake = nil
+		return nil
+	end
+	return { speed = speed, push = shake.push * (left * left), lean = shake.way * shake.lean * left * math.sin(shake.age * 17) }
+end
+
+-- Traffic ---------------------------------------------------------------------------
+-- all: the list of vehicles, which this keeps looking at. honkWith(v): makes one vehicle honk.
+function Crash.traffic(all, honkWith)
+	vehicles, honk = all, honkWith or honk
+end
+
+-- How far a vehicle can drive before a wreck that is not in its own queue: one on a crossing road or in the other direction
+function Crash.ahead(v)
+	local free = math.huge
+	for _, wreck in ipairs(wrecks) do
+		local o = wreck.v
+		if o ~= v and (o.path ~= v.path or o.dir ~= v.dir) and math.abs(o.y - v.y) &lt; 4 * M then
+			local x, z = o.x - v.x, o.z - v.z
+			local forward = (x * v.dx + z * v.dz) * v.dir
+			local across = math.abs(z * v.dx - x * v.dz)
+			if forward &gt; 0 and across &lt; (math.min(o.width, o.long) + v.width) / 2 * M then
+				free = math.min(free, forward - (math.max(o.width, o.long) + v.long) / 2 * M - 1.2 * M)
+			end
+		end
+	end
+	return free
+end
+
+RunService.Heartbeat:Connect(function(dt)
+	clock = clock + dt
+	for i = #wrecks, 1, -1 do
+		local wreck = wrecks[i]
+		local v, body = wreck.v, wreck.body
+		wreck.age = wreck.age + dt
+		local cf = body.CFrame
+		local p, look = cf.Position, cf.LookVector
+		-- Traffic sees the wreck where it is now, as wide as it lies across the road
+		v.yaw = math.atan2(-look.X, -look.Z)
+		local mx, mz = p.X - wreck.x, p.Z - wreck.z
+		v.x, v.z = p.X, p.Z
+		v.s = wreck.s + mx * v.dx + mz * v.dz
+		v.side = wreck.side + (mz * v.dx - mx * v.dz) / M
+		v.goal = v.side
+		local straight = math.min(math.abs(look.X * v.dx + look.Z * v.dz), 1)
+		local crooked = math.sqrt(1 - straight * straight)
+		local wide = v.kind == "Motorbike" and 1.1 or wreck.width
+		v.width = wide * straight + wreck.long * crooked
+		v.long = wreck.long * straight + wide * crooked
+		local fallen = p.Y &lt; v.y - 12 * M
+		if wreck.age &gt; STAYS + 1 or fallen then
+			clear(wreck)
+		elseif wreck.age &gt; STAYS then -- fades out
+			local step = math.floor((wreck.age - STAYS) * 5)
+			if step ~= wreck.step then
+				wreck.step = step
+				for part, was in pairs(wreck.clearness) do part.Transparency = was + (1 - was) * step / 5 end
+			end
+		end
+	end
+end)
+
+return Crash
 </ProtectedString></Properties></Item><Item class="ModuleScript" referent="R61293"><Properties><string name="Name">RouteData</string><ProtectedString name="Source">-- © OpenStreetMap contributors, ODbL, via Overture Maps 2026-12-16.0
 return {
 	StudsPerMetre = 3.5714,
@@ -37168,6 +37758,11 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Route = require(ReplicatedStorage:WaitForChild("RouteData"))
 local Bikes = require(ReplicatedStorage:WaitForChild("Bikes"))
+-- Bikes roll through what lies on the road after a crash: a small part under a wheel would throw them into the air.
+local PhysicsService = game:GetService("PhysicsService")
+PhysicsService:RegisterCollisionGroup("Bike")
+PhysicsService:RegisterCollisionGroup("Wreckage")
+PhysicsService:CollisionGroupSetCollidable("Bike", "Wreckage", false)
 local GROUND = CFrame.new(0, -1.7, 0) -- the ground, from the middle of the bike's root
 local bikes = {}
 
@@ -37358,6 +37953,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Route = require(ReplicatedStorage:WaitForChild("RouteData"))
 local Bikes = require(ReplicatedStorage:WaitForChild("Bikes"))
 local Hud = require(ReplicatedStorage:WaitForChild("Hud"))
+local Crash = require(ReplicatedStorage:WaitForChild("Crash"))
 local event = ReplicatedStorage:WaitForChild("BikeEvent")
 local player = Players.LocalPlayer
 
@@ -37481,6 +38077,7 @@ end
 
 local function place(x, y, z, i, line)
 	line = line or points
+	Crash.standUp()
 	local a, b = line[i], line[i + 1]
 	yaw = math.atan2(-(b.x - a.x), -(b.z - a.z))
 	speed, lean, pitch, stuckFor = 0, 0, 0, 0
@@ -37494,6 +38091,7 @@ local function place(x, y, z, i, line)
 	root.Parent:PivotTo(CFrame.new(x, y + 2.4, z) * CFrame.Angles(0, yaw, 0))
 end
 local function backToRoad()
+	if Crash.isDown() then return end -- Crash calls this again once the player is up
 	local body = root and root.Parent and root or (player.Character and player.Character:FindFirstChild("HumanoidRootPart"))
 	if not body then return end
 	local _, away, i, x, z, y = locate(body.Position)
@@ -37504,6 +38102,7 @@ local function startOver()
 	startedAt, finishedIn, skipped, lastSegment = nil, nil, false, 1
 	place(points[1].x, points[1].y, points[1].z, 1)
 end
+Crash.back = backToRoad
 Hud.item(1, "Back to road  (R)", backToRoad)
 Hud.item(2, "Restart ride", startOver)
 if #rides &gt; 1 then
@@ -37643,6 +38242,10 @@ if player.Character then task.spawn(onCharacter, player.Character) end
 
 RunService.Heartbeat:Connect(function(dt)
 	if hornButton then hornButton.Visible = root ~= nil and root.Parent ~= nil end
+	if Crash.isDown() then
+		status.show(string.format("You crashed at %d km/h", math.floor(Crash.lastHit + 0.5)))
+		return
+	end
 	if not root or not root.Parent then
 		-- On foot. A station or bus stop close by has the status instead.
 		status.show("On foot", { filler = true }, { "Get my motorbike  (R)", backToRoad })
@@ -37676,6 +38279,11 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 	local throttle, steer = seat.ThrottleFloat, seat.SteerFloat
 	local look = Vector3.new(-math.sin(yaw), 0, -math.cos(yaw))
+
+	-- Hitting traffic: how hard decides what happens to both.
+	local hit = Crash.ride(dt, root, look * speed)
+	if Crash.isDown() then return end
+	if hit and hit.speed then speed = math.min(speed, hit.speed) end
 
 	-- Hitting something: lose the speed instead of pushing against the wall.
 	local actual = root.AssemblyLinearVelocity:Dot(look)
@@ -37712,8 +38320,8 @@ RunService.Heartbeat:Connect(function(dt)
 	pitch = pitch + (wantPitch - pitch) * math.min(dt * 10, 1)
 	local force = root.AssemblyMass * 400
 	lv.MaxAxesForce = Vector3.new(force, 0, force)
-	lv.VectorVelocity = look * speed
-	ao.CFrame = CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch, 0, lean)
+	lv.VectorVelocity = hit and look * speed + hit.push or look * speed
+	ao.CFrame = CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch, 0, hit and lean + hit.lean or lean)
 
 	local done, side, i = locate(root.Position)
 	local left = total - done
@@ -37797,6 +38405,7 @@ local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Route = require(ReplicatedStorage:WaitForChild("RouteData"))
 local Models = require(ReplicatedStorage:WaitForChild("VehicleModels"))
+local Crash = require(ReplicatedStorage:WaitForChild("Crash"))
 local Horns = require(ReplicatedStorage:WaitForChild("Horns"))
 local Crowds = require(ReplicatedStorage:WaitForChild("Crowds")) -- how crowded each stretch is
 local player = Players.LocalPlayer
@@ -38150,6 +38759,7 @@ local function newVehicle(kind, rider)
 	dress(v, model)
 	if bike then
 		v.rider, v.habit = rider, RIDERS[rider]
+		v.people = { big = #v.big, small = #v.small } -- the parts after these are people, who fall off in a crash
 		dress(v, Models.Riders[v.rider == "Ojol" and math.random() &lt; 0.45 and "OjolBand" or v.rider])
 		if v.rider == "Ojol" then
 			local r = math.random()
@@ -38256,6 +38866,7 @@ local function spawnVehicle(v, here, filling)
 		if o.active and o.path == path and math.abs(o.s - s) &lt; 9 * M and math.abs(o.side - v.side) &lt; (o.width + v.width) / 2 + 0.1 then return end
 	end
 	v.path, v.index, v.s = path, index, s
+	Crash.mend(v)
 	v.want = between(math.random() &lt; (v.habit.fast or 0) and v.habit.fastKmh or v.habit.kmh) * KMH
 	v.past = math.random() &lt; v.habit.past and 1 + math.random() * 4 or 0 -- metres past the stop line where they wait
 	v.sneaks, v.signals = math.random() &lt; v.habit.sneaks, math.random() &lt; v.habit.signals
@@ -38401,6 +39012,12 @@ local function soundHorn(v, dt)
 	end
 	if v.speaker and v.speaker.Playing then sounding = sounding + 1 end
 end
+-- After a crash everyone close by honks long and angrily, whoever honked a moment ago as well
+Crash.traffic(vehicles, function(v)
+	if v.blast then return end
+	v.rest = between(HORN_REST)
+	v.blast, v.blasts, v.blastLeft = 0, SPAM[math.random(#SPAM)], 0.3 + math.random() * 0.5
+end)
 -- Would v hit this if nobody braked hard? gap in studs to it, closing speed, sideways distance now and how fast that
 -- changes (studs), and how far apart the two have to pass
 local function nearMiss(gap, closing, aside, drift, room)
@@ -38555,7 +39172,9 @@ RunService.Heartbeat:Connect(function(dt)
 			end
 			if v.active then table.insert(onPath[v.index], v) end
 		end
-		if v.active then
+		if v.crash then -- a wreck is moved by Crash, and the others still see it in their way
+			soundHorn(v, dt)
+		elseif v.active then
 			local path, me, others = v.path, here[v.index], onPath[v.index]
 			local habit = v.habit
 			if not v.x then
@@ -38746,6 +39365,8 @@ RunService.Heartbeat:Connect(function(dt)
 					if v.lane then v.laneIn = math.max(v.laneIn, 1.2) end -- lets you in first
 				end
 			end
+			local wreck = Crash.ahead(v)
+			if wreck &lt; free then free, ahead, waiting = wreck, 0, false end
 			v.waiting = waiting
 			if v.speed &gt; 1.5 * M then v.blocked = 0 end
 			-- The lane change it was signalling for
@@ -38798,6 +39419,10 @@ RunService.Heartbeat:Connect(function(dt)
 			if v.startled &gt; 0 then
 				v.startled = v.startled - dt
 				change = math.min(change, -5.5 * M)
+			end
+			if v.halt then -- just got bumped: stops for a moment
+				change = -BRAKE
+				v.halt = v.halt &gt; dt and v.halt - dt or nil
 			end
 			v.speed = math.max(v.speed + math.max(change, -BRAKE * 1.6) * dt, 0)
 			-- Whatever happens, able to stop before what is ahead
