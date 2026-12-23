@@ -50,6 +50,7 @@ src={P(i,'Name').text:P(i,'Source').text for i in root.iter('Item') if i.get('cl
 import ctypes,gc;i=cf=g=refs=None;del root;gc.collect()  # the file itself takes gigabytes: give them back before the ride
 if sys.platform=='linux': ctypes.CDLL(None).malloc_trim(0)
 L=lupa.LuaRuntime(unpack_returned_tuples=True)
+L.execute('table.clear=function(t) for k in pairs(t) do t[k]=nil end end')  # Luau has it, plain Lua does not
 def ray(x,z,top):
     q=surface(x,z,top) or surface(x+.05,z+.03,top) or surface(x-.05,z-.03,top);return (float(q[0]),*map(float,q[1])) if q else None
 L.globals().RAY=ray;L.globals().ACROSS=lambda x,z,dx,dz:any(BN[k]=='Divider' for k in T.query(LineString([(x,z),(x+dx,z+dz)]),predicate='intersects'));L.execute(r'''
