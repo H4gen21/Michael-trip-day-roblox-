@@ -175,7 +175,8 @@ for index, path in ipairs(paths) do
 			paths[from].leave = paths[from].leave or {}
 			table.insert(paths[from].leave, { index = index, s = at })
 		end
-		path.into, path.intoAt = on(path.length)
+		path.last = path.length - 11 * M -- the last bit already lies on the ride
+		path.into, path.intoAt = on(path.last)
 	end
 end
 
@@ -201,7 +202,18 @@ local function markBusy()
 	for _, path in ipairs(paths) do
 		for _, stop in ipairs(path.stops) do
 			local x, z = pointAt(path, stop.s)
-			if (x - busy.x) ^ 2 + (z - busy.z) ^ 2 < (60 * M) ^ 2 then stop.busy = true end
+			if (x - busy.x) ^ 2 + (z - busy.z) ^ 2 < (60 * M) ^ 2 then
+				stop.busy, path.busy = true, true
+				-- Where the road gets narrow just before the light, everyone waits before that, side by side
+				local _, _, hw = pointAt(path, stop.s)
+				for back = 2, 40 do
+					local _, _, wide = pointAt(path, stop.s - back * M)
+					if wide > hw + 0.5 then
+						stop.s = stop.s - (back + 3) * M
+						break
+					end
+				end
+			end
 		end
 	end
 end
@@ -347,7 +359,7 @@ local function spawnVehicle(v, here, filling)
 	-- A direction of a ride, or a crossing road or shortcut, close to the player
 	local main, close = {}, {}
 	for i, path in ipairs(paths) do
-		if not path.fed and here[i].away < (path.ride and 300 or 700) and (v.kind == "Motorbike" or not path.small) then table.insert(path.ride and main or close, i) end
+		if not path.fed and here[i].away < (path.ride and 300 or path.busy and 1400 or 700) and (v.kind == "Motorbike" or not path.small) then table.insert(path.ride and main or close, i) end
 	end
 	local from = #main > 0 and (#close == 0 or math.random() < (nearBusy and 0.7 or 0.85)) and main or close
 	if #from == 0 then return end
@@ -357,6 +369,10 @@ local function spawnVehicle(v, here, filling)
 	v.manner, v.dir = "normal", 1
 	if path.cross then
 		s = 0
+		-- further on when you are too far away to see it appear, so the road is not empty when you get there
+		local further = math.random() * path.length * 0.7
+		local x, z = pointAt(path, further)
+		if (x - me.x) ^ 2 + (z - me.z) ^ 2 > NEAR ^ 2 then s = further end
 	else
 		local gap = (filling and 70 or NEAR) + math.random() * (FAR - (filling and 70 or NEAR))
 		s = me.s + (math.random() < 0.65 and gap or -gap)
@@ -569,6 +585,7 @@ RunService.Heartbeat:Connect(function(dt)
 			end
 			here[i] = me or {}
 			here[i].s, here[i].away, here[i].at, here[i].side, here[i].speed = s, away, at, nil, nil
+			here[i].x, here[i].z = pos.X, pos.Z
 			if away < 12 * M then
 				local x, z, dx, dz, y = pose(path, s, 0)
 				if math.abs(pos.Y - y) < 4 * M then
@@ -638,10 +655,10 @@ RunService.Heartbeat:Connect(function(dt)
 				end
 			end
 			-- Close to where its road runs into a ride: those already there are ahead too
-			if path.into and path.length - v.s < 40 * M then
+			if path.into and path.last - v.s < 40 * M then
 				for _, o in ipairs(onPath[path.into]) do
 					if o.active and o.dir == 1 and math.abs(o.side - v.side) < (o.width + v.width) / 2 then
-						local gap = o.s - path.intoAt + path.length - v.s
+						local gap = o.s - path.intoAt + path.last - v.s
 						if gap > 0 then
 							gap = gap - (o.long + v.long) / 2 * M - 1.2 * M
 							if gap < free then free, ahead, waiting = gap, o.speed, o.waiting and gap < 15 * M end
@@ -717,7 +734,7 @@ RunService.Heartbeat:Connect(function(dt)
 			v.s = v.s + v.speed * v.dir * dt
 			-- Changes over to or from a crossing road
 			local on, at
-			if path.into and v.s >= path.length then on, at = path.into, path.intoAt + v.s - path.length end
+			if path.into and v.s >= path.last then on, at = path.into, path.intoAt + v.s - path.last end
 			if v.dir == 1 and v.manner == "normal" then
 				for _, way in ipairs(path.leave) do
 					if before < way.s and v.s >= way.s and math.random() < 0.5 then on, at = way.index, v.s - way.s end
