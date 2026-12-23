@@ -1,11 +1,12 @@
 # Map data credits
 
-These credits must also appear in the published game.
+These credits must also appear in the published game. Players read them under **Credits** in the menu; that text is in `src/shared/Credits.lua`, so change both together.
 
 - **Roads, road widths, traffic lights, rivers, bridges, places, railway tracks, stations, platforms and building outlines:** © OpenStreetMap contributors, available under the [Open Database License (ODbL)](https://www.openstreetmap.org/copyright), via [Overture Maps Foundation](https://overturemaps.org), release 2026-12-16.0. Overture's building outlines combine OpenStreetMap with other open datasets, listed on its [attribution page](https://docs.overturemaps.org/attribution/).
 - **Building heights:** Google Open Buildings 2.5D Temporal Dataset (2023), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Heights were measured for each building outline near the route.
 - **Land heights:** Copernicus GLO-30 elevation model, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved. Buildings and trees were filtered out of it, so heights are approximate.
 - **Train times:** the Rangkasbitung line timetable of Gapeka 2026, valid from 1 December 2026, as compiled by [168Railway](https://168railway.com/gapeka-2026/krl/rangkasbitung) from the lists of the Directorate General of Railways (DJKA). It is not an official KAI Commuter publication. Which train goes back as which, and the platforms at Tanah Abang, are guesses.
+- **Bus lines, stops and time between buses:** the open data feed (GTFS) of Transjakarta, from the Mobility Database (mdb-1909)..
 - **Names of shops and other businesses:** Overture Maps places, which combine data from Meta, Microsoft, Foursquare and others; sources and licences are on the same [attribution page](https://docs.overturemaps.org/attribution/).
 - **The Flavor Bliss:** what is in the garden and over The Broadway, from articles by [Orami](https://www.orami.co.id/magazine/the-flavor-bliss-alam-sutera) and [Popmama](https://www.popmama.com/big-kid/6-9-years-old/tempat-makan-di-broadway-area-the-flavor-bliss-yang-ramah-anak-00-yx1d8-b9rx9p); no text or picture from them is used.
 - **Street photos used as reference:** KartaView contributors, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), [kartaview.org](https://kartaview.org). They were looked at for colours and shapes; no photo is in the game or in this repository.

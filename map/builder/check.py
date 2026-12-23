@@ -111,7 +111,7 @@ L.execute('''script={WaitForChild=function(_,k) return k end}
 require=function(m) return assert(load(assert(SRC[m],"no module"),m))() end
 local D=require("RouteData");local ready={RouteData=D};require=function(m) local n=m.Name if not ready[n] then ready[n]=assert(load(assert(SRC[n],"no module "..tostring(n)),n))() end return ready[n] end;ROUTE=D
 game:GetService("TextService").GetTextSize=function(_,t,size,_,room) local n=0 for l in (t.."\\n"):gmatch("(.-)\\n") do n=n+math.max(1,math.ceil(#l*7/room.X)) end return {Y=n*size} end
-for _,n in ipairs({"Hud","Bikes","VehicleModels","Horns","HeldHorn","Crowds","Crash","CrashScene"}) do Obj(n).Parent=S.ReplicatedStorage or game:GetService("ReplicatedStorage") end
+for _,n in ipairs({"Hud","Bikes","VehicleModels","Horns","HeldHorn","Crowds","Crash","CrashScene","Credits"}) do Obj(n).Parent=S.ReplicatedStorage or game:GetService("ReplicatedStorage") end
 assert(load(SRC.BikeServer,"server"))();assert(load(SRC.BikeClient,"client"))()
 math.randomseed(SEED)
 do local src=SRC.Traffic:gsub("local vehicles = {}","vehicles = {}",1) assert(load(src,"traffic"))() end
@@ -149,6 +149,12 @@ local touch=Obj("TouchGui");touch.Parent=gui;local jump=Obj("JumpButton","ImageB
 local M={KeyCode=Enum.KeyCode.M};gui.Hud.Menu.AbsolutePosition={X=0,Y=-50}
 for _,h in ipairs({{375,227},{338,190},{810,542}}) do gui.ScreenSize.Screen.AbsoluteSize={X=900,Y=h[1]-58};jump.AbsolutePosition={X=0,Y=h[2]}
 U.InputBegan:fire(M,false);local high=gui.Hud.Panel.Size[4];assert(-6+high<=h[2]-8 and high>=120,"the menu covers the jump button");MENU=(MENU or "")..h[1]..":"..high.." ";U.InputBegan:fire(M,false) end
+-- the credits: open from the menu, name every source, fit on the screen, close again
+local C=gui.CreditsCard.Credits;assert(not C.Visible,"credits open at the start")
+for _,z in ipairs({{705,338},{390,844},{1180,820}}) do local s=gui.ScreenSize.Screen;s.AbsoluteSize={X=z[1],Y=z[2]};s:GetPropertyChangedSignal("AbsoluteSize"):fire();row("Credits").Activated:fire()
+ assert(C.Visible and C.Size[2]<=z[1]-24 and C.Size[4]<=z[2]-24 and C.Size[2]>=300,"the credits do not fit");CREDITS=(CREDITS or "")..z[1].."x"..z[2]..":"..C.Size[2].."x"..C.Size[4].." "
+ for _,b in ipairs(C._c) do if b.ClassName=="TextButton" then b.Activated:fire() end end;assert(not C.Visible,"credits do not close") end
+for _,w in ipairs({"OpenStreetMap contributors","ODbL","Overture","Open Buildings","CC BY 4.0","Copernicus","KartaView","CC BY-SA 4.0","168railway"}) do assert(C.Text.TextLabel.Text:find(w,1,true),"credits miss "..w) end
 U.TouchEnabled=nil;touch:Destroy()
 S.ReplicatedStorage.BikeEvent:FireServer("choose bike","nonsense");assert(player:GetAttribute("Bike")==B2.Order[1])""");print('motorbikes:',G.BIKES,'| menu height by screen height:',G.MENU)
 L.execute('step(1/20,1,0)');L.execute("""for i=1,40 do step(1/20,1,0) end local b=CHIP.Frame.TextButton;assert(b.Visible,"no way back while stuck")

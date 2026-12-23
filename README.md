@@ -84,6 +84,10 @@ At red lights many riders wait past the line. In the areas above some then inch 
 
 Vehicle names are the real model names and have no logos. They are only shown to players through `Name` in the data, so they can be changed there before publishing.
 
+## Brand names
+
+`map/builder/names.py` lists the real brand names that players do not get to see and the name the game shows instead. The builders and `refresh_scripts.py` apply it when they write a place file; the map data itself keeps the real names. To rename one more brand, add it there and run `refresh_scripts.py` on the maps.
+
 ## Everything in one map
 
 `places/world.rbxlx` holds all motorbike rides, the commuter line and the Transjakarta buses at the same time, at real length. You start on the motorbike. **Go to a train station** and **Go to a bus stop** in the menu take you to the trains and the buses, and the trains and buses share one clock.

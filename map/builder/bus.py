@@ -6,7 +6,7 @@ import argparse,bisect,collections,heapq,json,math,random
 import numpy as np,networkx as nx,pyarrow.parquet as pq,shapely,shapely.ops
 from shapely.geometry import LineString,Point,Polygon
 from shapely.strtree import STRtree
-import rail,rail_areas,terrain,hills,refresh_scripts,flavor_bliss
+import rail,rail_areas,terrain,hills,refresh_scripts,flavor_bliss,names
 from rail import HERE,SPM,CONCRETE,GLASS,METAL,NEON,GRASS,PLASTIC,K,CX,parts_of,script
 sub=shapely.ops.substring
 WIDTH={'motorway':12,'trunk':8,'primary':8,'secondary':8,'tertiary':6.5,'unclassified':5,'residential':4.5,'living_street':3,'service':4}
@@ -573,4 +573,4 @@ if __name__=='__main__':
      +b.item('Lighting',P('Lighting','<string name="TimeOfDay">07:00:00</string><float name="Brightness">2</float>'),b.item('Atmosphere',P('Haze','<float name="Density">0.36</float><float name="Offset">0.1</float><float name="Haze">1.8</float><Color3 name="Color"><R>0.78</R><G>0.8</G><B>0.82</B></Color3><Color3 name="Decay"><R>0.55</R><G>0.57</G><B>0.6</B></Color3>')))+b.item('ReplicatedStorage',P('ReplicatedStorage'),data+''.join(script(b,'ModuleScript',n,rd(f'shared/{n}.lua')) for n in refresh_scripts.shared()))\
      +b.item('ServerScriptService',P('ServerScriptService'),script(b,'Script','BusServer',rd('server/BusServer.server.lua')))\
      +b.item('StarterPlayer',P('StarterPlayer'),b.item('StarterPlayerScripts',P('StarterPlayerScripts'),script(b,'LocalScript','Bus',rd('client/Bus.client.lua'))))+'</roblox>'
-    open(a.out,'w',encoding='utf-8',newline='\n').write(xml);print('parts',sum(cnt.values()),cnt,'buildings',b.done2+b.count,'trees',b.trees,'gates',b.gates_made,'footbridges',b.over,'patches',b.patched,f'{len(xml)/1e6:.1f} MB')
+    open(a.out,'w',encoding='utf-8',newline='\n').write(names.rename(xml));print('parts',sum(cnt.values()),cnt,'buildings',b.done2+b.count,'trees',b.trees,'gates',b.gates_made,'footbridges',b.over,'patches',b.patched,f'{len(xml)/1e6:.1f} MB')
