@@ -139,9 +139,8 @@ for _,id in ipairs({B2.Order[2],B2.Order[1]}) do
  assert(player:GetAttribute("Bike")==id,"not picked");local looks,count=nil,0 for _,c in ipairs(B._c) do if c.Name=="Looks" then looks=c;count=count+1 end end
  assert(count==1 and #looks._c==#require({Name="VehicleModels"})[id].Parts and B.Root==R and hum.SeatPart==SEAT and not card.Visible);seen[#seen+1]=B2.name(id).." "..#looks._c.." parts"
 end BIKES=table.concat(seen,", ")
-local key={KeyCode=Enum.KeyCode.H};local had=S.ReplicatedStorage.Horns
-if not had then SRC.Horns="return {make=function(id) return Instance.new('Sound') end}";Obj("Horns").Parent=S.ReplicatedStorage end
-S.UserInputService.InputBegan:fire(key,false);assert(player:GetAttribute("Horn")==true and R.Horn.IsPlaying,"no horn");R.Horn.Looped=true
+local key={KeyCode=Enum.KeyCode.H};
+S.UserInputService.InputBegan:fire(key,false);assert(player:GetAttribute("Horn")==true and R.Horn.IsPlaying and R.Horn.SoundId,"no horn")
 S.UserInputService.InputEnded:fire(key);assert(player:GetAttribute("Horn")==false and not R.Horn.IsPlaying,"the horn stays on")
 S.ReplicatedStorage.BikeEvent:FireServer("choose bike","nonsense");assert(player:GetAttribute("Bike")==B2.Order[1])""");print('motorbikes:',G.BIKES)
 L.execute('step(1/20,1,0)');L.execute("""for i=1,40 do step(1/20,1,0) end local b=CHIP.Frame.TextButton;assert(b.Visible,"no way back while stuck")
