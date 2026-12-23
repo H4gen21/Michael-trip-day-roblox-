@@ -141,7 +141,8 @@ for _,id in ipairs({B2.Order[2],B2.Order[1]}) do
 end BIKES=table.concat(seen,", ")
 local key={KeyCode=Enum.KeyCode.H};
 S.UserInputService.InputBegan:fire(key,false);assert(player:GetAttribute("Horn")==true and R.Horn.IsPlaying and R.Horn.SoundId,"no horn")
-S.UserInputService.InputEnded:fire(key);assert(player:GetAttribute("Horn")==false and not R.Horn.IsPlaying,"the horn stays on")
+local held=R.Horn;NOW=NOW+2;assert(held.IsPlaying,"a held horn goes quiet");S.UserInputService.InputEnded:fire(key);assert(player:GetAttribute("Horn")==false and not held.IsPlaying,"the horn stays on")
+local plays,play=0,held.Play;for i=1,10 do held.IsPlaying=false;S.UserInputService.InputBegan:fire(key,false);if held.IsPlaying then plays=plays+1 end;NOW=NOW+0.1;S.UserInputService.InputEnded:fire(key);assert(not held.IsPlaying) end;assert(plays==10,"taps get lost")
 S.ReplicatedStorage.BikeEvent:FireServer("choose bike","nonsense");assert(player:GetAttribute("Bike")==B2.Order[1])""");print('motorbikes:',G.BIKES)
 L.execute('step(1/20,1,0)');L.execute("""for i=1,40 do step(1/20,1,0) end local b=CHIP.Frame.TextButton;assert(b.Visible,"no way back while stuck")
 S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode.R},false);step(1/20,0,0);assert(not b.Visible,"the button stays after R")""");print('status box height',L.eval('CHIP.TextLabel.Size[4]'),'for',repr(G.status()));assert L.eval('CHIP.TextLabel.Size[4]')>=12+13*len(G.status().split(chr(10)))

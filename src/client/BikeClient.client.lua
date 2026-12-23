@@ -198,7 +198,8 @@ UserInputService.InputBegan:Connect(function(input, typing)
 	if input.KeyCode == Enum.KeyCode.B then picker.Visible = not picker.Visible end
 end)
 
--- The horn: H, or the round button on a touch screen. It sounds as long as it is held.
+-- The horn: H, or the round button on a touch screen. Held it is one long honk, tapped it beeps
+-- as fast as you can tap.
 -- Horns.make(id) gives the sound of a bike. The attribute "Horn" on the player tells the traffic about it.
 local function hornOn(body, id)
 	local horn = body:FindFirstChild("Horn")
@@ -210,12 +211,27 @@ local function hornOn(body, id)
 	horn.Name = "Horn"
 	horn:SetAttribute("Bike", id)
 	horn.Parent = body
+	-- Loaded beforehand, or the first honk comes late
+	task.spawn(function() pcall(function() game:GetService("ContentProvider"):PreloadAsync({ horn }) end) end)
 	return horn
 end
+local SHORTEST = 0.09 -- seconds: even the quickest tap gives a beep you can hear
+local pressed = setmetatable({}, { __mode = "k" }) -- when each horn was last pressed
 local function sound(body, id, on)
 	local horn = hornOn(body, id)
 	if not horn then return end
-	if on then horn:Play() elseif horn.Looped then horn:Stop() end
+	if on then
+		pressed[horn] = os.clock()
+		horn:Play()
+		return
+	end
+	local at = pressed[horn]
+	local rest = at and SHORTEST - (os.clock() - at) or 0
+	if rest <= 0 then
+		horn:Stop()
+	else
+		task.delay(rest, function() if pressed[horn] == at then horn:Stop() end end) -- unless pressed again by then
+	end
 end
 local honking = false
 local function honk(on)
@@ -226,6 +242,10 @@ local function honk(on)
 	if root and root.Parent then sound(root, currentBike(), on) end
 	event:FireServer("horn", on)
 end
+-- The horn of the bike just picked
+player:GetAttributeChangedSignal("Bike"):Connect(function()
+	if root and root.Parent and not honking then hornOn(root, currentBike()) end
+end)
 -- Other players' horns
 event.OnClientEvent:Connect(function(what, who, on)
 	local bike = what == "horn" and who ~= player and workspace:FindFirstChild(who.Name .. "_Motor")
@@ -317,6 +337,7 @@ local function onSeated(humanoid, active, seatPart)
 		if not v or not u or humanoid.SeatPart ~= seatPart or root == r then return end
 		seat, root, lv, ao = seatPart, r, v, u
 		speed, lean, pitch, yaw = 0, 0, 0, yawOf(r.CFrame)
+		hornOn(r, currentBike())
 		while r.Parent and r.Anchored do
 			if groundUnder(r.Position) then event:FireServer("ground ready") end
 			task.wait(0.25)

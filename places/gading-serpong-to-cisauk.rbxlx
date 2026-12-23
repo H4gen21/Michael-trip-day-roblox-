@@ -1227,7 +1227,8 @@ end)
 return Crash
 </ProtectedString></Properties></Item><Item class="ModuleScript" referent="shared_Horns"><Properties><string name="Name">Horns</string><ProtectedString name="Source">-- The horns of all vehicles, by the ids of VehicleModels, for the traffic and for the player's own bike.
 -- All use one sound from Roblox's own documentation at another pitch. For a better horn, put its id in SOUND or give
--- one kind its own sound = "rbxassetid://...". blasts: seconds on, off, on and so on, for one normal honk in traffic.
+-- one kind its own sound = "rbxassetid://...". loop: seconds of the clip, from and to, that repeat while the horn is held.
+-- blasts: seconds on, off, on and so on, for one normal honk in traffic.
 local SOUND = "rbxassetid://9120386436"
 local REACH = 260 -- studs: how far a horn is heard
 local Horns = {
@@ -1235,8 +1236,8 @@ local Horns = {
 	Car = { pitch = 1, volume = 0.5, blasts = { 0.45 } },
 	Angkot = { pitch = 0.8, volume = 0.55, blasts = { 0.22, 0.1, 0.35 } },
 	-- The bikes you can choose
-	Scoopy2017 = { pitch = 1.68, volume = 0.35, blasts = { 0.1, 0.07, 0.14 } },
-	Vario125 = { pitch = 1.5, volume = 0.4, blasts = { 0.12, 0.08, 0.18 } },
+	Scoopy2017 = { pitch = 1.68, volume = 0.35, loop = { 0.1, 0.3 }, blasts = { 0.1, 0.07, 0.14 } },
+	Vario125 = { pitch = 1.5, volume = 0.4, loop = { 0.1, 0.3 }, blasts = { 0.12, 0.08, 0.18 } },
 }
 Horns.Reach = REACH
 
@@ -1249,6 +1250,10 @@ function Horns.make(id)
 	sound.Volume = horn.volume
 	sound.PlaybackSpeed = horn.pitch
 	sound.Looped = true
+	if horn.loop then -- the start is heard once, then only the steady part repeats: one long honk
+		sound.PlaybackRegionsEnabled = true
+		sound.LoopRegion = NumberRange.new(horn.loop[1], horn.loop[2])
+	end
 	sound.RollOffMode = Enum.RollOffMode.InverseTapered
 	sound.RollOffMinDistance = 12
 	sound.RollOffMaxDistance = REACH
@@ -10012,6 +10017,22 @@ local function onCharacter(player, character)
 	if player.Character == character then giveBike(player, startCFrame(player.UserId % 4)) end
 end
 
+-- Asks for the ground a few seconds ahead of every moving bike, so that it is there before the bike is.
+local AHEAD_SECONDS = { 2.5, 5 }
+task.spawn(function()
+	while task.wait(0.8) do
+		for player, model in pairs(bikes) do
+			local root = model.Parent and model:FindFirstChild("Root")
+			local v = root and not root.Anchored and root.AssemblyLinearVelocity
+			if v and v.Magnitude &gt; 20 then
+				for _, seconds in ipairs(AHEAD_SECONDS) do
+					task.spawn(pcall, player.RequestStreamAroundAsync, player, root.Position + v * seconds, 3)
+				end
+			end
+		end
+	end
+end)
+
 local lastAsked, honking = {}, {}
 event.OnServerEvent:Connect(function(player, what, x, y, z, yaw)
 	local model = bikes[player]
@@ -10251,7 +10272,8 @@ UserInputService.InputBegan:Connect(function(input, typing)
 	if input.KeyCode == Enum.KeyCode.B then picker.Visible = not picker.Visible end
 end)
 
--- The horn: H, or the round button on a touch screen. It sounds as long as it is held.
+-- The horn: H, or the round button on a touch screen. Held it is one long honk, tapped it beeps
+-- as fast as you can tap.
 -- Horns.make(id) gives the sound of a bike. The attribute "Horn" on the player tells the traffic about it.
 local function hornOn(body, id)
 	local horn = body:FindFirstChild("Horn")
@@ -10263,12 +10285,27 @@ local function hornOn(body, id)
 	horn.Name = "Horn"
 	horn:SetAttribute("Bike", id)
 	horn.Parent = body
+	-- Loaded beforehand, or the first honk comes late
+	task.spawn(function() pcall(function() game:GetService("ContentProvider"):PreloadAsync({ horn }) end) end)
 	return horn
 end
+local SHORTEST = 0.09 -- seconds: even the quickest tap gives a beep you can hear
+local pressed = setmetatable({}, { __mode = "k" }) -- when each horn was last pressed
 local function sound(body, id, on)
 	local horn = hornOn(body, id)
 	if not horn then return end
-	if on then horn:Play() elseif horn.Looped then horn:Stop() end
+	if on then
+		pressed[horn] = os.clock()
+		horn:Play()
+		return
+	end
+	local at = pressed[horn]
+	local rest = at and SHORTEST - (os.clock() - at) or 0
+	if rest &lt;= 0 then
+		horn:Stop()
+	else
+		task.delay(rest, function() if pressed[horn] == at then horn:Stop() end end) -- unless pressed again by then
+	end
 end
 local honking = false
 local function honk(on)
@@ -10279,6 +10316,10 @@ local function honk(on)
 	if root and root.Parent then sound(root, currentBike(), on) end
 	event:FireServer("horn", on)
 end
+-- The horn of the bike just picked
+player:GetAttributeChangedSignal("Bike"):Connect(function()
+	if root and root.Parent and not honking then hornOn(root, currentBike()) end
+end)
 -- Other players' horns
 event.OnClientEvent:Connect(function(what, who, on)
 	local bike = what == "horn" and who ~= player and workspace:FindFirstChild(who.Name .. "_Motor")
@@ -10325,6 +10366,44 @@ local function groundUnder(pos)
 	return workspace:Raycast(pos + Vector3.new(0, 7, 0), Vector3.new(0, -60, 0), params)
 end
 
+-- A fast bike can get ahead of the ground that is still loading. Then a hidden floor carries it at the height of the
+-- road, and it slows down until the ground is there. Returns whether the floor is in use.
+local floor = Instance.new("Part")
+floor.Name, floor.Size = "Safety floor", Vector3.new(24, 2, 40)
+floor.Anchored, floor.Transparency, floor.CanQuery, floor.CanTouch = true, 1, false, false
+floor.CustomPhysicalProperties = PhysicalProperties.new(1, 0, 0, 100, 100)
+local FLOOR_AWAY = CFrame.new(0, -5000, 0)
+floor.CFrame = FLOOR_AWAY
+floor.Parent = workspace
+local lastGround -- where the ground was last seen: { position, normal, when, root }
+local floorUsed = false
+local function carry(ground, heading)
+	local pos = root.Position
+	if ground then lastGround = { ground.Position, ground.Normal, os.clock(), root } end
+	local soon = pos + heading * math.max(speed * 0.12, 0)
+	local height
+	if not (ground and groundUnder(soon)) and lastGround and lastGround[4] == root then
+		local at, normal = lastGround[1], lastGround[2]
+		local _, away, _, _, _, y = locate(pos)
+		local line, _, _, _, ly = onShortcut(pos, away)
+		if line then y, away = ly, 0 end
+		if away &lt; 60 then
+			height = y
+		elseif os.clock() - lastGround[3] &lt; 5 then
+			height = at.Y - (normal.X * (pos.X - at.X) + normal.Z * (pos.Z - at.Z)) / math.max(normal.Y, 0.9)
+		end
+		-- far below: it fell off something, and gets put back on the road. Far above: it is on a bridge.
+		if height and (pos.Y &lt; height - 4 or pos.Y &gt; height + 12) then height = nil end
+	end
+	if height then
+		floor.CFrame = CFrame.new(pos.X, height - 1.05, pos.Z) * CFrame.Angles(0, yaw, 0)
+	elseif floorUsed then
+		floor.CFrame = FLOOR_AWAY
+	end
+	floorUsed = height ~= nil
+	return floorUsed
+end
+
 local function onSeated(humanoid, active, seatPart)
 	if active and seatPart and seatPart:IsA("VehicleSeat") then
 		local r = seatPart.Parent:WaitForChild("Root", 10)
@@ -10332,6 +10411,7 @@ local function onSeated(humanoid, active, seatPart)
 		if not v or not u or humanoid.SeatPart ~= seatPart or root == r then return end
 		seat, root, lv, ao = seatPart, r, v, u
 		speed, lean, pitch, yaw = 0, 0, 0, yawOf(r.CFrame)
+		hornOn(r, currentBike())
 		while r.Parent and r.Anchored do
 			if groundUnder(r.Position) then event:FireServer("ground ready") end
 			task.wait(0.25)
@@ -10396,6 +10476,7 @@ RunService.Heartbeat:Connect(function(dt)
 	local throttle, steer = seat.ThrottleFloat, seat.SteerFloat
 	local look = Vector3.new(-math.sin(yaw), 0, -math.cos(yaw))
 
+	local late = carry(ground, look)
 	-- Hitting traffic: how hard decides what happens to both.
 	local hit = Crash.ride(dt, root, look * speed)
 	if Crash.isDown() then return end
@@ -10419,6 +10500,8 @@ RunService.Heartbeat:Connect(function(dt)
 	else
 		speed = math.min(speed + COASTING * dt, 0)
 	end
+
+	if late then speed = math.min(speed, math.max(speed - 2 * BRAKING * dt, 20)) end
 
 	local grip = math.clamp(math.abs(speed) / 10, 0, 1) * (2.2 - 1.3 * math.clamp(speed / TOP, 0, 1))
 	yaw = yaw - steer * grip * dt * (speed &lt; 0 and -1 or 1)
