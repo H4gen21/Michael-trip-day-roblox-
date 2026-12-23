@@ -242,7 +242,7 @@ local function startWreck(v, velocity, spin, riderVelocity, force)
 	body.CanQuery, body.CanTouch = false, false
 	body.CFrame = base * CFrame.new(0, size.Y / 2, 0)
 	wreck.body = body
-	v.solid.CFrame = CFrame.new(0, 2000, 0)
+	v.solid.CFrame = v.parked
 
 	-- Small parts that come off
 	local off, count = {}, force > WRECK and 6 or force > (FALL + WRECK) / 2 and 2 or 0

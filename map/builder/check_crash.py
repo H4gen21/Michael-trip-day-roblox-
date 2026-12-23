@@ -51,7 +51,7 @@ function vehicle(kind,typ,kmh,yaw) -- at the origin, driving north (-z) unless t
  local model=Models[typ];v.width,v.long=model.Width/MET,model.Length/MET;dress(v,model)
  if kind=="Motorbike" then v.people={big=#v.big,small=#v.small};dress(v,Models.Riders.Normal) if typ=="NMAX" then dress(v,Models.Riders.Passenger) end end
  local tall=(kind=="Motorbike" and 1.6 or model.Height/MET)-0.1;local p=Obj("Solid","Part",folder);p.Size=Vector3.new(kind=="Motorbike" and .6 or v.width,tall,v.long*(kind=="Motorbike" and .85 or 1))*MET;p.Anchored,p.CanCollide=true,true;v.solid=p
- table.insert(v.small,p);table.insert(v.smallAt,CFrame.new(0,tall/2*MET,0));pose(v) return v end
+ v.parked=CFrame.new(0,2000,0);pose(v) return v end
 function pose(v) local cf=CFrame.new(v.x,v.y+.35,v.z)*CFrame.Angles(0,v.yaw,0) for i,p in ipairs(v.big) do p.CFrame=cf*v.bigAt[i] end for i,p in ipairs(v.small) do p.CFrame=cf*v.smallAt[i] end end
 function print_state(v) local o={} for _,l in ipairs({{v.big,v.bigAt},{v.small,v.smallAt}}) do for i,p in ipairs(l[1]) do local c=l[2][i] o[#o+1]=string.format("%s %.3f %.3f %.3f %.3f %.3f %s %s %s %.2f %s",p.Name,c.p.X,c.p.Y,c.p.Z,c.r[1],p.Color and p.Color.R or 0,tostring(p.Anchored),tostring(p.CanCollide),tostring(p.Massless),p.Transparency,p.CollisionGroup) end end return table.concat(o,"\n") end
 function bike(x,z,yaw) -- a fresh bike with its rider on it
