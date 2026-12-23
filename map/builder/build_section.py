@@ -591,18 +591,36 @@ def road(w,g,main):
 for r in allr: road(*r)
 # corners: junctions get rounded corners, and thin strips and small triangles between roads are paved instead of left as grass
 tarmac=shapely.unary_union([g.buffer(w/2,quad_segs=4) for w,g,_ in allr]+[mfill]);R_=4.5
-gap_=shapely.unary_union([tarmac.buffer(R_,quad_segs=2).buffer(-R_-.02,quad_segs=2)]+[shapely.Polygon(h) for p in getattr(tarmac,'geoms',[tarmac]) for h in p.interiors if shapely.Polygon(h).area<1200]).difference(tarmac.buffer(-.15))
-fills=[];kerbs=[];closeby=shapely.union_all([l.buffer(15) for l in lines_+[l for _,l in cuts]]);shapely.prepare(closeby)
-gap_=gap_.buffer(-.45,join_style='mitre').buffer(.55,join_style='mitre',mitre_limit=3)  # only what is wide enough to see
-for q in getattr(gap_,'geoms',[gap_]):
-    if q.geom_type!='Polygon' or q.area<4 or not closeby.intersects(q): continue
-    q=q.simplify(.6)
-    if q.area>60:  # larger ones stay green or paved like the land around them, behind a kerb
-        for h in [q.buffer(-.35,join_style='mitre')]:
-            for g in getattr(h,'geoms',[h]):
-                if g.geom_type=='Polygon' and g.area>30: kerbs.append(g.exterior.simplify(.3))
-        continue
-    if q.geom_type=='Polygon' and q.is_valid: fills+=[t for t in shapely.constrained_delaunay_triangles(q).geoms if t.area>.15]
+def between(R=R_):
+    # everything that lies between roads: corners, wedges, small islands and the odd sliver
+    inside=shapely.unary_union([shapely.Polygon(h) for p in getattr(tarmac,'geoms',[tarmac]) for h in p.interiors if shapely.Polygon(h).area<1200]);shapely.prepare(inside)
+    g=shapely.unary_union([tarmac.buffer(R,quad_segs=2).buffer(-R-.02,quad_segs=2),inside]).difference(tarmac)
+    return [q for q in getattr(g,'geoms',[g]) if q.geom_type=='Polygon' and closeby.intersects(q) and q.area>(.7 if inside.intersects(q) else 1.5 if lanes_near.intersects(q) else 5) and not q.buffer(-.15).is_empty]
+fills=[];kerbs=[];cores=[];closeby,lanes_near=(shapely.union_all([l.buffer(d_) for l in lines_+[l for _,l in cuts]]) for d_ in(25,11));shapely.prepare(closeby);shapely.prepare(lanes_near);slabs=[]
+homes=[shapely.affinity.translate(shapely.affinity.rotate(shapely.box(-p[2]/2,-p[3]/2,p[2]/2,p[3]/2),p[4],origin=(0,0),use_radians=True),p[0],p[1]) for p in placed];htree=STRtree(homes)
+# Grass only lies beyond the road or on an island with a kerb: whatever is between roads and too small or too narrow for an island is paved
+loose=[]
+for q in between():
+    if len(htree.query(q,predicate='intersects')): continue  # a block with a building on it
+    core=[c for h in [q.buffer(-1.2).buffer(1.25,quad_segs=1).intersection(q)] for c in getattr(h,'geoms',[h]) if c.geom_type=='Polygon' and c.area>14]
+    cores+=core;loose.append(q.difference(shapely.union_all(core)) if core else q);kerbs+=[LineString(e.exterior.simplify(.2).coords) for c in core for h in [c.buffer(-.25,join_style='mitre')] for e in getattr(h,'geoms',[h]) if e.geom_type=='Polygon' and not e.is_empty]
+def pave(q,deep=0):
+    # one slab just under the road top where it stays hidden below the roads around it, otherwise in halves, at last in triangles
+    q=q.simplify(.15);m=q.minimum_rotated_rectangle
+    if q.area<.7 or q.buffer(-.15).is_empty or m.geom_type!='Polygon': return
+    if m.difference(shapely.union_all([tarmac_near(m),q.buffer(.4)])).area<.5: slabs.append(m);return
+    if deep<2:
+        c=list(m.exterior.coords);c=c[1:]+c[1:2] if math.dist(c[0],c[1])<math.dist(c[1],c[2]) else c
+        cut_=shapely.affinity.scale(LineString([((c[0][k]+c[1][k])/2 for k in(0,1)),((c[2][k]+c[3][k])/2 for k in(0,1))]),1.3,1.3)
+        for h in shapely.ops.split(q,cut_).geoms: pave(h,deep+1)
+    elif q.geom_type=='Polygon' and q.is_valid: fills.extend(t for t in shapely.constrained_delaunay_triangles(q).geoms if t.area>.3)
+tartree=STRtree([g.buffer(w/2-.05) for w,g,_ in allr]+[p for p in getattr(mfill,'geoms',[mfill])]);tarmac_near=lambda m:shapely.union_all(tartree.geometries[tartree.query(m)])
+for h in loose:
+    if cores: h=h.difference(shapely.union_all([c for c in cores if c.distance(h)<1]))
+    for q in getattr(h,'geoms',[h]):
+        if q.geom_type=='Polygon': pave(q)
+for m in slabs:
+    c=list(m.exterior.coords);x,y=m.centroid.coords[0];folders['Roads'].append(part('Corner',x*SPM,.045,-y*SPM,math.dist(c[0],c[1])*SPM+.5,.09,math.dist(c[1],c[2])*SPM+.5,yaw(c[1][0]-c[0][0],-(c[1][1]-c[0][1])),tone(x*SPM,-y*SPM),272,False))
 # median: long pieces of tarmac just under the road top, right up to the divider on both sides, cut where the median bends or widens.
 # A wide one lies in two halves, so that each follows the slope of its own side.
 dry=[]
@@ -672,6 +690,8 @@ for q in getattr(divider,'geoms',[divider]):
         dx_,dz_=(u-x)/L,(v-z)/L
         for sd in(1,-1):
             a_,b_=((X_0-dz_*sd*(W_[m]/2-.2)*SPM,Z_0+dx_*sd*(W_[m]/2-.2)*SPM) for X_0,Z_0,m in((x,z,i0),(u,v,k)));folders['Roads'].append(part('Kerb',(a_[0]+b_[0])/2,.21*SPM,(a_[1]+b_[1])/2,math.dist(a_,b_)+.6,.42*SPM,.6*SPM,yaw(b_[0]-a_[0],b_[1]-a_[1]),(196,196,190),816,False))
+paved_=shapely.unary_union([tarmac.buffer(.05)]+[t.buffer(.02) for t in fills+slabs]);left_=[(round(p.x+cx),round(p.y+cy),round(h.area,1)) for q in between() if not len(htree.query(q,predicate='intersects')) for g_ in [q.difference(paved_).difference(shapely.union_all([c.buffer(.3) for c in cores if c.intersects(q)])).buffer(-.2).buffer(.2)] for h in getattr(g_,'geoms',[g_]) if h.area>.7 for p in [h.representative_point()]]
+print('loose grass: paved',len(loose),'islands with a kerb',len(cores),'left',len(left_),left_[:20],'slabs',len(slabs),'corner pieces',len(fills))
 lane_=shapely.union_all([g.buffer(w/2-.5,cap_style='flat') for w,g,_ in allr]+[mfill.buffer(-.5)]+[Point(q[:2]).buffer(q[2]+RINGW(q)/2-.6).difference(Point(q[:2]).buffer(q[2]-RINGW(q)/2+.6)) for q in rings]);shapely.prepare(lane_)
 clear_=lambda L_:[k for g in L_ for h in [g.difference(lane_) if lane_.intersects(g) else g] for k in getattr(h,'geoms',[h]) if k.geom_type=='LineString' and k.length>(3 if h is not g else .5)]
 kerbs,walks=clear_(kerbs),clear_(walks)
