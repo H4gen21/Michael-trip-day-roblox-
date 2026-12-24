@@ -18,7 +18,7 @@ class Area:
     def __init__(s,areas,cx,cy):
         """areas: the entries of route.json that are in this map."""
         s.cx,s.cy=cx,cy;P={q['id']:Polygon([(x-cx,y-cy) for x,y in q['outline']]) for q in areas}
-        s.sector=P.get('sektor1d',NONE);s.town=P.get('gading',NONE);s.all=s.sector.union(s.town);s.lakes=[];s.lake=NONE;s.levels=[];s.D=None
+        s.sector=P.get('sektor1d',NONE);s.town=P.get('gading',NONE).union(P.get('alsut',NONE));s.all=s.sector.union(s.town);s.lakes=[];s.lake=NONE;s.levels=[];s.D=None
         for g in(s.sector,s.town,s.all): shapely.prepare(g)
         if not s.town.is_empty: s.D=json.load(open(HERE+'/data/gading_serpong.json',encoding='utf-8'))
     def mv(s,ps): return [(p[0]-s.cx,p[1]-s.cy) for p in ps]

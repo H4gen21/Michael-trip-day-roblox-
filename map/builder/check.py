@@ -113,9 +113,10 @@ import os;sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)));import m
 L.globals().SRC=L.table_from(src);L.globals().SEED=int(sys.argv[3]) if len(sys.argv)>3 else 1
 L.execute('''script={WaitForChild=function(_,k) return k end}
 require=function(m) return assert(load(assert(SRC[m],"no module"),m))() end
-local D=require("RouteData");local ready={RouteData=D};require=function(m) local n=m.Name if not ready[n] then ready[n]=assert(load(assert(SRC[n],"no module "..tostring(n)),n))() end return ready[n] end;ROUTE=D
+local D=require("RouteData");local ready={RouteData=D};require=function(m) local n=type(m)=="string" and m or m.Name if not ready[n] then ready[n]=assert(load(assert(SRC[n],"no module "..tostring(n)),n))() end return ready[n] end;ROUTE=D
 game:GetService("TextService").GetTextSize=function(_,t,size,_,room) local n=0 for l in (t.."\\n"):gmatch("(.-)\\n") do n=n+math.max(1,math.ceil(#l*7/room.X)) end return {Y=n*size} end
-for n in pairs(SRC) do if n~="RouteData" and not S.ReplicatedStorage[n] then Obj(n).Parent=S.ReplicatedStorage end end
+-- no buses here, this is the ride by motorbike; check_drive.py and check_two.py have them
+for n in pairs(SRC) do if n~="RouteData" and n~="BusData" and not S.ReplicatedStorage[n] then Obj(n).Parent=S.ReplicatedStorage end end
 assert(load(SRC.BikeServer,"server"))();assert(load(SRC.BikeClient,"client"))()
 math.randomseed(SEED)
 -- vehicles: those of the server, which every player sees; drawn: how this player's side draws them
