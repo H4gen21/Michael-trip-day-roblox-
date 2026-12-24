@@ -30,7 +30,7 @@ def surface(x,z,top=1e9):
         p,n,nm=TP[k];y=p[1]-(n[0]*(x-p[0])+n[2]*(z-p[2]))/n[1]
         if y<=top and (o is None or y>o[0]): o=(y,n,nm)
     return o
-fig,ax=plt.subplots(figsize=(15,9));B=[];BN=[];DV=[];bad=0;spawn=None
+fig,ax=plt.subplots(figsize=(15,9));B=[];BN=[];DV=[];BARS={'Bump bar':[],'Bump block':[]};bad=0;spawn=None
 from matplotlib.patches import Polygon as MP
 for i in root.iter('Item'):
     if i.get('class') not in('Part','SpawnLocation'):continue
@@ -42,6 +42,7 @@ for i in root.iter('Item'):
     q=[(g('X')+r[0][0]*a*sz[0]/2+r[0][2]*b*sz[2]/2,g('Z')+r[2][0]*a*sz[0]/2+r[2][2]*b*sz[2]/2) for a,b in((1,1),(1,-1),(-1,-1),(-1,1))]
     up=abs(r[1][0])>.9;tall=sz[0] if up else sz[1]
     if up: q=list(Point(g('X'),g('Z')).buffer(sz[1]/2,quad_segs=4).exterior.coords)
+    if nm in("Bump bar","Bump block"): BARS[nm].append((g("X"),g("Z")))
     if nm not in('Ground','Bridge'):ax.add_patch(MP(q,color=col,lw=0))
     if P(i,'CanCollide').text=='true' and nm not in('Ground','Start','Bridge','Speed bump') and g('Y')-tall/2<12+(surface(g('X'),g('Z')) or (0,))[0]:  # higher things pass over the rider
         B.append(Polygon(q));BN.append(nm);DV+=[Polygon(q)] if nm=='Divider' else []
@@ -184,6 +185,11 @@ import time;T0=time.time()
 BP=defaultdict(list);over_bump=defaultdict(list)
 for i,s_,k in [tuple(q.values()) for q in L.execute('local o={} for i,p in ipairs(require({Name="Roads"}).paths) do for _,b in ipairs(p.bumps or {}) do o[#o+1]={i,b.s,b.kind} end end return o').values()]: BP[i].append((s_,k))
 RIDE_B=[(b.x,b.z,b.kind) for b in (G.ROUTE.Bumps.values() if G.ROUTE.Bumps else ())];mine={}  # the rider over each bump: fastest before it, slowest on it, the most the nose goes up
+# white marks: every bump needs blocks right before it, and bars further ahead where the road is 6.5 m wide or more
+wide=[b for b in (G.ROUTE.Bumps.values() if G.ROUTE.Bumps else ()) if b.kind!='rumble'];near=lambda b,n,d:sum(math.hypot(x-b.x,z-b.z)<d/.28 for x,z in BARS[n])
+bare=[b for b in wide if not near(b,'Bump block',5)];counts=[(near(b,'Bump bar',53),b) for b in wide if b.half*2*.28>=6.5]
+print('bumps',len(wide),'without white blocks',len(bare),'| on wide roads',len(counts),'bars within 53 m: how many bumps have that many',sorted(Counter(n for n,_ in counts).items()),'fewer than 3 at (x, z):',[(round(b.x),round(b.z),n) for n,b in counts if n<3][:12])
+assert not bare,'speed bumps without white marks'
 while t<1500 and time.time()-T0<240:
     # rides 1.9 m left of the middle and only brakes for what is in front
     s=rl.project(Point(x,z));a=rl.interpolate(s+8+v*.35);b0=rl.interpolate(s+12+v*.35);h=math.hypot(b0.x-a.x,b0.y-a.y) or 1
