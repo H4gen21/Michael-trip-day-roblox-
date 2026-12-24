@@ -10,7 +10,7 @@ import numpy as np,shapely,lupa.lua54 as lupa
 np.set_printoptions(legacy='1.25');HERE=os.path.dirname(os.path.abspath(__file__));M=1/.28;CX,CY=8535,-2046
 def read(f):
     s=open(f,encoding='utf-8').read()
-    f,out=sys.argv[1:3];t=time.time();s=open(f,encoding='utf-8').read()
+    t=time.time()
     it=re.compile(r'<Item class="(Folder|Part|WedgePart|SpawnLocation|ModuleScript|Script|LocalScript)"[^>]*>\s*<Properties>(.*?)</Properties>',re.S)
     nm=re.compile(r'<string name="Name">([^<]*)<');num=re.compile(r'<(?:X|Y|Z|R\d\d)>([^<]*)<');G={k:re.compile(rf'name="{k}">([^<]*)<') for k in('Color3uint8','Material','Transparency','CanCollide','shape')}
     N=[];F=[];V=[];K=[];src={};fo='?'
