@@ -128,8 +128,9 @@ sig=[]
 for lo,la in json.load(open(HERE+'/data/signals.json')):
     q=Point(*loc(lo,la))
     if min(l.distance(q) for l in lines_)<30*max(LS,.4): sig.append(q)
-# lights that the map data leaves out, as ran knows them: Jalan MH Thamrin at Jalan Gading Utara, right into Gading Serpong, straight on to the clock tower
-MORE=[(1528,1087)]
+# lights that the map data leaves out, both real: Jalan MH Thamrin at Jalan Gading Utara (right into Gading Serpong, straight on to the
+# clock tower) and the end of Bulevar Graha Raya at Jalan KH. Hasyim Ashari
+MORE=[(1528,1087),(7153,1931)]
 if WHOLE and LS==1: sig+=[Point(x-cx,y-cy) for x,y in MORE]
 junc=[]
 for q in sorted(sig,key=lambda q:rl.project(q)):
@@ -1093,6 +1094,27 @@ for c_ in X_.get('crossings',[])+ZEBRA:  # zebra crossings: white bars side by s
         k_=min(max(l.project(p),3),l.length-3);m0,m1=l.interpolate(k_-1.5),l.interpolate(k_+1.5);ux,uy=(m1.x-m0.x)/3,(m1.y-m0.y)/3;n_=int(w//1.1)
         for j_ in range(n_):
             o_=(j_-(n_-1)/2)*1.1;box('Markings','Zebra',(m0.x-uy*o_,m0.y+ux*o_),(m1.x-uy*o_,m1.y+ux*o_),.55,.045,.012,(235,235,235),272,False)
+# speed bumps and rumble strips where the map data has them. A bump is a low ramp up, a flat top and a ramp down: the shape that is ridden over
+# lies on the land and cannot be seen, the one that is seen lies on the road. Rumble strips are only drawn, BikeClient shakes the bike on them.
+BUMPS=[]
+for x_,y_,kind_ in json.load(open(HERE+'/data/bumps.json')) if LS==1 else []:
+    p=Point(mv((x_,y_)));w,l=min(((w,l) for w,l,_ in allr),key=lambda t:t[1].distance(p))
+    if l.distance(p)>6 or l.length<4: continue
+    k_=min(max(l.project(p),1),l.length-1);m0,m1=l.interpolate(k_-1),l.interpolate(k_+1);ux,uy=(m1.x-m0.x)/2,(m1.y-m0.y)/2;mx_,my_=(m0.x+m1.x)/2,(m0.y+m1.y)/2
+    if any(math.dist((mx_,my_),b[:2])<6 and b[-1]==kind_ for b in BUMPS): continue
+    BUMPS.append((mx_,my_,ux,uy,w/2,kind_))
+    if kind_=='rumble':
+        for j_ in range(4):
+            o_=(j_-1.5)*.8;box('Markings','Zebra',(mx_+ux*o_-uy*(w/2-.3),my_+uy*o_+ux*(w/2-.3)),(mx_+ux*o_+uy*(w/2-.3),my_+uy*o_-ux*(w/2-.3)),.3,.05,.02,(232,214,130),272,False)
+        continue
+    for seen in(False,True):
+        for (d0,h0),(d1,h1) in(((-1.05,0),(-.4,.08)),((-.4,.08),(.4,.08)),((.4,.08),(1.05,0))):
+            ends=[]
+            for d,h in((d0,h0),(d1,h1)):
+                q_=(mx_+ux*d,my_+uy*d);ends.append(np.array([q_[0]*SPM,(float(high(*q_)[0])+h)*SPM+(.34 if seen else 0),-q_[1]*SPM]))
+            A_=ends[1]-ends[0];n_=np.linalg.norm(A_);A_=A_/n_;S_=np.array([uy,0,ux]);N_=np.cross(S_,A_);c_=(ends[0]+ends[1])/2-N_*.15
+            folders['Markings' if seen else 'Ground'].append(part('Speed bump',*c_,n_+.03,.3,w*SPM,np.array([A_,N_,S_]).T,(150,150,152),816,not seen,1,'Part','' if seen else st('Transparency',1,'float'))+('fixed',))
+print('speed bumps and rumble strips',{k:sum(b[-1]==k for b in BUMPS) for k in('bump','rumble')})
 print('overhead',overs,'river pieces',len(wet))
 if WHOLE and LS==1: print('garden walls',GS.fences(allr,homes,box,tarmac))
 # landmarks and petrol stations
@@ -1187,7 +1209,7 @@ def stops(line,phase):
         c=shapely.union_all(j).centroid
         if line in(rl,bl) and TR and TRZ.buffer(5).contains(c): continue  # the ride passes below these lights
         near=[line.project(q) for q in j if line.distance(q)<30]
-        if near and min(near)>20 and line.length-max(near)>5: o.append((min(near)-7,1-phase if line is bl and c.distance(Point(2485-cx,-559-cy))<20 else phase))  # at the clock tower the boulevard waits while Raya Serpong goes
+        if near and min(near)>20 and line.length-max(near)>5: o.append((min(near)-7,1-phase if line is bl and any(c.distance(Point(x-cx,y-cy))<20 for x,y in((2485,-559),(7153,1931))) else phase))  # at the clock tower the boulevard waits while Raya Serpong goes; Jalan KH. Hasyim Ashari waits while Graha Raya goes
     return o
 near=lambda line,c:line.distance(c)
 ARMS=[Point(x-cx,y-cy) for x,y in((2463,-550),(2506,-568),(2414.6,-607.6))]  # the clock tower: poles on the left kerb with an arm over the road
@@ -1202,7 +1224,11 @@ def lamp(line,s):
 FORK=Point(16545-cx,2663.5-cy) if WHOLE and LS==1 else None
 # Junctions whose lights were looked up: riding direction there, middle of the stop line, and the poles as (x, y, metres the arm
 # reaches over the road, or 'low' for the small pole at the kerb, or None for a plain pole). All lights of one direction change together.
-PLACED=[((-.6,.8),(1536.5,1058.5),[(1541,1061.7,None)]),  # Jalan MH Thamrin at Jalan Gading Utara, the way back: on the end of the divider
+PLACED=[((.55,-.83),(1527.5,1093.5),[(1541.6,1060.9,None),(1549,1074.9,None)]),  # Jalan MH Thamrin at Jalan Gading Utara, to the clock tower: past the turn, on the divider and at the left kerb
+ ((.25,.97),(7144,1915.5),[(7155.3,1923.6,None),(7171.6,1923,'low')]),  # the end of Bulevar Graha Raya: on the divider, and low at the corner across
+ ((-1,0),(7179,1930),[(7171,1922.4,5)]),  # there from Ciledug, along Jalan KH. Hasyim Ashari
+ ((1,0),(7133,1932),[(7135.5,1936.3,4.5)]),  # there from Cipondoh
+ ((-.6,.8),(1536.5,1058.5),[(1540,1063.2,None)]),  # Jalan MH Thamrin at Jalan Gading Utara, the way back: on the end of the divider
  ((-.5,.85),(2417,-612),[(2408.8,-617.3,7)]),  # the clock tower, from Raya Serpong northbound: left kerb
  ((0,-1),(8598.5,1651),[(8604.3,1649.5,None)]),  # above the underpass at Ciledug, southbound: held before the crossing, not on the deck
  ((1,.1),(16278,2641),[(16286.5,2647.2,'low'),(16334,2653.4,4.5)]),  # Jalan Pos Pengumben at Jalan Panjang: from Joglo
@@ -1274,7 +1300,7 @@ for _,g,tw in sorted(found,key=lambda t:-t[0]):
     kept_.append(g);paths.append(([(x*SPM,-y*SPM,4 if t else 3.5,t) for (x,y),t in zip(g.coords,tw+tw[-1:])],past(g,stops(g,1)),True))
 # Junctions where the crossing road shares its length with the ride, so the rule above leaves it out: here only the part
 # that is its own is kept. Traffic.client.lua lets vehicles change over where such a path starts or ends on a ride.
-BUSY=[(106.777148,-6.216124)]  # Jalan Raya Pos Pengumben meets Jalan Raya Kebayoran Lama
+BUSY=[(106.777148,-6.216124),(106.692058,-6.222646)]  # Jalan Raya Pos Pengumben meets Jalan Raya Kebayoran Lama; Bulevar Graha Raya meets Jalan KH. Hasyim Ashari
 for c in [Point(*loc(lo,la)) for lo,la in BUSY]:
     if all_rl.distance(c)>40: continue
     N=[n for n in NG if 150<math.dist(n,(c.x,c.y))<230];best={}
@@ -1391,6 +1417,8 @@ mods={'Points':'return {\n'+''.join(f'\t{{ x = {x:.2f}, y = {y:.2f}, z = {z:.2f}
  'Shortcuts':'return {\n'+''.join('{\n'+''.join(f'\t{{ x = {x:.1f}, y = {y:.2f}, z = {z:.1f}, name = {q(n)} }},\n' for x,z,y,_,_,n in sp)+'},\n' for sp in small)+'}\n'}
 for r,p3 in RD_: mods['Ride_'+r['id']]='return {\n'+''.join(f'\t{{ x = {x:.1f}, y = {y:.2f}, z = {z:.1f}, name = {q(n)} }},\n' for x,z,y,n in p3)+'}\n'
 for i,p in enumerate(paths): mods[f'Path{i+1}']='return '+path_src(*p)+'\n'
+# speed bumps and rumble strips: the middle, the way across (ux, uz along the road) and half the width, in studs
+mods['Bumps']='return {\n'+''.join(f'\t{{ x = {x*SPM:.1f}, y = {float(high(x,y)[0])*SPM:.2f}, z = {-y*SPM:.1f}, ux = {ux:.3f}, uz = {-uy:.3f}, half = {h*SPM:.1f}, kind = {q(k)} }},\n' for x,y,ux,uy,h,k in BUMPS)+'}\n'
 mods.update(STREET.modules())
 assert max(map(len,mods.values()))<190000,{k:len(v) for k,v in mods.items()}
 # a ride that goes on where the commute ends: the points of the commute, then its own
@@ -1398,7 +1426,7 @@ def ride_points(r):
     own=f'require(script:WaitForChild("Ride_{r["id"]}"))'
     if r.get('after')!='commute': return own
     return f'(function() local all = {{}} for _, list in ipairs({{ require(script:WaitForChild("Points")), {own} }}) do for _, p in ipairs(list) do table.insert(all, p) end end return all end)(), sections = {{'+''.join(f' {{ name = {q(n)}, point = {i} }},' for n,i in starts+[(r['end'],len(P3))])+' }'
-data=f'-- {R["attribution"]}\nreturn {{\n\tStudsPerMetre = {SPM:.4f},\n\tLengthScale = {LS},\n\tName = {q(sec["start"]+" to "+sec["end"])},\n\tFinish = {q(sec["end"])},\n\tPoints = require(script:WaitForChild("Points")),\n\tLabels = require(script:WaitForChild("Labels")),\n\tShortcuts = require(script:WaitForChild("Shortcuts")),\n\tSections = {{\n'+''.join(f'\t\t{{ name = {q(n)}, point = {i} }},\n' for n,i in starts)+'\t},\n\tRides = {\n'+''.join(f'\t\t{{ name = {q(r["start"]+" to "+r["end"])}, finish = {q(r["end"])}, points = {ride_points(r)} }},\n' for r,_ in RD_)+'\t},\n\tPaths = {\n'+''.join(f'\t\trequire(script:WaitForChild("Path{i+1}")),\n' for i in range(len(paths)))+f'\t}},\n\tStreetCell = {street.CELL},\n\tStreet = (function()\n\t\tlocal all = {{}}\n\t\tfor i = 1, {len(STREET.modules())} do\n\t\t\tfor cell, text in pairs(require(script:WaitForChild("Street" .. i))) do all[cell] = text end\n\t\tend\n\t\treturn all\n\tend)(),\n}}\n'
+data=f'-- {R["attribution"]}\nreturn {{\n\tStudsPerMetre = {SPM:.4f},\n\tLengthScale = {LS},\n\tName = {q(sec["start"]+" to "+sec["end"])},\n\tFinish = {q(sec["end"])},\n\tPoints = require(script:WaitForChild("Points")),\n\tLabels = require(script:WaitForChild("Labels")),\n\tShortcuts = require(script:WaitForChild("Shortcuts")),\n\tSections = {{\n'+''.join(f'\t\t{{ name = {q(n)}, point = {i} }},\n' for n,i in starts)+'\t},\n\tRides = {\n'+''.join(f'\t\t{{ name = {q(r["start"]+" to "+r["end"])}, finish = {q(r["end"])}, points = {ride_points(r)} }},\n' for r,_ in RD_)+'\t},\n\tPaths = {\n'+''.join(f'\t\trequire(script:WaitForChild("Path{i+1}")),\n' for i in range(len(paths)))+f'\t}},\n\tBumps = require(script:WaitForChild("Bumps")),\n\tStreetCell = {street.CELL},\n\tStreet = (function()\n\t\tlocal all = {{}}\n\t\tfor i = 1, {len(STREET.modules())} do\n\t\t\tfor cell, text in pairs(require(script:WaitForChild("Street" .. i))) do all[cell] = text end\n\t\tend\n\t\treturn all\n\tend)(),\n}}\n'
 def script(cls,name,src,kids=''): return item(cls,st('Name',name)+st('Source',src,'ProtectedString'),kids)
 rd=lambda n:open(f'{HERE}/../../src/{n}',encoding='utf-8').read()
 P=[(x_,z_) for x_,z_,*_ in P3];d=(P[1][0]-P[0][0],P[1][1]-P[0][1]);n=math.hypot(*d)
