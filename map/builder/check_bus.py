@@ -32,13 +32,13 @@ def levels(j,x,z):
 mock=re.search(r"L\.execute\(r'''(.*?)'''\)",open(os.path.dirname(os.path.abspath(__file__))+'/check_rail.py',encoding='utf-8').read(),re.S)[1]
 L=lupa.LuaRuntime();L.execute(mock);G=L.globals();G.SRC=L.table_from(src)
 L.execute(r'''
-do local I=getmetatable(player);local old=I.__index;I.__index=function(o,k) if k=="OnClientEvent" then o._s[k]=o._s[k] or signal() return o._s[k] end if k=="FireClient" then return function(self) self.OnClientEvent:fire() end end if k=="GetAttribute" then return function(self,n) return self._p["attr_"..n] end end return old(o,k) end end
+do local I=getmetatable(player);local old=I.__index;I.__index=function(o,k) if k=="OnClientEvent" or k=="PreRender" or k=="Triggered" then o._s[k]=o._s[k] or signal() return o._s[k] end if k=="FireClient" then return function(self) self.OnClientEvent:fire() end end if k=="GetPlayers" then return function() return {player} end end if k=="GetAttributeChangedSignal" then return function(self,n) self._s["attr_"..n]=self._s["attr_"..n] or signal() return self._s["attr_"..n] end end if k=="GetAttribute" then return function(self,n) return self._p["attr_"..n] end end return old(o,k) end end
 math.atan2=math.atan2 or math.atan
 table.clone=function(t) local c={} for k,v in pairs(t) do c[k]=v end return c end
 typeof=function(v) return type(v)=='table' and rawget(v,'X') and 'Vector3' or type(v) end
 script={WaitForChild=function(_,k) return k end}
 local loaded={};require=function(m) if type(m)~="string" then m=m.Name end if not loaded[m] then loaded[m]=assert(load(assert(SRC[m],"no module "..tostring(m)),m))() end return loaded[m] end
-Obj("BusData").Parent=game:GetService("ReplicatedStorage");Obj("BusModel").Parent=S.ReplicatedStorage;Obj("Hud").Parent=S.ReplicatedStorage;game:GetService("TextService").GetTextSize=function(_,t,size,_,room) local n=0 for l in (t.."\n"):gmatch("(.-)\n") do n=n+math.max(1,math.ceil(#l*7/room.X)) end return {Y=n*size} end;BUS=require("BusData")
+Obj("BusData").Parent=game:GetService("ReplicatedStorage");Obj("BusModel").Parent=S.ReplicatedStorage;Obj("BusSeats").Parent=S.ReplicatedStorage;Obj("BusSeatEvent").Parent=S.ReplicatedStorage;Obj("Hud").Parent=S.ReplicatedStorage;game:GetService("TextService").GetTextSize=function(_,t,size,_,room) local n=0 for l in (t.."\n"):gmatch("(.-)\n") do n=n+math.max(1,math.ceil(#l*7/room.X)) end return {Y=n*size} end;BUS=require("BusData")
 assert(load(SRC.BusServer,"server"))()
 assert(load(SRC.Bus.."\nAPI={state=state,buses=buses,busFrame=busFrame,lines=lines,nextArrival=nextArrival,clock=clock,skip=skip,riding=function() return riding end,status=function() return chip.label.Text end,press=function(i) chip.buttons[i].Activated:fire() end,button=function(i) return chip.buttons[i].Visible and chip.buttons[i].Text end,at=at,places=calls,pools={detailPool,simplePool,carPool},shape=shape}","bus"))()
 function frame(dt) NOW=NOW+dt;workspace.CurrentCamera.CFrame=HRP.CFrame*CFrame.new(0,3,0);S.RunService.PreSimulation:fire(dt) end

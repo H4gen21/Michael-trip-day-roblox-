@@ -8,7 +8,7 @@ A Roblox game about riding a motorbike from Gading Serpong to BINUS Anggrek befo
 | --- | --- |
 | `src/server/` | Script that gives each player a motorbike |
 | `src/client/` | Bike controls and on-screen display (`BikeClient`), traffic and traffic lights (`Traffic`), commuter trains (`Trains`), Transjakarta buses (`Bus`), small things of the merged map near the player (`Scenery`) |
-| `src/shared/` | Used by the other scripts: the strip at the top of the screen and its menu (`Hud`), the motorbikes to pick from (`Bikes`), what vehicles look like (`VehicleModels`, and `BusModel` for the bus) |
+| `src/shared/` | Used by the other scripts: the strip at the top of the screen and its menu (`Hud`), the motorbikes to pick from (`Bikes`), what vehicles look like (`VehicleModels`, and `BusModel` for the bus), the seats of the bus (`BusSeats`) |
 | `places/` | Ready-made maps to open in Roblox Studio |
 | `map/route.json` | The whole route, in five sections |
 | `map/builder/` | Python code and map data that generate the maps |
@@ -95,6 +95,8 @@ Players do not see the real names of companies, schools and shops. `map/builder/
 ## Everything in one map
 
 `places/world.rbxlx` holds all motorbike rides, the commuter line and the Transjakarta buses at the same time, at real length. You start on the motorbike. **Go to a train station** and **Go to a bus stop** in the menu take you to the trains and the buses, and the trains and buses share one clock.
+
+Other players can ride along in a bus that a player drives: walk up to a door while it stands still and press E ("Get on"). "Next seat" changes seats, jumping gets you off beside the bus. The seats are in `BusModel` and `BusSeats`.
 
 You can also drive a bus yourself: **Drive the bus** in the menu, or the third tile of the card at the start (B), then pick one of the four lines. Gas, brake and steering are the same as on the motorbike, H is the horn, F opens and closes the doors when the bus stands still, V switches to the driver's view, and R puts the bus back in its lane. On a phone the doors are a button under the status and the view is in the menu. The status shows the next stop and how many stops you have served. **Change ride** takes the bus to the commute roads, and picking a motorbike ends the bus trip. `check_drive.py` drives all four lines and through traffic without Roblox.
 

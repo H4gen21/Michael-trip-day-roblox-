@@ -93,10 +93,11 @@ def palmerah(b,st,look,d):
     for t,sg in((-7,-1),(20,1)):  # blue braces that hold the big silver roof
         for k in range(12):
             q=d+10+k*8.9;a=lambda e,o,h:(*b.E.on(q+e,t+sg*o),b.hb+h)
+            if (d+8<q<d+21 if sg>0 else d+30<q<d+43): continue  # the stairs from the street come up here
             for e in(-2.6,2.6): b.beam('Station Palmerah','Roof brace',a(0,.35,7.4),a(e,1.7,10.9),.22,.22,col=look['accent'],mat=1088)
     # dark blue trusses under the long slope of the roof on the west side, and the old white station house below it
     f='Station Palmerah'
-    for k in range(7): s=d+12+k*16;b.beam(f,'Roof truss',(*b.E.on(s,20.3),b.hb+7.6),(*b.E.on(s+8,20.3),b.hb+10.7),.2,.25,col=(30,52,104),mat=1088);b.beam(f,'Roof truss',(*b.E.on(s+8,20.3),b.hb+10.7),(*b.E.on(min(s+16,d+111),20.3),b.hb+7.6),.2,.25,col=(30,52,104),mat=1088)
+    for k in range(1,7): s=d+12+k*16;b.beam(f,'Roof truss',(*b.E.on(s,20.3),b.hb+7.6),(*b.E.on(s+8,20.3),b.hb+10.7),.2,.25,col=(30,52,104),mat=1088);b.beam(f,'Roof truss',(*b.E.on(s+8,20.3),b.hb+10.7),(*b.E.on(min(s+16,d+111),20.3),b.hb+7.6),.2,.25,col=(30,52,104),mat=1088)
     for s in(d+44,d+52,d+60,d+68,d+76,d+84):
         if b.clear(s,s+18,OLD,OLD+5):
             b.box(f,'Old station house',s,s+18,OLD,OLD+5,-.2,3.7,col=(242,242,238),mat=816,solid=True);b.roof(f,'gable',s-.7,s+18.7,OLD-.7,OLD+5.7,3.7,(140,144,148),rise=1.9)

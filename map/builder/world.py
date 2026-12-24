@@ -21,7 +21,7 @@ class Line(rail.Builder):
 class Buses(bus.Bus):
     """The buses, on the tracks and the land of the line."""
     def __init__(s,line):
-        s.cx,s.cy=line.cx,line.cy;s.prefix='B';s.span=None;s.n=0;s.f={};s.labels=[];s.avoid=None;s.solid=[];s.gates=[];s.halls=[]
+        s.cx,s.cy=line.cx,line.cy;s.prefix='B';s.span=None;s.n=0;s.f={};s.labels=[];s.avoid=None;s.solid=[];s.gates=[];s.halls=[];s.stairwells=[]
         import json
         for k in('P','E','W','rows','rowh','flat','over','grown','zone','corners','strip','slabs','flatland','lakes','pits','dug','under'): setattr(s,k,getattr(line,k))
         s.R=dict(line.R,stations=[q for q in line.R['stations'] if q['name']=='Palmerah']);s.B=json.load(open(HERE+'/data/bus.json',encoding='utf-8'));s.hub=Point(s.R['stations'][0]['at']).buffer(415);shapely.prepare(s.hub)
