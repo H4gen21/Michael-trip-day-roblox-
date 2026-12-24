@@ -79496,8 +79496,7 @@ do
 	local route
 	if RunService:IsServer() then
 		route = ReplicatedStorage:FindFirstChild("RouteData")
-		Runs.folder:SetAttribute("Route", route ~= nil)
-	elseif Runs.folder:GetAttribute("Route") then -- both sides must know the same bumps
+	elseif workspace:GetAttribute("BusBumps") then -- BusServer says so: both sides must know the same bumps
 		route = ReplicatedStorage:WaitForChild("RouteData")
 	end
 	local bumps = route and require(route).Bumps or {}

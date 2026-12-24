@@ -2532,8 +2532,7 @@ do
 	local route
 	if RunService:IsServer() then
 		route = ReplicatedStorage:FindFirstChild("RouteData")
-		Runs.folder:SetAttribute("Route", route ~= nil)
-	elseif Runs.folder:GetAttribute("Route") then -- both sides must know the same bumps
+	elseif workspace:GetAttribute("BusBumps") then -- BusServer says so: both sides must know the same bumps
 		route = ReplicatedStorage:WaitForChild("RouteData")
 	end
 	local bumps = route and require(route).Bumps or {}
@@ -6829,6 +6828,8 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Bus = require(ReplicatedStorage:WaitForChild("BusData"))
 
+-- Before the clock, because the players' sides start when they see the clock: whether there is a map with bumps to look for
+workspace:SetAttribute("BusBumps", ReplicatedStorage:FindFirstChild("RouteData") ~= nil)
 workspace:SetAttribute("BusClockStart", workspace:GetServerTimeNow())
 require(ReplicatedStorage:WaitForChild("BusSeats")).serve() -- the seats in the buses
 require(ReplicatedStorage:WaitForChild("Riders")).serve() -- where riders stand, for the other players
