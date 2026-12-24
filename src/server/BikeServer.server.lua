@@ -52,6 +52,7 @@ local function moveDoors(model, side)
 	if not these then return end
 	local run = {}
 	these.run = run -- a newer wish stops this one
+	model:SetAttribute("Doors", side) -- getting off depends on it
 	if side ~= 0 and these.open == 0 then these.side = side end
 	local goal = side ~= 0 and side == these.side and 1 or 0
 	task.spawn(function()
@@ -65,27 +66,18 @@ end
 
 -- Passengers ------------------------------------------------------------------------------------------
 local M = Route.StudsPerMetre
-local changing = {} -- who is on the way to another seat or vehicle, and must not be put beside the bus
+local changing = {} -- who is on the way to another seat
 local cabins = {} -- the passenger seats and the door prompts of every bus: { seats, prompts }
 -- Off whatever they sit on, at once: moving a player who is still on a seat would move the whole bus
 local function leaveSeat(humanoid)
 	local seat = humanoid.SeatPart
 	if not seat then return end
-	local mine = {}
-	changing[humanoid] = mine
 	local hold = seat:FindFirstChild("SeatWeld")
 	if hold then hold:Destroy() end
 	humanoid.Sit = false
-	task.delay(1, function() if changing[humanoid] == mine then changing[humanoid] = nil end end)
-end
--- Getting off the bus: beside its front door, not inside the box it bumps into things with
-local function putBeside(model, humanoid)
-	local root = model.Parent and model:FindFirstChild("Root")
-	if root and humanoid.Health > 0 and humanoid.Parent and not humanoid.SeatPart and not changing[humanoid] then
-		humanoid.Parent:PivotTo(root.CFrame * CFrame.new(-2.6 * M, 2, -4.2 * M))
-	end
 end
 local function sitDown(model, seat, humanoid)
+	changing[humanoid] = true
 	leaveSeat(humanoid)
 	for _ = 1, 10 do
 		if not model.Parent or humanoid.Health <= 0 or seat.Occupant then break end
@@ -93,18 +85,13 @@ local function sitDown(model, seat, humanoid)
 		task.wait(0.1)
 	end
 	changing[humanoid] = nil
-	putBeside(model, humanoid) -- only if it did not work
 end
 local function addCabin(model, owner)
 	local root = model.Root
 	root.RootPriority = 100 -- whoever sits in it, the bus stays the driver's to move
 	local cabin = { seats = BusSeats.fit(model, weld, GROUND), prompts = {} }
 	for _, seat in ipairs(cabin.seats) do
-		local last
 		seat:GetPropertyChangedSignal("Occupant"):Connect(function()
-			local left = last
-			last = seat.Occupant
-			if left and not last then putBeside(model, left) end
 			local driver = model:FindFirstChild("Seat") and model.Seat.Occupant
 			local who = driver and Players:GetPlayerFromCharacter(driver.Parent)
 			if who and not root.Anchored then root:SetNetworkOwner(who) end
@@ -232,13 +219,7 @@ local function buildBike(player, cf)
 	ao.CFrame = cf.Rotation
 	ao.Parent = root
 
-	local driver
 	seat:GetPropertyChangedSignal("Occupant"):Connect(function()
-		if bus then
-			local left = driver
-			driver = seat.Occupant
-			if left and not driver then putBeside(model, left) end
-		end
 		local rider = seat.Occupant and Players:GetPlayerFromCharacter(seat.Occupant.Parent)
 		if rider then
 			if not root.Anchored then root:SetNetworkOwner(rider) end
@@ -294,8 +275,14 @@ local function onCharacter(player, character)
 	local humanoid = character:WaitForChild("Humanoid", 10)
 	local hrp = character:WaitForChild("HumanoidRootPart", 10)
 	if not humanoid or not hrp then return end
-	task.wait(0.5)
 	if Bikes.bus(player:GetAttribute("Bike")) then player:SetAttribute("Bike", Bikes.Default) end -- a new start is by motorbike
+	task.wait(0.5)
+	-- After a reset or a fall the player's side asks for the bike where the player was; at the start if it does not ask
+	local before = newest[player]
+	if before then
+		task.wait(8)
+		if newest[player] ~= before then return end
+	end
 	if player.Character == character then giveBike(player, startCFrame(player.UserId % 4)) end
 end
 
@@ -329,6 +316,8 @@ event.OnServerEvent:Connect(function(player, what, x, y, z, yaw)
 		end
 	elseif what == "doors" then
 		if model and model.Parent and (x == 1 or x == -1 or x == 0) then moveDoors(model, x) end
+	elseif what == "signal" then
+		if x == -1 or x == 0 or x == 1 then player:SetAttribute("Signal", x) end
 	elseif what == "horn" then
 		if type(x) == "boolean" and x ~= (honking[player] or false) then
 			honking[player] = x
