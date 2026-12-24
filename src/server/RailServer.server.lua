@@ -35,8 +35,9 @@ local function bring(player, name, east)
 	local station = find(name)
 	local body = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 	if not station or not body or (Vector3.new(station.x, body.Position.Y, station.z) - body.Position).Magnitude > 200 * M then return end
-	local wait, _, _, k = Runs.nextArrival(east == true, name, Runs.clock())
-	if wait then control.bring(player, Runs.name(k), wait) end
+	local now = Runs.clock()
+	local wait, _, _, k = Runs.nextArrival(east == true, name, now)
+	if wait then control.bring(player, Runs.name(k), wait, Runs.free(Runs.name(k), name, east == true, now, 0)) end
 end
 event.OnServerEvent:Connect(function(player, what, ...)
 	if what == "go" then go(player, ...)

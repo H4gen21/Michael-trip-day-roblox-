@@ -1,6 +1,7 @@
 -- The commuter trains' timetable: where every train is at any moment. The server and the players' sides both use it with
 -- the same clock, so everyone sees the same trains in the same places without anything being sent.
-local GAP = 75 -- seconds that must stay between two trains when one is moved ahead of its timetable
+local GAP = 75 -- seconds that must stay behind a train with players when another is moved ahead of its timetable
+local CLOSE = 40 -- the same behind an empty one; closer than this and the empty one leaves the timetable
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -220,6 +221,13 @@ function Runs.over(name, now)
 	local k = number(name)
 	return not k or not services[k % 1000] or now - math.floor(k / 1000) * DAY >= services[k % 1000].finish
 end
+-- Whether a train that was moved ahead is done, or made way, before its time on the timetable: then it can run at that time
+function Runs.again(name, now)
+	local k = number(name)
+	local service = services[k % 1000]
+	local t = now - math.floor(k / 1000) * DAY
+	return t + (shifts[k] or 0) >= service.finish and t < service.begin - 60
+end
 -- Whether someone at this position can be in the train. Their side is a little behind or ahead, so it is not exact.
 function Runs.inside(name, now, position)
 	local o = Runs.state(name, now)
@@ -244,9 +252,9 @@ local function terminal(service)
 	if not e and not w then return nil end
 	return (e or w).line.name:sub(5), e and e.arrive[e.last] or w.begin, w and w.leave[1] or e.finish
 end
--- How many of `more` seconds a train can move ahead without coming too close to the one in front. taken(name): whether
--- players ride in a train; others are taken off the timetable if `clear` is set. Gives their names as well.
-function Runs.room(name, more, now, taken, clear)
+-- How many of `more` seconds a train can move ahead without coming too close to one with players in front. taken(name):
+-- whether players ride in a train. Gives the names of the empty ones that are in the way as well.
+function Runs.room(name, more, now, taken)
 	local k = number(name)
 	local service, from = services[k % 1000], math.floor(k / 1000) * DAY - (shifts[k] or 0)
 	local track, comes = terminal(service)
@@ -273,20 +281,40 @@ function Runs.room(name, more, now, taken, clear)
 					local track2, comes2, leaves2 = terminal(other)
 					if track2 == track and comes2 + from2 <= comes + from then left = math.min(left, comes + from - leaves2 - from2) end
 				end
-				if left - GAP < more then table.insert(close, { name = Runs.name(k2), left = left - GAP }) end
+				if left - GAP < more then table.insert(close, { name = Runs.name(k2), left = left }) end
 			end
 		end
 	end
 	local gone = {}
 	for _, c in ipairs(close) do
-		if not clear or taken(c.name) then more = math.min(more, math.max(c.left, 0)) end
+		if taken(c.name) then more = math.min(more, math.max(c.left - GAP, 0)) end
 	end
 	for _, c in ipairs(close) do
-		if clear and c.left < more and not taken(c.name) then table.insert(gone, c.name) end
+		if c.left - CLOSE < more and not taken(c.name) then table.insert(gone, c.name) end
 	end
 	return more, gone
 end
+-- How many seconds from now a train can first stand at a station, `soonest` at least: not right behind the one that just left
+function Runs.free(name, station, east, now, soonest)
+	local k = number(name)
+	local mine = services[k % 1000][east and "east" or "west"]
+	local today = math.floor(now / DAY)
+	for day = math.max(0, today - 1), today do
+		for n, service in ipairs(services) do
+			local k2 = day * 1000 + n
+			local p = service[east and "east" or "west"]
+			if p and k2 ~= k and p.line == mine.line then
+				local from = day * DAY - (shifts[k2] or 0)
+				for i, arrive in pairs(p.arrive) do
+					if p.stops[i].name == station and arrive + from <= now then soonest = math.max(soonest, p.leave[i] + from + CLOSE - now) end
+				end
+			end
+		end
+	end
+	return soonest
+end
 
+Runs.metre = M
 Runs.clock, Runs.at, Runs.nearest, Runs.lines, Runs.services = clock, at, nearest, lines, services
 Runs.where, Runs.trains, Runs.carFrame, Runs.nextArrival = state, trains, carFrame, nextArrival
 return Runs

@@ -194,6 +194,8 @@ local SKIP = 10 -- "Skip to" leaves this many seconds until the next stop
 local FORGOTTEN = 7 -- seconds without a word from a rider's side until they no longer count as aboard
 local GRACE = 5 -- seconds after a move in which riders may still be where they were
 local LOAD = 3 -- the most seconds to wait until the ground at the new place has loaded for the riders
+local SIGHT = 450 -- metres: an empty one that has to make way does not vanish while a player is this close
+local LINGER = 40 -- but this many seconds at most
 local GONE = 5e7 -- a shift so large that the run is over
 
 local Players = game:GetService("Players")
@@ -207,6 +209,7 @@ function RunControl.new(runs, attribute, event)
 	local votes = {} -- by run: { about, by = { [player] = true } }
 	local moved, busy = {}, {} -- by run: when it last moved, and whether it is about to
 	local asked = {}
+	local leaving = {} -- by run: when it was told to make way, and it is still in sight
 
 	local function riders(name)
 		local list = {}
@@ -235,6 +238,18 @@ function RunControl.new(runs, attribute, event)
 	local function shift(name, more)
 		folder:SetAttribute(name, (runs.shifts[name] or folder:GetAttribute(name) or 0) + more)
 		moved[name] = os.clock()
+	end
+
+	-- Whether a player is near enough to see it
+	local function seen(name)
+		local o = runs.state(name, runs.clock())
+		if not o then return false end
+		local spot = runs.at(o.line.track, o.s)
+		for _, player in ipairs(Players:GetPlayers()) do
+			local body = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+			if body and (body.Position - spot).Magnitude &lt; SIGHT * runs.metre then return true end
+		end
+		return false
 	end
 
 	-- A player's side says every few seconds in which run they are, or nil when they are out
@@ -291,7 +306,7 @@ function RunControl.new(runs, attribute, event)
 			local now = runs.clock()
 			local left, still = runs.skip(name, now, SKIP)
 			if not left or still ~= about or left &lt;= 0 then return end
-			local room, gone = runs.room(name, left, now, taken, true)
+			local room, gone = runs.room(name, left, now, taken)
 			for _, other in ipairs(gone) do shift(other, GONE) end
 			if room &gt; 0 then shift(name, room) end
 			if room &lt; left - 1 then
@@ -300,17 +315,26 @@ function RunControl.new(runs, attribute, event)
 		end)
 	end
 
-	-- Lets a run stand at a stop soon. wait: seconds until it would come by itself. Gives how much sooner it comes.
+	-- Lets a run stand at a stop soon. wait: seconds until it would come by itself. Empty ones ahead make way. Gives how much
+	-- sooner it comes, and tells the player when that is less than they may expect.
 	function control.bring(player, name, wait, soonest)
 		if aboard[player] or tooSoon(player) or taken(name) then
 			if taken(name) then event:FireClient(player, "taken") end
 			return 0
 		end
 		local more = wait - math.max(soonest or 0, BRING)
-		if more &lt;= 0 then return 0 end
-		more = runs.room(name, more, runs.clock(), taken, false)
-		if more &gt; 0 then shift(name, more) end
-		return more
+		if more &lt;= 0 then
+			event:FireClient(player, "soon")
+			return 0
+		end
+		local room, gone = runs.room(name, more, runs.clock(), taken)
+		for _, other in ipairs(gone) do
+			if seen(other) then leaving[other] = leaving[other] or os.clock() else shift(other, GONE) end
+		end
+		leaving[name] = nil
+		if room &gt; 0 then shift(name, room) end
+		if room &lt; more - 1 then event:FireClient(player, "behind") end
+		return room
 	end
 
 	Players.PlayerRemoving:Connect(function(player)
@@ -323,10 +347,17 @@ function RunControl.new(runs, attribute, event)
 			for player, a in pairs(table.clone(aboard)) do
 				if os.clock() - a.seen &gt; FORGOTTEN then off(player) end
 			end
-			-- what is over by the timetable as well needs no shift any more
+			for name, since in pairs(table.clone(leaving)) do
+				if taken(name) then leaving[name] = nil -- someone got on just in time
+				elseif os.clock() - since &gt; LINGER or not seen(name) then
+					leaving[name] = nil
+					shift(name, GONE)
+				end
+			end
+			-- what is over by the timetable as well needs no shift any more, and what is done early runs again at its own time
 			local now = runs.clock()
-			for name in pairs(table.clone(runs.shifts)) do
-				if runs.over(name, now) and not taken(name) then
+			for name in pairs(folder:GetAttributes()) do
+				if name:sub(1, 7) ~= "Riders_" and (runs.over(name, now) or runs.again(name, now)) and not taken(name) then
 					folder:SetAttribute(name, nil)
 					moved[name], votes[name] = nil, nil
 				end
@@ -655,7 +686,8 @@ function Roads.clock() return workspace:GetServerTimeNow() - (workspace:GetAttri
 return Roads
 </ProtectedString></Properties></Item><Item class="ModuleScript" referent="shared_RailRuns"><Properties><string name="Name">RailRuns</string><ProtectedString name="Source">-- The commuter trains' timetable: where every train is at any moment. The server and the players' sides both use it with
 -- the same clock, so everyone sees the same trains in the same places without anything being sent.
-local GAP = 75 -- seconds that must stay between two trains when one is moved ahead of its timetable
+local GAP = 75 -- seconds that must stay behind a train with players when another is moved ahead of its timetable
+local CLOSE = 40 -- the same behind an empty one; closer than this and the empty one leaves the timetable
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -875,6 +907,13 @@ function Runs.over(name, now)
 	local k = number(name)
 	return not k or not services[k % 1000] or now - math.floor(k / 1000) * DAY &gt;= services[k % 1000].finish
 end
+-- Whether a train that was moved ahead is done, or made way, before its time on the timetable: then it can run at that time
+function Runs.again(name, now)
+	local k = number(name)
+	local service = services[k % 1000]
+	local t = now - math.floor(k / 1000) * DAY
+	return t + (shifts[k] or 0) &gt;= service.finish and t &lt; service.begin - 60
+end
 -- Whether someone at this position can be in the train. Their side is a little behind or ahead, so it is not exact.
 function Runs.inside(name, now, position)
 	local o = Runs.state(name, now)
@@ -899,9 +938,9 @@ local function terminal(service)
 	if not e and not w then return nil end
 	return (e or w).line.name:sub(5), e and e.arrive[e.last] or w.begin, w and w.leave[1] or e.finish
 end
--- How many of `more` seconds a train can move ahead without coming too close to the one in front. taken(name): whether
--- players ride in a train; others are taken off the timetable if `clear` is set. Gives their names as well.
-function Runs.room(name, more, now, taken, clear)
+-- How many of `more` seconds a train can move ahead without coming too close to one with players in front. taken(name):
+-- whether players ride in a train. Gives the names of the empty ones that are in the way as well.
+function Runs.room(name, more, now, taken)
 	local k = number(name)
 	local service, from = services[k % 1000], math.floor(k / 1000) * DAY - (shifts[k] or 0)
 	local track, comes = terminal(service)
@@ -928,20 +967,40 @@ function Runs.room(name, more, now, taken, clear)
 					local track2, comes2, leaves2 = terminal(other)
 					if track2 == track and comes2 + from2 &lt;= comes + from then left = math.min(left, comes + from - leaves2 - from2) end
 				end
-				if left - GAP &lt; more then table.insert(close, { name = Runs.name(k2), left = left - GAP }) end
+				if left - GAP &lt; more then table.insert(close, { name = Runs.name(k2), left = left }) end
 			end
 		end
 	end
 	local gone = {}
 	for _, c in ipairs(close) do
-		if not clear or taken(c.name) then more = math.min(more, math.max(c.left, 0)) end
+		if taken(c.name) then more = math.min(more, math.max(c.left - GAP, 0)) end
 	end
 	for _, c in ipairs(close) do
-		if clear and c.left &lt; more and not taken(c.name) then table.insert(gone, c.name) end
+		if c.left - CLOSE &lt; more and not taken(c.name) then table.insert(gone, c.name) end
 	end
 	return more, gone
 end
+-- How many seconds from now a train can first stand at a station, `soonest` at least: not right behind the one that just left
+function Runs.free(name, station, east, now, soonest)
+	local k = number(name)
+	local mine = services[k % 1000][east and "east" or "west"]
+	local today = math.floor(now / DAY)
+	for day = math.max(0, today - 1), today do
+		for n, service in ipairs(services) do
+			local k2 = day * 1000 + n
+			local p = service[east and "east" or "west"]
+			if p and k2 ~= k and p.line == mine.line then
+				local from = day * DAY - (shifts[k2] or 0)
+				for i, arrive in pairs(p.arrive) do
+					if p.stops[i].name == station and arrive + from &lt;= now then soonest = math.max(soonest, p.leave[i] + from + CLOSE - now) end
+				end
+			end
+		end
+	end
+	return soonest
+end
 
+Runs.metre = M
 Runs.clock, Runs.at, Runs.nearest, Runs.lines, Runs.services = clock, at, nearest, lines, services
 Runs.where, Runs.trains, Runs.carFrame, Runs.nextArrival = state, trains, carFrame, nextArrival
 return Runs
@@ -2241,7 +2300,8 @@ return News
 </ProtectedString></Properties></Item><Item class="ModuleScript" referent="shared_BusRuns"><Properties><string name="Name">BusRuns</string><ProtectedString name="Source">-- The Transjakarta buses' timetable: where every bus is at any moment. The server and the players' sides both use it with
 -- the same clock, so everyone sees the same buses in the same places without anything being sent.
 local TERMINAL_WAIT = 60 -- seconds a bus stands at Flavor Bliss with open doors, before it leaves and after it arrives
-local GAP = 75 -- seconds that must stay between two buses of a line when one is moved ahead of its timetable
+local GAP = 75 -- seconds that must stay behind a bus with players when another of its line is moved ahead of its timetable
+local CLOSE = 30 -- the same behind an empty one; closer than this and the empty one leaves the timetable
 local APART = 14 -- metres between a bus that is called and a bus of another line at the same stop
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -2436,6 +2496,11 @@ function Runs.over(name, now)
 	local line, due = named(name)
 	return not line or now - due &gt; line.exit
 end
+-- Whether a bus that was moved ahead is done, or made way, before its time on the timetable: then it can run at that time
+function Runs.again(name, now)
+	local line, due = named(name)
+	return line and now + ahead(line, due) - due &gt; line.exit and now - due &lt; line.enter - 60
+end
 -- Whether someone at this position can be in the bus. Their side is a little behind or ahead, so it is not exact.
 function Runs.inside(name, now, position)
 	local o = Runs.state(name, now)
@@ -2455,27 +2520,37 @@ function Runs.skip(name, now, before)
 	local later = state(line, o.due, now + math.max(more, 0))
 	return more, "stop" .. o.next, at(line.track, later and later.s or o.s)
 end
--- How many of `more` seconds a bus can move ahead without coming too close to the one in front. taken(name): whether
--- players ride in a bus; others are taken off the timetable if `clear` is set. Gives their names as well.
-function Runs.room(name, more, now, taken, clear)
+-- How many of `more` seconds a bus can move ahead without coming too close to one with players in front. taken(name):
+-- whether players ride in a bus. Gives the names of the empty ones that are in the way as well.
+function Runs.room(name, more, now, taken)
 	local line, due = named(name)
 	local gone = {}
 	local mine = due - ahead(line, due)
 	local close = {}
+	local stands = 0 -- the longest stop it still has to make: the one in front stands there just as long
+	for i in ipairs(line.stops) do
+		if mine + line.leave[i] &gt; now then stands = math.max(stands, line.leave[i] - line.arrive[i]) end
+	end
 	for _, o in ipairs(buses(now)) do
 		local theirs = o.due - ahead(line, o.due)
-		if o.line == line and o.due ~= due and theirs &lt;= mine and mine - theirs - GAP &lt; more then table.insert(close, { name = nameOf(line, o.due), left = mine - theirs - GAP }) end
+		local left = mine - theirs - stands
+		if o.line == line and o.due ~= due and theirs &lt;= mine and left - GAP &lt; more then table.insert(close, { name = nameOf(line, o.due), left = left }) end
 	end
 	for _, c in ipairs(close) do
-		if not clear or taken(c.name) then more = math.min(more, math.max(c.left, 0)) end
+		if taken(c.name) then more = math.min(more, math.max(c.left - GAP, 0)) end
 	end
 	for _, c in ipairs(close) do
-		if clear and c.left &lt; more and not taken(c.name) then table.insert(gone, c.name) end
+		if c.left - CLOSE &lt; more and not taken(c.name) then table.insert(gone, c.name) end
 	end
 	return more, gone
 end
--- How many seconds from now a bus can first stand at stop i of its line without another line's bus in the same spot
+-- How many seconds from now a bus can first stand at stop i of its line without another line's bus in the same spot, and
+-- not right behind the one of its own line that just left
 function Runs.free(line, i, now, soonest)
+	for _, o in ipairs(buses(now)) do
+		local passed = o.due - ahead(line, o.due)
+		if o.line == line and passed + line.arrive[i] &lt;= now then soonest = math.max(soonest, passed + line.leave[i] + CLOSE - now) end
+	end
 	local spot = at(line.track, line.stops[i].s)
 	for wait = soonest, soonest + 80, 5 do
 		local free = true
@@ -2489,6 +2564,7 @@ function Runs.free(line, i, now, soonest)
 	return soonest + 80
 end
 
+Runs.metre = M
 Runs.clock, Runs.at, Runs.newTrack, Runs.lines = clock, at, newTrack, lines
 Runs.where, Runs.buses, Runs.busFrame, Runs.nextArrival = state, buses, busFrame, nextArrival
 return Runs
@@ -6725,6 +6801,7 @@ local function say(text) note, noteUntil = text, os.clock() + 5 end
 event.OnClientEvent:Connect(function(what, wanted, needed)
 	if what == "votes" then say(string.format("%d of %d riders needed want this", wanted, needed))
 	elseif what == "behind" then say("Another bus with passengers is just ahead")
+	elseif what == "soon" then say("The next bus is almost here")
 	elseif what == "taken" then say("There are players in that bus, so it keeps to its time") end
 end)
 local function skip()

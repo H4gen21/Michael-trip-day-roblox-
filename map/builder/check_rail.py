@@ -1,8 +1,8 @@
 """Tests a map with the commuter line, without Roblox: trains, doors, clearance, and whether you can walk from the street to every platform.
-usage: check_rail.py FILE [ride|fit|walk|two ...]   (the parts can run side by side)"""
+usage: check_rail.py FILE [ride|fit|walk|bring|two ...]   (the parts can run side by side)"""
 import sys,math,time,heapq,collections,lxml.etree as ET,numpy as np
 import shapely,shapely.ops;from shapely.geometry import Polygon,Point,LineString;from shapely.strtree import STRtree
-f=sys.argv[1];what=set(sys.argv[2:]) or {'ride','fit','walk','two'};M=1/.28;ok=True
+f=sys.argv[1];what=set(sys.argv[2:]) or {'ride','fit','walk','bring','two'};M=1/.28;ok=True
 def say(good,*a):
     global ok
     ok&=bool(good);print('OK  ' if good else 'FAIL',*a)
@@ -56,6 +56,7 @@ function MT:GetChildren() return self._c end
 function MT:FireClient(p,...) self.OnClientEvent:fire(...) end
 function MT:FireServer(...) self.OnServerEvent:fire(player,...) end
 function MT:RequestStreamAroundAsync() end
+function MT:GetPlayers() return PLAYERS or {player} end
 function MT:PivotTo(c) HRP.CFrame=c end
 function MT:BulkMoveTo(ps,cs) for i,p in ipairs(ps) do p.CFrame=cs[i] end end
 NOW=1000000;os.clock=function() return NOW end;task={delay=function(t,f) LATER=f end,spawn=function(f,...) f(...) end}
@@ -236,14 +237,33 @@ if 'walk' in what:
             for j in js: c=(int((P[j][1][0]-cx+W)/g),int((P[j][1][2]-cz+W)/g));got+=any(((c[0]+a,c[1]+b),round(HI[j],1)) in seen or ((c[0]+a,c[1]+b),round(HI[j]+.1,1)) in seen or ((c[0]+a,c[1]+b),round(HI[j]-.1,1)) in seen for a in range(-2,3) for b in range(-2,3))
             groups.append((got,len(js)))
         used=[q for q in groups if q[1]>3];say(sum(q[0]>=.7*q[1] for q in used)>=(2 if st.name!='Tanah Abang' else 1) and (all(q[0] for q in used) or st.name=='Tanah Abang'),st.name,'platform pieces you can walk to from the street, per platform:',groups)
+if 'bring' in what:
+    # calls to one place after another, as fast as a player can: each one has to work, and trains never end up inside each other
+    import random;rnd=random.Random(4);L.execute(r'''
+reset();TOLD={};local I=getmetatable(player);local old=I.__index;I.__index=function(o,k) if k=="FireClient" then return function(_,p,...) TOLD[#TOLD+1]=table.concat({...}," ") end end return old(o,k) end
+function call(st,east) TOLD={};local v=Vector3.new(st.px,st.py+3,st.pz);HRP.CFrame=CFrame.new(v);S.ReplicatedStorage.RailEvent.OnServerEvent:fire(player,"bring",st.name,east) end''')
+    def apart():  # metres between the middles of the closest two trains on one track
+        o=[(q.line.name,q.s/M) for q in A.trains(A.clock()).values()];return min((abs(a[1]-b[1]) for i,a in enumerate(o) for b in o[:i] if a[0]==b[0]),default=1e9)
+    waits=[];said=collections.Counter();near=1e9;sts=[s for s in G.RAIL.Stations.values()];n0=len(A.trains(A.clock()))
+    for n in range(160):
+        st=sts[rnd.randrange(len(sts))] if n>=60 else sts[n//12];east=rnd.random()<.5 if n>=60 else n%12<9
+        if st.name=='Jatake': east=True
+        if st.name=='Tanah Abang': east=False
+        w0=A.nextArrival(east,st.name,A.clock())[0]
+        if w0 is None: continue
+        G.call(st,east);w=A.nextArrival(east,st.name,A.clock())[0];said.update(G.TOLD.values())
+        if w0>20: waits.append((round(w),st.name,east,round(w0)))
+        for _ in range(rnd.choice([1,8,30,45])): G.NOW+=2;G.TICK();near=min(near,apart())
+    say(max(waits)[0]<=90,len(waits),'calls, the train is there after',round(sum(w[0] for w in waits)/len(waits)),'s on average; the longest:',sorted(waits)[-3:],'messages:',dict(said),'trains out:',n0,'then',len(A.trains(A.clock())))
+    say(near>G.RAIL.Cars*G.RAIL.CarLength/M,f'the closest two trains came to each other: {near:.0f} m between their middles')
 if 'two' in what:
     # two players in one train, a third at a station: it only moves ahead when most of those aboard want it, and for all of them
     L.execute(r'''
 reset();TOLD={};local I=getmetatable(player);local old=I.__index;I.__index=function(o,k) if k=="FireClient" then return function(_,p,...) TOLD[#TOLD+1]={p.Name,...} end end return old(o,k) end
 local function person(name) local p=Obj(name);local c=Obj(name);local b=Obj("HumanoidRootPart");b.Parent=c;Obj("Humanoid").Parent=c;p.Character=c;p.Parent=S.Players;return p,b end
-ANA,ANAS=person("ana");BUDI,BUDIS=person("budi");CICI,CICIS=person("cici");EVENT=S.ReplicatedStorage.RailEvent
+ANA,ANAS=person("ana");BUDI,BUDIS=person("budi");CICI,CICIS=person("cici");EVENT=S.ReplicatedStorage.RailEvent;PLAYERS={ANA,BUDI,CICI}
 function ask(p,...) NOW=NOW+1 TICK() seat() EVENT.OnServerEvent:fire(p,...) end
-local wait,_,_,k=API.nextArrival(true,"Jurangmangu",API.clock());NOW=NOW+wait-70;K=k -- on its way to that station
+local wait,k repeat NOW=NOW+30 local _;wait,_,_,k=API.nextArrival(true,"Jurangmangu",API.clock()) until wait>70;NOW=NOW+wait-70;K=k -- on its way to that station
 function seat() local o=API.state(K,API.clock()) for i,b in ipairs({ANAS,BUDIS}) do if not b.out then local cf=API.carFrame(o,3+i);b.CFrame=cf;b.Position=cf.Position+Vector3.new(0,RAIL.PlatformHeight,0) end end end
 function ahead() return S.ReplicatedStorage.TrainShifts:GetAttribute("k"..K) or 0 end
 function told() local o={} for _,q in ipairs(TOLD) do o[#o+1]=table.concat(q," ",1,#q) end TOLD={} table.sort(o) return table.concat(o,", ") end
@@ -251,6 +271,9 @@ for _,s in ipairs(RAIL.Stations) do if s.name=="Jurangmangu" then CICIS.CFrame=C
     G.ask(G.ANA,'aboard',f'k{G.K}');G.ask(G.BUDI,'aboard',f'k{G.K}');G.ask(G.CICI,'aboard',f'k{G.K}')
     say(G.ANA.GetAttribute(G.ANA,'OnTrain') and G.BUDI.GetAttribute(G.BUDI,'OnTrain') and not G.CICI.GetAttribute(G.CICI,'OnTrain'),'ana and budi are aboard; cici, who only says so, is not')
     G.ask(G.CICI,'bring','Jurangmangu',True);say(G.ahead()==0 and G.told()=='cici taken','cici cannot bring a train that others ride in')
+    L.execute('local f=S.ReplicatedStorage.TrainShifts;for d=0,300 do f:SetAttribute("k"..K,-d);local o=API.state(K,API.clock());if o.at and o.plan.stops[o.at].name=="Sudimara" then f:SetAttribute("k"..K,-d+8) break end end;HELD=ahead()') # they just left Sudimara
+    L.execute('local s for _,q in ipairs(RAIL.Stations) do if q.name=="Sudimara" then s=q end end;CICIS.CFrame=CFrame.new(s.px,s.py+3,s.pz);CICIS.Position=Vector3.new(s.px,s.py+3,s.pz)')
+    G.told();G.ask(G.CICI,'bring','Sudimara',True);w=A.nextArrival(True,'Sudimara',A.clock());say(G.told()=='cici behind' and G.ahead()==G.HELD and 60<w[0]<130,f'cici calls the train behind them: it comes in {w[0]:.0f} s, and cici is told why');G.reset()
     G.ask(G.ANA,'skip');a=G.ahead();q=G.told();say(a==0 and q=='ana votes 1 2, budi votes 1 2','ana wants to skip ahead, the train waits for budi:',q)
     G.ask(G.BUDI,'skip');[G.ask(G.CICI,'nothing') for _ in range(2)];o=A.nextArrival(True,'Jurangmangu',A.clock());say(G.ahead()>20 and 0<o[0]<=10,f'budi too: {G.ahead():.0f} s ahead for everyone, at the station in {o[0]:.0f} s')
     L.execute('ANAS.out=true;ANAS.Position=Vector3.new(0,0,0)');G.ask(G.ANA,'aboard',None);G.ask(G.ANA,'skip');b=G.ahead();G.ask(G.BUDI,'aboard',f'k{G.K}');say(not G.ANA.GetAttribute(G.ANA,'OnTrain') and G.ahead()==b,'ana gets off and has no say any more')
