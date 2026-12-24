@@ -18,9 +18,13 @@ def ray(x,z,top):
     i,j=int(x//60),int(z//60);k=[q for a in(-1,0,1) for b in(-1,0,1) for q in cells.get((i+a,j+b),())]
     for p in sorted((road[q] for q in k),key=lambda p:(p[0]-x)**2+(p[2]-z)**2):
         if p[1]<=top: return p[1],0.,1.,0.
-G.SLABS=0
+G.SLABS=0;BUMPS=[]
 def slabs(x,z,top):  # road slabs that lie .46 stud higher than the road, 40 studs on and 40 off
-    q=ray(x,z,top);return q and (q[0]+(G.SLABS if int((x+z)//40)%2 else 0),*q[1:])
+    q=ray(x,z,top);h=0
+    for bx,by,bz,ux,uz,half,kind in BUMPS:
+        a=abs((x-bx)*ux+(z-bz)*uz)/M
+        if a<1.3 and abs((x-bx)*uz-(z-bz)*ux)<half and q and abs(q[0]-by)<12: long,high=(1.3,.15) if kind=='tall' else (1.05,.08);h=max(h,high*M*min(1,max(0,(long-a)/(long-.4))))  # a ramp up, a flat top, a ramp down
+    return q and (q[0]+(G.SLABS if int((x+z)//40)%2 else 0)+h,*q[1:])
 G.RAY=slabs;G.ACROSS=lambda *a:False
 check=open(HERE+'/check.py',encoding='utf-8').read()
 L.execute(re.search(r"L\.execute\(r'''(.*?)'''\)",check,re.S)[1])  # the stand-in for the Roblox API of check.py
@@ -30,7 +34,7 @@ L.execute(r'''
 table.clone=function(t) local c={} for k,v in pairs(t) do c[k]=v end return c end;table.clear=function(t) for k in pairs(t) do t[k]=nil end end
 script={WaitForChild=function(_,k) return k end}
 local ready={};require=function(m) local n=type(m)=="string" and m or m.Name if not ready[n] then ready[n]=assert(load(assert(SRC[n],"no module "..tostring(n)),n))() end return ready[n] end
-local I=getmetatable(player);local old=I.__index;I.__index=function(o,k) if k=="PreSimulation" or k=="PreRender" or k=="Triggered" then o._s[k]=o._s[k] or signal() return o._s[k] end if k=="GetServerTimeNow" then return function() return NOW end end return old(o,k) end
+local I=getmetatable(player);local old=I.__index;I.__index=function(o,k) if k=="PreSimulation" or k=="PreRender" or k=="Triggered" then o._s[k]=o._s[k] or signal() return o._s[k] end if k=="GetServerTimeNow" then return function() return NOW end end if k=="IsServer" then return function() return true end end return old(o,k) end
 typeof=function(v) return type(v)=="table" and rawget(v,"X") and "Vector3" or type(v) end
 for n in pairs(SRC) do if n~="RouteData" and n~="Bus" and n~="Hud" and n~="Scenery" then Obj(n).Parent=game:GetService("ReplicatedStorage") end end;Obj("Hud").Parent=S.ReplicatedStorage
 do local new=CFrame.new;CFrame.new=function(x,y,z) if type(x)=="table" then return new(x.X,x.Y,x.Z) end return new(x or 0,y or 0,z or 0) end end
@@ -39,6 +43,7 @@ player.DisplayName="ran";player.CameraMinZoomDistance,player.CameraMaxZoomDistan
 LATER={};task.delay=function(t,f) LATER[#LATER+1]={NOW+t,f} end
 do local I=getmetatable(player);local old=I.__index;I.__index=function(o,k) local own=rawget(o,"own");if own and own[k]~=nil then return own[k] end return old(o,k) end end -- methods of one object
 ROUTE=require("RouteData");BUS=require("BusData")''')
+BUMPS+=[(b.x,b.y,b.z,b.ux,b.uz,b.half,b.kind) for b in (G.ROUTE.Bumps.values() if G.ROUTE.Bumps else []) if b.kind!='rumble']
 road=np.array([(p.x,p.y,p.z) for r in [G.ROUTE.Points,*[q.points for q in G.ROUTE.Rides.values()]] for p in r.values()]+[tuple(v[k:k+3]) for l in G.BUS.Lines.values() for v in [list(l.track.values())] for k in range(0,len(v),6)])
 fine=[road[:1]]
 for a,b in zip(road,road[1:]):
@@ -53,7 +58,7 @@ assert(load(SRC.BikeClient.."\nAPI={speed=function() return speed end,setSpeed=f
 math.randomseed(1)
 -- vehicles: those of the server, which every player sees
 do local s=SRC.TrafficServer:gsub("local vehicles = {}","vehicles = {}",1) assert(load(s,"traffic server"))() end;assert(load(SRC.Traffic,"traffic"))()
-workspace:SetAttribute("BusClockStart",NOW);do local f=Obj("BusShifts","Folder");f.Parent=S.ReplicatedStorage;rawset(f,"own",{GetAttributes=function() return {} end,AttributeChanged=signal()}) end;require("BusSeats").serve();require("Riders").serve() -- what BusServer does first
+workspace:SetAttribute("BusClockStart",NOW);do local f=Obj("BusShifts","Folder");f.Parent=S.ReplicatedStorage;rawset(f,"own",{GetAttributes=function() return {} end,SetAttribute=function() end,AttributeChanged=signal()}) end;require("BusSeats").serve();require("Riders").serve() -- what BusServer does first
 assert(load(SRC.Bus.."\nTOLL={held=held,lanes=lanes,at=at,cars=carPool,folder=folder}","bus"))()
 function grab() B=workspace["ran_Motor"];R=B.Root;SEAT=hum.SeatPart;assert(SEAT and SEAT.Parent==B and not R.Anchored,"not seated") R.Position=R.CFrame.p;HRP.Position=R.Position;R.AssemblyMass=20;R.AssemblyLinearVelocity=Vector3.new();if B.Body then B.Body.Position=R.Position;B.Body.CFrame=R.CFrame end;workspace.CurrentCamera.CFrame=R.CFrame end
 grab()
@@ -73,7 +78,7 @@ P=lambda:(G.R.Position.X,G.R.Position.Z)
 def drive(ride,secs=2400,stops=True,dt=1/20):
     """An ordinary driver: looks ahead along the line, slows for bends and stops at every stop."""
     pts=np.array([(p.x,p.z) for p in ride.points.values()]);al=np.r_[0,np.cumsum(np.hypot(*np.diff(pts,axis=0).T))];st=[(s.name,al[s.point-1]) for s in ride.sections.values()]
-    t=0;k=0;off=0;i0=0;top=0;texts=[];per=0
+    t=0;k=0;off=0;i0=0;top=0;texts=[];per=0;over={}
     at=lambda s:(np.interp(s,al,pts[:,0]),np.interp(s,al,pts[:,1]))
     while t<secs and k<len(st):
         x,z=P();a=max(0,i0-10);seg=slice(a,min(len(pts)-1,i0+40));A=pts[seg];D=pts[1:][seg]-A;w=np.clip(((x-A[:,0])*D[:,0]+(z-A[:,1])*D[:,1])/np.maximum((D**2).sum(1),1e-9),0,1);d=np.hypot(A[:,0]+D[:,0]*w-x,A[:,1]+D[:,1]*w-z);j=int(d.argmin());i0=a+j;s=al[i0]+w[j]*math.hypot(*D[j]);off=max(off,d[j])
@@ -96,7 +101,9 @@ def drive(ride,secs=2400,stops=True,dt=1/20):
             t+=3;continue
         th=1 if v<lim-2 else -1 if v>lim+1 else 0
         G.step(dt,th,steer);t+=dt;top=max(top,v)
-    return dict(minutes=round(t/60,1),stops=k,of=len(st),off=round(off/M,2),top=round(top/M*3.6),texts=texts)
+        for n_,b in enumerate(BUMPS):
+            if abs(b[0]-x)<30 and abs(b[2]-z)<30 and math.dist((b[0],b[2]),(x,z))<max(2*M,b[5]) and abs((x-b[0])*b[3]+(z-b[2])*b[4])<2*M: over[n_]=(round(v/M*3.6),round(min(over.get(n_,(0,999))[1],G.API.speed()/M*3.6)))
+    return dict(minutes=round(t/60,1),stops=k,of=len(st),off=round(off/M,2),top=round(top/M*3.6),texts=texts,bumps=len(over),slowest_after_a_bump=min((q[1] for q in over.values()),default=None),fastest_after_a_bump=max((q[1] for q in over.values()),default=None))
 def pick(name):
     L.execute('NOW=NOW+3');G.press('B')
     for t in list(G.CARD._c.values()):
