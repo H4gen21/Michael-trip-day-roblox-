@@ -78,6 +78,7 @@ local G = 9.81
 local LEAN = math.rad(33) -- the furthest an everyday rider leans over: at speed this is what limits a bend
 local GRIP = 7.8 -- m/s2 the tyres hold in all, for braking and turning together
 local ROLL_SLOW, ROLL_FAST = math.rad(105), math.rad(55) -- how fast it leans over, per second, in town and at 100 km/h: the weight
+local CALM = 0.55 -- how much of the lean is shown up to 15 km/h, growing to all of it at 45
 local HANDS = 5.5 -- how quickly the rider's hands follow the keys: higher is twitchier
 local TWIST, SQUEEZE = 4, 6 -- the same for the gas and for the brakes: a full pull takes about 1/4 and 1/6 s
 local WALK = 1.6 -- backwards, with the feet
@@ -151,7 +152,9 @@ function Riding:steer(dt, id, speed, steer)
 		self.bend = toward(self.bend, math.tan(lean) * G / v2, 2.5 * dt)
 	end
 	self.bend = math.clamp(self.bend, -1.15 * side / v2, 1.15 * side / v2)
-	self.lean = self.lean + (math.atan(self.bend * v2 / G) - self.lean) * math.min(14 * dt, 1)
+	-- Only the look: slow, tight turns stay calmer than the full lean. The turn itself is the same.
+	local shown = CALM + (1 - CALM) * math.clamp((math.abs(speed) * 3.6 - 15) / 30, 0, 1)
+	self.lean = self.lean + (math.atan(self.bend * v2 / G) * shown - self.lean) * math.min(14 * dt, 1)
 	self.wheel = math.atan(self.bend * spec.axles)
 	local pull = speed &gt; 0.5 and VehicleSpecs.pull(id, speed * 3.6) / spec.launch * self.gas or 0
 	local nose = pull * SQUAT - (speed &gt; 1 and self.brake or 0) * DIVE
