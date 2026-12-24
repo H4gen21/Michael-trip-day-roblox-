@@ -18,7 +18,10 @@ def ray(x,z,top):
     i,j=int(x//60),int(z//60);k=[q for a in(-1,0,1) for b in(-1,0,1) for q in cells.get((i+a,j+b),())]
     for p in sorted((road[q] for q in k),key=lambda p:(p[0]-x)**2+(p[2]-z)**2):
         if p[1]<=top: return p[1],0.,1.,0.
-G.RAY=ray;G.ACROSS=lambda *a:False
+G.SLABS=0
+def slabs(x,z,top):  # road slabs that lie .46 stud higher than the road, 40 studs on and 40 off
+    q=ray(x,z,top);return q and (q[0]+(G.SLABS if int((x+z)//40)%2 else 0),*q[1:])
+G.RAY=slabs;G.ACROSS=lambda *a:False
 check=open(HERE+'/check.py',encoding='utf-8').read()
 L.execute(re.search(r"L\.execute\(r'''(.*?)'''\)",check,re.S)[1])  # the stand-in for the Roblox API of check.py
 G.SRC=L.table_from(src)
@@ -52,7 +55,8 @@ function grab() B=workspace["ran_Motor"];R=B.Root;SEAT=hum.SeatPart;assert(SEAT 
 grab()
 function step(dt,th,st,free) NOW=NOW+dt;SEAT.ThrottleFloat,SEAT.SteerFloat=th,st;S.RunService.PreSimulation:fire(dt);S.RunService.Heartbeat:fire(dt)
  for i=#LATER,1,-1 do if LATER[i][1]<=NOW then table.remove(LATER,i)[2]() end end
- local v=R.Velocity.VectorVelocity;local y=R.Upright.CFrame.yaw;local p=R.Position;local x,z=p.X+v.X*dt,p.Z+v.Z*dt;local h=(RAY(x,z,p.Y+7) or p.Y-1.7)+1.7
+ local v=R.Velocity.VectorVelocity;local y=R.Upright.CFrame.yaw;local p=R.Position;local x,z=p.X+v.X*dt,p.Z+v.Z*dt;local h=(RAY(x,z,p.Y+7) or p.Y-1.7)+1.7 if B.Body and R.Velocity.MaxAxesForce.Y>0 then h=p.Y+v.Y*dt end
+ VY=(h-p.Y)/dt;OVER=h-1.7-(RAY(x,z,p.Y+7) or h-1.7)
  R.Position=Vector3.new(x,h,z);HRP.Position=R.Position;R.AssemblyLinearVelocity=Vector3.new(v.X,0,v.Z);R.CFrame=CFrame.new(x,h,z)*CFrame.Angles(0,y,0);HRP.AssemblyLinearVelocity=R.AssemblyLinearVelocity;if B.Body then B.Body.Position=R.Position;B.Body.CFrame=R.CFrame end;workspace.CurrentCamera.CFrame=R.CFrame
  return x,z,y,API.speed() end
 function press(k) S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode[k]},false);S.UserInputService.InputEnded:fire({KeyCode=Enum.KeyCode[k]},false) end
@@ -113,8 +117,11 @@ for _,c in ipairs(B._c) do if c.Name:find("^Passenger") then rawset(c,"own",{Sit
 owner=nil;DOOR.Enabled=true;DOOR.Triggered:fire(ana);first=anaHum.SeatPart;RANS=owner==player
 """);say(G.first is not None and G.RANS,'ana gets on and sits on',G.first and G.first.Name,'- ran still drives');first=G.first and G.first.Name
 L.execute('S.ReplicatedStorage.BikeEvent.OnServerEvent:fire(ana,"next seat")');say(G.anaHum.SeatPart is not None and G.anaHum.SeatPart.Name!=first and G.first.Occupant is None,'next seat:',G.anaHum.SeatPart and G.anaHum.SeatPart.Name)
-L.execute('NOW=NOW+2;for i=#LATER,1,-1 do table.remove(LATER,i)[2]() end;anaBody.Position=nil;anaHum.SeatPart.SeatWeld:Destroy()')
-d=math.dist((G.anaBody.Position.X,G.anaBody.Position.Z),P())/M;say(4<d<6,f'ana gets off beside the bus, {d:.1f} m from its middle')
+L.execute(r"""anaHum.SeatPart.SeatWeld:Destroy();anaHum.SeatPart=nil;SPOTS={}
+for i,side in ipairs({0,-1,1}) do S.ReplicatedStorage.BikeEvent.OnServerEvent:fire(player,"doors",side);anaBody.CFrame=R.CFrame;anaBody.Position=nil;require("BusDrive").getOff(B,anaHum);local q=R.CFrame:PointToObjectSpace(anaBody.CFrame.p);SPOTS[i]=(q.X<0 and "left" or "right")..string.format(" %.1f m, %.1f m ahead, %.1f m up",math.abs(q.X)*.28,-q.Z*.28,(q.Y+1.7-3)*.28) end
+S.ReplicatedStorage.BikeEvent.OnServerEvent:fire(player,"doors",0)""");w=list(G.SPOTS.values());say(w[0].startswith('left 2.2 m, 4.2') and w[1]==w[0] and w[2].startswith('right 2.1 m, -0.4'),'gets off with the doors shut, open at the kerb, open at a platform:',w)
+L.execute(r"""SLABS=.46;API.setSpeed(0);last,jolt,high=0,0,0;for i=1,600 do step(1/60,1,0);if i>30 then jolt=math.max(jolt,math.abs(VY-last));high=math.max(high,math.abs(OVER)) end last=VY end;SLABS=0;for i=1,200 do step(1/20,-1,0) if API.speed()<=0 then break end end""")
+say(G.jolt<4 and G.high<1,f'over edges of 0.46 stud, up to 60 km/h: up or down speed changes by {G.jolt:.1f} studs/s at most, {G.high:.2f} stud from the road')
 L.execute(r"""
 if not S.ReplicatedStorage:FindFirstChild("BusSeatEvent") then require("BusSeats").serve() end;local keep,char=S.Players._p.LocalPlayer,anaChar;S.Players._p.LocalPlayer=ana;ana.Parent=S.Players
 local seats=require("BusSeats").client();local at,shown=CFrame.new(100,5,100),0
@@ -128,6 +135,11 @@ prompt.Triggered:fire(ana);seats.hold("s61e/1",far);seats.hold(nil,nil);GONE=ana
 S.Players._p.LocalPlayer=keep;ana.Parent=nil;for i,c in ipairs(S.Players._c) do if c==ana then table.remove(S.Players._c,i) end end
 """);say(G.R1 is None and G.E1 and G.SEATED=='s61e/1#4','timetable bus: "Sit down" gives seat',G.SEATED);say(G.MISS is not None and G.MISS<2 and not G.E2 and G.S2 and G.STOLEN is None,'stays on it while the bus drives and turns, nobody else gets it')
 say(G.UP is not None and abs(G.UP.X)<.1 and G.AFTER is None and G.LAST is None and G.GONE is None,'stands up in the aisle; the seat is free again, also when the bus is gone')
+# the driver's view: a tall player's eye ends up at the same spot behind the glass
+L.execute(r"""local BD=require("BusDrive");local CF=getmetatable(CFrame.new(0,0,0));CF.VectorToObjectSpace=CF.VectorToObjectSpace or function(c,v) return CFrame.Angles(0,-c.yaw,0):PointToWorldSpace(v) end;local V3=getmetatable(Vector3.new())
+hum.CameraOffset=Vector3.new();local cam=workspace.CurrentCamera;local function look() local o=hum.CameraOffset;cam.CFrame=R.CFrame*CFrame.new(2.7+o.X,6.5+o.Y,-18+o.Z);cam.Focus=cam.CFrame end
+BD.view(B,hum,true);for i=1,30 do look();S.RunService.PreRender:fire() end;local q=R.CFrame:PointToObjectSpace(cam.CFrame.p);EYE=string.format("%.2f %.2f %.2f",q.X*.28,(q.Y+1.7)*.28,-q.Z*.28);GLASS=nil;for _,p in ipairs(B.Looks._c) do if p.Name=="Windscreen" then GLASS=p.LocalTransparencyModifier end end
+BD.view(B,hum,false);BACK=hum.CameraOffset.Magnitude""");say(max(abs(float(a)-b) for a,b in zip(G.EYE.split(),(.45,2.19,5.5)))<.03 and G.GLASS==1 and G.BACK==0,"driver's eye, metres right, up and ahead:",G.EYE)
 # hits, off the road and back
 L.execute('NOW=NOW+3');G.press('R');G.step(1/20,0,0);say('Drive again' in G.buttons(),'after R at the last stop:',repr(G.text()),G.buttons())
 L.execute('H=S.UserInputService;H.InputBegan:fire({KeyCode=Enum.KeyCode.H},false);n=0;for _,s in ipairs(S.SoundService._c) do if s.IsPlaying then n=n+1 end end;H.InputEnded:fire({KeyCode=Enum.KeyCode.H})');say(G.n>=3,'horn: sounds at once',G.n)
