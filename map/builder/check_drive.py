@@ -214,4 +214,8 @@ L.execute('NOW=NOW+3');pick(G.require('Bikes').name('Scoopy2017'));G.grab();L.ex
 L.execute('''SIDES={};for _,k in ipairs({{"Q",-1},{"E",1}}) do S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode[k[1]]},false);NOW=NOW+0.1;S.RunService.Heartbeat:fire(0.1);local n,far=0,0
 local m=workspace["ran_Motor"];for _,p in ipairs(m.Looks._c) do for _,g in ipairs(p._c) do if g.Name=="Turn signal" then n=n+1;local at=m.Root.CFrame:PointToObjectSpace(p.Position);if at.X*k[2]<=0 or at.Y>4.3 then far=far+1 end end end end
 SIDES[#SIDES+1]=n;SIDES[#SIDES+1]=far;S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode[k[1]]},false) end''');q_=list(G.SIDES.values());say(q_[0]==q_[2]==5 and q_[1]==q_[3]==0,'turn signals of the bus: lamps left',q_[0],'right',q_[2],', on the wrong side or too high',q_[1]+q_[3])
+# off the bus: the camera comes back to the usual distance, and after that the player zooms freely
+L.execute("hum.SeatPart=nil;hum.Seated:fire(false,nil)");zoom=lambda:(G.player.CameraMinZoomDistance,G.player.CameraMaxZoomDistance);off=zoom()
+for _ in range(60): L.execute("step(1/60,0,0)")
+say(off==(12,16) and zoom()==(.5,128),'camera limits right after getting off, and a second later:',off,zoom())
 print('ALL OK' if ok else 'SOMETHING FAILED');sys.exit(not ok)
