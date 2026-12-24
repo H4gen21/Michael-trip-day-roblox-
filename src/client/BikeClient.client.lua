@@ -21,6 +21,7 @@ local Engines = require(ReplicatedStorage:WaitForChild("Engines"))
 local Places = require(ReplicatedStorage:WaitForChild("Places"))
 local RoadMap = require(ReplicatedStorage:WaitForChild("RoadMap"))
 local TurnSignals = require(ReplicatedStorage:WaitForChild("TurnSignals"))
+local Sidewalks = require(ReplicatedStorage:WaitForChild("Sidewalks"))
 local RiderView = require(ReplicatedStorage:WaitForChild("RiderView"))
 local VehicleSpecs = require(ReplicatedStorage:WaitForChild("VehicleSpecs"))
 local Riding = require(ReplicatedStorage:WaitForChild("Riding"))
@@ -921,6 +922,7 @@ RunService.Heartbeat:Connect(function(dt)
 	if late then speed = math.min(speed, math.max(speed - 2 * (big and BUS.braking or VehicleSpecs.of(model).brakes * M) * dt, 20)) end
 
 	overBump(root.Position, dt)
+	if not big then speed = Sidewalks.ride(root.Position, speed, dt) end
 
 	local swing = 0 -- how fast the bus turns, in radians per second to the left
 	if big then
@@ -959,7 +961,7 @@ RunService.Heartbeat:Connect(function(dt)
 		if rise then lv.VectorVelocity = lv.VectorVelocity + Vector3.new(0, rise, 0) end
 		lv.VectorVelocity = lv.VectorVelocity + Vector3.new(look.Z, 0, -look.X) * (swing * 3.4 * M) -- its middle is ahead of the rear axle
 	end
-	ao.CFrame = CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch + (big and 0 or bike.nose) + jolt + rumble(root.Position), 0, hit and lean + hit.lean or lean)
+	ao.CFrame = CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch + (big and 0 or bike.nose + Sidewalks.shake()) + jolt + rumble(root.Position), 0, hit and lean + hit.lean or lean)
 
 	if not big then
 		-- At speed the front wheel hardly turns; the handlebar shows it larger than it is
