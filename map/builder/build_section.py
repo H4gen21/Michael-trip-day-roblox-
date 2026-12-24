@@ -1114,6 +1114,24 @@ for c_ in X_.get('crossings',[])+ZEBRA:  # zebra crossings: white bars side by s
 # lies on the land and cannot be seen, the one that is seen lies on the road. Rumble strips are only drawn, BikeClient shakes the bike on them.
 BUMPS=[]
 onew_={id(l) for w,two,l in fr_+br_ if not two};painted=0
+ENDS_=shapely.STRtree([Point(c) for _,l,_ in allr for c in(l.coords[0],l.coords[-1])])
+def back(w,l,k,way,d):
+    # the spot d metres before place k of road l for whoever rides there in direction way, also when the road goes on as the next piece
+    for _ in range(40):
+        at=k-way*d
+        if 0<=at<=l.length:
+            a_,b_=l.interpolate(max(at-1,0)),l.interpolate(min(at+1,l.length));L=a_.distance(b_)
+            return None if L<.1 else ((a_.x+b_.x)/2,(a_.y+b_.y)/2,(b_.x-a_.x)/L*way,(b_.y-a_.y)/L*way,w,id(l) in onew_)
+        d-=k if way>0 else l.length-k;end=l.interpolate(0 if way>0 else l.length);n=l.interpolate(min(3,l.length) if way>0 else max(0,l.length-3));L=end.distance(n);u=((n.x-end.x)/L,(n.y-end.y)/L);best=None
+        for i in ENDS_.query(end.buffer(1)):
+            w2,l2,_=allr[i//2]
+            if l2 is l or l2.length<.5 or i%2==0 and id(l2) in onew_ and way>0 or i%2 and id(l2) in onew_ and way<0: continue
+            m=l2.interpolate(min(3,l2.length) if i%2==0 else max(0,l2.length-3));e=Point(l2.coords[0 if i%2==0 else -1]);L=m.distance(e)
+            if L<.1: continue
+            t=((e.x-m.x)*u[0]+(e.y-m.y)*u[1])/L
+            if t>.7 and (best is None or (t-abs(w2-w)*.02)>best[0]): best=(t-abs(w2-w)*.02,w2,l2,i%2)
+        if best is None: return None
+        _,w,l,last=best;k,way=(l.length,1) if last else (0,-1)
 for x_,y_,kind_,*_ in json.load(open(HERE+'/data/bumps.json')) if LS==1 else []:
     p=Point(mv((x_,y_)));w,l=min(((w,l) for w,l,_ in allr),key=lambda t:t[1].distance(p))
     if l.distance(p)>6 or l.length<4: continue
@@ -1133,17 +1151,26 @@ for x_,y_,kind_,*_ in json.load(open(HERE+'/data/bumps.json')) if LS==1 else []:
                 q_=(mx_+ux*d,my_+uy*d);ends.append(np.array([q_[0]*SPM,(float(high(*q_)[0])+h)*SPM+(.34 if seen else 0),-q_[1]*SPM]))
             A_=ends[1]-ends[0];n_=np.linalg.norm(A_);A_=A_/n_;S_=np.array([uy,0,ux]);N_=np.cross(S_,A_);c_=(ends[0]+ends[1])/2-N_*.15
             folders['Markings' if seen else 'Ground'].append(part('Speed bump',*c_,n_+.03,.3,w*SPM,np.array([A_,N_,S_]).T,(84,84,88),816,not seen,1,'Part','' if seen else st('Transparency',1,'float'))+('fixed',))
-            if seen and h0!=h1:  # white stripes on both slopes, for whoever comes from there
-                n_s=min(7,max(3,int(w/1.3)));wide_=w/n_s*.5
+            if seen and h0==h1: folders['Markings'].append(part('Bump stripe',*(c_+N_*.17),n_-.1,.05,(w-.4)*SPM,np.array([A_,N_,S_]).T,(244,244,240),272,False)+('fixed',))  # the whole top is white
+            elif seen:  # white stripes on both slopes, for whoever comes from there
+                n_s=min(6,max(3,round(w/1.5)));wide_=w/n_s*.5
                 for j_ in range(n_s):
                     c2=c_+N_*.17+S_*((j_-(n_s-1)/2)*w/n_s*SPM);folders['Markings'].append(part('Bump stripe',*c2,n_-.1,.05,wide_*SPM,np.array([A_,N_,S_]).T,(244,244,240),272,False)+('fixed',))
+    ways_=(1,) if id(l) in onew_ else (1,-1)
+    for way in ways_:  # white blocks on the road right in front of the bump, on the side that is ridden towards it
+        f_=np.array((ux,uy))*way;half_=len(ways_)==1;lo_=-(w/2-.3) if half_ else .3;n_s=max(2,round((w/2-.3-lo_)/1.5))
+        for j_ in range(n_s):
+            o_=lo_+(j_+.5)*(w/2-.3-lo_)/n_s;a_,b_=[(mx_-f_[0]*d-f_[1]*o_,my_-f_[1]*d+f_[0]*o_) for d in(E_+3.2,E_+.2)]
+            box('Markings','Bump block',a_,b_,.8,.045,.012,(244,244,240),272,False)
     if w>=6.5:  # wider roads are ridden faster: white bars across the lane well before it
-        for way in((1,) if id(l) in onew_ else (1,-1)):
-            for d in(20,30,40,50):
-                at_=k_-way*d
-                if not 2<at_<l.length-2: continue
-                q0,q1=l.interpolate(at_-1),l.interpolate(at_+1);vx,vy=(q1.x-q0.x)/2*way,(q1.y-q0.y)/2*way;qx,qy=(q0.x+q1.x)/2,(q0.y+q1.y)/2;r_=-(w/2-.4) if id(l) in onew_ else .3;painted+=1
-                box('Markings','Zebra',(qx-vy*r_,qy+vx*r_),(qx-vy*(w/2-.4),qy+vx*(w/2-.4)),.4,.045,.012,(240,240,236),272,False)
+        for way in ways_:
+            for d in(12,20,30,40,50):
+                t_=back(w,l,k_,way,d)
+                if t_ is None: break
+                qx,qy,vx,vy,w_,one_=t_
+                if bare_.contains(Point(qx,qy)): continue
+                r_=-(w_/2-.4) if one_ else .3;painted+=1
+                box('Markings','Bump bar',(qx-vy*r_,qy+vx*r_),(qx-vy*(w_/2-.4),qy+vx*(w_/2-.4)),.6,.045,.012,(244,244,240),272,False)
 print('speed bumps and rumble strips',{k:sum(b[-1]==k for b in BUMPS) for k in('bump','tall','rumble')},'bars before them',painted)
 print('overhead',overs,'river pieces',len(wet))
 if WHOLE and LS==1: print('garden walls',GS.fences(allr,homes,box,tarmac))
@@ -1464,7 +1491,7 @@ P=[(x_,z_) for x_,z_,*_ in P3];d=(P[1][0]-P[0][0],P[1][1]-P[0][1]);n=math.hypot(
 off_=-13 if EXACT else 24  # studs to the right; at ran's start on the left, between the road and the house
 spawn=part('Start',P[0][0]-d[1]/n*off_,.5,P[0][1]+d[0]/n*off_,10,1,10,((1,0,0),(0,1,0),(0,0,1)),(66,133,244),272,True,1,'SpawnLocation',st('Neutral','true','bool')+st('Duration',0,'int'))
 # put everything on the land
-FLATS={'Road','Joint','Median','Divider','Island','Kerb','Bike lane','Sidewalk','Dash','Side dash','Guide','Shortcut guide','Zebra','Railing','River','River bend','Pond'};UP=.2
+FLATS={'Road','Joint','Median','Divider','Island','Kerb','Bike lane','Sidewalk','Dash','Side dash','Guide','Shortcut guide','Zebra','Bump bar','Bump block','Railing','River','River bend','Pond'};UP=.2
 top_=lambda x,y:np.maximum(high(x,y),dirt(x,y))  # never below the land where the net beside a cut differs a little
 def lay(t,low):
     # one flat piece, bent along the slope and tilted sideways with it
