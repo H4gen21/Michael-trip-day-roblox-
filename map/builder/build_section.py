@@ -1094,6 +1094,27 @@ for c_ in X_.get('crossings',[])+ZEBRA:  # zebra crossings: white bars side by s
         k_=min(max(l.project(p),3),l.length-3);m0,m1=l.interpolate(k_-1.5),l.interpolate(k_+1.5);ux,uy=(m1.x-m0.x)/3,(m1.y-m0.y)/3;n_=int(w//1.1)
         for j_ in range(n_):
             o_=(j_-(n_-1)/2)*1.1;box('Markings','Zebra',(m0.x-uy*o_,m0.y+ux*o_),(m1.x-uy*o_,m1.y+ux*o_),.55,.045,.012,(235,235,235),272,False)
+# speed bumps and rumble strips where the map data has them. A bump is a low ramp up, a flat top and a ramp down: the shape that is ridden over
+# lies on the land and cannot be seen, the one that is seen lies on the road. Rumble strips are only drawn, BikeClient shakes the bike on them.
+BUMPS=[]
+for x_,y_,kind_ in json.load(open(HERE+'/data/bumps.json')) if LS==1 else []:
+    p=Point(mv((x_,y_)));w,l=min(((w,l) for w,l,_ in allr),key=lambda t:t[1].distance(p))
+    if l.distance(p)>6 or l.length<4: continue
+    k_=min(max(l.project(p),1),l.length-1);m0,m1=l.interpolate(k_-1),l.interpolate(k_+1);ux,uy=(m1.x-m0.x)/2,(m1.y-m0.y)/2;mx_,my_=(m0.x+m1.x)/2,(m0.y+m1.y)/2
+    if any(math.dist((mx_,my_),b[:2])<6 and b[-1]==kind_ for b in BUMPS): continue
+    BUMPS.append((mx_,my_,ux,uy,w/2,kind_))
+    if kind_=='rumble':
+        for j_ in range(4):
+            o_=(j_-1.5)*.8;box('Markings','Zebra',(mx_+ux*o_-uy*(w/2-.3),my_+uy*o_+ux*(w/2-.3)),(mx_+ux*o_+uy*(w/2-.3),my_+uy*o_-ux*(w/2-.3)),.3,.05,.02,(232,214,130),272,False)
+        continue
+    for seen in(False,True):
+        for (d0,h0),(d1,h1) in(((-1.05,0),(-.4,.08)),((-.4,.08),(.4,.08)),((.4,.08),(1.05,0))):
+            ends=[]
+            for d,h in((d0,h0),(d1,h1)):
+                q_=(mx_+ux*d,my_+uy*d);ends.append(np.array([q_[0]*SPM,(float(high(*q_)[0])+h)*SPM+(.34 if seen else 0),-q_[1]*SPM]))
+            A_=ends[1]-ends[0];n_=np.linalg.norm(A_);A_=A_/n_;S_=np.array([uy,0,ux]);N_=np.cross(S_,A_);c_=(ends[0]+ends[1])/2-N_*.15
+            folders['Markings' if seen else 'Ground'].append(part('Speed bump',*c_,n_+.03,.3,w*SPM,np.array([A_,N_,S_]).T,(150,150,152),816,not seen,1,'Part','' if seen else st('Transparency',1,'float'))+('fixed',))
+print('speed bumps and rumble strips',{k:sum(b[-1]==k for b in BUMPS) for k in('bump','rumble')})
 print('overhead',overs,'river pieces',len(wet))
 if WHOLE and LS==1: print('garden walls',GS.fences(allr,homes,box,tarmac))
 # landmarks and petrol stations
@@ -1396,6 +1417,8 @@ mods={'Points':'return {\n'+''.join(f'\t{{ x = {x:.2f}, y = {y:.2f}, z = {z:.2f}
  'Shortcuts':'return {\n'+''.join('{\n'+''.join(f'\t{{ x = {x:.1f}, y = {y:.2f}, z = {z:.1f}, name = {q(n)} }},\n' for x,z,y,_,_,n in sp)+'},\n' for sp in small)+'}\n'}
 for r,p3 in RD_: mods['Ride_'+r['id']]='return {\n'+''.join(f'\t{{ x = {x:.1f}, y = {y:.2f}, z = {z:.1f}, name = {q(n)} }},\n' for x,z,y,n in p3)+'}\n'
 for i,p in enumerate(paths): mods[f'Path{i+1}']='return '+path_src(*p)+'\n'
+# speed bumps and rumble strips: the middle, the way across (ux, uz along the road) and half the width, in studs
+mods['Bumps']='return {\n'+''.join(f'\t{{ x = {x*SPM:.1f}, y = {float(high(x,y)[0])*SPM:.2f}, z = {-y*SPM:.1f}, ux = {ux:.3f}, uz = {-uy:.3f}, half = {h*SPM:.1f}, kind = {q(k)} }},\n' for x,y,ux,uy,h,k in BUMPS)+'}\n'
 mods.update(STREET.modules())
 assert max(map(len,mods.values()))<190000,{k:len(v) for k,v in mods.items()}
 # a ride that goes on where the commute ends: the points of the commute, then its own
@@ -1403,7 +1426,7 @@ def ride_points(r):
     own=f'require(script:WaitForChild("Ride_{r["id"]}"))'
     if r.get('after')!='commute': return own
     return f'(function() local all = {{}} for _, list in ipairs({{ require(script:WaitForChild("Points")), {own} }}) do for _, p in ipairs(list) do table.insert(all, p) end end return all end)(), sections = {{'+''.join(f' {{ name = {q(n)}, point = {i} }},' for n,i in starts+[(r['end'],len(P3))])+' }'
-data=f'-- {R["attribution"]}\nreturn {{\n\tStudsPerMetre = {SPM:.4f},\n\tLengthScale = {LS},\n\tName = {q(sec["start"]+" to "+sec["end"])},\n\tFinish = {q(sec["end"])},\n\tPoints = require(script:WaitForChild("Points")),\n\tLabels = require(script:WaitForChild("Labels")),\n\tShortcuts = require(script:WaitForChild("Shortcuts")),\n\tSections = {{\n'+''.join(f'\t\t{{ name = {q(n)}, point = {i} }},\n' for n,i in starts)+'\t},\n\tRides = {\n'+''.join(f'\t\t{{ name = {q(r["start"]+" to "+r["end"])}, finish = {q(r["end"])}, points = {ride_points(r)} }},\n' for r,_ in RD_)+'\t},\n\tPaths = {\n'+''.join(f'\t\trequire(script:WaitForChild("Path{i+1}")),\n' for i in range(len(paths)))+f'\t}},\n\tStreetCell = {street.CELL},\n\tStreet = (function()\n\t\tlocal all = {{}}\n\t\tfor i = 1, {len(STREET.modules())} do\n\t\t\tfor cell, text in pairs(require(script:WaitForChild("Street" .. i))) do all[cell] = text end\n\t\tend\n\t\treturn all\n\tend)(),\n}}\n'
+data=f'-- {R["attribution"]}\nreturn {{\n\tStudsPerMetre = {SPM:.4f},\n\tLengthScale = {LS},\n\tName = {q(sec["start"]+" to "+sec["end"])},\n\tFinish = {q(sec["end"])},\n\tPoints = require(script:WaitForChild("Points")),\n\tLabels = require(script:WaitForChild("Labels")),\n\tShortcuts = require(script:WaitForChild("Shortcuts")),\n\tSections = {{\n'+''.join(f'\t\t{{ name = {q(n)}, point = {i} }},\n' for n,i in starts)+'\t},\n\tRides = {\n'+''.join(f'\t\t{{ name = {q(r["start"]+" to "+r["end"])}, finish = {q(r["end"])}, points = {ride_points(r)} }},\n' for r,_ in RD_)+'\t},\n\tPaths = {\n'+''.join(f'\t\trequire(script:WaitForChild("Path{i+1}")),\n' for i in range(len(paths)))+f'\t}},\n\tBumps = require(script:WaitForChild("Bumps")),\n\tStreetCell = {street.CELL},\n\tStreet = (function()\n\t\tlocal all = {{}}\n\t\tfor i = 1, {len(STREET.modules())} do\n\t\t\tfor cell, text in pairs(require(script:WaitForChild("Street" .. i))) do all[cell] = text end\n\t\tend\n\t\treturn all\n\tend)(),\n}}\n'
 def script(cls,name,src,kids=''): return item(cls,st('Name',name)+st('Source',src,'ProtectedString'),kids)
 rd=lambda n:open(f'{HERE}/../../src/{n}',encoding='utf-8').read()
 P=[(x_,z_) for x_,z_,*_ in P3];d=(P[1][0]-P[0][0],P[1][1]-P[0][1]);n=math.hypot(*d)
