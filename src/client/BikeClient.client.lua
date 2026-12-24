@@ -1,14 +1,8 @@
 -- Rides the motorbike, or drives the Transjakarta bus, and shows speed, time and distance left.
--- Change these numbers to tune how the bike feels.
-local TOP_SPEED_KMH = 100
-local ACCELERATION = 16 -- studs per second, per second
-local BRAKING = 45
-local COASTING = 5
-local REVERSE_SPEED = 8
-local LEAN_DEGREES = 22
--- And these for the bus. grip: the most sideways pull in a bend, wheels: metres between the axles,
+-- How the motorbike feels is tuned in Riding, and what each model can do in VehicleSpecs.
+-- These are for the bus; how it speeds up is in VehicleSpecs too. grip: the most sideways pull in a bend, wheels: metres between the axles,
 -- turn: how far the front wheels turn, in degrees, and how fast, in degrees per second
-local BUS = { top = 80, acceleration = 7, braking = 21, coasting = 2, reverse = 8, grip = 11, wheels = 6, turn = 42, steering = 70 }
+local BUS = { top = 80, braking = 21, coasting = 2, reverse = 8, grip = 11, wheels = 6, turn = 42, steering = 70 }
 local DOOR_SECONDS = 1.1 -- the bus waits this long for its doors to close
 local AT_STOP = 14 -- metres from the middle of a stop that still count as being there
 
@@ -28,11 +22,12 @@ local Places = require(ReplicatedStorage:WaitForChild("Places"))
 local RoadMap = require(ReplicatedStorage:WaitForChild("RoadMap"))
 local TurnSignals = require(ReplicatedStorage:WaitForChild("TurnSignals"))
 local RiderView = require(ReplicatedStorage:WaitForChild("RiderView"))
+local VehicleSpecs = require(ReplicatedStorage:WaitForChild("VehicleSpecs"))
+local Riding = require(ReplicatedStorage:WaitForChild("Riding"))
 local event = ReplicatedStorage:WaitForChild("BikeEvent")
 local player = Players.LocalPlayer
 
 local KMH = Route.StudsPerMetre / 3.6
-local TOP = TOP_SPEED_KMH * KMH
 local M = Route.StudsPerMetre
 local function bus() return Bikes.bus(player:GetAttribute("Bike")) end
 -- The rides to pick from: the one this map is made for, then any others on it
@@ -239,6 +234,7 @@ openPicker(false)
 
 local seat, root, lv, ao
 local speed, yaw, lean, pitch = 0, 0, 0, 0
+local bike = Riding.new() -- the lean, the front wheel and the hands on the gas of the motorbike
 local startedAt, finishedIn
 local skipped = false
 local started = false -- whether this body has been on the road yet
@@ -341,6 +337,7 @@ local function placeAt(x, y, z, heading, parked)
 	end
 	yaw = heading
 	speed, lean, pitch, stuckFor, wheels = 0, 0, 0, 0, 0
+	bike:rest()
 	if doorSide ~= 0 then
 		doorSide = 0
 		event:FireServer("doors", 0)
@@ -730,6 +727,7 @@ local function onSeated(humanoid, active, seatPart)
 		if not v or not u or humanoid.SeatPart ~= seatPart or root == r then return end
 		seat, root, lv, ao = seatPart, r, v, u
 		speed, lean, pitch, yaw, wheels = 0, 0, 0, yawOf(r.CFrame), 0
+		bike:rest()
 		doorSide = 0
 		if driving() then
 			event:FireServer("doors", 0) -- as they may have been left open
@@ -878,7 +876,8 @@ RunService.Heartbeat:Connect(function(dt)
 		if v.Y > climb then root.AssemblyLinearVelocity = Vector3.new(v.X, climb, v.Z) end
 	end
 	local big = driving()
-	local throttle, steer = seat.ThrottleFloat, seat.SteerFloat
+	local throttle, steer = Riding.stick(seat.ThrottleFloat, seat.SteerFloat)
+	local model = Bikes.engine(currentBike())
 	if big then
 		-- Pressing the gas closes the doors first
 		if doorSide ~= 0 and throttle ~= 0 then useDoors() end
@@ -903,30 +902,23 @@ RunService.Heartbeat:Connect(function(dt)
 
 	if big then
 		if throttle > 0 then
-			-- pulls less the faster it goes
-			speed = math.min(speed + (speed < 0 and BUS.braking or BUS.acceleration * (1 - 0.6 * speed / (BUS.top * KMH))) * throttle * dt, BUS.top * KMH)
+			speed = math.min(speed + (speed < 0 and BUS.braking or VehicleSpecs.pull(model, speed / KMH) * M) * throttle * dt, BUS.top * KMH)
 			if not startedAt and not finishedIn then startedAt = os.clock() end
 		elseif throttle < 0 then
-			speed = math.max(speed - (speed > 0 and BUS.braking or BUS.acceleration) * -throttle * dt, -BUS.reverse)
+			speed = math.max(speed - (speed > 0 and BUS.braking or VehicleSpecs.of(model).launch * M) * -throttle * dt, -BUS.reverse)
 		elseif speed > 0 then
 			speed = math.max(speed - BUS.coasting * dt, 0)
 		else
 			speed = math.min(speed + BUS.coasting * dt, 0)
 		end
-	elseif throttle > 0 then
-		speed = math.min(speed + ACCELERATION * throttle * dt, TOP)
-		if not startedAt and not finishedIn then startedAt = os.clock() end
-	elseif throttle < 0 then
-		speed = math.max(speed - (speed > 0 and BRAKING or ACCELERATION) * -throttle * dt, -REVERSE_SPEED)
-	elseif speed > 0 then
-		speed = math.max(speed - COASTING * dt, 0)
 	else
-		speed = math.min(speed + COASTING * dt, 0)
+		speed = bike:drive(dt, model, speed / M, throttle, pitch) * M
+		if throttle > 0 and not startedAt and not finishedIn then startedAt = os.clock() end
 	end
 
 	-- The bus stands against someone: no gas in that direction
 	if hit and hit.held == 1 then speed = math.min(speed, math.max(before, 0)) elseif hit and hit.held then speed = math.max(speed, math.min(before, 0)) end
-	if late then speed = math.min(speed, math.max(speed - 2 * (big and BUS.braking or BRAKING) * dt, 20)) end
+	if late then speed = math.min(speed, math.max(speed - 2 * (big and BUS.braking or VehicleSpecs.of(model).brakes * M) * dt, 20)) end
 
 	overBump(root.Position, dt)
 
@@ -938,11 +930,9 @@ RunService.Heartbeat:Connect(function(dt)
 		swing = -speed * math.tan(math.rad(wheels)) / (BUS.wheels * M)
 		yaw = yaw + swing * dt
 	else
-		local grip = math.clamp(math.abs(speed) / 10, 0, 1) * (2.2 - 1.3 * math.clamp(speed / TOP, 0, 1))
-		yaw = yaw - steer * grip * dt * (speed < 0 and -1 or 1)
+		yaw = yaw + bike:steer(dt, model, speed / M, steer) * dt
+		lean = bike.lean
 	end
-	local wantLean = -steer * math.rad(LEAN_DEGREES) * math.clamp(speed / (TOP * 0.5), 0, 1)
-	lean = lean + (wantLean - lean) * math.min(dt * 8, 1)
 
 	look = Vector3.new(-math.sin(yaw), 0, -math.cos(yaw))
 	-- Nose up or down with the slope of the road
@@ -969,11 +959,11 @@ RunService.Heartbeat:Connect(function(dt)
 		if rise then lv.VectorVelocity = lv.VectorVelocity + Vector3.new(0, rise, 0) end
 		lv.VectorVelocity = lv.VectorVelocity + Vector3.new(look.Z, 0, -look.X) * (swing * 3.4 * M) -- its middle is ahead of the rear axle
 	end
-	ao.CFrame = CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch + jolt + rumble(root.Position), 0, hit and lean + hit.lean or lean)
+	ao.CFrame = CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch + (big and 0 or bike.nose) + jolt + rumble(root.Position), 0, hit and lean + hit.lean or lean)
 
 	if not big then
-		-- The slower, the further the handlebar is turned for the same bend
-		RiderView.ride(speed, -steer * 0.5 / (1 + (speed / (14 * KMH)) ^ 2), hit and lean + hit.lean or lean, math.max(throttle, 0), throttle < 0 and speed > 0 and -throttle or 0)
+		-- At speed the front wheel hardly turns; the handlebar shows it larger than it is
+		RiderView.ride(speed, math.clamp(bike.wheel * 2.5, -0.5, 0.5), hit and lean + hit.lean or lean, bike.gas, bike.brake)
 	end
 
 	local done, side, i = locate(root.Position)

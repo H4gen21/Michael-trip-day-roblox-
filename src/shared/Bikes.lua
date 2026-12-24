@@ -1,4 +1,4 @@
--- The motorbikes a player can pick. Their looks come from VehicleModels; how they ride is the same for all.
+-- The motorbikes a player can pick. Their looks come from VehicleModels; how they ride from VehicleSpecs and Riding.
 -- On maps with bus lines a player can also drive a Transjakarta bus: its id is "Bus/" and the id of the line in BusData.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local VehicleModels = require(ReplicatedStorage:WaitForChild("VehicleModels"))
