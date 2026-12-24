@@ -269,7 +269,7 @@ function OVER(seen) for _,q in ipairs(Crash.obstacles) do for _,o in ipairs(vehi
 local rides,GO=Mine.ride,nil;Mine.ride=function(dt,root,going) return rides(dt,root,GO or going) end -- GO: the way the bike goes, whatever way the client steers
 do local tries,slid=0,nil;local yaw=R.CFrame.yaw
  local home=R.Position
- while tries<40 and not slid do tries=tries+1;Crash.pileups=0
+ while tries<150 and not slid do tries=tries+1;Crash.pileups=0
   if Mine.isDown() then for i=1,100 do step(1/20,0,0);if not Mine.isDown() then break end end end
   grab();R.Position=R.Position or R.CFrame.p;R.AssemblyMass=20
   for i=1,tries==1 and 100 or 30 do local vx,vz=step(1/20,1,0);moved(home.X+70*math.cos(yaw),home.Z-70*math.sin(yaw),vx,vz,yaw,home.Y+20) end -- gets up to speed out of reach
