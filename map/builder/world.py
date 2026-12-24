@@ -10,6 +10,7 @@ import collections,math,re
 import numpy as np,shapely,shapely.ops
 from shapely.affinity import translate
 from shapely.geometry import LineString,Point,Polygon
+from landmarks import DRAWN
 import rail,rail_areas,bus,flavor_bliss,hills,terrain
 from rail import HERE,SPM,parts_of
 HUBS=('Cisauk','Palmerah')   # around these stations the commuter line's own streets and buildings are used
@@ -135,6 +136,7 @@ class World:
         if not all_parts:
             for k in('Roads','Sidewalks','Markings','Water','Side streets','Buildings'): folders[k]=S.take(k,folders[k])
             for k in F: F[k]=S.take(k,F[k])
+            wall=lambda t:_IT.match(t)[2] in DRAWN and re.search('name="CanCollide">false',t);keep=[t for t in folders['Landmarks'] if not wall(t)];folders['Landmarks']=keep+S.take('Landmarks',[t for t in folders['Landmarks'] if wall(t)])
         for k,v in[*folders.items(),*F.items()]: real[k]+=len(v)
         mod=s.modules()+(S.modules(script) if S.cells else '');srv,cli=s.scripts(lambda n:open(f'{HERE}/../../src/{n}',encoding='utf-8').read())
         if S.cells: cli+=script('LocalScript','Scenery',open(HERE+'/../../src/client/Scenery.client.lua',encoding='utf-8').read());print('drawn near the player',sum(S.count.values()),dict(S.count.most_common(12)),f'{S.size/1e6:.1f} MB, looks',len(S.looks))

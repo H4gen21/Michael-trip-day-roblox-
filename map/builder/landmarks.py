@@ -1,6 +1,6 @@
 """Landmarks along the rides: the clock tower, the monument, gates, malls, campuses, hospitals and petrol stations.
 Positions and outlines come from the open map data; shapes and colours follow open street photos (KartaView, mostly 2020)
-or are marked as a guess in the list at the bottom. Names are plain text signs, no logos are copied."""
+or our own notes in words from looking at the places (nothing copied or traced). Names are plain text signs, no logos are copied."""
 import json,math,os,re
 import shapely
 from shapely.geometry import LineString,Point,Polygon
@@ -38,10 +38,11 @@ class Kit:
         R=span/2+ring/2
         for k in range(n):
             a=math.pi*(k+.5)/n;s.box(name,r+math.cos(a)*R,u+math.sin(a)*R-ring/2,o,math.pi*R/n*1.12,ring,d,col,mat,True,math.degrees(a)-90)
+DRAWN=set()  # names of wall details without collision; world.py puts them in the lists that are drawn near the player
 class World:
     def __init__(w,street,turn,high,paved,placed,roads,rides):
         w.street,w.turn,w.paved,w.placed,w.roads,w.rides=street,turn,paved,placed,roads,rides;w.high=lambda x,y:float(high(x,y)[0])
-        w.parts=[];w.keepout=[];w.views=[];w.clear=[];w.colour={};w.gone=[];w.notes=[]
+        w.parts=[];w.keepout=[];w.views=[];w.clear=[];w.colour={};w.gone=[];w.notes=[];w.own=[]
         w.boxes=[(shapely.affinity.translate(shapely.affinity.rotate(shapely.box(-p[2]/2,-p[3]/2,p[2]/2,p[3]/2),p[4],origin=(0,0),use_radians=True),p[0],p[1]),p) for p in placed]
     def road(w,x,y): return min((nearest_points(l,Point(x,y))[0] for l in w.rides),key=lambda p:p.distance(Point(x,y)))
     def view(w,x,y,back=(100,70,45,20)):
@@ -169,14 +170,16 @@ def totem(w,x,y,n,brand,name):
         f=k.turned(q);f.sign(0,6.8,.4,3.2,1.6,text,(255,255,255) if brand!='shell' else (214,30,36))
         for i,t in enumerate(fuels): f.sign(0,4.4-i*.92,.4,2.7,.7,t,(255,255,255) if brand!='shell' else (30,30,30),far=False)
     w.keepout.append(Point(x,y).buffer(2.5));w.view(x,y,(80,50,25))
-def dress(w,x,y,name,wall,glass=None,ink=(255,255,255),view=None,extra=None,mat=816,top=None,size=42,text=None,back='none',end=False,reach=3,least=0,blocks=None):
+def dress(w,x,y,name,wall,glass=None,ink=(255,255,255),view=None,extra=None,mat=816,top=None,size=42,text=None,back='none',end=False,reach=3,least=0,blocks=None,drop=None):
     """Colours the real footprint around this point and puts the name on the side the rider sees."""
     own=blocks or w.shape(x,y);B=[t for t in w.boxes if own and t[1] in own]
     if not B: w.notes.append(name+' has no building in the map data');return
     for g,p in B: w.colour[(p[0],p[1])]=(wall,mat,glass)
+    w.own.append(B)
+    if extra: w.street.finished.update((p[0],p[1]) for _,p in B)
     v=view or (lambda q:(q.x,q.y))(w.road(x,y));f=w.front(B,v)
     if not f: w.notes.append(name+' has no side towards the road');return
-    k,L,h=f;W_=min(L*.85,size,h*2.6);tall=min(6.5,max(1.5,W_/6.5))
+    k,L,h=f;top=top or drop and h-drop;W_=min(L*.85,size,h*2.6);tall=min(6.5,max(1.5,W_/6.5))
     if text is not False and view: k.sign(0,(top or h-.6-tall/2),.7,min(W_,max(6,len(text or name)*tall*.72)),tall,text or name,ink,back);w.view(*k.at(0,1))
     elif text is not False:
         # on the walls where riders can really read it: the best one, and a second one for the stretch that cannot see the first
@@ -198,19 +201,46 @@ def dress(w,x,y,name,wall,glass=None,ink=(255,255,255),view=None,extra=None,mat=
             for j in sorted(seen[i],key=lambda j:-seen[i][j])[:6:2]: w.views.append(LineString([w._eyes[j][:2],q.at(r,1)]).buffer(6))
             for j,c in seen[i].items(): got[j]=max(got.get(j,0),c)
         if not got: w.notes.append('no ride sees the name '+(text or name))
+    n0=len(w.parts)
     if extra: extra(k,L,h)
     also=ALSO.get(name)
+    DRAWN.update(p[0] for p in w.parts[n0:] if not p[10])
     if view or not also: return
     for spot,look in also:
         p=Point(w.wanted(*spot));f=w.front(B,(p.x,p.y))
         if text is False or not f or math.hypot(f[0].x-k.x,f[0].y-k.y)<=12: continue
         W_=min(f[1]*.85,size,h*2.6);tall=min(6.5,max(1.5,W_/6.5));W_=min(W_,max(6,len(text or name)*tall*.72));f[0].sign(0,(top or f[2]-.6-tall/2),.7,W_,tall,text or name,ink,back);w.views.append(shapely.LineString([(p.x,p.y),f[0].at(0,1)]).buffer(6));look(*f)
+    DRAWN.update(p[0] for p in w.parts[n0:] if not p[10])
+def sides(w,k,far=230,least=6):
+    """Every free outer side of the building around k that looks at a ride: a kit on its middle, its length and its height.
+    A landmark is made of blocks; where one block covers part of a wall, only the free part counts."""
+    own=next((B for B in w.own if any((p[0],p[1])==k.anchor() for _,p in B)),[]);eyes=[(q.x,q.y) for r in w.rides for q in(r.interpolate(s) for s in range(0,int(r.length),15)) if math.dist((q.x,q.y),(k.x,k.y))<far+150];out=[]
+    for g,p in own:
+        rest=shapely.union_all([o for o,_ in own if o is not g]);shapely.prepare(rest)
+        for i in range(4):
+            a=p[4]+i*math.pi/2;l,d=(p[3],p[2]) if i%2==0 else (p[2],p[3]);q=Kit(w,p[0]+math.cos(a)*d/2,p[1]+math.sin(a)*d/2,math.cos(a),math.sin(a));q.base=(p[0],p[1]);n=max(1,round(l/2));run=[]
+            for j in range(n+1):
+                r=(j+.5)*l/n-l/2
+                if j<n and not rest.intersects(Point(q.at(r,1.5))): run.append(r);continue
+                if run:
+                    m,L=(run[0]+run[-1])/2,run[-1]-run[0]+l/n;f=q.turned(0,m);x,y=f.x,f.y
+                    if L>=least and any(math.dist(e,(x,y))<far and (e[0]-x)*f.n[0]+(e[1]-y)*f.n[1]>.2*math.dist(e,(x,y)) for e in eyes): out.append((f,L,p[5]))
+                run=[]
+    return out
+def corner(w,k):  # the outer corner of the building nearest to a ride, and how far it is
+    own=next(B for B in w.own if any((p[0],p[1])==k.anchor() for _,p in B));u=shapely.union_all([g.buffer(.3) for g,_ in own]).convex_hull
+    return u,min(((min(r.distance(Point(c)) for r in w.rides),c) for c in u.exterior.coords),key=lambda q:q[0])
 def mall_sms(k,L,h):
     # the side along the ride is the white car park with louvres and a ramp
     W_=min(L,150);n=int(W_//9);rows=max(2,int((h-9)//4.4))
     for i in range(n):
         for u in range(rows): k.box('Louvres',(i-(n-1)/2)*9,3+u*4.4,.05,7,2.4,.3,(104,84,70),SMOOTH,False)
     k.box('Ramp',0,2.2,2.4,W_*.6,1.1,4,WHITE,CONC,True,5)
+    for f,l,H in sides(k.W,k,least=12):  # the other walls: cream bands, a line of glass and a dark ground floor
+        if math.dist((f.x,f.y),(k.x,k.y))<L*.4 and f.n[0]*k.n[0]+f.n[1]*k.n[1]>.9: continue
+        f.box('Mall ground floor',0,0,.05,l,3.4,.3,(70,72,76),SMOOTH,False);f.box('Mall glass band',0,H*.42,.05,l*.9,H*.16,.3,(74,104,128),SMOOTH,False)
+        for u in(.3,.66): f.box('Mall band',0,H*u,.1,l+.3,1.1,.5,(206,196,176),SMOOTH,False)
+        f.box('Mall edge',0,H-1.4,.15,l+.4,1.5,.6,(214,72,34),SMOOTH,False)
 ORANGE,TEAL_=(236,122,32),(0,140,150)
 def mall_sms_entrance(k,L,h):
     # dark glass that bows out between higher orange-red slabs, and a tan tent roof on white columns that branch
@@ -224,41 +254,179 @@ def mall_sms_entrance(k,L,h):
 def triangle(k,name,r,u,o,w,h,d,col,flip):
     # half of a rectangle in the plane of the facade, cut from corner to corner
     a,b=k.t[0],-k.t[1];f=-1 if flip else 1;x,y=k.at(r,o);k._p(name,x,y,u+h/2,d,h,w,((-b*f,0,-a*f),(0,1,0),(a*f,0,-b*f)),col,SMOOTH,False,1,'WedgePart')
+GOLD=[(206,164,88),(190,146,72),(216,178,106),(198,156,84)]
 def mall_alsut(k,L,h):
-    # a long wall of triangles, red above, gold in the middle, cream below; glass and an open ground floor under it; a round roof over the steps
-    W_=min(L,110);n=max(6,round(W_/7.4));w_=W_/n;TONES=[[(226,212,180),(204,176,130)],[(206,160,76),(184,140,92)],[(176,46,40),(146,36,36)]];H_=(h-5.4)/3
-    k.box('Mall ground floor',0,0,.15,W_,3.2,.3,(44,46,50),SMOOTH,False);k.box('Mall glass band',0,3.2,.3,W_,2.2,.6,(70,96,116),SMOOTH,False)
-    for i in range(0,n+1,2): k.box('Mall column',(i-n/2)*w_,0,.7,.8,3.3,.8,WHITE,CONC,False)
-    for u in range(3):
-        k.box('Triangle wall',0,5.4+u*H_,.2,W_,H_,.4,TONES[u][0],SMOOTH,False)
-        for i in range(n): triangle(k,'Triangle',(i-(n-1)/2)*w_,5.4+u*H_,.5,w_*.96,H_*.96,.25,(66,52,50) if (i*5+u*3)%11==0 else TONES[u][1],(i+u)%2)
-    r=-W_*.32;k.box('Orange wall',r,0,1,16,5.4,.5,(222,112,40),SMOOTH,False);k.pillar('Round roof',r,6.2,8,1,17,(236,232,224),CONC,False)
-    for i in(-1,1): k.box('Round roof column',r+i*5,0,11,.6,6.4,.6,WHITE,CONC,False,i*10)
-    k.box('Mall steps',r,0,8,18,.5,9,(70,70,72),CONC,False)
+    # since the renovation: a long gold-ochre wall in broad bands with dark grooves, a high round drum at the end, dark glass at the foot, tan tents over the gates
+    w=k.W
+    for f,l,H in sides(w,k):
+        f.box('Mall ground floor',0,0,.1,l,3.6,.4,(46,46,50),SMOOTH,False);b=(H-4.2)/4
+        for i,c in enumerate(GOLD): f.box('Gold band',0,4.2+i*b,.25+.18*(i%2),l+.5,b-.35,.5,c,SMOOTH,False)
+        f.box('Mall glass band',0,4.2+b*.35,.55,l*.7,b*.4,.3,(66,86,104),SMOOTH,False);n=int(l//14)
+        for i in range(n): f.box('Mall column',(i-(n-1)/2)*14,0,.6,.7,3.7,.7,WHITE,CONC,False)
+    u,(_,c)=corner(w,k);m=u.centroid;D=math.dist(c,(m.x,m.y));x,y=c[0]+(m.x-c[0])*13/D,c[1]+(m.y-c[1])*13/D;v=w.road(x,y);d=Kit(w,x,y,v.x-x,v.y-y).same(k)
+    d.pillar('Drum',0,0,0,h+4,26,(202,160,86),SMOOTH);d.pillar('Drum foot',0,0,0,4,26.4,(46,46,50),SMOOTH,False);d.pillar('Drum edge',0,h+3.4,0,.8,26.8,(222,188,120),SMOOTH,False)
+    for i in range(1,5): d.pillar('Drum groove',0,4+i*h/5,0,.22,26.25,(120,88,44),SMOOTH,False)
+    for a in range(-80,81,20): q=d.turned(a);q.box('Drum groove',0,4,13.02,.2,h-.6,.16,(120,88,44),SMOOTH,False)
+    d.sign(0,h-1.5,13.6,15,2.6,'MALL @ ALAM SUTERA',WHITE,(112,48,30));d.box('Mall entrance',0,0,13.3,9,4.6,1,(30,32,36),SMOOTH,False)
+    w.views.append(LineString([(v.x,v.y),d.at(0,14)]).buffer(7))
+    for i in(-1,1):
+        x_,y_=d.at(i*8,21)
+        if w.paved.intersects(Point(x_,y_).buffer(4)): continue
+        q=Kit(w,x_,y_,*d.n).same(k);q.pillar('Tent column',0,0,0,4.6,.35,WHITE,METAL,False)
+        for e in(-1,1): q.box('Tent roof',e*1.9,4.7,0,4.2,.2,5,(214,186,142),SMOOTH,False,-e*22);q.box('Tent branch',e*.7,3.5,0,.2,2,.2,WHITE,METAL,False,-e*40)
 def binus_alsut(k,L,h,D=31.1):
-    # a grey-blue glass tower with a narrower top; at its foot parking floors with plants on brown bands and a white block with dark slots
-    for u in range(4): k.box('Parking band',0,1.8+u*3.4,-D/2,L+1,1.1,D+1,(122,88,64),CONC,False);k.box('Parking plants',0,2.9+u*3.4,-D/2,L+1.3,.55,D+1.3,(74,122,58),GRASS,False)
+    # a slim grey tower with a stepped top, the high part on the left; at its foot parking floors with plants and a white block with dark slots
+    for u in range(4): k.box('Parking band',0,1.8+u*3.4,-D/2,L+1,1.1,D+1,(150,146,142),CONC,False);k.box('Parking plants',0,2.9+u*3.4,-D/2,L+1.3,.55,D+1.3,(74,122,58),GRASS,False)
     k.box('White block',L*.27,0,1.4,L*.4,15,3.4,WHITE,CONC)
     for i in range(7): k.box('Slot',L*.27+((i*5)%7-3)*L*.052,2+(i*3)%8,3.15,.9+(i%3)*.5,2+(i%2)*2.6,.1,(44,50,58),SMOOTH,False)
-    a,b,t=L*.66,D*.72,9.5;c=k.turned(0,0,-D/2);c.box('Tower top',0,h,0,a,t,b,(122,146,166),SMOOTH)
-    for q,l,d in((0,a,b),(90,b,a),(180,a,b),(270,b,a)): c.turned(q).sign(0,h+t-3.2,d/2+.15,l*.82,4.4,'BINUS',(244,246,248))
+    a,b,t=L*.5,D*.72,13;c=k.turned(0,-L*.2,-D/2);c.box('Tower top',0,h,0,a,t,b,(162,168,174),SMOOTH);k.box('Tower step',L*.24,h,-D/2,L*.34,4.5,D*.6,(182,186,190),SMOOTH)
+    for q,l,d in((0,a,b),(90,b,a),(180,a,b),(270,b,a)): f=c.turned(q);f.sign(0,h+t-3.2,d/2+.15,l*.86,4.4,'BINUS',(244,246,248),(98,104,112));f.box('Tower glass',0,h+.8,d/2,l*.8,t-7.4,.2,(74,96,116),SMOOTH,False)
+    for q,l,d in((0,L,D),(90,D,L),(180,L,D),(270,D,L)):  # pale edges and one wide strip run up the tower
+        f=k.turned(q,0,-D/2)
+        for r in(-l/2+.9,-l*.12,l/2-.9): f.box('Tower strip',r,16,d/2,1.6,h-16,.5,(206,208,210),SMOOTH,False)
     k.box('Campus entrance',-L*.2,0,3,min(L*.4,16),.35,6,WHITE,CONC);k.box('Campus entrance roof',-L*.2,5,3,min(L*.4,16),.5,6.5,(240,130,40),SMOOTH)
 def binus_anggrek(k,L,h,D=19.8):
-    # grey panels, a wide orange band with the name, a second orange line, glass below, a stepped top
-    k.box('Orange band',0,h-5.2,-D/2,L+.9,4.6,D+.9,ORANGE,SMOOTH,False);k.box('Orange line',0,h-11,-D/2,L+.8,.8,D+.8,ORANGE,SMOOTH,False)
-    k.box('Campus glass',0,1,.1,L*.5,h-13,.4,(70,92,112),SMOOTH,False);k.box('Stepped top',-L*.12,h,-D/2,L*.6,2.8,D*.8,(118,122,128),CONC);k.box('Stepped top',-L*.2,h+2.8,-D/2,L*.3,2.4,D*.6,(168,170,174),CONC)
-    for i in(-1,1): k.box('Dark panel',i*L*.39,0,.15,L*.16,h-5.4,.4,(98,102,108),CONC,False)
+    # dark grey panels, a wide orange-red band with the name, an orange frame around the glass below it, a paler stepped top
+    RED_=(226,92,34);k.box('Orange band',0,h-10.2,-D/2,L+.9,4.6,D+.9,RED_,SMOOTH,False);g=min(L*.5,16)
+    k.box('Campus glass',0,1,.1,g,h-13,.4,(70,92,112),SMOOTH,False);k.box('Orange frame',0,h-12.6,.4,g+1.6,.9,1.2,RED_,SMOOTH,False)
+    for i in(-1,1): k.box('Orange frame',i*(g/2+.4),0,.4,.9,h-12,1.2,RED_,SMOOTH,False);k.box('Dark panel',i*L*.39,0,.15,L*.16,h-10.4,.4,(78,82,88),CONC,False)
+    for u in(h-4.6,h-2.4): k.box('Campus window',0,u,-D/2,L*.86,1,D+.3,(60,68,78),SMOOTH,False)
+    k.box('Stepped top',-L*.12,h,-D/2,L*.6,2.8,D*.8,(190,192,194),CONC);k.box('Stepped top',-L*.2,h+2.8,-D/2,L*.3,2.4,D*.6,(204,206,208),CONC)
+def anggrek_slab(k,L,h):
+    # the grey slab beside it: small windows in white frames, not in line, and a terrace cut out of the top under a brown roof
+    for f,l,H in sorted(sides(k.W,k,140),key=lambda q:min(r.distance(Point(q[0].x,q[0].y)) for r in k.W.rides))[:2]:
+        rows=max(3,int((H-6)//3.6));n=max(3,int(l//7));s=l/n
+        for u in range(rows):
+            for i in range(n):
+                if (i*7+u*5)%4: f.box('Campus window',(i-(n-1)/2)*s+((u*3+i)%3-1)*.8,3.6+u*3.6,.05,1.7,1.7,.26,(214,222,224) if (i+u)%3 else (150,176,190),SMOOTH,False)
+        f.box('Campus glass',0,0,.05,l*.8,2.8,.3,(52,60,70),SMOOTH,False)
+    k.box('Roof terrace',L*.2,h-4.6,.1,L*.34,3.8,.4,(46,44,44),SMOOTH,False);k.box('Terrace roof',L*.2,h+.2,-3,L*.4,.5,9,(124,76,48),SMOOTH,False)
+    for i in(-1,0,1): k.box('Terrace post',L*.2+i*L*.13,h-4.6,.35,.35,4.8,.35,(214,214,210),SMOOTH,False)
 def hospital(k,L,h):
-    # white panels, a corner of dark blue mirror glass, a part with light grey slats
-    k.box('Hospital entrance roof',0,4.2,3,min(L*.35,16),.6,7,WHITE,CONC);k.sign(0,4.5,6.6,9,1,'UGD  EMERGENCY',(255,255,255),(200,30,36));k.box('Hospital glass',0,.2,.1,L*.5,6,.3,(74,112,150),SMOOTH,False)
-    k.box('Mirror corner',-L/2+2.6,0,-2.4,5.8,h+.8,6,(30,52,104),SMOOTH,False)
-    for i in range(6): k.box('Slats',L/2-3,7+i*1.6,.2,5.4,.8,.4,(196,200,204),SMOOTH,False)
-    c=min(L*.3,24);k.box('Cross',c,h-4.4,.5,3,.9,.3,TEAL_,SMOOTH,False);k.box('Cross',c,h-5.45,.5,.9,3,.3,TEAL_,SMOOTH,False)
+    # white, long strips of pale aqua glass, small blue squares along the top, a wide white portal over the entrance
+    for f,l,H in sides(k.W,k):
+        n=max(2,int((H-6)//3.7))
+        for u in range(n): f.box('Aqua glass',0,4.6+u*3.7,.05,l*.86,1.5,.24,(150,204,208),SMOOTH,False)
+        m=int(l//4)
+        for i in range(m): f.box('Blue window',(i-(m-1)/2)*4,H-1.7,.05,1,1,.26,(44,96,170),SMOOTH,False)
+        f.box('Hospital glass',0,.2,.05,l*.8,3.2,.26,(84,122,140),SMOOTH,False)
+    P=min(L*.6,22);k.box('Hospital portal',0,6.4,3.4,P,1.6,7.4,WHITE,CONC)
+    for i in(-1,1): k.box('Hospital portal',i*(P/2-.7),0,6,1.4,6.6,1.6,WHITE,CONC)
+    k.sign(0,7.2,7.3,P*.6,1.1,'UGD  EMERGENCY',(255,255,255),(200,30,36));c=min(L*.38,24);k.box('Cross',c,h-5.4,.5,3,.9,.3,TEAL_,SMOOTH,False);k.box('Cross',c,h-6.45,.5,.9,3,.3,TEAL_,SMOOTH,False)
+SHOPS=[(176,34,40),(24,92,168),(236,170,40),(38,120,84),(232,232,228),(214,96,36)]
 def living_world(k,L,h):
-    n=12;W_=min(L,110)
-    for i in range(n):  # the white roof that sweeps down over the entrance
-        t=(i-(n-1)/2)/n;k.box('Sweeping roof',t*W_,8.5+7*abs(math.cos(t*2.2))-1,5,W_/n*1.05,.7,12,WHITE,SMOOTH,False,-t*24)
-    k.box('Entrance glass',0,0,.3,W_*.5,9,.4,(92,130,160),SMOOTH,False);k.sign(-W_*.33,7,1,14,3.4,'LIVING WORLD',(255,255,255),(24,92,168))
+    # pale panels with tall grids of blue glass and coloured shop boards; two round glass halls under flat round roofs, a lower hall with a small tiled roof between them
+    w=k.W;j=0
+    for f,l,H in sides(w,k):
+        f.box('Shop glass',0,0,.1,l,4.2,.4,(84,104,112),SMOOTH,False);f.box('Shop awning',0,4.3,1.1,l,.3,2.6,WHITE,SMOOTH,False);n=max(1,int(l//13));s=l/n
+        for i in range(n):
+            r=(i-(n-1)/2)*s;j+=1
+            if j%2: 
+                f.box('Mall glass',r,6,.1,s*.66,H-9,.3,(62,112,164),SMOOTH,False)
+                for e in(-.33,-.11,.11,.33): f.box('White frame',r+e*s,6,.25,.3,H-9,.3,WHITE,SMOOTH,False)
+                for u in(.33,.66): f.box('White frame',r,6+(H-9)*u,.25,s*.66,.3,.3,WHITE,SMOOTH,False)
+            else: f.box('Shop board',r,6.4,.15,s*.62,3.4,.4,SHOPS[j%6],SMOOTH,False);f.box('Shop board',r+s*.1,10.6,.15,s*.46,2.8,.4,SHOPS[(j*2+1)%6],SMOOTH,False)
+        f.box('Mall edge',0,H-1.6,.1,l+.4,1.7,.5,(196,198,198),SMOOTH,False)
+    W_=min(L,90);D=min(26,W_*.36)
+    for i in(-1,1):
+        c=k.turned(0,i*(W_/2-D/2),2);t=13 if i<0 else 15
+        if w.paved.intersects(Point(c.x,c.y).buffer(D/2+1)): c=k.turned(0,i*(W_/2-D/2),-D/4)
+        c.pillar('Round glass hall',0,0,0,t,D,(104,148,176),SMOOTH,True);c.pillar('Round roof',0,t,0,.9,D*1.32,WHITE,SMOOTH,False);c.pillar('Round roof',0,t+.9,0,.7,D*.9,(206,210,210),SMOOTH,False)
+        for a in range(-75,76,30): c.turned(a).box('White frame',0,0,D/2+.05,.35,t,.3,WHITE,SMOOTH,False)
+        for u in(4.4,t*.68): c.pillar('White frame',0,u,0,.35,D+.2,WHITE,SMOOTH,False)
+    k.box('Middle hall',0,0,1,W_-2*D+3,8,3,(222,224,222),SMOOTH,False);k.box('Middle hall glass',0,.4,2.6,W_-2*D-2,6,.3,(70,92,108),SMOOTH,False);k.box('Pavilion roof',0,8,2.4,9,.8,5,(150,84,56),SMOOTH,False);k.box('Pavilion roof',0,8.8,2.4,5.6,1.2,3,(150,84,56),SMOOTH,False)
+    k.sign(0,11.6,4.2,min(W_-2*D+6,30),3.6,'LIVING WORLD',(255,255,255),(24,92,168));w.views.append(LineString([k.at(0,5),(lambda q:(q.x,q.y))(w.road(k.x,k.y))]).buffer(7))
+    for i in(-2,-1,1,2):
+        x,y=k.at(i*7,9)
+        if not w.paved.intersects(Point(x,y).buffer(2)): q=Kit(w,x,y,*k.n).same(k);q.pillar('Umbrella post',0,0,0,4.4,.3,WHITE,METAL,False);q.pillar('Umbrella',0,4.4,0,.3,3.6,WHITE,SMOOTH,False)
+def cbd_ciledug(k,L,h):
+    # from the left: a grey round hall, three leaning sails in cream, blue and pink-red, a pink wall, a pink corner tower with a pointed glass roof; food stalls under a white roof in front
+    W_=min(L,64);r0=-W_/2;PINK=(226,120,132);D=W_*.22;b=W_*.15;w=k.W
+    k.box('Pink wall',W_*.24,0,.2,W_*.3,h-3,.6,PINK,SMOOTH,False);k.box('Mall ground floor',0,0,.3,W_,3.6,.5,(66,70,76),SMOOTH,False)
+    q=k.turned(0,r0+D/2,-D*.2);q.pillar('Round hall',0,0,0,h-1,D,(150,164,172),SMOOTH);q.ball('Round hall roof',0,h-1,0,D*.98,(120,130,136))
+    for u in(.3,.55,.8): q.pillar('Round hall line',0,h*u,0,.4,D+.2,(214,218,218),SMOOTH,False)
+    for i,(c,e) in enumerate((((236,222,186),5),((40,104,176),4),((214,72,92),3))):
+        r=r0+D+b*(i+.55);k.box('Sail',r,2,.8+i*.25,b*.98,h+e+2,.7,c,SMOOTH,False,7)
+        for u in(.35,.65): k.box('Sail line',r+(u-.5)*b*-.5,2+(h+e)*u,1.2+i*.25,b*1.02,.25,.1,(250,246,236),SMOOTH,False,24)
+    d=W_*.17;q=k.turned(0,W_/2-d/2,-d*.15);q.pillar('Corner tower',0,0,0,h+3,d,PINK,SMOOTH);q.pillar('Corner tower glass',0,h*.45,0,h*.35,d+.2,(120,156,170),SMOOTH,False)
+    for i in range(5): q.pillar('Pointed roof',0,h+3+i*1.3,0,1.35,d*(1.08-i*.2),(176,200,196),SMOOTH,False)
+    q.pillar('Pointed roof',0,h+9.4,0,3,.3,WHITE,METAL,False)
+    cbd_sides(k,L,h);k.sign(W_*.2,h-5.4,.8,W_*.24,3,'CBD CILEDUG',(200,24,34),WHITE);w.views.append(LineString([k.at(0,2),(lambda q:(q.x,q.y))(w.road(k.x,k.y))]).buffer(7))
+    if not w.paved.intersects(LineString([k.at(-W_*.35,7),k.at(W_*.35,7)]).buffer(2.5)):
+        k.box('Food court roof',0,3.4,7,W_*.7,.25,4.6,WHITE,SMOOTH,False)
+        for i in range(6): r=(i-2.5)*W_*.12;k.pillar('Food court post',r+W_*.06,0,9,3.4,.16,WHITE,METAL,False);k.box('Food stall',r,0,7,W_*.08,1.1,1.6,SHOPS[i],SMOOTH,False)
+def cbd_sides(k,L,h):
+    for f,l,H in sides(k.W,k):  # the long halls behind it: a glass foot, a pink band and a row of tall windows
+        if math.dist((f.x,f.y),(k.x,k.y))<L*.5: continue
+        f.box('Mall ground floor',0,0,.05,l,3.4,.3,(92,96,102),SMOOTH,False);f.box('Mall band',0,H*.62,.1,l+.3,2.6,.5,(226,120,132),SMOOTH,False);n=max(1,int(l//9))
+        for i in range(n): f.box('Mall glass',(i-(n-1)/2)*9,5,.05,4.6,H*.62-7,.3,(96,132,156),SMOOTH,False)
+def ramayana(k,L,h):
+    # a long low white hall; over the entrance a band of large coloured triangles, a curved grey roof and wide steps
+    W_=min(L*.9,74);n=14;w_=W_/n;C=[(34,92,176),(238,238,234),(212,58,92),(56,150,84),(244,200,56)];u=4.6;H_=min(h-5.2,5.4)
+    k.box('Mall ground floor',0,0,.1,W_,3.9,.4,(50,54,60),SMOOTH,False)
+    for i in range(n): r=(i-(n-1)/2)*w_;c=C[(i*3)%5];k.box('Colour field',r,u,.2,w_,H_,.4,c,SMOOTH,False);triangle(k,'Colour triangle',r,u,.45,w_,H_,.2,C[(i*3+1+i%3)%5] if C[(i*3+1+i%3)%5]!=c else C[(i*3+2)%5],i%2)
+    for i in range(5): t=i-2;k.box('Curved roof',t*4,4.5-abs(t)**1.6*.35,4,4.2,.3,7.5,(150,156,160),METAL,False,-t*8)
+    for i in(-1,1): k.pillar('Roof post',i*8,0,7,3.6,.35,(200,202,202),METAL,False)
+    for i in range(3): k.box('Mall steps',0,0,4.5-i*.8,22-i,.2+i*.2,6-i*1.4,(150,148,144),CONC,False)
+    for f,l,H in sides(k.W,k):
+        if f.n[0]*k.n[0]+f.n[1]*k.n[1]>.9: continue
+        f.box('Mall ground floor',0,0,.05,l*.9,3,.3,(96,100,104),SMOOTH,False);f.box('Mall band',0,H-3,.05,l+.2,1.2,.4,(200,40,48),SMOOTH,False)
+def sari_asih(k,L,h):
+    # pale tiles with aqua lines, blue glass at the left corner, a round window high up, a slim stair tower with a pointed cap at the right
+    AQUA=(70,176,176)
+    for f,l,H in sides(k.W,k):
+        n=max(2,int(H//3.8))
+        for u in range(1,n): f.box('Aqua line',0,u*3.8-.2,.05,l+.3,.35,.3,AQUA,SMOOTH,False);f.box('Hospital window',0,u*3.8+.9,.03,l*.78,1.4,.22,(92,130,150),SMOOTH,False)
+        f.box('Hospital glass',0,.2,.05,l*.8,2.8,.3,(74,96,112),SMOOTH,False)
+    k.box('Blue glass corner',-L/2+1.8,3,-1.4,4,h-3.4,4,(44,100,164),SMOOTH,False);k.disc('Round window',L*.12,h-3,.3,3.4,.3,(58,110,156));k.disc('Round window',L*.12,h-3,.24,4.2,.3,AQUA)
+    k.box('Stair tower',L/2-1.5,0,.2,3.2,h+4,3.2,(228,228,220),SMOOTH);k.box('Stair tower glass',L/2-1.5,3,1.75,1.2,h-1,.2,(74,120,150),SMOOTH,False)
+    for i in range(3): k.pillar('Stair tower cap',L/2-1.5,h+4+i*1.1,.2,1.15,3.6-i*1.1,AQUA,SMOOTH,False)
+    k.pillar('Stair tower tip',L/2-1.5,h+7.3,.2,2.4,.2,WHITE,METAL,False);k.box('Hospital entrance roof',0,3.6,2.6,min(L*.5,12),.5,5.2,WHITE,CONC,False)
+def springwood(k,L,h):
+    # rows of balconies inside white frames; in front low shops under a folded roof of grey ribs
+    n=max(2,int(L//17));s=L/n
+    for i in range(n):
+        r=(i-(n-1)/2)*s
+        for e in(-1,1): k.box('White frame',r+e*(s/2-1),14,.6,1.1,h-16,1.4,WHITE,SMOOTH,False)
+        for u in(14,h-2.6): k.box('White frame',r,u,.6,s-1.4,1.1,1.4,WHITE,SMOOTH,False)
+        m=int((h-20)//6.4)
+        for u in range(m): k.box('Balcony',r,17+u*6.4,.7,s*.7,1,1.2,(206,206,202),SMOOTH,False)
+    k.box('Parking band',0,5.4,.2,L,1.2,.8,(120,122,126),CONC,False);k.box('Parking band',0,9.4,.2,L,1.2,.8,(120,122,126),CONC,False)
+    P=min(L*.6,44);m=8;w_=P/m
+    if not k.W.paved.intersects(LineString([k.at(-P/2,4),k.at(P/2,4)]).buffer(3.4)):
+        k.box('Shop row',0,0,4,P,3.6,6,(74,86,94),SMOOTH,False)
+        for i in range(m): k.box('Folded roof',(i-(m-1)/2)*w_,3.9+(1.4 if i in(3,4) else .5),4,w_*1.2,.4,7.4,(150,156,160) if i%2 else (176,180,182),METAL,False,34 if i%2 else -34)
+def slab_strips(tone,every,low=0,high_=0):  # strips that run up a tower, on every side the riders see
+    def look(k,L,h):
+        for f,l,H in sides(k.W,k,300):
+            n=max(2,round(l/every))
+            for i in range(n+1): f.box('Tower strip',(i/n-.5)*(l-.8),low,.05,.8,H-low-high_,.6,tone,SMOOTH,False)
+    return look
+def alexandria(k,L,h):
+    slab_strips((146,118,92),8,9)(k,L,h);k.box('Sky opening',L*.12,h*.72,.2,L*.3,7,.5,(48,50,54),SMOOTH,False);k.box('Podium',0,0,.2,L,8,.6,(60,64,70),SMOOTH,False);k.box('Podium edge',0,8,.6,L+1,1.2,2,WHITE,CONC,False)
+    for i in range(6): k.box('Podium column',(i-2.5)*L/5.4,0,.8,1,8,1,(146,118,92),SMOOTH,False)
+    if not k.W.paved.intersects(LineString([k.at(-12,7),k.at(8,7)]).buffer(4)): k.box('Drive roof',-2,4.6,6.5,22,.6,8,WHITE,CONC,False);k.pillar('Drive post',-10,0,9,4.6,.5,(70,70,72),METAL,False);k.pillar('Drive post',6,0,9,4.6,.5,(70,70,72),METAL,False)
+def brooklyn(k,L,h):
+    for f,l,H in sides(k.W,k,300):
+        for e in(-1,1): f.pillar('Round corner',e*(l/2-1.4),14,-1.2,H-14,3.4,(176,204,214),SMOOTH,False)
+        f.box('White frame',0,14,.1,1.6,H-14,.5,WHITE,SMOOTH,False);f.box('Podium',0,0,.3,l,12,1,(232,232,228),CONC,False);f.box('Shop glass',0,.2,.85,l*.9,3.4,.2,(64,76,84),SMOOTH,False);f.box('Wood slats',0,4.4,.9,l*.5,1.6,.3,(150,104,70),SMOOTH,False)
+def permata(k,L,h):
+    # cream towers: columns of tan balconies, a stack of half round balconies at one corner, a tan foot
+    for f,l,H in sides(k.W,k):
+        n=max(1,round(l/22));s=l/n
+        for i in range(n):
+            r=(i-(n-1)/2)*s;f.box('Balcony shadow',r,8,.05,6.6,H-10,.2,(86,74,64),SMOOTH,False)
+            for u in range(int((H-10)//3.6)): f.box('Balcony',r,8.4+u*3.6,.5,6.8,1.3,1.2,(200,150,104),SMOOTH,False)
+        f.box('Tan foot',0,0,.3,l+.4,6.2,1,(206,164,110),SMOOTH,False);f.box('Tan foot edge',0,6.2,.5,l+1,.6,1.6,(112,76,56),SMOOTH,False)
+    for u in range(int((h-10)//3.6)): k.pillar('Round balcony',L/2-1.2,8.4+u*3.6,0,1.2,3.6,(232,216,184),SMOOTH,False)
+def graha_pena(k,L,h):
+    # pale tiles at both edges and one blue glass front that bows out from top to bottom
+    n=7;W_=L*.68;w_=W_/n
+    for i in range(n): t=(i-(n-1)/2)/(n/2);k.box('Blue glass',(i-(n-1)/2)*w_,5,.3+2*(1-t*t),w_*1.05,h-3.6,1.2,(34,92,180) if i%2 else (40,102,190),SMOOTH,False)
+    for e in(-1,1):
+        for u in range(1,int(h//3.6)): k.box('Tile line',e*L*.43,u*3.6,.05,L*.14,.18,.2,(176,180,184),SMOOTH,False)
+    k.box('Dark porch',0,3.8,3.4,W_*.7,1.5,6,(42,42,46),SMOOTH,False);k.sign(0,4.55,6.5,W_*.6,1.2,'GRAHA PENA');k.W.views.append(LineString([k.at(0,7),(lambda q:(q.x,q.y))(k.W.road(k.x,k.y))]).buffer(6))
+    for e in(-1,1): k.box('Dark porch',e*W_*.32,0,5.8,.7,3.9,.7,(42,42,46),SMOOTH,False)
 def tangsel_gate(w,x,y):
     # stands across Jalan Raya Serpong
     r=min(w.rides,key=lambda q:q.distance(Point(x,y)));s=r.project(Point(x,y));a,b=r.interpolate(s-6),r.interpolate(s+6);p=r.interpolate(s);k=Kit(w,p.x,p.y,a.x-b.x,a.y-b.y);TEAL,GREY=(64,160,170),(132,138,140)
@@ -296,7 +464,10 @@ def anggrek_gate(w,x,y):
                 if n%3!=1 and not seen: k.box('Campus hedge',-v*.5-1.1,0,0,.9,1.7,4.05,(62,104,50),GRASS,False)
                 n+=1;break
     p=r.interpolate(s-10);q=r.interpolate(s-9);k=Kit(w,p.x,p.y,p.x-q.x,p.y-q.y);x_,y_=w.spot(*k.at(-7,0),1.8);g=Kit(w,x_,y_,p.x-x_,p.y-y_)
-    g.box('Guard post',0,0,0,2.6,2.8,2.4,(150,154,158),CONC);g.box('Guard post window',0,1,.05,2,1.1,2.5,GLASS,SMOOTH,False);g.box('Guard post roof',0,2.8,0,3.6,.35,3.4,(90,94,98),CONC);g.sign(0,3.75,1.6,6,1.1,'BINUS UNIVERSITY',(255,255,255),ORANGE)
+    g.box('Guard post',0,0,0,2.6,2.8,2.4,(74,58,48),CONC);g.box('Guard post window',0,1,.05,2,1.1,2.5,GLASS,SMOOTH,False);g.box('Guard post roof',0,2.8,0,4.6,.35,4.2,WHITE,CONC)
+    for i in(-1,1): g.pillar('Guard post column',i*1.9,0,1.7,2.8,.25,WHITE,METAL,False)
+    for i in range(6): g.box('Wood slat',(i-2.5)*.45,0,1.22,.14,1,.08,(124,88,62),SMOOTH,False)
+    g.sign(0,3.75,1.6,6,1.1,'BINUS UNIVERSITY',(255,255,255),ORANGE)
     w.keepout.append(Point(x_,y_).buffer(4));g.pillar('Flag pole',2.6,0,-1,8.5,.14,(210,210,210),METAL,False);g.box('Flag',3.5,7.5,-1,1.7,.55,.06,(206,28,36),SMOOTH,False);g.box('Flag',3.5,6.95,-1,1.7,.55,.06,WHITE,SMOOTH,False)
 def kampung_gate(w,x,y):
     # the red and yellow gateway over the lane before the petrol station
@@ -372,12 +543,14 @@ def name_buildings(w,named):
         wall,glass,ink=next(((a,b,c) for t,a,b,c in STYLES if re.search(r'(?:^|\b)(?:%s)'%t,name,re.I)),(PALE,None,NAVY))
         text=re.split(r' - | \(',re.sub(r'(\w)\s*-\s+(?=\w{2,3}\b)',r'\1 ',name))[-1 if name.startswith('Yayasan') else 0].strip(' )');c=g.representative_point();dress(w,c.x,c.y,name,wall,glass,WHITE if sum(ink)<560 else ink,size=max(26,min(60,g.area**.5*.35)),back=ink if sum(ink)<560 else wall,text=text.upper() if len(text)<4 else text,blocks=blocks);n+=1
     print('buildings with large names',n)
-BUILDINGS=[('SUMMARECON MALL SERPONG',99,-71,WHITE,None,WHITE,mall_sms,dict(back=(206,66,34))),('Mall @ Alam Sutera',2882,1987,(206,196,176),None,WHITE,mall_alsut,dict(back=(126,30,32))),('BINUS UNIVERSITY',2406,1796,(150,170,186),(74,104,130),WHITE,binus_alsut,dict(text=False)),
- ('BINUS UNIVERSITY',17137,4286,(160,162,166),(74,82,92),WHITE,binus_anggrek,dict(back=ORANGE,size=25)),('BINUS UNIVERSITY',17044,4238,(108,112,118),(62,68,76),WHITE,None,dict(back=ORANGE,size=25)),('RS EMC ALAM SUTERA',2626,-555,WHITE,(62,104,168),TEAL_,hospital,dict(text='emc healthcare')),
- ('LIVING WORLD',2890,-508,(222,222,218),None,(24,92,168),living_world),('BETHSAIDA HOSPITAL',-547,-1644,(226,232,238),(36,104,176),(255,255,255),None),('CBD CILEDUG',8947,1798,(222,196,150),None,(200,30,36),None),
+BUILDINGS=[('SUMMARECON MALL SERPONG',99,-71,WHITE,None,WHITE,mall_sms,dict(back=(206,66,34))),('Mall @ Alam Sutera',2882,1987,(200,158,84),None,WHITE,mall_alsut,dict(text=False)),('BINUS UNIVERSITY',2406,1796,(168,174,180),(84,104,122),WHITE,binus_alsut,dict(text=False)),
+ ('BINUS UNIVERSITY',17137,4286,(104,108,114),(62,68,76),WHITE,binus_anggrek,dict(back=(226,92,34),size=25,drop=7.9)),('BINUS UNIVERSITY',17044,4238,(122,126,130),None,WHITE,anggrek_slab,dict(back=ORANGE,size=25,drop=7.4)),('RS EMC ALAM SUTERA',2626,-555,WHITE,None,TEAL_,hospital,dict(text='emc healthcare')),
+ ('LIVING WORLD',2890,-508,(222,222,218),None,(24,92,168),living_world,dict(text=False)),('BETHSAIDA HOSPITAL',-547,-1644,(226,232,238),(36,104,176),(255,255,255),None),('CBD CILEDUG',8947,1798,(222,196,150),None,(200,30,36),cbd_ciledug,dict(text=False)),
  # the tower at the turn into Jalan Kyai Maja: its name low enough to read from the turn
- ('Springwood Residence',1186,1670,(226,220,208),(84,100,116),WHITE,None,dict(top=17,back=(34,48,84))),
- ('RAMAYANA',9997,1449,(226,214,190),None,(200,30,36),None),('RS SARI ASIH',10096,1291,WHITE,(70,130,110),(0,130,80),None)]
+ ('Springwood Residence',1186,1670,(226,220,208),(84,100,116),WHITE,springwood,dict(top=12.4,back=(34,48,84))),
+ ('RAMAYANA',9997,1449,(232,232,228),None,(200,30,36),ramayana,dict(top=13.2)),('RS SARI ASIH',10096,1291,WHITE,None,(0,130,80),sari_asih),
+ ('BROOKLYN',3324,159,(222,232,234),(146,190,206),WHITE,brooklyn,dict(back=(34,34,38),top=9)),('Dark tower',3395,189,(40,40,44),(26,28,32),WHITE,slab_strips((78,78,84),3,8),dict(text=False)),('ALEXANDRIA',4355,-408,(238,238,234),(120,134,142),WHITE,alexandria,dict(back=(176,104,52),top=5)),
+ ('Permata Eksekutif',15202,2617,(232,216,184),(112,84,70),(150,30,34),permata),('Permata Eksekutif B',15251,2617,(232,216,184),(112,84,70),(150,30,34),permata,dict(text=False)),('GRAHA PENA',16662,2734,(212,216,220),(120,150,180),WHITE,graha_pena,dict(text=False))]
 ALSO={'SUMMARECON MALL SERPONG':(((14,55),mall_sms),((330,0),mall_sms_entrance))}  # more spots from which the name must be readable: here the car park side at the start of the ride, and the front on the boulevard
 # footbridges as the street photos show them: position, billboard, side panels, handrail. Billboards carry no real advert.
 BRIDGES=[(1438,1218,(214,212,206),(120,120,116),(150,152,154)),(1547,1051,(236,138,178),(60,130,130),(44,58,96)),(1680,771,(238,240,242),(226,228,230),(44,58,96)),(2006,348,(244,244,242),(96,160,72),(44,58,96)),

@@ -1,7 +1,7 @@
 -- Trees, lamp posts, cables, kerbs, shop fronts, windows and signs near the rider.
 -- What stands where comes from RouteData (map/builder/street.py). The parts are used again as the rider moves on,
 -- so the whole route costs no more memory than one neighbourhood.
-local FAR, NEAR = 760, 380 -- studs: trees and buildings, then the small things
+local FAR, NEAR, FRONTS = 760, 380, 300 -- studs: trees and buildings, then the small things, then the details of the buildings
 local PER_FRAME = 45 -- objects drawn each frame
 
 local Players = game:GetService("Players")
@@ -113,6 +113,11 @@ local OFFICE = { rgb(52, 78, 104), rgb(44, 92, 140), rgb(72, 92, 104), rgb(60, 7
 local ROOFS = { rgb(158, 78, 52), rgb(172, 92, 62), rgb(136, 66, 48), rgb(120, 84, 70) }
 local BOARDS = { rgb(196, 44, 40), rgb(30, 92, 160), rgb(238, 186, 44), rgb(40, 128, 86), rgb(226, 226, 220), rgb(222, 112, 36) }
 local TARPS = { rgb(40, 96, 170), rgb(214, 88, 40), rgb(38, 130, 96), rgb(222, 180, 60) }
+
+local TRIMS = { rgb(240, 238, 232), rgb(206, 202, 194), rgb(150, 148, 146), rgb(232, 220, 196), rgb(92, 92, 96) }
+local LEDGE, RAIL, METER = rgb(214, 210, 202), rgb(58, 58, 62), rgb(232, 232, 230)
+local TANKS = { rgb(232, 122, 36), rgb(40, 96, 168), rgb(214, 214, 208) }
+local PANELS = { rgb(178, 44, 42), rgb(36, 84, 140), rgb(46, 46, 50), rgb(226, 170, 48), rgb(206, 206, 200), rgb(120, 84, 58), rgb(44, 112, 84) }
 
 local draw = {}
 
@@ -242,11 +247,15 @@ function draw.B(cf, a)
 			part("Block", off(cf, 0, (k + 0.55) * tall, 0), w + 0.12, tall * step * 0.55, d + 0.12, glass)
 		end
 		part("Block", off(cf, 0, 1.6, 0), w + 0.16, 2.8, d + 0.16, GLASS)
+		if not a[7] then -- the lift house and a low wall round the roof
+			part("Block", off(cf, 0, h + 0.35, 0), w + 0.3, 0.9, d + 0.3, FRAME)
+			part("Block", off(cf, (seed % 3 - 1) * w * 0.2, h + 2, 0), w * 0.34, 2.8, d * 0.42, pick(TRIMS, seed), CONCRETE)
+		end
 		return
 	end
 	if kind == "m" then -- mall, hall or warehouse
 		part("Block", off(cf, 0, h - 0.4, 0), w + 0.5, 0.9, d + 0.5, FRAME)
-		if near then part("Block", off(cf, 0, 1.7, -d / 2), w * 0.7, 3, 0.2, GLASS) end
+		if near and not a[7] then part("Block", off(cf, 0, 1.7, -d / 2), w * 0.7, 3, 0.2, GLASS) end
 		return
 	end
 	if kind == "h" or seed % 5 < 2 and h < 9 then -- tiled roof, the ridge along the longer side
@@ -259,7 +268,7 @@ function draw.B(cf, a)
 		part("Block", off(cf, 0, h, 0), w + 0.3, 0.3, d + 0.3, FRAME)
 	end
 	if not near then return end
-	if d > 7 then -- windows along both side walls
+	if d > 4.5 then -- windows along both side walls
 		for k = kind == "s" and 1 or 0, floors - 1 do part("Block", off(cf, 0, k * tall + 1.8, 0.4), w + 0.1, 1.1, d * 0.62, GLASS) end
 	end
 	if kind == "s" then
@@ -275,6 +284,131 @@ function draw.B(cf, a)
 	end
 end
 
+-- what is only seen from close by: pillars between the shops, ledges, balconies, window posts, air conditioners, water tanks
+local function aircon(cf, x, y, z, side) -- side: on the wall to the right (1) or left (-1) instead of the front
+	local c = side and off(cf, x, y, z) * CFrame.Angles(0, -side * math.pi / 2, 0) or off(cf, x, y, z)
+	part("Block", off(c, 0, 0, -0.2), 0.85, 0.6, 0.4, METER)
+	part("Cylinder", off(c, 0.12, 0, -0.41) * CFrame.Angles(0, math.pi / 2, 0), 0.04, 0.46, 0.46, RAIL)
+end
+local function tank(cf, x, y, z, seed)
+	part("Block", off(cf, x, y + 0.4, z), 1.1, 0.8, 1.1, TRIMS[3], CONCRETE)
+	part("Cylinder", off(cf, x, y + 1.6, z) * UP, 1.6, 1.15, 1.15, pick(TANKS, seed))
+end
+local function near(cf, a)
+	local w, d, h, kind, seed = tonumber(a[1]), tonumber(a[2]), tonumber(a[3]), a[4], tonumber(a[5])
+	if a[6] ~= "1" or a[7] then return end -- far from the rides, or a landmark with its own front
+	local floors = math.max(1, math.floor(h / 3.4 + 0.3))
+	local tall = h / floors
+	local trim, style = pick(TRIMS, seed), math.floor(seed / 7) % 5
+	if kind == "o" then
+		local across, deep = math.clamp(math.floor(w / 6), 2, 7), math.clamp(math.floor(d / 6), 2, 5)
+		if style < 3 then -- posts from top to bottom, on all four sides
+			for k = 0, across do part("Block", off(cf, (k / across - 0.5) * (w - 0.6), h / 2, 0), 0.6, h, d + 0.4, trim, CONCRETE) end
+			for k = 1, deep - 1 do part("Block", off(cf, 0, h / 2, (k / deep - 0.5) * d), w + 0.4, h, 0.6, trim, CONCRETE) end
+		else -- balconies one above the other
+			for k = 1, math.min(floors - 1, 14) do
+				part("Block", off(cf, 0, k * tall + 0.35, 0), w * 0.36, 0.9, d + 1.8, trim, CONCRETE)
+			end
+			for k = -1, 1, 2 do part("Block", off(cf, k * (w / 2 - 0.5), h / 2, 0), 1, h, d + 0.4, trim, CONCRETE) end
+		end
+		part("Block", off(cf, 0, 3.4, -d / 2 - 1.2), math.min(w * 0.4, 12), 0.35, 2.6, trim, CONCRETE) -- roof over the entrance
+		return
+	end
+	if kind == "m" then
+		local bays = math.clamp(math.floor(w / 9), 2, 10)
+		for k = 1, bays - 1 do part("Block", off(cf, (k / bays - 0.5) * w, h / 2, 0), 0.45, h, d + 0.3, trim, CONCRETE) end
+		part("Block", off(cf, 0, h - 1.5, 0), w + 0.3, 0.7, d + 0.3, pick(PANELS, seed))
+		part("Block", off(cf, 0, 3.5, -d / 2 - 1), w * 0.72, 0.3, 2.2, LEDGE, CONCRETE)
+		for k = 0, 4 do part("Block", off(cf, (k / 4 - 0.5) * w * 0.68, 1.7, -d / 2 - 0.05), 0.25, 3, 0.3, FRAME) end
+		return
+	end
+	local tiled = kind == "h" or seed % 5 < 2 and h < 9
+	for k = 1, floors - 1 do -- a ledge at every floor
+		local y = k * tall
+		if kind == "h" or y > 4.5 then part("Block", off(cf, 0, y, 0), w + 0.36, 0.2, d + 0.36, LEDGE, CONCRETE) end
+	end
+	if d > 4.5 then -- posts that cut the long windows of the side walls into single ones
+		for k = kind == "s" and 1 or 0, floors - 1 do
+			for j = -1, 1 do part("Block", off(cf, 0, k * tall + 1.8, 0.4 + j * d * 0.155), w + 0.16, 1.14, d * 0.05, FRAME) end
+		end
+		if floors > 1 then aircon(cf, w / 2, tall + 0.95, -d * 0.12, 1) end
+	end
+	for k = 1, floors - 1 do part("Block", off(cf, 0, k * tall + 1.7, d / 2), w * 0.55, 1.1, 0.1, GLASS) end -- at the back
+	if kind == "s" then
+		local bays = math.clamp(math.floor(w / 4.2 + 0.5), 1, 6)
+		local wide = w / bays
+		for k = 0, bays do -- pillars, one between every two shops
+			part("Block", off(cf, (k / bays - 0.5) * (w - 0.34), h / 2, -d / 2), 0.34, h, 0.42, trim, CONCRETE)
+		end
+		for k = 0, bays - 1 do
+			local x = (k + 0.5) * wide - w / 2
+			if (seed + k) % 3 == 0 then
+				part("Block", off(cf, x, 1.4, -d / 2 - 0.02), wide * 0.84, 2.7, 0.16, SHUTTER)
+				part("Block", off(cf, x, 1.4, -d / 2 - 0.05), wide * 0.84, 0.08, 0.16, TRIMS[3])
+			elseif (seed + k) % 3 == 1 then -- a glass front with a door
+				part("Block", off(cf, x, 1.35, -d / 2 - 0.02), wide * 0.84, 2.5, 0.16, GLASS)
+				part("Block", off(cf, x + wide * 0.1, 1.25, -d / 2 - 0.05), 0.09, 2.4, 0.18, FRAME)
+			else -- goods in front of an open shop
+				part("Block", off(cf, x, 0.5, -d / 2 - 0.25), wide * 0.6, 0.9, 0.6, pick(BOARDS, seed + k), WOOD)
+			end
+		end
+		local top = h - 5.4
+		if floors > 1 and top > 1 then
+			if style == 0 then -- upright fins over the windows
+				for k = 1, bays * 3 - 1 do
+					if k % 3 > 0 then part("Block", off(cf, (k / bays / 3 - 0.5) * w, 4.9 + top / 2, -d / 2 - 0.05), 0.14, top + 0.6, 0.3, FRAME) end
+				end
+			elseif style == 1 then -- balconies
+				for k = 1, floors - 1 do
+					local y = math.max(k * tall, 4.6)
+					part("Block", off(cf, 0, y, -d / 2 - 0.5), w * 0.94, 0.16, 1, LEDGE, CONCRETE)
+					part("Block", off(cf, 0, y + 0.9, -d / 2 - 0.96), w * 0.94, 0.07, 0.07, RAIL)
+					part("Block", off(cf, 0, y + 0.5, -d / 2 - 0.96), w * 0.94, 0.07, 0.07, RAIL)
+				end
+			elseif style == 2 then -- sun slats
+				for k = 0, math.min(5, math.floor(top / 0.8)) do part("Block", off(cf, 0, 5.3 + k * 0.8, -d / 2 - 0.16), w * 0.84, 0.12, 0.3, pick(PANELS, seed)) end
+			elseif style == 3 then -- a panel over part of the front, as shops put before the upper floors
+				part("Block", off(cf, w * 0.16, 5 + top / 2, -d / 2 - 0.06), w * 0.6, top * 0.92, 0.3, pick(PANELS, seed), SMOOTH)
+				part("Block", off(cf, w * 0.16, 5 + top * 0.2, -d / 2 - 0.08), w * 0.6, 0.3, 0.32, pick(TRIMS, seed + 1), SMOOTH)
+			else -- old style: a frame round the windows of every shop
+				for k = 1, floors - 1 do
+					if (k + 1) * tall > 5.4 then
+						local y = math.max((k + 0.55) * tall, 5.3)
+						for e = -1, 1, 2 do part("Block", off(cf, 0, y + e * tall * 0.24, -d / 2 - 0.04), w * 0.88, 0.2, 0.34, FRAME, CONCRETE) end
+					end
+				end
+			end
+			for k = 1, math.min(bays, 3) do aircon(cf, (k - 0.5) * wide - w / 2 + wide * 0.24, 4.85, -d / 2 - (style == 1 and 0 or 0.12)) end
+		end
+		if not tiled then
+			part("Block", off(cf, 0, h + 0.6, -d / 2 + 0.05), w + 0.3, 1.1, 0.3, trim, CONCRETE) -- the front runs on above the roof
+			if style == 4 and w < 14 then -- with a low gable
+				for e = -1, 1, 2 do part("Wedge", off(cf, e * w * 0.16, h + 1.75, -d / 2 + 0.05) * CFrame.Angles(0, -e * math.pi / 2, 0), 0.3, 1.2, w * 0.32, trim, CONCRETE) end
+			end
+			if seed % 2 == 0 then tank(cf, w * 0.22, h + 0.1, d * 0.2, seed) end
+		end
+		return
+	end
+	-- a house: window frames, a porch on two posts, a balcony on the upper floor
+	local win = math.min(w * 0.4, 2.4)
+	for k = 0, floors - 1 do
+		part("Block", off(cf, -w * 0.18, k * tall + 1.6, -d / 2 - 0.02), 0.09, 1.2, 0.14, FRAME)
+		part("Block", off(cf, -w * 0.18, k * tall + 2.25, -d / 2 - 0.2), win + 0.5, 0.1, 0.5, LEDGE, CONCRETE)
+		part("Block", off(cf, -w * 0.18, k * tall + 1, -d / 2 - 0.04), win + 0.2, 0.12, 0.2, FRAME)
+	end
+	local porch = math.min(w * 0.46, 3)
+	part("Block", off(cf, w * 0.22, 2.65, -d / 2 - 0.75) * CFrame.Angles(-0.12, 0, 0), porch, 0.12, 1.6, style < 2 and trim or pick(ROOFS, seed), SMOOTH)
+	for e = -1, 1, 2 do part("Block", off(cf, w * 0.22 + e * (porch / 2 - 0.15), 1.25, -d / 2 - 1.35), 0.18, 2.5, 0.18, trim, CONCRETE) end
+	if floors > 1 then
+		if style % 2 == 0 then
+			part("Block", off(cf, w * 0.22, tall + 1.1, -d / 2 - 0.03), 1.3, 2, 0.12, GLASS)
+			part("Block", off(cf, w * 0.22, tall + 0.5, -d / 2 - 0.8), porch, 0.8, 0.08, style == 0 and trim or RAIL)
+		end
+		aircon(cf, -w * 0.4, tall + 0.6, -d / 2)
+	end
+	if seed % 4 == 0 and w > 6 then tank(cf, w * 0.36, h - 0.6, d * 0.34, seed) end
+end
+
 function draw.S(cf, a, text) sign(cf, tonumber(a[1]), tonumber(a[2]), hex(a[3]), hex(a[4]), text) end
 function draw.N(cf, a, text)
 	part("Cylinder", off(cf, 0, 1.6, 0) * UP, 3.2, 0.1, 0.1, STEEL)
@@ -282,7 +416,7 @@ function draw.N(cf, a, text)
 end
 
 local YAW = { T = false, P = false, C = false, U = 4 } -- where the direction is, if it is not the first number
-local function show(line)
+local function show(line, close)
 	local text = line:match("|(.*)$")
 	local words = {}
 	for word in line:gsub(" |.*$", ""):gmatch("%S+") do words[#words + 1] = word end
@@ -293,7 +427,7 @@ local function show(line)
 	local yaw = YAW[code]
 	if yaw == nil then yaw = 1 end
 	if yaw then cf = cf * CFrame.Angles(0, tonumber(table.remove(a, yaw)), 0) end
-	if draw[code] then draw[code](cf, a, text) end
+	if close then near(cf, a) elseif draw[code] then draw[code](cf, a, text) end
 end
 
 local shown, waiting = {}, {} -- "cell/level" to its parts; what still has to be drawn
@@ -316,7 +450,7 @@ local function look(x, z)
 	for key in pairs(shown) do
 		local i, j, level = key:match("(-?%d+),(-?%d+)/(%d)")
 		local dx, dz = (tonumber(i) + 0.5) * CELL - x, (tonumber(j) + 0.5) * CELL - z
-		if math.sqrt(dx * dx + dz * dz) > (level == "1" and FAR or NEAR) + 180 then hide(key) end
+		if math.sqrt(dx * dx + dz * dz) > (level == "1" and FAR + 180 or level == "2" and NEAR + 180 or FRONTS + 120) then hide(key) end
 	end
 	local r = math.ceil(FAR / CELL)
 	local ci, cj = math.floor(x / CELL), math.floor(z / CELL)
@@ -327,10 +461,10 @@ local function look(x, z)
 			if cells[name] then
 				local dx, dz = (i + 0.5) * CELL - x, (j + 0.5) * CELL - z
 				local d = math.sqrt(dx * dx + dz * dz)
-				for level, reach in ipairs({ FAR, NEAR }) do
+				for level, reach in ipairs({ FAR, NEAR, FRONTS }) do -- the third list: the buildings of the first one again, from close by
 					local key = name .. "/" .. level
 					if d < reach and not (shown[key] and shown[key].done) then
-						waiting[#waiting + 1] = { key = key, d = d + level, text = cells[name][level] }
+						waiting[#waiting + 1] = { key = key, d = d + level, text = cells[name][level == 3 and 1 or level], close = level == 3 }
 					end
 				end
 			end
@@ -363,9 +497,14 @@ RunService.Heartbeat:Connect(function()
 				list.done = true
 				break
 			end
-			if stop > list.at then show(cell.text:sub(list.at, stop - 1)) end
+			if not cell.close then
+				if stop > list.at then show(cell.text:sub(list.at, stop - 1)) end
+				left = left - 1
+			elseif cell.text:sub(list.at, list.at + 1) == "B " then
+				show(cell.text:sub(list.at, stop - 1), true)
+				left = left - 3
+			end
 			list.at = stop + 1
-			left = left - 1
 		end
 		if list.done then waiting[#waiting] = nil end
 	end

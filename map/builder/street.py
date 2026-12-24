@@ -38,7 +38,7 @@ def colours(name,kind,rnd):
 rgb=lambda c:'%02x%02x%02x'%c
 def turn(dx,dy): return math.atan2(-dx,dy)  # yaw that makes a part look along (dx,dy) on the map; Z runs south
 class Street:
-    def __init__(s): s.c={};s.n={};s.tiled=set()  # tiled: campus blocks with a tiled roof
+    def __init__(s): s.c={};s.n={};s.tiled=set();s.finished=set()  # tiled: campus blocks with a tiled roof; finished: landmarks whose walls landmarks.py drew
     def put(s,far,code,x,y,h,*rest,text=None):
         # x and y in metres on the map, h in metres above sea level
         X,Z=x*SPM,-y*SPM;k=(math.floor(X/CELL),math.floor(Z/CELL));f=lambda v:v if isinstance(v,str) else (f'{v:.2f}'.rstrip('0').rstrip('.') or '0')
@@ -178,7 +178,7 @@ def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid
         big=area>800 or (x,y) in dressed;hall=area>5000 and h<30 or (x,y) in dressed and not dressed[(x,y)][2]  # malls and halls have few windows
         kind='m' if hall else 'o' if h>=13 else 'm' if big else 's' if (mine or (gap<12 and near<45 and rnd.random()<(st or LOOK['main'][0])['shop'])) and w>2.5 else 'h'
         if (x,y) in S.tiled: kind='h';mine=[]
-        S.put(True,'B',x,y,H(x,y),turn(fx,fy),w,d,h,kind,rnd.randint(1,999),1 if near<60 else 0,*([rgb(dressed[(x,y)][2])] if dressed.get((x,y),(0,0,None))[2] else []))
+        S.put(True,'B',x,y,H(x,y),turn(fx,fy),w,d,h,kind,rnd.randint(1,999),1 if near<60 else 0,*([rgb(dressed[(x,y)][2])] if dressed.get((x,y),(0,0,None))[2] else ['-'] if (x,y) in S.finished else []))
         # signs, side by side on the front
         room=max(1,int(w//4.5));mine=sorted({n:k for n,k in mine if n!=nm}.items(),key=lambda q:q[1]=='public')[:min(room,6)];top=3.35 if kind!='m' else min(h-1.2,6)
         if gap>40 or near>80: continue
