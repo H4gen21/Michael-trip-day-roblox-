@@ -238,6 +238,12 @@ def mall_sms(k,L,h):
     k.box('Ramp',0,2.2,2.4,W_*.6,1.1,4,WHITE,CONC,True,5)
     for f,l,H in sides(k.W,k,least=12):  # the other walls: cream bands, a line of glass and a dark ground floor
         if math.dist((f.x,f.y),(k.x,k.y))<L*.4 and f.n[0]*k.n[0]+f.n[1]*k.n[1]>.9: continue
+        if f.n[0]<-.6:  # the west side is an open car park: cream-yellow bands with dark gaps, white posts, an orange stair tower
+            m=max(2,int(H//4.2));s_=(H-1)/m
+            for u in range(m): f.box('Parking gap',0,u*s_+1.3,.05,l,s_-1.3,.2,(50,48,46),SMOOTH,False);f.box('Parking wall',0,u*s_+(.2 if u else 0),.15,l+.3,1.3,.5,(232,206,146),SMOOTH,False)
+            for i in range(int(l//12)+1): f.box('Parking post',(i-int(l//12)/2)*12*.97,0,.2,.6,H-1,.6,WHITE,SMOOTH,False)
+            if l>25: f.box('Stair tower',l*.3,0,.4,6,H+1.5,1.6,(206,130,76),SMOOTH,False)
+            continue
         f.box('Mall ground floor',0,0,.05,l,3.4,.3,(70,72,76),SMOOTH,False);f.box('Mall glass band',0,H*.42,.05,l*.9,H*.16,.3,(74,104,128),SMOOTH,False)
         for u in(.3,.66): f.box('Mall band',0,H*u,.1,l+.3,1.1,.5,(206,196,176),SMOOTH,False)
         f.box('Mall edge',0,H-1.4,.15,l+.4,1.5,.6,(214,72,34),SMOOTH,False)
@@ -396,6 +402,19 @@ def springwood(k,L,h):
     if not k.W.paved.intersects(LineString([k.at(-P/2,4),k.at(P/2,4)]).buffer(3.4)):
         k.box('Shop row',0,0,4,P,3.6,6,(74,86,94),SMOOTH,False)
         for i in range(m): k.box('Folded roof',(i-(m-1)/2)*w_,3.9+(1.4 if i in(3,4) else .5),4,w_*1.2,.4,7.4,(150,156,160) if i%2 else (176,180,182),METAL,False,34 if i%2 else -34)
+def transmart(w,x,y):
+    # not in the open map data: the place is known, the size is a guess. A long grey-white box, a red block with the name at its right end, rows of red and white stripes under it
+    W_,D,H_=62,40,17;v=w.road(x,y);n=(v.x-x,v.y-y);l_=math.hypot(*n);n=(n[0]/l_,n[1]/l_);RED_=(204,24,40)
+    for d in range(0,40,2):
+        k=Kit(w,x-n[0]*d,y-n[1]*d,*n);site=Polygon([k.at(a*W_/2,b) for a,b in((-1,1),(1,1),(1,-D),(-1,-D))])
+        if not w.paved.intersects(site) and not any(g.intersects(site) for g,_ in w.boxes): break
+    else: w.notes.append('no room for Transmart');return
+    n0=len(w.parts);k.box('Hall',0,0,-D/2,W_,H_,D,(206,208,212),CONC);k.box('Red block',W_*.3,H_-5.5,-D/2+1,W_*.34,9,D,RED_,SMOOTH)
+    k.box('Mall ground floor',0,0,.1,W_,3.6,.4,(236,236,234),SMOOTH,False);k.box('Mall glass',0,.2,.35,W_*.86,2.8,.2,(70,86,98),SMOOTH,False)
+    for u in range(2):
+        for i in range(17): k.box('Stripe',(i-8)*W_/17.4,3.9+u*4,.2,W_/17.4*(.95 if i%2 else .5),3.4,.4,RED_ if i%2 else WHITE,SMOOTH,False)
+    k.box('Entrance frame',-W_*.05,0,.9,13,8,1.4,(214,64,34),SMOOTH,False);k.box('Entrance glass',-W_*.05,0,1.7,11,6.8,.2,(52,66,78),SMOOTH,False);k.box('Drop-off roof',-W_*.05,4.4,4.6,16,.5,7,WHITE,SMOOTH,False)
+    k.sign(W_*.3,H_-.8,1.4,W_*.3,3.4,'TRANSMART',WHITE);w.view(*k.at(W_*.3,1));w.keepout.append(site.buffer(2));DRAWN.update(p[0] for p in w.parts[n0:] if not p[10])
 def slab_strips(tone,every,low=0,high_=0):  # strips that run up a tower, on every side the riders see
     def look(k,L,h):
         for f,l,H in sides(k.W,k,300):
@@ -631,7 +650,7 @@ def build(w,places,roofs,landmarks,shape,roadway,wanted):
     for name,x,y,wall,glass,ink,extra,*more in BUILDINGS:
         x,y=wanted(x,y)
         if w.near(x,y,200): dress(w,x,y,name,wall,glass,ink,extra=extra,**(more[0] if more else {}))
-    for x,y,near,f in((-496,-1955,25,paramount_gate),(2625,1800,25,gantry),(18590,3599,25,market_fence)):
+    for x,y,near,f in((-496,-1955,25,paramount_gate),(2625,1800,25,gantry),(18590,3599,25,market_fence),(5324.7,-46,150,transmart)):
         x,y=wanted(x,y)
         if w.near(x,y,near): f(w,x,y)
     if w.near(*wanted(4312,-33),15):
