@@ -14,6 +14,7 @@ local Hud = require(ReplicatedStorage:WaitForChild("Hud"))
 local Model = require(ReplicatedStorage:WaitForChild("BusModel"))
 local event = ReplicatedStorage:WaitForChild("BusEvent")
 local seats = require(ReplicatedStorage:WaitForChild("BusSeats")).client()
+local riders = require(ReplicatedStorage:WaitForChild("Riders")).client()
 local player = Players.LocalPlayer
 local M = Bus.StudsPerMetre
 while not workspace:GetAttribute("BusClockStart") do workspace:GetAttributeChangedSignal("BusClockStart"):Wait() end
@@ -334,10 +335,14 @@ RunService.PreSimulation:Connect(function(dt)
 					local turn = math.atan2(-b.X, -b.Z) - math.atan2(-a.X, -a.Z)
 					body.CFrame = CFrame.new(spot) * CFrame.Angles(0, turn, 0) * CFrame.new(body.Position):Inverse() * body.CFrame
 				end
+				if spot then riders.me(nil) else riders.me(key, n.frame, body) end -- the seats have their own way
 			end
 		end
 	end
-	if not found then seats.hold(nil) end
+	if not found then
+		seats.hold(nil)
+		riders.me(nil)
+	end
 	if riding and not found and not leaving then
 		-- the bus left the map, so put the player back at its last stop
 		leaving = true
@@ -371,6 +376,7 @@ RunService.PreSimulation:Connect(function(dt)
 		end
 	end
 	seats.show(poses)
+	riders.show(poses)
 	moveCars(here, now, own, dt)
 	tidy(detailPool)
 	tidy(simplePool)
