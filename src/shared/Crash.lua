@@ -312,6 +312,7 @@ end
 -- Traffic ---------------------------------------------------------------------------
 -- all: the list of vehicles, by number, which this keeps looking at. tell: the event to the server
 function Crash.traffic(all, tell) vehicles, event = all, tell end
+function Crash.vehicles() return vehicles end
 
 -- People who pass a crash turn their heads
 function Crash.heads(v, dt)

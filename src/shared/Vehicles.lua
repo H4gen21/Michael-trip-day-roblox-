@@ -70,6 +70,8 @@ local function dress(v, model, number, folder, at)
 			local p = Instance.new(d.Shape == "Wedge" and "WedgePart" or "Part")
 			p.Name, p.Size, p.Color = d.Name, Vector3.new(d.sx, d.sy, d.sz), Color3.fromRGB(c[1], c[2], c[3])
 			if d.Shape == "Ball" or d.Shape == "Cylinder" then p.Shape = Enum.PartType[d.Shape] end
+			if d.Shape == "Egg" then Models.round(p) end
+			p.Reflectance = d.Shine or 0
 			p.Material = d.Material and Enum.Material[d.Material] or Enum.Material.SmoothPlastic
 			p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch = true, false, false, false
 			p.Transparency = d.Transparency or 0

@@ -71,7 +71,7 @@ Enum=setmetatable({},{__index=function(_,k)return setmetatable({},{__index=funct
 function signal() local s={h={}} function s:Connect(f) s.h[#s.h+1]=f return {Disconnect=function() for i,g in ipairs(s.h) do if g==f then table.remove(s.h,i) break end end end} end function s:fire(...) for _,f in ipairs(s.h) do f(...) end end return s end
 local M={};local I={};I.__index=function(o,k) if (k=="AssemblyLinearVelocity" or k=="AssemblyAngularVelocity") and o._p and o._p[k]==nil then return Vector3.new() end if k=="AssemblyMass" and o._p[k]==nil then return 20 end
  if M[k] then return M[k] end
- local s=rawget(o,"_s"); if k=="Activated" or k=="InputChanged" or k=="Seated" or k=="InputBegan" or k=="InputEnded" or k=="WindowFocusReleased" or k=="OnClientEvent" or k=="Heartbeat" or k=="PlayerAdded" or k=="PlayerRemoving" or k=="CharacterAdded" or k=="OnServerEvent" then s[k]=s[k] or signal() return s[k] end
+ local s=rawget(o,"_s"); if k=="Activated" or k=="InputChanged" or k=="Seated" or k=="InputBegan" or k=="InputEnded" or k=="WindowFocusReleased" or k=="OnClientEvent" or k=="Heartbeat" or k=="PreRender" or k=="PlayerAdded" or k=="PlayerRemoving" or k=="CharacterAdded" or k=="OnServerEvent" then s[k]=s[k] or signal() return s[k] end
  if o._p[k]~=nil then return o._p[k] end
  if k=="Position" and o._p.CFrame then return o._p.CFrame.p end
  for _,c in ipairs(o._c) do if c._p.Name==k then return c end end end
@@ -82,7 +82,7 @@ function M:WaitForChild(n) return assert(self[n],"no child "..n) end
 function M:FindFirstChild(n) return self[n] end
 function M:IsA(c) return self.ClassName==c end
 function M:GetPropertyChangedSignal(n) self._s[n]=self._s[n] or signal() return self._s[n] end
-function M:RequestStreamAroundAsync() end
+function M:RequestStreamAroundAsync() end;function M:HasAppearanceLoaded() return true end
 function M:GetAttribute(k) return self._p["attr_"..k] end
 function M:SetAttribute(k,v) self._p["attr_"..k]=v self:GetPropertyChangedSignal("attr_"..k):fire() end
 function M:GetAttributeChangedSignal(k) return self:GetPropertyChangedSignal("attr_"..k) end
@@ -190,10 +190,11 @@ wide=[b for b in (G.ROUTE.Bumps.values() if G.ROUTE.Bumps else ()) if b.kind!='r
 bare=[b for b in wide if not near(b,'Bump block',5)];counts=[(near(b,'Bump bar',53),b) for b in wide if b.half*2*.28>=6.5]
 print('bumps',len(wide),'without white blocks',len(bare),'| on wide roads',len(counts),'bars within 53 m: how many bumps have that many',sorted(Counter(n for n,_ in counts).items()),'fewer than 3 at (x, z):',[(round(b.x),round(b.z),n) for n,b in counts if n<3][:12])
 assert not bare,'speed bumps without white marks'
+SIDE=float(os.environ.get('SIDE',1.96))/.28;WALK_AT=L.eval('function(x,z,y) return require({Name="Sidewalks"}).at(x,z,y) end');on_walk=defaultdict(list)
 while t<1500 and time.time()-T0<240:
-    # rides 1.9 m left of the middle and only brakes for what is in front
+    # rides 1.9 m left of the middle (SIDE=metres in the environment: somewhere else, such as on the sidewalk) and only brakes for what is in front
     s=rl.project(Point(x,z));a=rl.interpolate(s+8+v*.35);b0=rl.interpolate(s+12+v*.35);h=math.hypot(b0.x-a.x,b0.y-a.y) or 1
-    ax_,az_=a.x+(b0.y-a.y)/h*7,a.y-(b0.x-a.x)/h*7
+    ax_,az_=a.x+(b0.y-a.y)/h*SIDE,a.y-(b0.x-a.x)/h*SIDE
     want=math.atan2(-(ax_-x),-(az_-z));e=(want-yaw+math.pi)%(2*math.pi)-math.pi
     lx,lz=-math.sin(yaw),-math.cos(yaw);gap=1e9
     for i,k,m,cx,cz,*_ in cars:
@@ -211,7 +212,7 @@ while t<1500 and time.time()-T0<240:
     for bx,bz,bk in RIDE_B:
         d=math.hypot(bx-x,bz-z)
         if d<40: q=mine.setdefault((bk,round(bx),round(bz)),[0,1e9]);q[0]=max(q[0],v);q[1]=min(q[1],v) if d<9 else q[1]
-    track.append((x,z));t+=STEP;n+=1
+    track.append((x,z));t+=STEP;n+=1;on_walk[WALK_AT(x,z,G.R.Position.Y) or 'road'].append(v*3.6*.28)
     cars=[tuple(c.values()) for c in G.snap().values()]
     touch+=any(math.hypot(c[3]-x,c[4]-z)<2.5 for c in cars)
     for c in cars:
@@ -240,6 +241,7 @@ while t<1500 and time.time()-T0<240:
     if 'reached' in G.status() or rl.project(Point(x,z))>TO:break
 if waited>300 or any(c[10]>60 for c in cars): print('jam near the rider (kind, manner, m ahead, m right, dir, path, side, stuck s):',sorted([(c[1],c[2],round(((c[3]-x)*lx+(c[4]-z)*lz)*.28,1),round(((c[4]-z)*lx-(c[3]-x)*lz)*.28,1),c[7],c[8],round(c[9],1),round(c[10])) for c in cars],key=lambda c:abs(c[2]))[:4])
 if mine: print('the rider at bumps, km/h (kind, fastest near it, slowest on it):',[(k[0],round(a*.28*3.6),round(b*.28*3.6)) for k,(a,b) in mine.items() if b<1e8])
+print('the rider on the road and on hard and easy sidewalks: seconds, average and fastest km/h',{k:(round(len(q)*STEP),round(sum(q)/len(q)),round(max(q))) for k,q in on_walk.items()})
 if BP: print('speed bumps on',len(BP),'paths; km/h over them:',{q:(len(w),round(sum(w)/len(w)),round(max(w))) for q,w in over_bump.items()})
 assert all(max(w)<(18 if q[1]=='Car' else 24) for q,w in over_bump.items() if q[0]=='bump'),'too fast over a speed bump'
 reachedkm=rl.project(Point(x,z))*.28/1000
