@@ -106,7 +106,7 @@ def sides(x,y):
             if a['dx']*b['dx']+a['dy']*b['dy']<-.9 and a['right']>0 and b['right']>0: return a,b
 
 def turn(a,b,shift,inset):
-    """The line of a turn from a to b, laid the way Traffic.client.lua lays it"""
+    """The line of a turn from a to b, laid the way Roads.lua lays it"""
     apart=(a['right']+b['right'])/M;out=a['hw']-inset;ex=min(max(apart-out-8.5,1.2-b['hw']),b['hw']-inset);wide=apart-out-ex;r=min(wide/2,6)
     X,Y,dx,dy=frame(a['A'],a['s']);x,y=X+dy*out*M,Y-dx*out*M;put=lambda f,q:(x+(dx*f+dy*q)*M,y+(dy*f-dx*q)*M);t=math.pi/10
     return LineString([put(r*math.sin(k*t)-r-shift,r-r*math.cos(k*t)) for k in range(6)]+[put(r*math.cos(k*t)-r-shift,wide-r+r*math.sin(k*t)) for k in range(0 if wide>2*r+.1 else 1,6)]+[put(-r-shift-4,wide)])

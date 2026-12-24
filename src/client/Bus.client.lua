@@ -1,7 +1,7 @@
--- Runs the Transjakarta buses (S61 and 9E) on each player's own screen.
--- Every bus follows the timetable in BusData, so where it is depends only on the time of day.
-local BRING_SECONDS = 10 -- "Bring" and "Skip to" let the bus arrive this many seconds from now
-local TERMINAL_WAIT = 60 -- seconds a bus stands at Flavor Bliss with open doors, before it leaves and after it arrives
+-- Draws the Transjakarta buses (S61 and 9E), and carries the player along in one. Where they are follows from the timetable
+-- and the shared clock (BusRuns), so everyone sees the same buses; the server decides which run ahead of the timetable
+-- (RunControl).
+local BRING_FROM = 15 -- the next bus can be called when it is more than this many seconds away
 local DETAIL_METRES, SIMPLE_METRES = 90, 700 -- how far away a bus is drawn with doors and seats, and as plain boxes
 local CARS, CAR_GAP, CAR_METRES = 26, 75, 330 -- cars on the road: how many at most, metres between them, how far they are drawn
 
@@ -13,138 +13,13 @@ local Bus = require(ReplicatedStorage:WaitForChild("BusData"))
 local Hud = require(ReplicatedStorage:WaitForChild("Hud"))
 local Model = require(ReplicatedStorage:WaitForChild("BusModel"))
 local event = ReplicatedStorage:WaitForChild("BusEvent")
+local seats = require(ReplicatedStorage:WaitForChild("BusSeats")).client()
 local player = Players.LocalPlayer
 local M = Bus.StudsPerMetre
-local DAY = 86400
-
--- Courses ----------------------------------------------------------------------------------------
--- Index of the last entry in a rising list that is not above v, never the very last one
-local function find(list, v)
-	local lo, hi = 1, #list - 1
-	while lo < hi do
-		local mid = math.floor((lo + hi + 1) / 2)
-		if list[mid] <= v then lo = mid else hi = mid - 1 end
-	end
-	return lo
-end
-local function newTrack(flat, step)
-	local t = { x = {}, y = {}, z = {}, s = {}, time = {}, speed = {} }
-	for i = 1, #flat, step do
-		local n = #t.x + 1
-		t.x[n], t.y[n], t.z[n] = flat[i], flat[i + 1], flat[i + 2]
-		if step == 6 then
-			t.s[n], t.time[n], t.speed[n] = flat[i + 3], flat[i + 4], flat[i + 5]
-		else
-			t.s[n] = n == 1 and 0 or t.s[n - 1] + math.sqrt((t.x[n] - t.x[n - 1]) ^ 2 + (t.y[n] - t.y[n - 1]) ^ 2 + (t.z[n] - t.z[n - 1]) ^ 2)
-		end
-	end
-	t.length = t.s[#t.s]
-	return t
-end
-local function at(t, s)
-	local i = find(t.s, s)
-	local w = (s - t.s[i]) / (t.s[i + 1] - t.s[i])
-	return Vector3.new(t.x[i] + (t.x[i + 1] - t.x[i]) * w, t.y[i] + (t.y[i + 1] - t.y[i]) * w, t.z[i] + (t.z[i + 1] - t.z[i]) * w)
-end
--- Distance along the course and speed after so many seconds of driving
-local function driven(t, seconds)
-	seconds = math.clamp(seconds, t.time[1], t.time[#t.time])
-	local i = find(t.time, seconds)
-	local span, since = t.time[i + 1] - t.time[i], seconds - t.time[i]
-	-- the change of speed is even between two points; scaled so that the bus ends exactly on the next one
-	local v0, v1 = t.speed[i], t.speed[i + 1]
-	local mean = (v0 + v1) / 2
-	local f = since / span
-	if mean > 0 then f = (v0 * since + (v1 - v0) * since * since / (2 * span)) / (mean * span) end
-	return t.s[i] + (t.s[i + 1] - t.s[i]) * f, v0 + (v1 - v0) * since / span
-end
-
--- Timetable --------------------------------------------------------------------------------------
--- Times of a trip count from the moment on the timetable at its first stop on this map.
-local lines = {}
-for _, l in ipairs(Bus.Lines) do
-	local line = { id = l.id, route = l.route, to = l.to, first = l.first, last = l.last, headway = l.headway, ends = l.ends, track = newTrack(l.track, 6), stops = l.stops, arrive = {}, leave = {} }
-	local time = line.track.time
-	local zero, waited = time[l.stops[1].point], 0
-	for i, stop in ipairs(l.stops) do
-		line.arrive[i] = time[stop.point] - zero + waited
-		if i == 1 and l.starts then
-			line.arrive[1], line.leave[1] = -TERMINAL_WAIT, 0
-		else
-			local dwell = i == #l.stops and l.ends and TERMINAL_WAIT or Bus.Dwell
-			line.leave[i] = line.arrive[i] + dwell
-			waited = waited + dwell
-		end
-		stop.s = line.track.s[stop.point]
-	end
-	line.zero = zero
-	line.enter = l.starts and -TERMINAL_WAIT or time[1] - zero
-	line.exit = l.ends and line.leave[#l.stops] or time[#time] - zero + waited
-	lines[#lines + 1] = line
-	lines[l.id] = line
-end
--- How far this player has skipped ahead. The trains and the buses share it, so both always show the same time of day.
-local function ahead() return player:GetAttribute("SkipAhead") or 0 end
-local function skipAhead(seconds) player:SetAttribute("SkipAhead", ahead() + math.max(0, seconds)) end
-local function clock()
-	return Bus.Start + workspace:GetServerTimeNow() - (workspace:GetAttribute("BusClockStart") or 0) + ahead()
-end
--- Where the bus is that was due at its first stop at the given time
-local function state(line, due, now)
-	local t = now - due
-	if t < line.enter or t > line.exit then return nil end
-	local o = { line = line, due = due, t = t, speed = 0, doors = 0 }
-	local waited = 0
-	for i, stop in ipairs(line.stops) do
-		if t < line.arrive[i] then
-			o.next = i
-			break
-		end
-		if t <= line.leave[i] then
-			o.at, o.next, o.s, o.right = i, i, stop.s, stop.right
-			o.doors = math.clamp(math.min((t - line.arrive[i] - 0.8) / 1.2, (line.leave[i] - t - 2) / 1.2), 0, 1)
-			o.closes = line.leave[i] - t - 2
-			return o
-		end
-		waited = line.leave[i] - (line.track.time[stop.point] - line.zero)
-	end
-	o.s, o.speed = driven(line.track, t + line.zero - waited)
-	return o
-end
-local function buses(now)
-	local out = {}
-	for _, line in ipairs(lines) do
-		for day = math.floor(now / DAY) - 1, math.floor(now / DAY) do
-			local base = day * DAY + line.first
-			local trips = math.floor((line.last - line.first) / line.headway)
-			for k = math.max(0, math.floor((now - base - line.exit) / line.headway)), math.min(trips, math.ceil((now - base - line.enter) / line.headway)) do
-				local o = state(line, base + k * line.headway, now)
-				if o then out[#out + 1] = o end
-			end
-		end
-	end
-	return out
-end
--- Seconds until the next bus of a line stands at its stop number i, or less than 0 while one is there with open doors
-local function nextArrival(line, i, now)
-	local best
-	for day = math.floor(now / DAY) - 1, math.floor(now / DAY) + 1 do
-		local base = day * DAY + line.first
-		local k = math.max(0, math.ceil((now + 4 - base - line.leave[i]) / line.headway))
-		if base + k * line.headway <= day * DAY + line.last then
-			local wait = base + k * line.headway + line.arrive[i] - now
-			if not best or wait < best then best = wait end
-		end
-	end
-	return best
-end
-local function busFrame(o)
-	local reach = 3.1 * M
-	local s = math.clamp(o.s, reach, o.line.track.length - reach)
-	local a, b = at(o.line.track, s + reach), at(o.line.track, s - reach)
-	local p = (a + b) / 2
-	return CFrame.lookAt(p, p + (a - b))
-end
+while not workspace:GetAttribute("BusClockStart") do workspace:GetAttributeChangedSignal("BusClockStart"):Wait() end
+local Runs = require(ReplicatedStorage:WaitForChild("BusRuns"))
+local at, newTrack, lines, clock = Runs.at, Runs.newTrack, Runs.lines, Runs.clock
+local state, buses, nextArrival, busFrame = Runs.where, Runs.buses, Runs.nextArrival, Runs.busFrame
 
 -- Buses ------------------------------------------------------------------------------------------
 local folder = Instance.new("Folder")
@@ -317,7 +192,7 @@ local titles = {}
 for i, place in ipairs(Bus.Places) do
 	titles[i] = place.name .. (named[place.name] > 1 and " (to " .. calls[i][1].line.to .. ")" or "")
 end
-Hud.list(7, "Go to a bus stop", titles, function(i) event:FireServer(i) end)
+Hud.list(7, "Go to a bus stop", titles, function(i) event:FireServer("go", i) end)
 
 local CHANGES = {
 	s61e = { Petamburan = "Change here for the 9E to Stasiun Palmerah" },
@@ -333,46 +208,34 @@ local function timeOfDay(now) return string.format("%02d:%02d", math.floor(now /
 local riding -- { key, frame, o } of the bus the player stands in
 local seated = false -- on the motorbike: the panel stays away
 local function show(text, ...) chip.show(text, { alone = riding ~= nil }, ...) end
-local skip = skipAhead
--- Has the server send the ground at a spot first, then runs the skip. Goes on after 3 seconds if no answer comes.
-local waiting
-local function skipTo(spot, go)
-	if waiting then return end
-	local mine = function()
-		waiting = nil
-		go()
-	end
-	waiting = mine
-	event:FireServer(spot)
-	task.delay(3, function() if waiting == mine then mine() end end)
+-- What the server said about the last request, shown for a few seconds
+local note, noteUntil = nil, 0
+local function say(text) note, noteUntil = text, os.clock() + 5 end
+event.OnClientEvent:Connect(function(what, wanted, needed)
+	if what == "votes" then say(string.format("%d of %d riders needed want this", wanted, needed))
+	elseif what == "behind" then say("Another bus with passengers is just ahead")
+	elseif what == "taken" then say("There are players in that bus, so it keeps to its time") end
+end)
+local function skip()
+	if noteUntil < os.clock() then say("One moment, the road ahead is loading") end
+	event:FireServer("skip")
 end
-event.OnClientEvent:Connect(function() if waiting then waiting() end end)
 local function showStatus(now, position)
 	if riding then
 		local o = state(riding.o.line, riding.o.due, now)
 		if not o then return end
 		local line = o.line
 		local text = string.format("%s to %s   %s WIB\n", line.route, line.to, timeOfDay(now))
+		if os.clock() < noteUntil then text = text .. note .. "\n" end
 		local stop = line.stops[o.next]
 		local hint = stop and CHANGES[line.id] and CHANGES[line.id][stop.name]
 		if o.at then
 			local last = o.at == #line.stops
 			text = text .. stop.name .. (last and line.ends and ", last stop" or ", doors close in " .. minutes(o.closes))
 			if last and not line.ends then hint = (hint or "Get off here") .. ". The bus leaves the map after this stop." end
-			show(text .. (hint and "\n" .. hint or ""), not (last and line.ends) and { "Leave now", function()
-				local q = state(line, o.due, clock())
-				if q and q.at == o.at then skip(q.closes - 1) end
-			end } or nil)
+			show(text .. (hint and "\n" .. hint or ""), not (last and line.ends) and { "Leave now", skip } or nil)
 		elseif stop then
-			show(text .. string.format("Next: %s in %s   %d km/h", stop.name, minutes(line.arrive[o.next] - o.t), math.floor(o.speed / M * 3.6 + 0.5)) .. (hint and "\n" .. hint or ""), { waiting and "Loading the road ahead" or "Skip to the next stop", function()
-				-- the bus turns up where it is some seconds before the stop
-				local before = state(line, 0, line.arrive[o.next] - BRING_SECONDS)
-				if not before then return end
-				skipTo(at(line.track, before.s), function()
-					local q = state(line, o.due, clock())
-					if q and not q.at and q.next == o.next then skip(line.arrive[q.next] - q.t - BRING_SECONDS) end
-				end)
-			end })
+			show(text .. string.format("Next: %s in %s   %d km/h", stop.name, minutes(line.arrive[o.next] - o.t), math.floor(o.speed / M * 3.6 + 0.5)) .. (hint and "\n" .. hint or ""), { "Skip to the next stop", skip })
 		else
 			show(text .. "The bus leaves the map here")
 		end
@@ -392,20 +255,18 @@ local function showStatus(now, position)
 		local line = call.line
 		if not (line.ends and call.stop == #line.stops) then
 			local wait = nextArrival(line, call.stop, now)
-			text = text .. string.format("\n%s to %s: %s", line.route, line.to, wait <= 0 and "at the stop" or minutes(wait))
-			if wait > BRING_SECONDS then
-				buttons[#buttons + 1] = { "Bring the " .. line.route, function()
-					local again = nextArrival(line, call.stop, clock())
-					if again and not riding then skip(again - BRING_SECONDS) end
-				end }
+			text = text .. string.format("\n%s to %s: %s", line.route, line.to, not wait and "no more today" or wait <= 0 and "at the stop" or minutes(wait))
+			if wait and wait > BRING_FROM then
+				buttons[#buttons + 1] = { "Bring the " .. line.route, function() event:FireServer("bring", line.id, call.stop) end }
 			end
 		end
 	end
+	if os.clock() < noteUntil then text = text .. "\n" .. note end
 	show(text, buttons[1], buttons[2])
 end
 
 -- Every frame ------------------------------------------------------------------------------------
-local poses, sinceStatus, leaving = {}, 1, false
+local poses, sinceStatus, leaving, told = {}, 1, false, 0
 local function inside(frame, p)
 	local l = frame:PointToObjectSpace(p)
 	return math.abs(l.X) < HALF * M and math.abs(l.Z) < 6 * M and l.Y > 1.05 * M and l.Y < (TOP + 0.3) * M
@@ -430,22 +291,42 @@ RunService.PreSimulation:Connect(function(dt)
 			end
 		end
 	end
+	-- Tells the server which bus they are in: at once when that changes, and every few seconds while they are
+	told = told + dt
+	if (riding and riding.key) ~= (was and was.key) or riding and told > 2 then
+		told = 0
+		event:FireServer("aboard", riding and riding.key or nil)
+	end
 	if (riding ~= nil) ~= (was ~= nil) then player:SetAttribute("OnBus", riding ~= nil) end
 
-	-- The bus the player drives. Those of the timetable are left out right around it: it takes their place.
-	local own = seated and humanoid.SeatPart.Parent and humanoid.SeatPart.Parent:FindFirstChild("Body")
+	-- The buses that players drive. Those of the timetable are left out right around one, unless somebody rides in them.
+	local driven, own = {}, nil -- own: the closest, for the cars on the toll road
+	for _, other in ipairs(Players:GetPlayers()) do
+		local human = other.Character and other.Character:FindFirstChild("Humanoid")
+		local seat = human and human.SeatPart
+		local bus = seat and seat.Name == "Seat" and seat.Parent and seat.Parent:FindFirstChild("Body")
+		if bus then
+			driven[#driven + 1] = bus
+			if not own or (bus.Position - here).Magnitude < (own.Position - here).Magnitude then own = bus end
+		end
+	end
 
 	local near, found = {}, false
 	for _, o in ipairs(buses(now)) do
-		local key = o.line.id .. "/" .. o.due
+		local key = Runs.name(o.line, o.due)
 		local mine = riding ~= nil and riding.key == key
 		if mine or (at(o.line.track, o.s) - camera).Magnitude < SIMPLE_METRES * M then
 			local n = { o = o, key = key, frame = busFrame(o) }
-			if not own or (n.frame.Position - own.Position).Magnitude > 30 * M then near[#near + 1] = n end
+			local free = mine or Runs.folder:GetAttribute("Riders_" .. key) ~= nil
+			for _, bus in ipairs(free and {} or driven) do if (n.frame.Position - bus.Position).Magnitude < 30 * M then n.hidden = true end end
+			if not n.hidden then near[#near + 1] = n end
 			if mine then
 				-- carry the player along
 				found = true
-				if (n.frame.Position - riding.frame.Position).Magnitude > 0.0005 then
+				local spot = seats.hold(key, n.frame)
+				if spot then
+					body.CFrame = spot
+				elseif (n.frame.Position - riding.frame.Position).Magnitude > 0.0005 then
 					-- same place in the bus and turned with it, but always upright: tipping with the slope makes people hop
 					local spot = (n.frame * CFrame.new(riding.frame:PointToObjectSpace(body.Position))).Position
 					local a, b = riding.frame.LookVector, n.frame.LookVector
@@ -455,11 +336,12 @@ RunService.PreSimulation:Connect(function(dt)
 			end
 		end
 	end
+	if not found then seats.hold(nil) end
 	if riding and not found and not leaving then
 		-- the bus left the map, so put the player back at its last stop
 		leaving = true
 		local stops = riding.o.line.stops
-		event:FireServer(stops[#stops].place)
+		event:FireServer("go", stops[#stops].place)
 		task.delay(3, function() leaving = false end)
 	end
 
@@ -487,7 +369,8 @@ RunService.PreSimulation:Connect(function(dt)
 			if set then put(set, n.frame, 0) end
 		end
 	end
-	moveCars(here, now - ahead(), own, dt)
+	seats.show(poses)
+	moveCars(here, now, own, dt)
 	tidy(detailPool)
 	tidy(simplePool)
 	tidy(carPool)
