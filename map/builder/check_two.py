@@ -68,6 +68,15 @@ function off(w,at,reach) local all,most,n,miss=0,0,0,0 for id,v in ipairs(vehicl
 function between(reach) local n,only,all,most=0,0,0,0;local a,b=people.ana,people.budi;local at=a.root.Position for id,v in pairs(a.seen) do local o=b.root.Position;if v.active and v.x and (v.x-at.X)^2+(v.z-at.Z)^2<(reach*M)^2 and (v.x-o.X)^2+(v.z-o.Z)^2<(195*M)^2 then local c=b.seen[id] if not c or not c.active or not c.x or c.life~=v.life then only=only+1 else local d=math.sqrt((c.x-v.x)^2+(c.z-v.z)^2)*.28;n=n+1;all=all+d;most=math.max(most,d) end end end return n,only,n>0 and all/n or 0,most end
 function near(w,reach) local n=0;local at=w.root.Position for _,v in ipairs(vehicles) do if v.active and v.x and (v.x-at.X)^2+(v.z-at.Z)^2<(reach*M)^2 then n=n+1 end end return n end
 ''')
+L.execute(r'''
+-- Every time the server lets a vehicle honk within 100 m of w: does the horn go on the side of w within a second?
+HONKS={};local last={}
+function listen(w) local at=w.root.Position
+ for id,v in ipairs(vehicles) do local now=v.active and v.x and v.blast or 0
+  if now>(last[id] or 0)+0.05 and (v.x-at.X)^2+(v.z-at.Z)^2<(100*M)^2 then HONKS[#HONKS+1]={id=id,at=NOW} end;last[id]=now end
+ for _,h in ipairs(HONKS) do local c=w.seen[h.id] if not h.heard and NOW-h.at<1 and c and c.blast then h.heard=true end end end
+function heard() local n,all=0,0 for _,h in ipairs(HONKS) do if NOW-h.at>=1 then all=all+1 if h.heard then n=n+1 end end end return n,all end
+''')
 G.CLOCK=time.perf_counter;G.ACROSS=lambda *a:False
 def bytes_of(w): return G.BYTES[w.player] or 0
 def average(f,secs):
@@ -97,9 +106,13 @@ if S_:
     v=G.vehicles[S_.id]
     d=[len(list((w.seen[S_.id].dents or L.table()).values())) for w in(ana,budi)];say(d[0]==d[1]>0,f'dents on it: {d[0]} for ana, {d[1]} for budi')
     if abs(ana.s-budi.s)*.28>200: budi.s=ana.s-150/.28  # held up on the way, and too far off to see it
-    budi.stands=True;G.run(12)
+    budi.stands=True;L.execute('run(12,function() listen(people.budi) end)')
     if v.crash and v.crash.scene:
         n=[[len(list(s.people.values())) for s in w.view.current().values()] for w in(ana,budi)];say(n[0]==n[1] and n[0] and n[0][0]>=4,f'people round it: {n[0]} for ana, {n[1]} for budi')
     n,miss,mean,most=G.off(budi,budi.root.Position,100);say(miss<=1 and mean<1.2,f'the jam behind it, for budi: {n} vehicles, {miss} missing, {mean:.2f} m off')
+for _ in range(4):  # horns are rare: listens on in the jam until there were a few
+    if G.heard()[1]>=3: break
+    budi.stands=True;L.execute('run(15,function() listen(people.budi) end)')
+n,all_=G.heard();say(all_>0 and n>=.9*all_,f'horns near budi: the server let {all_} honk, {n} of them sound for budi')
 G.leave(ana);G.run(8);n,miss,mean,most=G.off(budi,budi.root.Position,100);say(n>0 and miss<=1,f'ana leaves: budi still has {n} vehicles around, {miss} missing')
 print('ALL OK' if ok else 'SOMETHING FAILED');sys.exit(not ok)

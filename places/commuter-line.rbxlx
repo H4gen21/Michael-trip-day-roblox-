@@ -470,7 +470,8 @@ local function sidesOf(x, z)
 end
 local function layTurn(number)
 	local opening = Openings[number]
-	local ox, oz = paths[1].points[1].x, paths[1].points[1].z
+	local origin = Route.Origin or paths[1].points[1]
+	local ox, oz = origin.x, origin.z
 	if opening.line then
 		local points = {}
 		for i, p in ipairs(opening.line) do
@@ -4993,7 +4994,7 @@ This game is made by a fan of the route. It is not made, approved or sponsored b
 -- A typical weekday around 7:00, rated by eye in our own coarse words after looking at Google's typical traffic. That
 -- shows how fast a road flows, not how many are on it, so quiet is a guess. Kms are good to 0.2 to 0.3.
 -- By midday nearly everything is normal; around 17:30 the way back is the slow one.
-return {
+local Crowds = {
 	Commute = {
 		{ from = 0, to = 1.1, there = 1, back = 1 }, -- Kelapa Kopyor 2, Kelapa Puan
 		{ from = 1.1, to = 1.4, there = 2, back = 2 }, -- Boulevard Gading Serpong
@@ -5022,6 +5023,12 @@ return {
 	Speed = { 1.05, 1, 0.85, 0.6 },
 	WrongWay = { 1, 0.7, 0.3, 0.1 },
 }
+-- The start of the commute has moved since the kms were noted. RouteData says by how much, so they can stay as they are.
+local moved = require(game:GetService("ReplicatedStorage"):WaitForChild("RouteData")).KmMoved or 0
+for _, stretch in ipairs(Crowds.Commute) do
+	stretch.from, stretch.to = stretch.from - moved, stretch.to - moved
+end
+return Crowds
 </ProtectedString></Properties></Item><Item class="ModuleScript" referent="L41510"><Properties><string name="Name">Engines</string><ProtectedString name="Source">-- The sound of the engines: your own motorbike and the traffic close to you.
 -- Every engine is one or two looped clips whose pitch follows the revs. The revs come from the speed and the throttle: a
 -- scooter has no gears, so it jumps to high revs when you open the throttle and falls back when you let go; a car climbs
