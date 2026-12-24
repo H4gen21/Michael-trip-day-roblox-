@@ -21,6 +21,7 @@ local Route = require(ReplicatedStorage:WaitForChild("RouteData"))
 local Bikes = require(ReplicatedStorage:WaitForChild("Bikes"))
 local Hud = require(ReplicatedStorage:WaitForChild("Hud"))
 local Crash = require(ReplicatedStorage:WaitForChild("Crash"))
+local BusDrive = require(ReplicatedStorage:WaitForChild("BusDrive"))
 local HeldHorn = require(ReplicatedStorage:WaitForChild("HeldHorn"))
 local Engines = require(ReplicatedStorage:WaitForChild("Engines"))
 local Places = require(ReplicatedStorage:WaitForChild("Places"))
@@ -58,7 +59,7 @@ if event:GetAttribute("Buses") then
 	local data = require(ReplicatedStorage:WaitForChild("BusData"))
 	for _, line in ipairs(data.Lines) do
 		local first, last = line.stops[1], line.stops[#line.stops]
-		local r = { line = line, name = line.route .. ": " .. first.name .. " to " .. last.name, finish = last.name, points = {}, sections = {} }
+		local r = { line = line, name = line.route .. " to " .. line.to .. ": " .. first.name .. " to " .. last.name, finish = last.name, points = {}, sections = {} }
 		for i = first.point, math.min(last.point + 1, #line.track / 6) do -- one more, so that the last stop has a direction
 			table.insert(r.points, { x = line.track[i * 6 - 5], y = line.track[i * 6 - 4], z = line.track[i * 6 - 3], name = line.route })
 		end
@@ -517,6 +518,8 @@ local viewRun
 -- The limits are narrow only for a moment: that moves the camera, and after it the player zooms as they like
 local function setView(fromSeat)
 	inside = fromSeat
+	local humanoid = player.Character and player.Character:FindFirstChild("Humanoid")
+	if humanoid then BusDrive.view(root and root.Parent, humanoid, inside and driving()) end
 	before = before or { player.CameraMinZoomDistance, player.CameraMaxZoomDistance }
 	local mine = {}
 	viewRun = mine
@@ -615,7 +618,7 @@ if UserInputService.TouchEnabled then
 end
 
 -- A fast bike can get ahead of the ground that is still loading. Then a hidden floor carries it at the height of the
--- road, and it slows down until the ground is there. Returns whether the floor is in use.
+-- road, and it slows down until the ground is there. Returns the height of the floor while it is in use.
 local floor = Instance.new("Part")
 floor.Name, floor.Size = "Safety floor", Vector3.new(24, 2, 40)
 floor.Anchored, floor.Transparency, floor.CanQuery, floor.CanTouch = true, 1, false, false
@@ -651,7 +654,7 @@ local function carry(ground, heading)
 		floor.CFrame = FLOOR_AWAY
 	end
 	floorUsed = height ~= nil
-	return floorUsed
+	return height
 end
 
 local function onSeated(humanoid, active, seatPart)
@@ -662,7 +665,10 @@ local function onSeated(humanoid, active, seatPart)
 		seat, root, lv, ao = seatPart, r, v, u
 		speed, lean, pitch, yaw, wheels = 0, 0, 0, yawOf(r.CFrame), 0
 		doorSide = 0
-		if driving() then event:FireServer("doors", 0) end -- as they may have been left open
+		if driving() then
+			event:FireServer("doors", 0) -- as they may have been left open
+			BusDrive.balls(r.Parent, false)
+		end
 		viewItem.set(bus() and "Driver's view" .. Hud.key("V") or "Driver's view", driving())
 		if driving() or before then setView(false) end
 		while r.Parent and r.Anchored do
@@ -672,6 +678,10 @@ local function onSeated(humanoid, active, seatPart)
 	elseif not active then
 		honk(false)
 		if lv then lv.VectorVelocity = Vector3.new(0, 0, 0) end
+		if lv and driving() then
+			lv.MaxAxesForce = Vector3.new(lv.MaxAxesForce.X, 0, lv.MaxAxesForce.Z)
+			BusDrive.balls(root.Parent, true)
+		end
 		viewItem.set("Driver's view", false)
 		if before then setView(false) end
 		seat, root, lv, ao = nil, nil, nil, nil
@@ -683,7 +693,11 @@ local function onCharacter(character)
 	if ride.line or not started then startedAt, finishedIn, skipped, lastSegment = nil, nil, false, 1 end
 	humanoid.Seated:Connect(function(active, seatPart) onSeated(humanoid, active, seatPart) end)
 	-- Seated can fire before the bike has loaded here, with no seat; try again once the seat arrives.
+	local lastBus -- the bus they sit in, as its driver or a passenger
 	humanoid:GetPropertyChangedSignal("SeatPart"):Connect(function()
+		local on = humanoid.SeatPart and humanoid.SeatPart.Parent
+		if not humanoid.SeatPart and lastBus and lastBus.Parent then BusDrive.getOff(lastBus, humanoid) end
+		lastBus = on and on:FindFirstChild("Body") and on or nil
 		PromptService.Enabled = humanoid.SeatPart == nil -- no "Get on" for who already sits in it
 		if humanoid.SeatPart then onSeated(humanoid, true, humanoid.SeatPart) end
 	end)
@@ -713,7 +727,7 @@ local function showLine(done, side, stuck)
 		return
 	end
 	local i, left = nextStop(done)
-	local text = string.format("%s to %s   %d km/h\n", ride.line.route, ride.finish, kmh)
+	local text = string.format("%s to %s   %d km/h\n", ride.line.route, ride.line.to, kmh)
 	if not i then
 		text = text .. "Past the last stop"
 	else
@@ -760,7 +774,9 @@ RunService.Heartbeat:Connect(function(dt)
 		local away, what = parkedAway(), bus() and "bus" or "motorbike"
 		local parked = away < 400 and string.format("Your %s is parked %d m away", what, math.floor(away / Route.StudsPerMetre + 0.5))
 		local action = (away < mount() and "Get on" or "Get my " .. what) .. Hud.key("R")
-		if Hud.busy() and not UserInputService.TouchEnabled then
+		if Hud.busy() and walker and walker.SeatPart then
+			status.show(nil) -- on a seat in a train or a bus
+		elseif Hud.busy() and not UserInputService.TouchEnabled then
 			-- a station or a bus stop has its own status and buttons: only a line under it
 			status.show(parked and parked .. "\n" .. action or action, { below = true })
 		else
@@ -774,7 +790,7 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 	-- A bike sitting this low has sunk into the ground: lift it back out.
 	local ground = groundUnder(root.Position)
-	if ground and root.Position.Y < ground.Position.Y + 0.9 then
+	if ground and root.Position.Y < ground.Position.Y + (driving() and -1 or 0.9) then
 		local v, p = root.AssemblyLinearVelocity, root.Position
 		root.Parent:PivotTo(CFrame.new(p.X, ground.Position.Y + 2.4, p.Z) * CFrame.Angles(0, yaw, 0))
 		root.AssemblyLinearVelocity = Vector3.new(v.X, 0, v.Z)
@@ -790,7 +806,7 @@ RunService.Heartbeat:Connect(function(dt)
 		end
 	end
 	-- Small edges in the road can kick a fast bike into the air: take away any climb the road does not have.
-	if ground and ground.Normal.Y > 0.94 and root.Position.Y < ground.Position.Y + 5 then
+	if ground and not driving() and ground.Normal.Y > 0.94 and root.Position.Y < ground.Position.Y + 5 then
 		local v = root.AssemblyLinearVelocity
 		local climb = math.max(-(v.X * ground.Normal.X + v.Z * ground.Normal.Z) / ground.Normal.Y, 0) + 4
 		if v.Y > climb then root.AssemblyLinearVelocity = Vector3.new(v.X, climb, v.Z) end
@@ -860,20 +876,26 @@ RunService.Heartbeat:Connect(function(dt)
 	look = Vector3.new(-math.sin(yaw), 0, -math.cos(yaw))
 	-- Nose up or down with the slope of the road
 	local wantPitch = pitch
+	local rise -- of the bus, in studs per second
 	if not ground then
 		wantPitch = big and pitch or 0
 	elseif big then -- from the road under both axles
-		local front, back = groundUnder(root.Position + look * (2.6 * M)), groundUnder(root.Position - look * (3.4 * M))
+		-- looks from just above the road, not from above things that hang over it
+		local from = root.Position - Vector3.new(0, 4.5, 0)
+		local front, back = groundUnder(from + look * (2.6 * M)), groundUnder(from - look * (3.4 * M))
+		rise = BusDrive.rise(root, front and front.Position.Y, back and back.Position.Y, late or nil, pitch, speed, dt)
 		if front and back then wantPitch = math.clamp(math.atan((front.Position.Y - back.Position.Y) / (6 * M)), -0.3, 0.3) end
 	elseif ground.Normal.Y > 0.94 then -- a steeper face is the side of something, not the road
 		wantPitch = -math.asin(math.clamp(ground.Normal:Dot(look), -0.4, 0.4))
 	end
 	pitch = pitch + (wantPitch - pitch) * math.min(dt * 10, 1)
 	local force = root.AssemblyMass * 400
-	lv.MaxAxesForce = Vector3.new(force, 0, force)
+	if big and not ground then rise = BusDrive.rise(root, nil, nil, late, pitch, speed, dt) end
+	lv.MaxAxesForce = Vector3.new(force, rise and force or 0, force)
 	lv.VectorVelocity = hit and look * speed + hit.push or look * speed
 	if big then
 		lean = 0
+		if rise then lv.VectorVelocity = lv.VectorVelocity + Vector3.new(0, rise, 0) end
 		lv.VectorVelocity = lv.VectorVelocity + Vector3.new(look.Z, 0, -look.X) * (swing * 3.4 * M) -- its middle is ahead of the rear axle
 	end
 	ao.CFrame = CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch, 0, hit and lean + hit.lean or lean)
