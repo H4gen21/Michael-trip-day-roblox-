@@ -47,7 +47,8 @@ function Bikes.parts(id)
 			p = Instance.new("WedgePart")
 		else
 			p = Instance.new("Part")
-			p.Shape = Enum.PartType[d.Shape]
+			p.Shape = Enum.PartType[d.Shape == "Egg" and "Block" or d.Shape]
+			if d.Shape == "Egg" then VehicleModels.round(p) end
 		end
 		p.Name = d.Name
 		p.Size = Vector3.new(d.sx, d.sy, d.sz)

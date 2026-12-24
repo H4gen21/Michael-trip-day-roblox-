@@ -3,12 +3,12 @@
 -- VehicleModels[id] = { Name, Kind, Seat, Width, Length, Height, Paints, Parts }
 -- Sizes and places are in studs at true scale (1 stud = 0.28 m). The origin is on the ground, midway between
 -- the wheels. Forward is -Z and up is +Y. A part goes at CFrame.new(x, y, z) * CFrame.Angles(rx, ry, rz), in degrees.
--- Part fields: Name, Shape ("Block", "Cylinder", "Ball" or "Wedge"), sx, sy, sz, r, g, b, x, y, z, rx, ry, rz and, if set:
+-- Part fields: Name, Shape ("Block", "Cylinder", "Ball", "Wedge" or "Egg", a ball stretched to its size), sx, sy, sz, r, g, b, x, y, z, rx, ry, rz and, if set:
 --   Slot      "paint", "accent", "seat", "wheel", "sleeve" or "shoulder": takes that colour of another entry in Paints; r, g, b already hold
 --             the first one
 --   Fine      small detail for the player's own bike, left out in traffic
 --   Core      still drawn when the vehicle is far away
---   Material, Transparency
+--   Material, Transparency, Shine (how much it mirrors the sky)
 -- Shapes follow the real vehicles, without logos or badges. Names shown to players are only written in Name.
 
 local STUDS = 1 / 0.28
@@ -18,7 +18,8 @@ local TYRE, GLASS, LAMP, RED, AMBER = { 24, 24, 25 }, { 38, 45, 54 }, { 244, 246
 local BROWN, GOLD = { 84, 48, 40 }, { 190, 150, 80 }
 
 -- Collects parts. Sizes and places are given in metres here; flags is a string such as "paint core".
-local function kit(paints)
+-- shiny: gloss paint and glass, for the cars
+local function kit(paints, shiny)
 	local parts = {}
 	local function add(name, shape, sx, sy, sz, color, x, y, z, rx, ry, rz, flags)
 		flags = flags or ""
@@ -34,6 +35,7 @@ local function kit(paints)
 		if flags:find("core") then p.Core = true end
 		if flags:find("neon") then p.Material = "Neon" end
 		if flags:find("clear") then p.Transparency = 0.55 end
+		if shiny then p.Shine = slot == "paint" and 0.07 or color == GLASS and 0.16 or color == SILVER and 0.2 or nil end
 		table.insert(parts, p)
 	end
 	-- The same part on both sides
@@ -41,7 +43,15 @@ local function kit(paints)
 		add(name, shape, sx, sy, sz, color, x, y, z, rx, ry, rz, flags)
 		add(name, shape, sx, sy, sz, color, -x, y, z, rx, -(ry or 0), -(rz or 0), flags)
 	end
-	return parts, add, pair
+	-- A block from one point to another on the right side, and its mirror image on the left: pillars, folds and edges.
+	-- wide is measured across, thick up and down
+	local function beams(name, from, to, wide, thick, color, flags)
+		local dx, dy, dz = to[1] - from[1], to[2] - from[2], to[3] - from[3]
+		local long = math.sqrt(dx * dx + dy * dy + dz * dz)
+		pair(name, "Block", wide, thick, long, color, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2, (from[3] + to[3]) / 2,
+			math.deg(math.atan2(-dy, dz)), math.deg(math.asin(dx / long)), 0, flags)
+	end
+	return parts, add, pair, beams
 end
 
 local function finish(name, kind, width, length, height, seat, paints, parts)
@@ -57,8 +67,10 @@ end
 -- Wheels with spokes, brake disc, engine, exhaust and number plate: the same idea on every scooter
 -- long, exhaust: length of the muffler and colour of its heat shield
 local function running(add, half, front, rear, fat, long, exhaust, twin)
-	add("Wheel", "Cylinder", fat * 0.9, front, front, TYRE, 0, front / 2, -half, 0, 0, 0, "core")
-	add("Wheel", "Cylinder", fat, rear, rear, TYRE, 0, rear / 2, half, 0, 0, 0, "core")
+	add("Wheel", "Cylinder", fat * 0.9, front * 0.95, front * 0.95, TYRE, 0, front / 2, -half, 0, 0, 0, "core")
+	add("Wheel", "Cylinder", fat, rear * 0.95, rear * 0.95, TYRE, 0, rear / 2, half, 0, 0, 0, "core")
+	add("Wheel tread", "Cylinder", fat * 0.5, front, front, TYRE, 0, front / 2, -half, 0, 0, 0, "fine")
+	add("Wheel tread", "Cylinder", fat * 0.55, rear, rear, TYRE, 0, rear / 2, half, 0, 0, 0, "fine")
 	for _, w in ipairs({ { front, -half, fat * 0.9 }, { rear, half, fat } }) do
 		local size, z, wide = w[1], w[2], w[3]
 		add("Rim", "Cylinder", wide + 0.012, size * 0.72, size * 0.72, { 40, 41, 44 }, 0, size / 2, z, 0, 0, 0, "fine")
@@ -68,9 +80,10 @@ local function running(add, half, front, rear, fat, long, exhaust, twin)
 	add("Brake disc", "Cylinder", 0.012, 0.19, 0.19, SILVER, -fat / 2 - 0.02, front / 2, -half, 0, 0, 0, "fine")
 	add("Engine", "Block", 0.13, 0.17, 0.52, GREY, -fat / 2 - 0.075, 0.29, half - 0.18, 4, 0, 0)
 	add("Engine cover", "Cylinder", 0.15, 0.2, 0.2, DARK, -fat / 2 - 0.08, 0.29, half - 0.38, 0, 0, 0, "fine")
-	add("Exhaust", "Cylinder", long, 0.12, 0.12, { 34, 34, 36 }, fat / 2 + 0.1, 0.33, half + 0.02, 0, 90, 12)
-	add("Exhaust pipe", "Cylinder", 0.42, 0.04, 0.04, DARK, fat / 2 + 0.06, 0.25, half - 0.36, 0, 90, 4, "fine")
-	add("Exhaust cover", "Block", 0.02, 0.08, long * 0.7, exhaust, fat / 2 + 0.158, 0.335, half + 0.02, 12, 0, 0, "fine")
+	add("Exhaust", "Cylinder", long, 0.12, 0.12, { 34, 34, 36 }, fat / 2 + 0.1, 0.33, half + 0.02, 0, 90, -12)
+	add("Exhaust end", "Cylinder", long + 0.012, 0.045, 0.045, { 12, 12, 13 }, fat / 2 + 0.1, 0.33, half + 0.02, 0, 90, -12, "fine")
+	add("Exhaust pipe", "Cylinder", 0.42, 0.04, 0.04, DARK, fat / 2 + 0.06, 0.25, half - 0.36, 0, 90, -4, "fine")
+	add("Exhaust cover", "Block", 0.02, 0.08, long * 0.7, exhaust, fat / 2 + 0.158, 0.335, half + 0.02, -12, 0, 0, "fine")
 	for side = -1, twin and 1 or -1, 2 do
 		add("Rear shock", "Cylinder", 0.28, 0.05, 0.05, twin and GOLD or DARK, side * (fat / 2 + 0.045), 0.46, half - 0.02, 0, 90, -70, "fine")
 	end
@@ -109,61 +122,64 @@ local function scoopy()
 	local parts, add, pair = kit(paints)
 	running(add, 0.628, 0.485, 0.505, 0.115, 0.4, BLACK)
 	-- Mudguard like the peak of a helmet, reaching past the wheel in front
-	add("Front fender", "Block", 0.16, 0.06, 0.24, nil, 0, 0.5, -0.65, 0, 0, 0, "paint")
-	add("Front fender", "Block", 0.158, 0.06, 0.16, nil, 0, 0.468, -0.83, -24, 0, 0, "paint fine")
-	add("Front fender", "Block", 0.156, 0.055, 0.1, nil, 0, 0.408, -0.932, -40, 0, 0, "paint fine")
-	add("Front fender", "Block", 0.158, 0.06, 0.18, nil, 0, 0.455, -0.46, 30, 0, 0, "paint fine")
-	pair("Fork", "Cylinder", 0.38, 0.045, 0.045, SILVER, 0.085, 0.38, -0.57, 22, 0, 90, "fine")
-	-- Front shield: a smooth column that leans back, rounded at the sides and narrower at the floor
-	add("Front", "Block", 0.2, 0.52, 0.12, nil, 0, 0.72, -0.49, 24, 0, 0, "paint core")
-	pair("Front side", "Cylinder", 0.5, 0.19, 0.19, nil, 0.105, 0.715, -0.455, 24, 0, 86, "paint")
-	pair("Front wing", "Cylinder", 0.44, 0.09, 0.09, nil, 0.18, 0.7, -0.42, 24, 0, 84, "paint fine")
-	add("Front top", "Cylinder", 0.24, 0.13, 0.13, nil, 0, 0.945, -0.39, 0, 0, 0, "paint fine")
-	add("Leg shield", "Block", 0.4, 0.5, 0.035, nil, 0, 0.67, -0.375, 24, 0, 0, "accent")
-	pair("Pocket", "Block", 0.15, 0.13, 0.05, BLACK, 0.09, 0.78, -0.31, 24, 0, 0, "fine")
-	-- The egg: a round lamp with a smaller one below, in chrome, and the ears
-	add("Lamp ring", "Cylinder", 0.05, 0.215, 0.215, SILVER, 0, 0.8, -0.535, 24, 90, 0, "fine")
-	add("Lamp ring", "Cylinder", 0.05, 0.17, 0.17, SILVER, 0, 0.745, -0.56, 24, 90, 0, "fine")
-	add("Headlight", "Cylinder", 0.065, 0.185, 0.185, LAMP, 0, 0.8, -0.54, 24, 90, 0, "neon")
-	add("Headlight", "Cylinder", 0.065, 0.14, 0.14, LAMP, 0, 0.745, -0.565, 24, 90, 0, "neon fine")
-	add("Projector", "Cylinder", 0.08, 0.075, 0.075, { 96, 104, 112 }, 0, 0.785, -0.55, 24, 90, 0, "fine")
-	pair("Signal", "Block", 0.085, 0.07, 0.04, AMBER, 0.14, 0.79, -0.52, 24, -28, -16)
-	pair("Signal tip", "Ball", 0.055, 0.055, 0.055, AMBER, 0.18, 0.778, -0.49, 0, 0, 0, "fine")
-	add("Front plate", "Block", 0.25, 0.1, 0.012, WHITE, 0, 0.6, -0.622, 12, 0, 0, "fine")
-	-- Handlebar pod, apart from the shield, with a round dial and a small screen
-	add("Neck", "Cylinder", 0.14, 0.07, 0.07, BLACK, 0, 0.96, -0.36, 0, 0, 80, "fine")
-	add("Handlebar pod", "Cylinder", 0.24, 0.15, 0.15, nil, 0, 1.0, -0.36, 0, 0, 0, "paint")
-	pair("Handlebar pod end", "Ball", 0.14, 0.14, 0.14, nil, 0.12, 1.0, -0.36, 0, 0, 0, "paint fine")
-	add("Dial", "Cylinder", 0.02, 0.105, 0.105, { 196, 198, 200 }, 0, 1.068, -0.335, 60, 90, 0, "fine")
-	add("Dial needle", "Block", 0.008, 0.045, 0.01, RED, 0.008, 1.083, -0.322, -30, 0, 24, "fine")
-	add("Screen", "Block", 0.1, 0.035, 0.012, BLACK, 0, 1.03, -0.288, -50, 0, 0, "fine")
-	bars(add, pair, 0.99, -0.35, true)
+	add("Front fender", "Egg", 0.17, 0.25, 0.58, nil, 0, 0.44, -0.69, -4, 0, 0, "paint")
+	add("Front fender edge", "Egg", 0.174, 0.03, 0.54, nil, 0, 0.405, -0.69, -4, 0, 0, "accent fine")
+	pair("Fork", "Cylinder", 0.36, 0.045, 0.045, SILVER, 0.092, 0.37, -0.575, 22, 0, 90, "fine")
+	-- Front shield: a smooth column that leans back, round to the sides and narrower at the floor
+	add("Front", "Egg", 0.44, 0.76, 0.25, nil, 0, 0.7, -0.475, 24, 0, 0, "paint core")
+	add("Front top", "Egg", 0.36, 0.2, 0.22, nil, 0, 0.92, -0.375, 24, 0, 0, "paint fine")
+	add("Front foot", "Egg", 0.34, 0.34, 0.2, nil, 0, 0.5, -0.515, 24, 0, 0, "paint fine")
+	add("Leg shield", "Block", 0.38, 0.52, 0.05, nil, 0, 0.67, -0.35, 24, 0, 0, "accent")
+	add("Leg shield edge", "Cylinder", 0.36, 0.03, 0.03, nil, 0, 0.905, -0.25, 0, 0, 0, "accent fine")
+	add("Pocket", "Block", 0.15, 0.13, 0.03, BLACK, 0.09, 0.79, -0.285, 24, 0, 0, "fine")
+	add("Pocket lid", "Block", 0.15, 0.13, 0.035, nil, -0.09, 0.79, -0.285, 24, 0, 0, "accent fine")
+	add("Key hole", "Cylinder", 0.03, 0.035, 0.035, SILVER, 0.04, 0.89, -0.245, 24, 90, 0, "fine")
+	add("Hook", "Block", 0.02, 0.05, 0.05, SILVER, 0, 0.68, -0.32, 24, 0, 0, "fine")
+	-- The egg: one upright oval lamp in chrome with a round projector in it, and signals like ears
+	add("Lamp ring", "Egg", 0.215, 0.275, 0.1, SILVER, 0, 0.775, -0.535, 24, 0, 0)
+	add("Headlight", "Egg", 0.185, 0.245, 0.11, LAMP, 0, 0.775, -0.548, 24, 0, 0, "neon")
+	add("Lamp inside", "Egg", 0.155, 0.212, 0.122, { 196, 202, 206 }, 0, 0.772, -0.55, 24, 0, 0, "fine")
+	add("Projector", "Cylinder", 0.03, 0.075, 0.075, { 232, 236, 238 }, 0, 0.785, -0.603, 24, 90, 0, "fine")
+	add("Projector", "Ball", 0.055, 0.055, 0.055, { 120, 128, 136 }, 0, 0.785, -0.597, 0, 0, 0, "fine")
+	pair("Signal", "Egg", 0.12, 0.085, 0.06, AMBER, 0.135, 0.785, -0.51, 24, -38, -14)
+	add("Front plate", "Block", 0.25, 0.1, 0.012, WHITE, 0, 0.565, -0.665, 14, 0, 0, "fine")
+	-- Handlebar pod, apart from the shield: a round cowl with an upright panel that holds the dial and a small screen
+	add("Neck", "Cylinder", 0.14, 0.07, 0.07, BLACK, 0, 0.955, -0.355, 0, 0, 80, "fine")
+	add("Handlebar pod", "Egg", 0.34, 0.2, 0.25, nil, 0, 1.0, -0.375, 12, 0, 0, "paint")
+	pair("Handlebar pod end", "Egg", 0.16, 0.1, 0.11, nil, 0.135, 0.995, -0.335, 0, 14, 0, "paint fine")
+	add("Pod panel", "Block", 0.15, 0.025, 0.2, nil, 0, 1.063, -0.31, 45, 0, 0, "paint fine")
+	add("Pod panel", "Cylinder", 0.025, 0.15, 0.15, nil, 0, 1.091, -0.354, -45, 90, 0, "paint fine")
+	add("Dial ring", "Cylinder", 0.016, 0.132, 0.132, SILVER, 0, 1.1, -0.342, -45, 90, 0, "fine")
+	add("Dial", "Cylinder", 0.018, 0.12, 0.12, { 214, 216, 218 }, 0, 1.101, -0.341, -45, 90, 0, "fine")
+	add("Screen", "Block", 0.105, 0.012, 0.04, { 30, 34, 36 }, 0, 1.049, -0.268, 45, 0, 0, "fine")
+	bars(add, pair, 0.99, -0.335, true)
 	-- Flat floor that curves up at both ends
 	add("Floor", "Block", 0.34, 0.05, 0.42, DARK, 0, 0.32, -0.15, 0, 0, 0)
-	add("Floor curve", "Block", 0.34, 0.05, 0.14, DARK, 0, 0.365, -0.39, 42, 0, 0, "fine")
-	add("Under floor", "Block", 0.3, 0.09, 0.5, nil, 0, 0.26, -0.14, 0, 0, 0, "accent fine")
+	add("Floor curve", "Block", 0.33, 0.045, 0.16, DARK, 0, 0.365, -0.395, 42, 0, 0, "fine")
+	add("Floor curve", "Block", 0.3, 0.045, 0.12, DARK, 0, 0.36, 0.085, -48, 0, 0, "fine")
+	pair("Floor side", "Cylinder", 0.5, 0.09, 0.09, nil, 0.145, 0.28, -0.14, 0, 90, 0, "accent fine")
+	add("Under floor", "Block", 0.28, 0.09, 0.5, nil, 0, 0.27, -0.14, 0, 0, 0, "accent fine")
 	-- Teardrop body: fat in front, thin at the tail
-	add("Body", "Block", 0.3, 0.27, 0.56, nil, 0, 0.525, 0.36, 7, 0, 0, "paint core")
-	add("Body front", "Cylinder", 0.31, 0.32, 0.32, nil, 0, 0.5, 0.13, 0, 0, 0, "paint")
-	add("Body middle", "Cylinder", 0.305, 0.29, 0.29, nil, 0, 0.53, 0.42, 0, 0, 0, "paint fine")
-	add("Tail", "Cylinder", 0.27, 0.23, 0.23, nil, 0, 0.595, 0.72, 0, 0, 0, "paint")
-	add("Tail tip", "Ball", 0.2, 0.2, 0.2, nil, 0, 0.61, 0.79, 0, 0, 0, "paint fine")
-	pair("Side trim", "Block", 0.012, 0.022, 0.56, SILVER, 0.155, 0.41, 0.42, 14, 0, 0, "fine")
-	add("Under body", "Block", 0.24, 0.12, 0.5, nil, 0, 0.38, 0.32, 10, 0, 0, "accent fine")
-	add("Seat", "Block", 0.27, 0.075, 0.34, nil, 0, 0.705, 0.22, 0, 0, 0, "seat core")
-	add("Seat back", "Block", 0.25, 0.085, 0.32, nil, 0, 0.722, 0.53, 3, 0, 0, "seat")
-	add("Seat front", "Cylinder", 0.25, 0.1, 0.1, nil, 0, 0.69, 0.05, 0, 0, 0, "seat fine")
-	add("Seat end", "Cylinder", 0.23, 0.085, 0.085, nil, 0, 0.73, 0.69, 0, 0, 0, "seat fine")
-	pair("Grab rail", "Cylinder", 0.24, 0.026, 0.026, SILVER, 0.13, 0.735, 0.77, 0, 90, -6, "fine")
-	add("Grab rail end", "Cylinder", 0.27, 0.026, 0.026, SILVER, 0, 0.75, 0.885, 0, 0, 0, "fine")
+	add("Body", "Egg", 0.38, 0.42, 1.0, nil, 0, 0.545, 0.42, -5, 0, 0, "paint core")
+	add("Body front", "Egg", 0.355, 0.4, 0.46, nil, 0, 0.51, 0.18, 0, 0, 0, "paint")
+	add("Tail", "Egg", 0.27, 0.23, 0.5, nil, 0, 0.625, 0.7, -6, 0, 0, "paint")
+	pair("Side trim", "Block", 0.012, 0.018, 0.46, SILVER, 0.18, 0.47, 0.36, -9, 3, 0, "fine")
+	add("Under body", "Block", 0.24, 0.16, 0.5, nil, 0, 0.4, 0.3, -6, 0, 0, "accent fine")
+	-- Long cushion, a little higher at the back
+	add("Seat", "Block", 0.26, 0.085, 0.58, nil, 0, 0.695, 0.36, -2, 0, 0, "seat core")
+	add("Seat cushion", "Egg", 0.31, 0.2, 0.66, nil, 0, 0.655, 0.25, 0, 0, 0, "seat")
+	add("Seat back", "Egg", 0.285, 0.2, 0.62, nil, 0, 0.685, 0.48, -4, 0, 0, "seat")
+	add("Seat front", "Cylinder", 0.24, 0.085, 0.085, nil, 0, 0.685, 0.07, 0, 0, 0, "seat fine")
+	add("Seat end", "Cylinder", 0.24, 0.085, 0.085, nil, 0, 0.705, 0.65, 0, 0, 0, "seat fine")
+	pair("Grab rail", "Cylinder", 0.26, 0.026, 0.026, SILVER, 0.12, 0.745, 0.76, 0, 90, -6, "fine")
+	add("Grab rail end", "Cylinder", 0.26, 0.026, 0.026, SILVER, 0, 0.76, 0.885, 0, 0, 0, "fine")
 	-- Tail lamp like an egg, wide at the top, in a clear edge
-	add("Tail light edge", "Cylinder", 0.05, 0.15, 0.15, SILVER, 0, 0.625, 0.865, 0, 90, 0, "fine")
-	add("Tail light", "Cylinder", 0.07, 0.115, 0.115, RED, 0, 0.625, 0.865, 0, 90, 0)
-	add("Tail light", "Cylinder", 0.07, 0.08, 0.08, RED, 0, 0.58, 0.86, 0, 90, 0, "fine")
-	pair("Rear signal", "Ball", 0.06, 0.06, 0.06, AMBER, 0.095, 0.625, 0.86, 0, 0, 0, "fine")
+	add("Tail light edge", "Egg", 0.17, 0.165, 0.08, { 214, 206, 206 }, 0, 0.612, 0.93, -8, 0, 0, "fine")
+	add("Tail light", "Egg", 0.115, 0.14, 0.09, RED, 0, 0.61, 0.936, -8, 0, 0)
+	pair("Rear signal", "Egg", 0.05, 0.075, 0.06, AMBER, 0.082, 0.62, 0.915, 0, 0, 0, "fine")
 	add("Rear fender", "Block", 0.13, 0.26, 0.03, BLACK, 0, 0.44, 0.9, -24, 0, 0, "fine")
-	plates(add, 0.45, 0.93)
-	add("Reflector", "Block", 0.07, 0.03, 0.014, RED, 0, 0.35, 0.965, -18, 0, 0, "fine")
+	plates(add, 0.45, 0.945)
+	add("Reflector", "Block", 0.07, 0.03, 0.014, RED, 0, 0.35, 0.97, -18, 0, 0, "fine")
 	return finish("Skupi", "Motorbike", 0.69, 1.847, 1.06, { 0, 0.745, 0.22 }, paints, parts)
 end
 
@@ -171,49 +187,66 @@ end
 -- two wedge lamps that meet in a V, a red V at the tail, two horns to hold on to, thin 14 inch wheels.
 -- 1.92 m long, seat at 0.77 m. The 125 and the 150 share the frame; the 125 has stripes.
 local function vario(name, paints, stripes)
-	local parts, add, pair = kit(paints)
+	local parts, add, pair, beams = kit(paints)
 	running(add, 0.64, 0.5, 0.515, 0.1, 0.47, { 122, 124, 128 })
 	-- Thin pointed blade close to the tyre
-	add("Front fender", "Block", 0.12, 0.04, 0.24, nil, 0, 0.525, -0.68, -8, 0, 0, "paint")
-	add("Front fender", "Wedge", 0.115, 0.045, 0.14, nil, 0, 0.495, -0.86, -24, 0, 0, "paint fine")
-	add("Front fender", "Block", 0.12, 0.04, 0.18, BLACK, 0, 0.475, -0.48, 32, 0, 0, "fine")
-	pair("Fork", "Cylinder", 0.36, 0.045, 0.045, BLACK, 0.075, 0.4, -0.58, 24, 0, 90, "fine")
-	-- Front: a wedge that points forward, painted above, black below
-	pair("Front", "Block", 0.2, 0.3, 0.07, nil, 0.088, 0.85, -0.475, 34, -32, 0, "paint core")
-	pair("Front lower", "Block", 0.17, 0.26, 0.07, BLACK, 0.075, 0.64, -0.5, -8, -32, 0)
-	pair("Front blade", "Block", 0.05, 0.17, 0.3, nil, 0.168, 0.76, -0.4, 34, -14, 0, "paint")
-	pair("Front edge", "Block", 0.05, 0.36, 0.09, BLACK, 0.185, 0.6, -0.36, 22, -12, 0, "fine")
-	add("Spine", "Wedge", 0.07, 0.07, 0.24, nil, 0, 0.93, -0.5, 26, 0, 0, "paint fine")
-	pair("Eyebrow", "Block", 0.15, 0.022, 0.03, LAMP, 0.098, 0.87, -0.512, 34, -32, 26, "neon fine")
-	pair("Lamp frame", "Block", 0.2, 0.1, 0.03, BLACK, 0.092, 0.775, -0.54, 20, -32, 18, "fine")
-	pair("Headlight", "Block", 0.16, 0.055, 0.035, LAMP, 0.09, 0.775, -0.553, 20, -32, 18, "neon")
-	pair("Signal", "Block", 0.018, 0.1, 0.04, AMBER, 0.205, 0.8, -0.44, 34, -12, -14, "fine")
-	add("Leg shield", "Block", 0.38, 0.5, 0.035, nil, 0, 0.67, -0.35, 22, 0, 0, "accent fine")
-	add("Pocket", "Block", 0.14, 0.12, 0.05, DARK, -0.09, 0.76, -0.31, 22, 0, 0, "fine")
-	add("Key", "Cylinder", 0.04, 0.05, 0.05, GREY, 0.09, 0.8, -0.3, 22, 90, 0, "fine")
-	-- Low black pod with painted edges in a V and a long dark screen
-	add("Handlebar pod", "Wedge", 0.28, 0.12, 0.18, BLACK, 0, 0.985, -0.4, 0, 0, 0)
-	pair("Pod edge", "Block", 0.035, 0.03, 0.2, nil, 0.13, 1.0, -0.38, 26, 16, 0, "paint fine")
-	add("Small screen", "Block", 0.16, 0.09, 0.012, GLASS, 0, 1.06, -0.41, 42, 0, 0, "fine")
-	add("Dash", "Block", 0.24, 0.02, 0.12, BLACK, 0, 1.04, -0.305, -30, 0, 0, "fine")
-	add("Dash screen", "Block", 0.17, 0.012, 0.055, { 92, 122, 146 }, 0, 1.053, -0.303, -30, 0, 0, "fine")
+	add("Front fender", "Egg", 0.135, 0.17, 0.62, nil, 0, 0.475, -0.7, -5, 0, 0, "paint")
+	add("Front fender", "Wedge", 0.07, 0.05, 0.2, nil, 0, 0.5, -0.92, -14, 0, 0, "paint fine")
+	add("Front fender", "Block", 0.115, 0.04, 0.18, BLACK, 0, 0.475, -0.46, 34, 0, 0, "fine")
+	pair("Fork", "Cylinder", 0.38, 0.045, 0.045, BLACK, 0.085, 0.4, -0.58, 24, 0, 90, "fine")
+	-- Front: a bird's head that points forward and rises to the handlebar, painted above, black below
+	add("Front", "Wedge", 0.3, 0.25, 0.29, nil, 0, 0.865, -0.5, 0, 0, 0, "paint core")
+	add("Front lower", "Wedge", 0.3, 0.32, 0.27, BLACK, 0, 0.585, -0.49, 0, 0, 180, "core")
+	pair("Front face", "Block", 0.17, 0.03, 0.36, nil, 0.083, 0.885, -0.525, -41, 0, -12, "paint")
+	beams("Front blade", { 0.15, 0.83, -0.61 }, { 0.19, 0.55, -0.32 }, 0.035, 0.14, nil, "paint")
+	beams("Front blade", { 0.165, 0.96, -0.45 }, { 0.185, 0.72, -0.32 }, 0.03, 0.16, nil, "paint fine")
+	pair("Front edge", "Block", 0.04, 0.5, 0.07, BLACK, 0.17, 0.66, -0.335, 22, 0, 0, "fine")
+	add("Spine", "Block", 0.05, 0.03, 0.3, nil, 0, 0.91, -0.535, -41, 0, 0, "paint fine")
+	-- Two bars of light like eyebrows, under them two wedge lamps that meet in a V
+	beams("Eyebrow", { 0.035, 0.825, -0.625 }, { 0.15, 0.86, -0.55 }, 0.018, 0.03, LAMP, "neon fine")
+	pair("Lamp frame", "Block", 0.2, 0.115, 0.1, BLACK, 0.09, 0.735, -0.59, 0, -30, 14, "fine")
+	pair("Headlight", "Block", 0.17, 0.07, 0.1, { 214, 222, 228 }, 0.09, 0.737, -0.6, 0, -30, 14)
+	pair("Headlight", "Block", 0.075, 0.04, 0.102, LAMP, 0.055, 0.727, -0.622, 0, -30, 14, "neon fine")
+	pair("Signal", "Block", 0.014, 0.085, 0.035, AMBER, 0.182, 0.79, -0.525, 40, -8, 0, "fine")
+	add("Front plate", "Block", 0.25, 0.1, 0.012, WHITE, 0, 0.62, -0.565, 38, 0, 0, "fine")
+	add("Leg shield", "Block", 0.36, 0.5, 0.035, nil, 0, 0.67, -0.335, 22, 0, 0, "accent fine")
+	add("Pocket", "Block", 0.14, 0.12, 0.05, DARK, -0.09, 0.77, -0.295, 22, 0, 0, "fine")
+	add("Key", "Cylinder", 0.04, 0.05, 0.05, GREY, 0.09, 0.81, -0.28, 22, 90, 0, "fine")
+	-- Low black cover over the handlebar, painted edges in a V, and a wide screen like a visor
+	add("Handlebar pod", "Egg", 0.36, 0.13, 0.26, BLACK, 0, 0.99, -0.37, 10, 0, 0)
+	pair("Pod wing", "Egg", 0.2, 0.075, 0.1, BLACK, 0.15, 0.99, -0.32, 0, 10, 0, "fine")
+	pair("Pod edge", "Block", 0.03, 0.022, 0.24, nil, 0.125, 1.035, -0.365, 24, 24, 0, "paint fine")
+	add("Small screen", "Block", 0.17, 0.1, 0.012, GLASS, 0, 1.075, -0.44, 48, 0, 0, "clear fine")
+	add("Dash", "Block", 0.25, 0.025, 0.12, BLACK, 0, 1.055, -0.315, 38, 0, 0, "fine")
+	pair("Dash corner", "Block", 0.06, 0.024, 0.085, BLACK, 0.125, 1.053, -0.313, 38, 0, 0, "fine")
+	add("Dash screen", "Block", 0.21, 0.012, 0.075, { 34, 42, 50 }, 0, 1.066, -0.302, 38, 0, 0, "fine")
+	pair("Dash button", "Block", 0.035, 0.012, 0.014, DARK, 0.035, 1.028, -0.262, 38, 0, 0, "fine")
 	bars(add, pair, 0.99, -0.33, false)
-	add("Floor", "Block", 0.33, 0.05, 0.4, BLACK, 0, 0.34, -0.15, 0, 0, 0)
-	add("Under floor", "Block", 0.3, 0.1, 0.52, BLACK, 0, 0.275, -0.14, 0, 0, 0, "fine")
+	add("Floor", "Block", 0.33, 0.05, 0.42, BLACK, 0, 0.34, -0.15, 0, 0, 0)
+	add("Floor curve", "Block", 0.32, 0.045, 0.14, BLACK, 0, 0.385, -0.385, 42, 0, 0, "fine")
+	pair("Sill", "Block", 0.045, 0.12, 0.6, nil, 0.155, 0.28, -0.1, -4, 0, 0, "accent fine")
+	add("Under floor", "Block", 0.28, 0.1, 0.52, BLACK, 0, 0.275, -0.14, 0, 0, 0, "fine")
 	-- Body: black below, above it a painted wedge that rises to a point at the tail
-	add("Body", "Block", 0.25, 0.29, 0.5, nil, 0, 0.5, 0.26, 6, 0, 0, "accent core")
-	pair("Side panel", "Block", 0.05, 0.16, 0.6, nil, 0.135, 0.605, 0.36, 18, 3, 0, "paint core")
-	pair("Side panel front", "Block", 0.045, 0.1, 0.2, nil, 0.133, 0.535, 0.06, 38, 3, 0, "paint fine")
+	add("Body", "Block", 0.25, 0.3, 0.42, nil, 0, 0.52, 0.2, -6, 0, 0, "accent core")
+	add("Body back", "Wedge", 0.23, 0.26, 0.42, nil, 0, 0.6, 0.6, -8, 180, 180, "accent")
+	pair("Body side", "Egg", 0.08, 0.32, 0.5, nil, 0.1, 0.49, 0.2, -10, 0, 0, "accent fine")
+	pair("Side panel", "Wedge", 0.055, 0.21, 0.92, nil, 0.136, 0.69, 0.45, -16, 184, 0, "paint core")
+	pair("Side panel front", "Wedge", 0.05, 0.2, 0.17, nil, 0.133, 0.565, 0.045, -18, 0, 180, "paint")
+	pair("Side fold", "Block", 0.012, 0.012, 0.8, nil, 0.152, 0.655, 0.44, -16, 4, 0, "accent fine")
 	if stripes then
-		pair("Stripe", "Block", 0.012, 0.022, 0.42, nil, 0.163, 0.575, 0.34, 18, 3, 0, "wheel fine")
-		pair("Stripe", "Block", 0.012, 0.014, 0.3, nil, 0.163, 0.62, 0.42, 18, 3, 0, "wheel fine")
+		pair("Stripe", "Block", 0.012, 0.022, 0.42, nil, 0.166, 0.65, 0.24, -16, 4, 0, "wheel fine")
+		pair("Stripe", "Block", 0.012, 0.012, 0.3, nil, 0.165, 0.69, 0.24, -16, 4, 0, "wheel fine")
 	end
-	add("Tail", "Wedge", 0.21, 0.13, 0.36, nil, 0, 0.73, 0.76, -16, 180, 0, "paint")
-	pair("Tail light", "Block", 0.1, 0.035, 0.06, RED, 0.042, 0.752, 0.915, 16, 24, 14)
-	add("Seat", "Block", 0.26, 0.07, 0.36, BLACK, 0, 0.735, 0.19, 0, 0, 0, "core")
-	add("Seat back", "Block", 0.22, 0.08, 0.36, BLACK, 0, 0.8, 0.52, 8, 0, 0)
-	add("Seat front", "Block", 0.22, 0.1, 0.05, BLACK, 0, 0.7, 0.01, -24, 0, 0, "fine")
-	pair("Grab rail", "Block", 0.035, 0.045, 0.28, BLACK, 0.125, 0.82, 0.76, 12, 4, 0, "fine")
+	add("Tail core", "Block", 0.2, 0.13, 0.52, BLACK, 0, 0.74, 0.5, -10, 0, 0, "fine")
+	add("Tail", "Wedge", 0.2, 0.12, 0.4, nil, 0, 0.77, 0.76, -10, 180, 0, "paint")
+	add("Tail under", "Block", 0.16, 0.05, 0.4, BLACK, 0, 0.7, 0.72, -18, 0, 0, "fine")
+	pair("Tail light", "Block", 0.1, 0.03, 0.055, RED, 0.045, 0.79, 0.95, -6, 24, 12)
+	add("Seat", "Block", 0.25, 0.09, 0.5, BLACK, 0, 0.72, 0.2, -3, 0, 0, "core")
+	add("Seat cushion", "Egg", 0.29, 0.2, 0.6, BLACK, 0, 0.685, 0.2, 0, 0, 0)
+	add("Seat back", "Block", 0.21, 0.08, 0.36, BLACK, 0, 0.8, 0.52, -9, 0, 0)
+	add("Seat back top", "Egg", 0.23, 0.13, 0.46, BLACK, 0, 0.8, 0.52, -9, 0, 0, "fine")
+	add("Seat front", "Block", 0.21, 0.1, 0.05, BLACK, 0, 0.69, -0.045, -24, 0, 0, "fine")
+	pair("Grab rail", "Block", 0.03, 0.04, 0.3, BLACK, 0.115, 0.845, 0.76, -10, 4, 0, "fine")
 	add("Rear fender", "Block", 0.1, 0.27, 0.03, BLACK, 0, 0.58, 0.9, -42, 0, 0, "fine")
 	pair("Rear signal", "Block", 0.09, 0.03, 0.03, { 226, 196, 150 }, 0.1, 0.55, 0.94, 0, 12, 0, "fine")
 	plates(add, 0.46, 1.0)
@@ -232,31 +265,38 @@ local function nmax()
 	}
 	local parts, add, pair = kit(paints)
 	running(add, 0.67, 0.485, 0.51, 0.14, 0.5, DARK, true)
-	add("Front fender", "Block", 0.17, 0.05, 0.3, nil, 0, 0.52, -0.7, -6, 0, 0, "paint")
-	add("Front fender", "Wedge", 0.165, 0.06, 0.18, nil, 0, 0.475, -0.92, -24, 0, 0, "paint fine")
-	pair("Fork", "Block", 0.04, 0.36, 0.045, GREY, 0.09, 0.4, -0.6, 24, 0, 0, "fine")
-	pair("Front", "Block", 0.25, 0.42, 0.1, nil, 0.11, 0.8, -0.53, 30, -24, 0, "paint core")
-	pair("Front wing", "Block", 0.07, 0.5, 0.2, nil, 0.24, 0.68, -0.4, 24, -12, 5, "paint")
-	pair("Headlight", "Block", 0.22, 0.075, 0.03, LAMP, 0.115, 0.81, -0.59, 30, -24, 14, "neon")
-	pair("Light strip", "Block", 0.03, 0.08, 0.03, LAMP, 0.205, 0.745, -0.568, 30, -24, 14, "neon fine")
-	pair("Signal", "Block", 0.035, 0.13, 0.05, AMBER, 0.24, 0.55, -0.5, 24, -12, 5, "fine")
-	add("Front middle", "Block", 0.2, 0.2, 0.05, BLACK, 0, 0.66, -0.58, 24, 0, 0, "fine")
-	pair("Lamp frame", "Block", 0.23, 0.13, 0.02, BLACK, 0.12, 0.79, -0.58, 30, -24, 14, "fine")
-	add("Windscreen", "Block", 0.34, 0.26, 0.015, GLASS, 0, 1.1, -0.45, 38, 0, 0, "clear")
-	add("Dashboard", "Block", 0.34, 0.09, 0.16, BLACK, 0, 1.0, -0.36, 0, 0, 0, "fine")
-	add("Leg shield", "Block", 0.46, 0.5, 0.04, nil, 0, 0.7, -0.36, 24, 0, 0, "accent fine")
+	add("Front fender", "Egg", 0.18, 0.19, 0.62, nil, 0, 0.45, -0.72, -4, 0, 0, "paint")
+	pair("Fork", "Block", 0.04, 0.36, 0.045, GREY, 0.105, 0.4, -0.6, 24, 0, 0, "fine")
+	-- A bulky nose that leans back
+	add("Front", "Egg", 0.5, 0.64, 0.34, nil, 0, 0.73, -0.48, 26, 0, 0, "paint core")
+	pair("Front wing", "Block", 0.05, 0.52, 0.18, nil, 0.232, 0.68, -0.38, 26, -10, 5, "paint")
+	add("Front beak", "Egg", 0.3, 0.14, 0.24, nil, 0, 0.87, -0.55, 34, 0, 0, "paint fine")
+	add("Front middle", "Block", 0.22, 0.24, 0.05, BLACK, 0, 0.64, -0.6, 24, 0, 0, "fine")
+	pair("Lamp frame", "Block", 0.24, 0.12, 0.05, BLACK, 0.115, 0.79, -0.575, 28, -28, 14, "fine")
+	pair("Headlight", "Block", 0.2, 0.055, 0.05, { 214, 222, 228 }, 0.112, 0.8, -0.585, 28, -28, 14)
+	pair("Light strip", "Block", 0.2, 0.016, 0.055, LAMP, 0.118, 0.755, -0.59, 28, -28, 14, "neon fine")
+	pair("Light strip", "Block", 0.018, 0.07, 0.05, LAMP, 0.215, 0.795, -0.535, 28, -28, 14, "neon fine")
+	pair("Signal", "Egg", 0.045, 0.14, 0.05, AMBER, 0.215, 0.54, -0.505, 24, -12, 5, "fine")
+	add("Windscreen", "Block", 0.32, 0.26, 0.015, GLASS, 0, 1.1, -0.45, 38, 0, 0, "clear")
+	add("Dashboard", "Egg", 0.38, 0.13, 0.24, BLACK, 0, 1.0, -0.37, 0, 0, 0, "fine")
+	add("Leg shield", "Block", 0.46, 0.52, 0.06, nil, 0, 0.7, -0.33, 24, 0, 0, "accent fine")
 	bars(add, pair, 1.03, -0.32, false)
-	add("Tunnel", "Block", 0.2, 0.26, 0.5, nil, 0, 0.5, -0.12, -6, 0, 0, "accent")
-	pair("Side sweep", "Block", 0.03, 0.17, 0.46, nil, 0.23, 0.42, -0.2, -24, 0, 0, "paint fine")
+	add("Tunnel", "Egg", 0.24, 0.34, 0.7, nil, 0, 0.48, -0.12, -6, 0, 0, "accent")
+	pair("Side sweep", "Wedge", 0.03, 0.2, 0.62, nil, 0.228, 0.43, -0.2, 8, 0, 0, "paint fine")
 	add("Foot board", "Block", 0.46, 0.05, 0.6, DARK, 0, 0.33, -0.2)
 	pair("Floor side", "Block", 0.03, 0.1, 0.62, nil, 0.23, 0.31, -0.18, 0, 0, 0, "paint fine")
-	add("Body", "Block", 0.3, 0.32, 0.56, nil, 0, 0.52, 0.32, 0, 0, 0, "accent core")
-	pair("Side panel", "Block", 0.05, 0.2, 0.74, nil, 0.16, 0.58, 0.42, 12, 3, 0, "paint core")
-	add("Tail", "Wedge", 0.26, 0.15, 0.36, nil, 0, 0.7, 0.83, -8, 180, 0, "paint")
-	pair("Tail light", "Block", 0.14, 0.05, 0.06, RED, 0.062, 0.71, 0.965, 20, 16, 12)
-	add("Seat", "Block", 0.33, 0.08, 0.42, BLACK, 0, 0.735, 0.22, 0, 0, 0, "core")
-	add("Seat back", "Block", 0.29, 0.1, 0.42, BLACK, 0, 0.81, 0.6, 5, 0, 0)
-	pair("Grab rail", "Block", 0.035, 0.04, 0.3, GREY, 0.15, 0.81, 0.84, 5, 6, 0, "fine")
+	add("Body", "Egg", 0.38, 0.5, 0.84, nil, 0, 0.51, 0.34, -6, 0, 0, "accent core")
+	pair("Side panel", "Wedge", 0.06, 0.26, 1.0, nil, 0.15, 0.67, 0.46, -11, 184, 0, "paint core")
+	pair("Side panel front", "Wedge", 0.055, 0.25, 0.2, nil, 0.155, 0.55, 0.0, -11, 0, 180, "paint fine")
+	pair("Side fold", "Block", 0.014, 0.014, 0.8, GREY, 0.178, 0.61, 0.42, -11, 4, 0, "fine")
+	add("Tail core", "Block", 0.25, 0.15, 0.6, nil, 0, 0.7, 0.55, -8, 0, 0, "accent")
+	add("Tail", "Wedge", 0.24, 0.13, 0.36, nil, 0, 0.745, 0.83, -6, 180, 0, "paint")
+	pair("Tail light", "Block", 0.14, 0.05, 0.06, RED, 0.062, 0.745, 0.985, -4, 16, 12)
+	add("Seat", "Block", 0.31, 0.09, 0.56, BLACK, 0, 0.72, 0.25, -2, 0, 0, "core")
+	add("Seat cushion", "Egg", 0.37, 0.24, 0.7, BLACK, 0, 0.67, 0.22, 0, 0, 0)
+	add("Seat back", "Block", 0.27, 0.1, 0.4, BLACK, 0, 0.81, 0.6, -5, 0, 0)
+	add("Seat back top", "Egg", 0.31, 0.17, 0.54, BLACK, 0, 0.81, 0.6, -5, 0, 0, "fine")
+	pair("Grab rail", "Block", 0.035, 0.04, 0.3, GREY, 0.15, 0.83, 0.84, -5, 6, 0, "fine")
 	add("Rear fender", "Block", 0.13, 0.3, 0.03, BLACK, 0, 0.47, 0.96, -30, 0, 0, "fine")
 	plates(add, 0.47, 0.985)
 	return finish("NMAX", "Motorbike", 0.74, 1.94, 1.16, { 0, 0.77, 0.24 }, paints, parts)
@@ -508,6 +548,12 @@ local function outfit(jacket, helmet) return { Name = "Outfit", paint = jacket, 
 local function uniform(jacket, sleeve, shoulder, helmet) return { Name = "Uniform", paint = jacket, sleeve = sleeve, shoulder = shoulder, accent = helmet } end
 
 return {
+	-- Makes a block look like a ball stretched to its size: the shape "Egg"
+	round = function(p)
+		local mesh = Instance.new("SpecialMesh")
+		mesh.MeshType = Enum.MeshType.Sphere
+		mesh.Parent = p
+	end,
 	Scoopy2017 = scoopy(),
 	Vario125 = vario("Varia 125", {
 		{ Name = "Matte blue", paint = { 34, 50, 88 }, accent = { 24, 24, 27 }, wheel = GOLD },
