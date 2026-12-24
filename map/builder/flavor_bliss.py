@@ -126,6 +126,7 @@ class Place:
         n=(-u[1],u[0]);h=s.b.high(x,y) if h is None else h
         if benches:
             s.p('Table',x,y,.72,(1.7,.08,.85),u,h=h,col=(140,96,60),mat=WOOD)
+            s.p('Table leg',x,y,.35,(1.1,.7,.1),u,h=h,col=(110,74,48),mat=WOOD);s.p('Table leg',x,y,.2,(.1,.4,1.8),u,h=h,col=(110,74,48),mat=WOOD)
             for c in(-.75,.75): s.p('Table bench',x+n[0]*c,y+n[1]*c,.42,(1.7,.08,.35),u,h=h,col=(120,80,50),mat=WOOD)
         else:
             c=s.rnd.choice([(60,60,64),(150,100,60),(180,50,44)]);s.p('Table',x,y,.74,(.8,.06,.8),u,h=h,col=(238,234,226))
