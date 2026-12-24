@@ -284,11 +284,12 @@ function View.step(dt)
 		else
 			for number, who in pairs(scene.people) do
 				if not who.gone and scene.age - who.heard > LOST then who.gone = 0 end
-				drawPerson(who, dt)
 				if who.gone and who.gone > 0.7 then
 					for _, p in ipairs(who.all) do p:Destroy() end
 					if who.phone then who.phone:Destroy() who.flash:Destroy() end
 					scene.people[number] = nil
+				else
+					drawPerson(who, dt)
 				end
 			end
 			if scene.news.ambulance then
@@ -298,7 +299,9 @@ function View.step(dt)
 			for i, bed in ipairs(scene.news.beds) do
 				local drawn = scene.beds[i] or makeStretcher()
 				scene.beds[i] = drawn
-				local share = math.min(dt * 9, 1)
+				-- when the first one is in the ambulance the next one takes its number, somewhere else
+				local jumps = drawn.x and (bed.x - drawn.x) ^ 2 + (bed.z - drawn.z) ^ 2 > (1.5 * M) ^ 2
+				local share = jumps and 1 or math.min(dt * 9, 1)
 				drawn.x, drawn.z = (drawn.x or bed.x) + (bed.x - (drawn.x or bed.x)) * share, (drawn.z or bed.z) + (bed.z - (drawn.z or bed.z)) * share
 				local flat = CFrame.new(drawn.x, bed.y, drawn.z) * CFrame.Angles(0, bed.yaw, 0)
 				for _, q in ipairs(drawn) do move(q[1], flat * q[2]) end

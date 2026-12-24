@@ -18,3 +18,17 @@ do local M=getmetatable(workspace).__index;local I=getmetatable(workspace);local
    if math.random()<(LOSE or 0) then return end else SENT.reliable=SENT.reliable+1 end self.OnClientEvent:fire(...) end
  I.__index=function(o,k) if N[k] then return N[k] end return old(o,k) end end
 '''
+# Threads that wait, and attributes that tell when they change: for the timetables. TICK() lets those go on whose time has come.
+TASKS=r'''
+table.clone=table.clone or function(t) local c={} for k,v in pairs(t) do c[k]=v end return c end
+do local waiting={}
+ local function go(co,...) local ok,w=coroutine.resume(co,...) if not ok then error(debug.traceback(co,w),0) end if coroutine.status(co)=="suspended" then waiting[#waiting+1]={NOW+w,co} end end
+ task.spawn=function(f,...) go(coroutine.create(f),...) end;task.wait=function(n) coroutine.yield(math.max(n or 0,1/60)) end
+ function TICK() local due={} for i=#waiting,1,-1 do if waiting[i][1]<=NOW then due[#due+1]=table.remove(waiting,i)[2] end end for _,co in ipairs(due) do go(co) end end
+ local I=getmetatable(player);local old=I.__index
+ local function told(o) local s=rawget(o,"_s");s.AttributeChanged=s.AttributeChanged or signal() return s.AttributeChanged end
+ local N={IsServer=function() return true end,SetAttribute=function(self,k,v) local p=rawget(self,"_p");if p["attr_"..k]==v then return end p["attr_"..k]=v;told(self):fire(k);local s=rawget(self,"_s")["attr_"..k] if s then s:fire() end end,
+  GetAttribute=function(self,k) return rawget(self,"_p")["attr_"..k] end,GetAttributes=function(self) local o={} for k,v in pairs(rawget(self,"_p")) do if type(k)=="string" and k:sub(1,5)=="attr_" then o[k:sub(6)]=v end end return o end,
+  GetAttributeChangedSignal=function(self,n) local s=rawget(self,"_s");s["attr_"..n]=s["attr_"..n] or signal() return s["attr_"..n] end}
+ I.__index=function(o,k) if N[k] then return N[k] end if k=="AttributeChanged" then return told(o) end return old(o,k) end end
+'''

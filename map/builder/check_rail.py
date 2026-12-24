@@ -40,7 +40,7 @@ CFrame={new=function(x,y,z) if type(x)=="table" then x,y,z=x.X,x.Y,x.Z end retur
 Color3={fromRGB=function(...) return {...} end};UDim2={new=function(...) return {...} end};UDim=UDim2;Vector2={new=function(x,y) return {X=x,Y=y} end}
 Enum=setmetatable({},{__index=function(_,k) return setmetatable({},{__index=function(_,j) return k.."."..j end}) end})
 function signal() local s={h={}} function s:Connect(f) s.h[#s.h+1]=f end function s:fire(...) for _,f in ipairs(s.h) do f(...) end end return s end
-local MT={};local I={};local SIG={Activated=1,InputBegan=1,PreSimulation=1,OnServerEvent=1,PlayerRemoving=1}
+local MT={};local I={};local SIG={Activated=1,InputBegan=1,PreSimulation=1,OnServerEvent=1,OnClientEvent=1,PlayerRemoving=1}
 I.__index=function(o,k) if MT[k] then return MT[k] end local s=rawget(o,"_s") if SIG[k] then s[k]=s[k] or signal() return s[k] end if o._p[k]~=nil then return o._p[k] end if k=="Position" and o._p.CFrame then return o._p.CFrame.Position end for _,c in ipairs(o._c) do if c._p.Name==k then return c end end end
 I.__newindex=function(o,k,v) o._p[k]=v if k=="Parent" and v then table.insert(v._c,o) end end
 function Obj(n,p) local o=setmetatable({_p=p or {},_c={},_s={}},I);o._p.Name=n return o end
@@ -53,6 +53,7 @@ function MT:GetAttribute(k) return self._p["attr_"..k] end
 function MT:FindFirstChildOfClass(n) for _,c in ipairs(self._c) do if c._p.Name==n then return c end end end
 function MT:GetPropertyChangedSignal(n) self._s[n]=self._s[n] or signal() return self._s[n] end
 function MT:GetChildren() return self._c end
+function MT:FireClient(p,...) self.OnClientEvent:fire(...) end
 function MT:FireServer(...) self.OnServerEvent:fire(player,...) end
 function MT:RequestStreamAroundAsync() end
 function MT:PivotTo(c) HRP.CFrame=c end
@@ -62,13 +63,16 @@ S={};game={GetService=function(_,n) S[n]=S[n] or Obj(n) return S[n] end};workspa
 Obj("RailData").Parent=game:GetService("ReplicatedStorage")
 player=Obj("ran");Obj("PlayerGui").Parent=player;char=Obj("ran");hum=Obj("Humanoid",{Health=100});hum.Parent=char;HRP=Obj("HumanoidRootPart",{CFrame=CFrame.new(0,50,0)});HRP.Parent=char;player.Character=char;game:GetService("Players").LocalPlayer=player
 ''')
-G=L.globals();G.SRC=L.table_from(src)
-L.execute(r'''script={WaitForChild=function(_,k) return k end};require=function(m) return assert(load(assert(SRC[m],"no module "..tostring(m)),m))() end
-local D=require("RailData");Obj("Hud").Parent=S.ReplicatedStorage;game:GetService("TextService").GetTextSize=function(_,t,size,_,room) local n=0 for l in (t.."\n"):gmatch("(.-)\n") do n=n+math.max(1,math.ceil(#l*7/room.X)) end return {Y=n*size} end;local hud;require=function(m) if m.Name~="Hud" then return D end hud=hud or assert(load(SRC.Hud,"Hud"))() return hud end;RAIL=D
+import os;sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)));import mock_net;L.execute(mock_net.TASKS);G=L.globals();G.SRC=L.table_from(src)
+L.execute(r'''script={WaitForChild=function(_,k) return k end}
+local loaded={};require=function(m) local n=type(m)=="string" and m or m.Name if not loaded[n] then loaded[n]=assert(load(assert(SRC[n],"no module "..tostring(n)),n))() end return loaded[n] end
+for _,n in ipairs({"Hud","RailRuns","RunControl"}) do Obj(n).Parent=S.ReplicatedStorage end;RAIL=require("RailData")
+game:GetService("TextService").GetTextSize=function(_,t,size,_,room) local n=0 for l in (t.."\n"):gmatch("(.-)\n") do n=n+math.max(1,math.ceil(#l*7/room.X)) end return {Y=n*size} end
 assert(load(SRC.RailServer,"server"))()
 local code=SRC.Trains.."\nAPI={state=state,trains=trains,carFrame=carFrame,lines=lines,nextArrival=nextArrival,services=services,clock=clock,riding=function() return riding end,status=function() return chip.label.Text end,press=function() chip.buttons[1].Activated:fire() end,at=at,pools={detailPool,simplePool,cabPool},poses=function() return poses end}"
 assert(load(code,"trains"))()
-function frame(dt) NOW=NOW+dt;workspace.CurrentCamera.CFrame=HRP.CFrame*CFrame.new(0,3,0);S.RunService.PreSimulation:fire(dt) end
+function frame(dt) NOW=NOW+dt;TICK();workspace.CurrentCamera.CFrame=HRP.CFrame*CFrame.new(0,3,0);S.RunService.PreSimulation:fire(dt) end
+function reset() local f=S.ReplicatedStorage.TrainShifts for k in pairs(f:GetAttributes()) do f:SetAttribute(k,nil) end end
 function place(x,y,z) HRP.CFrame=CFrame.new(x,y,z) end''')
 A=G.API;R=G.RAIL;tree=STRtree(SH);FLOOR=R.PlatformHeight;names=[s.name for s in R.Stations.values()]
 def levels(j,x,z):
@@ -146,13 +150,13 @@ if 'ride' in what:
     # at every station the button brings the train to Tanah Abang to the platform the player is put on
     far=[]
     for st in R.Stations.values():
-        G.place(st.px,st.py+3,st.pz);G.frame(1/30);G.frame(.3);A.press();o=[]
-        for i in range(600):
-            G.frame(1/20);o=[o for o in A.trains(A.clock()).values() if o.at and o.doors==1 and o.line.stops[o.at].name==st.name]
+        G.place(st.px,st.py+3,st.pz);G.frame(1/30);G.frame(.6);A.press();o=[]
+        for i in range(900):
+            G.frame(1/5);o=[o for o in A.trains(A.clock()).values() if o.at and o.doors==1 and o.line.stops[o.at].name==st.name and (o.line.east or st.name=='Tanah Abang')]
             if o: break
         side=[abs(A.carFrame(q,c).PointToObjectSpace(A.carFrame(q,c),G.CFrame.new(st.px,st.py,st.pz).Position).X)/M for q in o for c in range(1,R.Cars+1)]
         if not side or min(side)>5.5 or st.name!='Tanah Abang' and not any(q.line.east for q in o): far.append((st.name,[q.line.name for q in o],side and round(min(side),1)))
-    say(not far,'the next train stops beside the player at all stations',far);G.player._p['attr_SkipAhead']=0
+    say(not far,'the next train stops beside the player at all stations',far);G.reset()
     # board at Jatake, ride to the end, skipping between stops, then walk out
     st=R.Stations[1];G.place(st.px,st.py,st.pz);G.frame(1/30);G.frame(.3);w0=A.status();A.press();
     T0=time.time();b=None

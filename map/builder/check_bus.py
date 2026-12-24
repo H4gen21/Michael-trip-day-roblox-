@@ -29,19 +29,20 @@ def levels(j,x,z):
     if abs(up[1])<.5: return LO[j],HI[j]
     y=c[1]+((c[0]-x)*up[0]+(c[2]-z)*up[2])/up[1];return max(LO[j],y-s[k]/2/abs(up[1])),min(HI[j],y+s[k]/2/abs(up[1]))
 # the stand-in for the Roblox API is the one that check_rail.py uses
+import mock_net
 mock=re.search(r"L\.execute\(r'''(.*?)'''\)",open(os.path.dirname(os.path.abspath(__file__))+'/check_rail.py',encoding='utf-8').read(),re.S)[1]
-L=lupa.LuaRuntime();L.execute(mock);G=L.globals();G.SRC=L.table_from(src)
+L=lupa.LuaRuntime();L.execute(mock);L.execute(mock_net.TASKS);G=L.globals();G.SRC=L.table_from(src)
 L.execute(r'''
-do local I=getmetatable(player);local old=I.__index;I.__index=function(o,k) if k=="OnClientEvent" or k=="PreRender" or k=="Triggered" then o._s[k]=o._s[k] or signal() return o._s[k] end if k=="FireClient" then return function(self) self.OnClientEvent:fire() end end if k=="GetPlayers" then return function() return {player} end end if k=="GetAttributeChangedSignal" then return function(self,n) self._s["attr_"..n]=self._s["attr_"..n] or signal() return self._s["attr_"..n] end end if k=="GetAttribute" then return function(self,n) return self._p["attr_"..n] end end return old(o,k) end end
+do local I=getmetatable(player);local old=I.__index;I.__index=function(o,k) if k=="OnClientEvent" or k=="PreRender" or k=="Triggered" or k=="PlayerAdded" or k=="CharacterAdded" then o._s[k]=o._s[k] or signal() return o._s[k] end if k=="GetPlayers" then return function() return {player} end end if k=="GetAttributeChangedSignal" then return function(self,n) self._s["attr_"..n]=self._s["attr_"..n] or signal() return self._s["attr_"..n] end end if k=="GetAttribute" then return function(self,n) return self._p["attr_"..n] end end return old(o,k) end end
 math.atan2=math.atan2 or math.atan
 table.clone=function(t) local c={} for k,v in pairs(t) do c[k]=v end return c end
 typeof=function(v) return type(v)=='table' and rawget(v,'X') and 'Vector3' or type(v) end
 script={WaitForChild=function(_,k) return k end}
 local loaded={};require=function(m) if type(m)~="string" then m=m.Name end if not loaded[m] then loaded[m]=assert(load(assert(SRC[m],"no module "..tostring(m)),m))() end return loaded[m] end
-Obj("BusData").Parent=game:GetService("ReplicatedStorage");Obj("BusModel").Parent=S.ReplicatedStorage;Obj("BusSeats").Parent=S.ReplicatedStorage;Obj("BusSeatEvent").Parent=S.ReplicatedStorage;Obj("Hud").Parent=S.ReplicatedStorage;game:GetService("TextService").GetTextSize=function(_,t,size,_,room) local n=0 for l in (t.."\n"):gmatch("(.-)\n") do n=n+math.max(1,math.ceil(#l*7/room.X)) end return {Y=n*size} end;BUS=require("BusData")
+Obj("BusData").Parent=game:GetService("ReplicatedStorage");Obj("BusModel").Parent=S.ReplicatedStorage;for _,n in ipairs({"BusSeats","BusRuns","RunControl"}) do Obj(n).Parent=S.ReplicatedStorage end;Obj("Hud").Parent=S.ReplicatedStorage;game:GetService("TextService").GetTextSize=function(_,t,size,_,room) local n=0 for l in (t.."\n"):gmatch("(.-)\n") do n=n+math.max(1,math.ceil(#l*7/room.X)) end return {Y=n*size} end;BUS=require("BusData")
 assert(load(SRC.BusServer,"server"))()
-assert(load(SRC.Bus.."\nAPI={state=state,buses=buses,busFrame=busFrame,lines=lines,nextArrival=nextArrival,clock=clock,skip=skip,riding=function() return riding end,status=function() return chip.label.Text end,press=function(i) chip.buttons[i].Activated:fire() end,button=function(i) return chip.buttons[i].Visible and chip.buttons[i].Text end,at=at,places=calls,pools={detailPool,simplePool,carPool},shape=shape}","bus"))()
-function frame(dt) NOW=NOW+dt;workspace.CurrentCamera.CFrame=HRP.CFrame*CFrame.new(0,3,0);S.RunService.PreSimulation:fire(dt) end
+assert(load(SRC.Bus.."\nAPI={state=state,buses=buses,busFrame=busFrame,lines=lines,nextArrival=nextArrival,clock=clock,riding=function() return riding end,status=function() return chip.label.Text end,press=function(i) chip.buttons[i].Activated:fire() end,button=function(i) return chip.buttons[i].Visible and chip.buttons[i].Text end,at=at,places=calls,pools={detailPool,simplePool,carPool},shape=shape}","bus"))()
+function frame(dt) NOW=NOW+dt;TICK();workspace.CurrentCamera.CFrame=HRP.CFrame*CFrame.new(0,3,0);S.RunService.PreSimulation:fire(dt) end
 function mul(a,b) return a*b end''')
 A=G.API;B=G.BUS;F=B.Floor;lines=list(A.lines.values())[:4];xyz=lambda v:np.array([v.X,v.Y,v.Z])
 pose=lambda l,s:A.busFrame(L.table_from({'line':l,'s':s}))
@@ -130,7 +131,7 @@ if 'time' in what:
     say(not len(A.buses(86400+3*3600)),'no buses at 03:00')
 if 'ride' in what:
     place=lambda line,name:next(z.place for z in A.lines[line].stops.values() if z.name==name)
-    def go(line,name): G.NOW+=3;G.S.ReplicatedStorage.BusEvent.OnServerEvent.fire(G.S.ReplicatedStorage.BusEvent.OnServerEvent,G.player,place(line,name));[G.frame(1/30) for _ in range(12)]
+    def go(line,name): G.NOW+=3;G.S.ReplicatedStorage.BusEvent.OnServerEvent.fire(G.S.ReplicatedStorage.BusEvent.OnServerEvent,G.player,'go',place(line,name));[G.frame(1/30) for _ in range(12)]
     def leg(line,start,end,route):
         go(line,start);first=A.status();l=A.lines[line];bs=[i for i in(1,2) if A.button(i)==f'Bring the {route}'];
         if bs: A.press(bs[0])

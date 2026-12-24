@@ -1196,10 +1196,10 @@ local function step(dt)
 			end
 			restHorn(v, dt)
 			local close = level and across < 2.4 * M and math.abs(forward) < 12 * M
-			-- slip: how fast v may go to be beside you by the time it gets to you. near: the room left before it would hit you
+			-- slip: how fast v may go to be beside you by the time it gets to you. limit: the room left before it would hit you
 			local yours = (velocity.X * v.dx + velocity.Z * v.dz) * v.dir -- your speed in their direction
 			local touch = (v.width / 2 + yourWide) * M -- closer than this sideways, v can't pass
-			local slip, near, calm = math.huge, nil, math.huge
+			local slip, limit, calm = math.huge, nil, math.huge
 			-- You are moving over in front of them: they let you in, as if you were there already
 			local cutsIn = false
 			if level and not riding and forward > (v.long * 0.35 + yourLong - 1) * M and across >= touch and across < touch + 5 * M then
@@ -1214,7 +1214,7 @@ local function step(dt)
 			elseif forward > 0 and level and (across < touch or cutsIn) then
 				local gap = forward - (v.long / 2 + yourLong + 0.1) * M
 				if v.swerve and v.hindered < 0.3 then
-					near = gap
+					limit = gap
 					slip = math.max(yours, 0) + math.max(gap, 0) / (math.max(touch - across, 0) / (v.slide * M) * 1.2 + 0.1)
 				elseif gap < free then
 					free, ahead, waiting = gap, math.max(yours, 0), false
@@ -1372,7 +1372,7 @@ local function step(dt)
 					if first < math.huge then
 						local gap = (first - 0.5) * M
 						if side and v.hindered < 0.3 then
-							near = math.min(near or math.huge, gap)
+							limit = math.min(limit or math.huge, gap)
 							slip = math.min(slip, math.max(gap, 0) / (move / v.slide * 1.2 + 0.1))
 						elseif gap < free then free, ahead, waiting = gap, 0, false end
 					end
@@ -1452,7 +1452,7 @@ local function step(dt)
 			-- Whatever happens, able to stop before what is ahead
 			v.speed = math.min(v.speed, math.sqrt(2 * BRAKE * 1.4 * math.max(free, 0)) + ahead)
 			if free < math.huge then v.speed = math.min(v.speed, math.max(free, 0) / dt) end
-			if near then v.speed = math.min(v.speed, math.sqrt(2 * BRAKE * 1.4 * math.max(near, 0)) + (v.around and 0 or math.max(yours, 0)), math.max(near, 0) / dt) end
+			if limit then v.speed = math.min(v.speed, math.sqrt(2 * BRAKE * 1.4 * math.max(limit, 0)) + (v.around and 0 or math.max(yours, 0)), math.max(limit, 0) / dt) end
 			local before = v.s
 			v.s = v.s + v.speed * v.dir * dt
 			-- Changes over to or from a crossing road
