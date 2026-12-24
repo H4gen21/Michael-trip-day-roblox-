@@ -114,7 +114,7 @@ def hotel(b,q,H,base,name):
 def canopy(b,q,H,base,name,h=4.5,col=(150,158,164),deck=False):
     # a roof on posts, or a street-high walkway under it
     for z in boxes(b,q):
-        c,u,L,W=dims(z);top=base+h+(3.4 if deck else 0);slab(b,name or 'Canopy',z,top,top+.3,col=col,mat=METAL)
+        c,u,L,W=dims(z);top=base+h+(3.4 if deck else 0);slab(b,name or 'Canopy',z,top,top+.3,col=col,mat=METAL,solid=deck)
         if deck: slab(b,'Skybridge deck',z,base+h-.7,base+h,col=(196,194,188),solid=True);slab(b,'Skybridge side',z,base+h+.1,base+h+1.1,grow=.05,col=(132,178,204),mat=METAL)
         if L<W: L,W=W,L;u=(-u[1],u[0])
         n=max(2,round(L/14)+1)

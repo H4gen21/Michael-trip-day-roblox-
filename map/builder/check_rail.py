@@ -6,12 +6,13 @@ f=sys.argv[1];what=set(sys.argv[2:]) or {'ride','fit','walk'};M=1/.28;ok=True
 def say(good,*a):
     global ok
     ok&=bool(good);print('OK  ' if good else 'FAIL',*a)
-P=[];src={};refs=set();n=0
+hollow=set();P=[];src={};refs=set();n=0
 long_=[]
 for _,i in ET.iterparse(f,tag='Item',huge_tree=True):
     n+=1;refs.add(i.get('referent'));p={c.get('name'):c for c in i.find('Properties')}
     if 'size' in p and max(float(c.text) for c in p['size'])>2048: long_.append(p['Name'].text)
     if i.get('class').endswith('Script'): src[p['Name'].text]=p['Source'].text or ''
+    if i.get('class')=='Folder' and p['Name'].text.startswith('Station '): hollow|={q.find("Properties/string[@name='Name']").text for q in i.iterfind('Item') if q.find("Properties/bool[@name='CanCollide']") is not None and q.find("Properties/bool[@name='CanCollide']").text=='false'}
     if i.get('class') in('Part','SpawnLocation','WedgePart') and ('CanCollide' not in p or p['CanCollide'].text=='true'):
         cf=[float(c.text) for c in p['CFrame']];P.append((p['Name'].text,cf[:3],np.array(cf[3:]).reshape(3,3),[float(c.text) for c in p['size']],i.get('class')=='WedgePart'))
 say(n==len(refs),n,'items, no repeated ids');say(not long_,'no part is longer than the 2,048 studs that Studio allows',long_[:9])
@@ -96,6 +97,19 @@ if 'fit' in what:
                     e=Point(p.X-u[1]*sg*2.2*M,p.Z+u[0]*sg*2.2*M);top=[HI[j]-p.Y for j in tree.query(e,predicate='intersects') if abs(HI[j]-p.Y-FLOOR)<.5]
                     if not top: bad.append((c,zz))
             say(not bad,k,st.name,'all 40 doors open onto the platform' if not bad else f'{len(bad)} of 40 doors miss the platform {bad[:3]}')
+    # nobody bumps their head on the stairs: 2.1 m free above every step
+    low=collections.Counter()
+    for nm,c,r,s,_ in P:
+        if nm not in('Stairs','Escalator'): continue
+        for k in np.linspace(-.46,.46,24):
+            for z in(-.35,0,.35):
+                p=np.array(c)+r@np.array([k*s[0],s[1]/2,z*s[2]])
+                for j in tree.query(Point(p[0],p[2]),predicate='intersects'):
+                    a,b=levels(j,p[0],p[2])
+                    if a<p[1]+2.1*M and b>p[1]+.35*M and P[j][0]!='Step edge': low[min((math.dist((c[0],c[2]),(q.x,q.z)),q.name) for q in R.Stations.values())[1],P[j][0]]+=1
+    low={k:v for k,v in low.items() if v>1};say(not low,'2.1 m of headroom on all stairs',low)
+    # overhead parts of a station can be bumped into
+    soft=[k for k in hollow if any(w in k.lower() for w in('roof','canopy')) and not k.endswith(('brace','truss','edge','post'))];say(not soft,'roofs and ceilings of the stations are solid',soft)
 if 'ride' in what:
     # the whole day: every published time is kept, trains never jump or meet, and doors only open when standing still
     import csv,os
@@ -129,6 +143,16 @@ if 'ride' in what:
                 if a[2]!=b[2] and min(ln[d+'5']-a[0],a[0])<900*M: continue  # side by side at Tanah Abang
                 near=min(near,((b[0]-a[0])/M,t,A.services[a[1]][1] if 0 else a[1],b[1],d))
     say(near[0]>R.Cars*R.CarLength/M+60,'closest two trains on one track come, front to front, in metres:',near)
+    # at every station the button brings the train to Tanah Abang to the platform the player is put on
+    far=[]
+    for st in R.Stations.values():
+        G.place(st.px,st.py+3,st.pz);G.frame(1/30);G.frame(.3);A.press();o=[]
+        for i in range(600):
+            G.frame(1/20);o=[o for o in A.trains(A.clock()).values() if o.at and o.doors==1 and o.line.stops[o.at].name==st.name]
+            if o: break
+        side=[abs(A.carFrame(q,c).PointToObjectSpace(A.carFrame(q,c),G.CFrame.new(st.px,st.py,st.pz).Position).X)/M for q in o for c in range(1,R.Cars+1)]
+        if not side or min(side)>5.5 or st.name!='Tanah Abang' and not any(q.line.east for q in o): far.append((st.name,[q.line.name for q in o],side and round(min(side),1)))
+    say(not far,'the next train stops beside the player at all stations',far);G.player._p['attr_SkipAhead']=0
     # board at Jatake, ride to the end, skipping between stops, then walk out
     st=R.Stations[1];G.place(st.px,st.py,st.pz);G.frame(1/30);G.frame(.3);w0=A.status();A.press();
     T0=time.time();b=None

@@ -19,6 +19,7 @@ WIRE=5.35
 CAR=20;CARS=10   # length of a car with its coupling, and cars in a train
 HUB=430;DWELL=40;ACC=.8  # seconds at a stop, metres per second squared. The times come from data/timetable.csv
 CLOCK='06:30'     # time of day in the game when a server starts
+COVER=('roof','canopy','upper floor','hall band','louvre band','rounded end')  # over people's heads in a station: solid, so that nobody jumps through
 SHADE={'Flyover','Hall floor','Skybridge deck'}  # flat parts that still cast a shadow
 LOOK={  # Colours and roof shapes. Layout comes from the map data. Noted in words from photos of the real stations, nothing copied or traced.
  # Serpong (old photos only), Rawa Buntu and Pondok Ranji could not be confirmed, so those stay plain.
@@ -35,6 +36,11 @@ LOOK={  # Colours and roof shapes. Layout comes from the map data. Noted in word
  'Palmerah':dict(wall=(232,235,236),wall1=(238,230,208),roof=(196,202,206),accent=(44,96,180),canopy='arch',top='lean',floors=2,rise=5.2,eaves=2.2),
  'Tanah Abang':dict(wall=(222,224,224),roof=(198,202,204),accent=(56,62,68),post=(150,156,160),canopy='flat',top='gable',floors=2,eaves=3.2,rise=5)}
 WAY={'motorway':11,'trunk':11,'primary':9,'secondary':8,'tertiary':6.5,'unclassified':5,'residential':4.5,'living_street':3,'service':3.5}
+def remains(a,b,holes):
+    # what is left of a..b outside the holes
+    o=[(a,b)]
+    for x,y in holes: o=[q for p,r in o for q in((p,min(r,x)),(max(p,y),r)) if q[1]-q[0]>.3]
+    return o
 angle=lambda a,b:(b-a+math.pi)%(2*math.pi)-math.pi
 parts_of=lambda g,t='LineString':[q for q in getattr(g,'geoms',[g]) if q.geom_type==t and not q.is_empty]
 
@@ -58,7 +64,7 @@ class Builder:
     def __init__(s,cx,cy,avoid=None):
         s.cx,s.cy=cx,cy;s.n=0;s.prefix="L";s.f={};s.labels=[];s.avoid=avoid;s.sun=True;s.span=None  # span: draw only this stretch of the line, in metres along it
         s.R=json.load(open(HERE+'/data/rail.json',encoding='utf-8'));s.P={k:Path(v) for k,v in s.R['paths'].items()};s.E,s.W=s.P['east5'],s.P['west5']
-        s.solid=[];s.gates=[];s.halls=[];s.stations();s.profile();s.shape_land()
+        s.solid=[];s.gates=[];s.halls=[];s.stairwells=[];s.stations();s.profile();s.shape_land()
     # ---- heights: the track bed follows the land, evened out to slopes a train can climb and level through stations
     def profile(s):
         n=int(s.E.length//25)+2;at=[min(i*25,s.E.length) for i in range(n)];xy=np.array([s.E.on(d) for d in at]);g=terrain.ground(xy[:,0],xy[:,1])
@@ -230,6 +236,7 @@ class Builder:
         # u is the direction the length points in, pitch tips it up
         if mat==GLASS: mat=PLASTIC  # real glass is slow to draw
         shade=solid and not clear and min(size[0],size[2])>=3 and size[1]>=2.5 or name in SHADE
+        if f.startswith('Station ') and any(w in name.lower() for w in COVER) and not name.endswith(('brace','truss','edge','post')): solid=True
         n=math.hypot(*u);dx,dz=u[0]/n,-u[1]/n;cp,sp=math.cos(pitch),math.sin(pitch);ex,ey,ez=(dx*cp,sp,dz*cp),(-dx*sp,cp,-dz*sp),(-dz,0,dx)
         if roll: c,q=math.cos(roll),math.sin(roll);ey,ez=tuple(ey[i]*c+ez[i]*q for i in range(3)),tuple(ez[i]*c-ey[i]*q for i in range(3))
         m=''.join(f'<R{i}{j}>{v:.5g}</R{i}{j}>' for i in range(3) for j,v in enumerate((ex[i],ey[i],ez[i])))
@@ -415,7 +422,7 @@ class Builder:
         # a sloping triangle out of two wedges; the corners are (x, y, height)
         for c,m,z in hills.wedges(*[((x-s.cx)*SPM,h*SPM,-(y-s.cy)*SPM) for x,y,h in(A,B,C)],thick*SPM):
             R=''.join(f'<R{i}{j}>{m[i][j]:.5g}</R{i}{j}>' for i in range(3) for j in range(3))
-            s.f.setdefault(f,[]).append(s.item('WedgePart',f'<string name="Name">{name}</string><CoordinateFrame name="CFrame"><X>{c[0]:.2f}</X><Y>{c[1]:.3f}</Y><Z>{c[2]:.2f}</Z>{R}</CoordinateFrame><Vector3 name="size"><X>{z[0]:.2f}</X><Y>{z[1]+.1:.2f}</Y><Z>{z[2]+.1:.2f}</Z></Vector3><Color3uint8 name="Color3uint8">{0xFF000000+col[0]*65536+col[1]*256+col[2]}</Color3uint8><token name="Material">{mat}</token><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanTouch">false</bool><bool name="CanQuery">false</bool><bool name="CastShadow">false</bool><token name="TopSurface">0</token><token name="BottomSurface">0</token>'))
+            s.f.setdefault(f,[]).append(s.item('WedgePart',f'<string name="Name">{name}</string><CoordinateFrame name="CFrame"><X>{c[0]:.2f}</X><Y>{c[1]:.3f}</Y><Z>{c[2]:.2f}</Z>{R}</CoordinateFrame><Vector3 name="size"><X>{z[0]:.2f}</X><Y>{z[1]+.1:.2f}</Y><Z>{z[2]+.1:.2f}</Z></Vector3><Color3uint8 name="Color3uint8">{0xFF000000+col[0]*65536+col[1]*256+col[2]}</Color3uint8><token name="Material">{mat}</token><bool name="Anchored">true</bool><bool name="CanCollide">true</bool><bool name="CanTouch">false</bool><bool name="CanQuery">false</bool><bool name="CastShadow">false</bool><token name="TopSurface">0</token><token name="BottomSurface">0</token>'))
     def roof(s,f,kind,s0,s1,t0,t1,h,col,rise=None):
         w=t1-t0;m=(t0+t1)/2;r=rise or min(2.2,w*.16);P=lambda d,t,z:(*s.E.on(d,t),s.hb+z);n=max(1,round((s1-s0)/60))
         if kind=='hip':  # tiles that slope down on all four sides
@@ -470,12 +477,15 @@ class Builder:
                 else:  # the back of the platform is fenced, open where a hall or its steps join
                     t=(p[k]+q[k])/2+sg*.08;s.wall(f,'Platform fence','s',t,a,b,PLAT,PLAT+1.15,holes.get(k,()),.1,col=(208,212,216),mat=METAL,solid=True)
             tm=(mid(p)+mid(q))/2;m=(a+b)/2;isl=f0 and f1;back=tm if isl else (tm-w/2+.7 if f1 else tm+w/2-.7)
+            # the roof is open over the stairs to the hall, and nothing stands in their way
+            open_=[(lo,hi) for g,lo,hi,t0,t1 in s.stairwells if g==f and t0<tm+w/2 and t1>tm-w/2];hole=lambda lo,hi:any(lo<y and hi>x for x,y in open_)
+            for a_,b_ in(remains(a,b,open_) if 0<i<n-2 else ()):
+                s.roof(f,look['canopy'],a_,b_,tm-w/2+(.2 if f0 else -.3),tm+w/2-(.2 if f1 else -.3),PLAT+3.35,look.get('shelter',look['roof']),rise=.55)
             if 0<i<n-2:
-                s.roof(f,look['canopy'],a,b,tm-w/2+(.2 if f0 else -.3),tm+w/2-(.2 if f1 else -.3),PLAT+3.35,look.get('shelter',look['roof']),rise=.55)
-                if not gapd(a): s.part(f,'Canopy column',*E(a,back),z+PLAT+1.75,(.28,3.5,.28),s.E.at(a)[2],col=look.get('post',look['accent']),mat=METAL,solid=True)
+                if not gapd(a) and not hole(a-.3,a+.3): s.part(f,'Canopy column',*E(a,back),z+PLAT+1.75,(.28,3.5,.28),s.E.at(a)[2],col=look.get('post',look['accent']),mat=METAL,solid=True)
             if not gapd(m):
-                if i%2==0: s.box(f,'Bench',m-2,m+2,back-.25,back+.25,PLAT+.38,PLAT+.5,col=look['accent'],mat=METAL,solid=True);pass
-                if i%4==1: s.sign(f,st['name'].upper(),m,back,PLAT+2.55,3.2,.6);s.box(f,'Lamp',m-5,m+5,tm-.1,tm+.1,PLAT+3.1,PLAT+3.2,col=(255,250,232),mat=NEON)
+                if i%2==0 and not hole(m-2,m+2): s.box(f,'Bench',m-2,m+2,back-.25,back+.25,PLAT+.38,PLAT+.5,col=look['accent'],mat=METAL,solid=True);pass
+                if i%4==1 and not hole(m-5,m+5): s.sign(f,st['name'].upper(),m,back,PLAT+2.55,3.2,.6);s.box(f,'Lamp',m-5,m+5,tm-.1,tm+.1,PLAT+3.1,PLAT+3.2,col=(255,250,232),mat=NEON)
     def gateline(s,f,d,t0,t1,h,along=False):
         # ticket gates in a row, 1.1 m apart. along=True puts the row along the tracks
         k=t0+.4
@@ -493,7 +503,11 @@ class Builder:
             for end,d,e,G in((1,s1,1,g1),(0,s0,-1,g0)):
                 if not (end or both_ends) or not cs[0][0]<d+e*run<cs[-1][0]: continue
                 for k,t in enumerate(tt): s.stairs(f,(d+e*run,t,PLAT),(d,t,DECK),w-.1,moving=k==0 and len(tt)>1)
-                G.append((tt[0]-w/2,tt[-1]+w/2))
+                G.append((tt[0]-w/2,tt[-1]+w/2));low=d+e*(run-1.2);s.stairwells.append((f,min(d,low),max(d,low),a,b))
+                # a roof of its own that climbs with the stairs, high enough to walk under
+                z=lambda k,h:(*s.E.on(k,(a+b)/2),s.hb+h);rise=(DECK-PLAT)*1.2/run
+                s.beam(f,'Stair roof',z(low,PLAT+rise+2.75),z(d+e*.2,DECK+2.75),b-a+.5,.15,col=look.get('shelter',look['roof']),mat=METAL)
+                for t in(a-.1,b+.1): s.part(f,'Stair roof post',*s.E.on(low,t),s.hb+PLAT+(rise+2.7)/2,(.14,rise+2.7,.14),s.E.at(low)[2],col=look.get('post',look['accent']),mat=METAL)
             for d in(s0+.6,s1-.6): s.part(f,'Hall column',*s.E.on(d,(a+b)/2),s.hb+(PLAT+DECK-.5)/2,(.6,DECK-.5-PLAT,.6),s.E.at(d)[2],col=look['wall'],mat=CONCRETE,solid=True)
         # counters, small shops and signs along the walls, clear of the stairs and doors
         rnd=random.Random(int(s0));goods=[('LOKET',look['accent']),('TOILET',(60,90,130)),('MUSALA',(40,120,80)),('ROTI',(150,90,50)),('KOPI',(80,56,44)),('MINIMARKET',(200,50,46)),('INFORMASI',look['accent'])];i=0
@@ -527,7 +541,7 @@ class Builder:
         f='Station '+st['name'];m=(s0+s1)/2;d=doors or [(m-3,m+3)];inner='t0' if side=='t1' else 't1';out=t1 if side=='t1' else t0;sg=1 if side=='t1' else -1
         s.box(f,'Hall floor',s0,s1,t0,t1,0,PLAT,col=(200,198,192),mat=CONCRETE,solid=True)
         s.shell(f,look,s0,s1,t0,t1,PLAT,floors,3.6,[(side,a,b,0) for a,b in d]+[(inner,m-5,m+5,0)]+list(joins))
-        s.roof(f,look['top'],s0-1.2,s1+1.2,t0-1,t1+1,PLAT+3.6*floors,look['roof'],rise=min(3.2,(t1-t0)*.2))
+        s.roof(f,look['top'],s0-1.2,s1+1.2,t0-(.1 if side=='t1' else 1),t1+(1 if side=='t1' else .1),PLAT+3.6*floors,look['roof'],rise=min(3.2,(t1-t0)*.2))
         for a,b in d:
             c=(a+b)/2;s.stairs(f,(c,out+sg*3.2,.05),(c,out,PLAT),b-a);s.keep(a-1,b+1,min(out,out+sg*5),max(out,out+sg*5))
         s.sign(f,look.get('board','STASIUN '+st['name'].upper()),m,out+sg*.3,PLAT+3.2,min(14,(s1-s0)*.7),1.2,back=look['accent'])
@@ -657,6 +671,10 @@ class Builder:
                 s.beam('Fences','Track wall',(*a,s.bed(*a)+.85),(*b,s.bed(*b)+.85),.18,1.7,col=(190,188,180),mat=CONCRETE,solid=True)
             d+=k
     # ---- what the trains need to know
+    def start(s,st,cs):
+        # a free spot near the middle of the platform, away from the stairs
+        f='Station '+st['name'];m=cs[len(cs)//2][0]
+        return min(cs[2:-2],key=lambda c:abs(c[0]-m-12)+(500 if any(g==f and a-4<c[0]<b+4 and t0<c[2] and t1>c[1] for g,a,b,t0,t1 in s.stairwells) else 0))
     def data(s):
         X=lambda x,y,h:(round((x-s.cx)*SPM,2),round(h*SPM,2),round(-(y-s.cy)*SPM,2));mods={}
         q=lambda t:json.dumps(t,ensure_ascii=False)
@@ -664,20 +682,20 @@ class Builder:
         for k,p in s.P.items():
             at=sorted(p.d+[p.line.project(Point(q)) for q in bends]);at=[d for i,d in enumerate(at) if i==0 or d-at[i-1]>.5]
             mods['Track_'+k]='return {'+','.join('%g,%g,%g'%X(x,y,s.bed(x,y)+RAIL) for x,y,_ in map(p.at,at))+'}\n'
-        lines=[]
-        for k,p in s.P.items():
+        lines=[];board={}  # the platform where a player starts: the one of the trains to Tanah Abang, where the button brings the next one
+        for k,p in sorted(s.P.items()):
             stops=[]
             for st in s.R['stations'] if k[:4]=='east' else s.R['stations'][::-1]:
                 # stop in the middle of the platform beside this track; its doors open on that side
                 o=[]
                 for cs in st['pl']:
                     c=min(cs,key=lambda c:abs(c[0]-min(max(st['d'],cs[0][0]+101),max(cs[-1][0]-101,(cs[0][0]+cs[-1][0])/2))));x,y=s.E.on(c[0],(c[1]+c[2])/2);d=p.line.project(Point(x,y));px,py,u=p.at(d);t=(x-px)*-u[1]+(y-py)*u[0]
-                    if abs(t)-(c[2]-c[1])/2<2.2: o.append((t>0,d))
-                assert o,(k,st['name']);left,d=min(o);stops.append(f'{{ name = {q(st["name"])}, s = {d*SPM:.1f}, left = {str(left).lower()} }}')
+                    if abs(t)-(c[2]-c[1])/2<2.2: o.append((t>0,d,cs))
+                assert o,(k,st['name']);left,d,cs=min(o,key=lambda q:q[:2]);board.setdefault(st['name'],cs);stops.append(f'{{ name = {q(st["name"])}, s = {d*SPM:.1f}, left = {str(left).lower()} }}')
             lines.append(f'\t{k} = {{ track = require(script:WaitForChild("Track_{k}")), stops = {{ {", ".join(stops)} }} }},\n')
         sta=[]
         for st in s.R['stations']:
-            cs=st['pl'][-1];c=cs[len(cs)//2+2];sta.append('\t{ name = %s, x = %g, y = %g, z = %g, px = %g, py = %g, pz = %g },\n'%(q(st['name']),*X(*s.E.on(st['d']),s.bed(*st['at'])),*X(*s.E.on(c[0],(c[1]+c[2])/2),s.bed(*st['at'])+PLAT+1)))
+            c=s.start(st,board[st['name']]);sta.append('\t{ name = %s, x = %g, y = %g, z = %g, px = %g, py = %g, pz = %g },\n'%(q(st['name']),*X(*s.E.on(st['d']),s.bed(*st['at'])),*X(*s.E.on(c[0],(c[1]+c[2])/2),s.bed(*st['at'])+PLAT+1)))
         gt=''.join('\t{ x = %g, y = %g, z = %g, tx = %g, tz = %g, length = %g, s = %.1f },\n'%(*X(*a,h+1.05),X(*b,0)[0],X(*b,0)[2],w*SPM,d*SPM) for a,b,h,d,w in s.gates)
         lab=''.join('\t{ x = %g, y = %g, z = %g, text = %s },\n'%(*X(x,y,h),q(t)) for x,y,h,t in s.labels)
         mods['Timetable']=timetable.lua([st['d'] for st in s.R['stations']],DWELL,ACC);mods['Gates']='return {\n'+gt+'}\n';mods['Labels']='return {\n'+lab+'}\n'
@@ -724,7 +742,7 @@ def ground(b):
 if __name__=='__main__':
     A=argparse.ArgumentParser();A.add_argument('--out',required=True);a=A.parse_args()
     b=Builder(8500,-2500).build();ground(b);far(b);cnt={k:len(v) for k,v in b.f.items()};w,d=pack(b);rd=lambda n:open(f'{HERE}/../../src/{n}',encoding='utf-8').read()
-    st=b.R['stations'][0];cs=st['pl'][-1];x,y=b.E.on(cs[4][0],(cs[4][1]+cs[4][2])/2);s_h=b.bed(x,y);b.f={}
+    st=b.R['stations'][0];cs=st['pl'][0];x,y=b.E.on(cs[4][0],(cs[4][1]+cs[4][2])/2);s_h=b.bed(x,y);b.f={}
     b.part('S','Start',x,y,s_h+PLAT+.15,(3,.3,3),col=(66,133,244),solid=True);sp=b.f['S'][0].replace('class="Part"','class="SpawnLocation"').replace('</Properties>','<bool name="Neutral">true</bool><int name="Duration">0</int></Properties>',1)
     P=lambda n,*k:f'<string name="Name">{n}</string>'+''.join(k)
     xml='<roblox version="4">'+b.item('Workspace',P('Workspace','<bool name="StreamingEnabled">true</bool><int name="StreamingMinRadius">128</int><int name="StreamingTargetRadius">640</int><float name="FallenPartsDestroyHeight">-200</float>'),w+sp)\
