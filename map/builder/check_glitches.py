@@ -151,6 +151,7 @@ if 'float' in what:
 if 'sunk' in what:
     A=np.nonzero(~np.isin(N,['Ground','Bridge','Far ground'])&~np.isin(F,['Track','Water','Rail water']))[0];h=ground(w.c[A,0],w.c[A,2]);d=(h-w.hi[A,1])*.28;k=(d>.02)&(h>-1e8);show('wholly under the ground',[(F[i],N[i]) for i in A[k]],w.c[A[k]],d[k],70)
 if 'flicker' in what:
+    apart=lambda p,q:np.max([np.abs((p.astype(int)>>s&255)-(q.astype(int)>>s&255)) for s in(0,8,16)],0)  # shades that nearly match do not show
     A=np.nonzero((w.shape!=1)&(r['tr']<.95))[0]
     # faces: the six of a block, five of a wedge. keyed by direction and distance from the origin
     fa=[]
@@ -175,7 +176,7 @@ if 'flicker' in what:
         j=np.nonzero(grp)[0];bx=shapely.box(lo[j,0],lo[j,2],hi[j,0],hi[j,2]);t=shapely.STRtree(bx)
         for s0 in range(0,len(j),80000):
             a,b=t.query(bx[s0:s0+80000]);a=j[a+s0];b=j[b];k=(a<b)&(I[a]!=I[b])&(lo[a,1]<hi[b,1]+.01)&(lo[b,1]<hi[a,1]+.01);a,b=a[k],b[k]
-            k=(NN[a]*NN[b]).sum(1)>.99995;a,b=a[k],b[k];k=np.abs(((PT[b]-PT[a])*NN[a]).sum(1))<.03;a,b=a[k],b[k];k=(r['col'][I[a]]!=r['col'][I[b]])|(r['mat'][I[a]]!=r['mat'][I[b]]);res.append(np.stack([a[k],b[k]],1))
+            k=(NN[a]*NN[b]).sum(1)>.99995;a,b=a[k],b[k];k=np.abs(((PT[b]-PT[a])*NN[a]).sum(1))<.03;a,b=a[k],b[k];k=apart(r['col'][I[a]],r['col'][I[b]])>=12;res.append(np.stack([a[k],b[k]],1))
     q=np.concatenate(res);print(len(q),'pairs in one plane',round(time.time()-T0))
     # overlap within the plane
     a,b=q.T;n_=NN[a];t1=np.cross(n_,np.where(np.abs(n_[:,1:2])>.5,[[1.,0,0]],[[0,1.,0]]));t1/=np.linalg.norm(t1,axis=1)[:,None];t2=np.cross(n_,t1);o=PT[a]

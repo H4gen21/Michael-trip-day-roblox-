@@ -187,7 +187,7 @@ class Yard:
     def __init__(s,b):
         s.b=b;s.t=STRtree(b.built) if b.built else None;s.used=[];s.rnd=random.Random(11)
         s.road=shapely.union_all([LineString(r['points']).buffer(b.width(r)/2+.2,quad_segs=2) for r in b.R['roads'] if not r['bridge'] and not r['tunnel']]);shapely.prepare(s.road);shapely.prepare(b.block)
-    def free(s,g,roads=True): return not(s.b.block.intersects(g) or s.road.intersects(g) and (roads or s.road.intersection(g).area>.35*g.area) or (s.t is not None and len(s.t.query(g,predicate='intersects'))) or any(g.intersects(u) for u in s.used)) and s.b.zone.contains(g)
+    def free(s,g,roads=True): return not(s.b.block.intersects(g) or s.road.intersects(g) and (roads or s.road.intersection(g).area>.05*g.area) or (s.t is not None and len(s.t.query(g,predicate='intersects'))) or any(g.intersects(u) for u in s.used)) and s.b.zone.contains(g)
     def p(s,name,x,y,h,size,u=(1,0),**k): s.b.part('Rail props',name,x,y,h,size,u,**k)
     def spot(s,x,y,u,L,W,roads=True,keep=True):
         g=Polygon([(x+u[0]*a-u[1]*c,y+u[1]*a+u[0]*c) for a,c in((-L/2,-W/2),(L/2,-W/2),(L/2,W/2),(-L/2,W/2))])
@@ -201,7 +201,7 @@ class Yard:
             s.p('Palm trunk',x,y,h+3.4*k,(.35,6.8*k,.35),col=(140,124,100),mat=WOOD,solid=True)
             for i in range(2): a=i*math.pi/2+k;s.p('Palm leaves',x,y,h+6.8*k,(5.4*k,.12,1),(math.cos(a),math.sin(a)),col=(70,120,60),mat=GRASS)
             return True
-        if s.b.block.intersects(Point(x,y).buffer(2.4*k)): return False  # its crown would reach into a platform, a walkway or a hall
+        if s.b.block.intersects(Point(x,y).buffer(2.4*k)) or s.b.flyspans+s.b.above and shapely.dwithin(s.b.flyspans+s.b.above,Point(x,y),2.4*k).any(): return False  # its crown would reach into a platform, a walkway or a hall
         c=max(4.9*k,3.3+2.4*k)  # high enough to walk and ride under
         s.p('Tree trunk',x,y,h+(c-1.6*k)/2,(.45,c-1.6*k,.45),col=(104,84,66),mat=WOOD,solid=True);s.p('Tree crown',x,y,h+c,(4.8*k,)*3,col=s.rnd.choice([(62,104,50),(72,116,56),(54,94,48)]),mat=GRASS,shape=BALL)
         if size>=1.2: a=s.rnd.uniform(0,6.28);s.p('Tree crown',x+1.7*math.cos(a),y+1.7*math.sin(a),h+c+1.2*k,(3.8*k,)*3,col=(66,110,52),mat=GRASS,shape=BALL)
