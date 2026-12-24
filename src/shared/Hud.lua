@@ -215,6 +215,8 @@ local function draw()
 	more.Position = UDim2.new(1, -8, 0, 52 + high)
 	showMore()
 end
+-- Whether the menu or the credits are open, so that the mouse is needed
+function Hud.open() return panel.Visible or Hud.credits.Visible end
 function Hud.closeMenu()
 	panel.Visible, page = false, nil
 	draw()
@@ -267,6 +269,7 @@ end
 -- The credits, over the middle of the screen until they are closed
 local credits = Instance.new("Frame")
 credits.Name = "Credits"
+Hud.credits = credits
 credits.AnchorPoint, credits.Position = Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, 6)
 credits.BackgroundColor3, credits.BackgroundTransparency, credits.Visible = DARK, 0.05, false
 credits.Active = true -- a tap on the card does not reach the game behind it

@@ -55,6 +55,8 @@ local function kit(paints, shiny)
 end
 
 local function finish(name, kind, width, length, height, seat, paints, parts)
+	-- The lamps of a car are seen from far away
+	for _, p in ipairs(parts) do if kind == "Car" and (p.Name == "Tail light" or p.Name == "Headlight") then p.Core = true end end
 	return {
 		Name = name, Kind = kind, Width = width * STUDS, Length = length * STUDS, Height = height * STUDS,
 		Seat = seat and { x = seat[1] * STUDS, y = seat[2] * STUDS, z = seat[3] * STUDS } or nil,
@@ -148,9 +150,9 @@ local function scoopy()
 	add("Handlebar pod", "Egg", 0.34, 0.2, 0.25, nil, 0, 1.0, -0.375, 12, 0, 0, "paint")
 	pair("Handlebar pod end", "Egg", 0.16, 0.1, 0.11, nil, 0.135, 0.995, -0.335, 0, 14, 0, "paint fine")
 	add("Pod panel", "Block", 0.15, 0.025, 0.2, nil, 0, 1.063, -0.31, 45, 0, 0, "paint fine")
-	add("Pod panel", "Cylinder", 0.025, 0.15, 0.15, nil, 0, 1.091, -0.354, -45, 90, 0, "paint fine")
-	add("Dial ring", "Cylinder", 0.016, 0.132, 0.132, SILVER, 0, 1.1, -0.342, -45, 90, 0, "fine")
-	add("Dial", "Cylinder", 0.018, 0.12, 0.12, { 214, 216, 218 }, 0, 1.101, -0.341, -45, 90, 0, "fine")
+	add("Pod panel", "Cylinder", 0.025, 0.15, 0.15, nil, 0, 1.091, -0.354, 135, 90, 0, "paint fine")
+	add("Dial ring", "Cylinder", 0.016, 0.132, 0.132, SILVER, 0, 1.1, -0.342, 135, 90, 0, "fine")
+	add("Dial", "Cylinder", 0.018, 0.12, 0.12, { 214, 216, 218 }, 0, 1.101, -0.341, 135, 90, 0, "fine")
 	add("Screen", "Block", 0.105, 0.012, 0.04, { 30, 34, 36 }, 0, 1.049, -0.268, 45, 0, 0, "fine")
 	bars(add, pair, 0.99, -0.335, true)
 	-- Flat floor that curves up at both ends
@@ -272,10 +274,10 @@ local function nmax()
 	pair("Front wing", "Block", 0.05, 0.52, 0.18, nil, 0.232, 0.68, -0.38, 26, -10, 5, "paint")
 	add("Front beak", "Egg", 0.3, 0.14, 0.24, nil, 0, 0.87, -0.55, 34, 0, 0, "paint fine")
 	add("Front middle", "Block", 0.22, 0.24, 0.05, BLACK, 0, 0.64, -0.6, 24, 0, 0, "fine")
-	pair("Lamp frame", "Block", 0.24, 0.12, 0.05, BLACK, 0.115, 0.79, -0.575, 28, -28, 14, "fine")
-	pair("Headlight", "Block", 0.2, 0.055, 0.05, { 214, 222, 228 }, 0.112, 0.8, -0.585, 28, -28, 14)
-	pair("Light strip", "Block", 0.2, 0.016, 0.055, LAMP, 0.118, 0.755, -0.59, 28, -28, 14, "neon fine")
-	pair("Light strip", "Block", 0.018, 0.07, 0.05, LAMP, 0.215, 0.795, -0.535, 28, -28, 14, "neon fine")
+	pair("Lamp frame", "Block", 0.24, 0.12, 0.05, BLACK, 0.115, 0.79, -0.61, 28, -28, 14, "fine")
+	pair("Headlight", "Block", 0.2, 0.055, 0.05, { 214, 222, 228 }, 0.112, 0.8, -0.62, 28, -28, 14)
+	pair("Light strip", "Block", 0.2, 0.016, 0.055, LAMP, 0.118, 0.755, -0.625, 28, -28, 14, "neon fine")
+	pair("Light strip", "Block", 0.018, 0.07, 0.05, LAMP, 0.21, 0.795, -0.57, 28, -28, 14, "neon fine")
 	pair("Signal", "Egg", 0.045, 0.14, 0.05, AMBER, 0.215, 0.54, -0.505, 24, -12, 5, "fine")
 	add("Windscreen", "Block", 0.32, 0.26, 0.015, GLASS, 0, 1.1, -0.45, 38, 0, 0, "clear")
 	add("Dashboard", "Egg", 0.38, 0.13, 0.24, BLACK, 0, 1.0, -0.37, 0, 0, 0, "fine")
@@ -319,114 +321,164 @@ end
 
 -- Body, windows, roof and wheels from a few measures (metres):
 -- L, W, H size; base = wheelbase; wheel = tyre size; low = gap below the body; belt = lower edge of the windows;
--- nose = length of the bonnet; screen = how far the windscreen runs back; back = how far the rear window leans
+-- nose = length of the bonnet; screen = how far the windscreen runs back; back = how far the rear window leans;
+-- cut = how far the corners of the nose are cut off, seen from above; lean = how far the side windows lean in;
+-- post = the colour of the pillars between the windows, black if left out; trim = plain wheel covers instead of spokes
 local function car(d, paints)
-	local parts, add, pair = kit(paints)
+	local parts, add, pair, beams = kit(paints, true)
 	local front, rear = -d.L / 2, d.L / 2
 	local axle = d.axle or 0 -- the wheels sit a little forward or back of the middle
-	add("Body", "Block", d.W, d.belt - d.low - 0.14, d.L - 0.08, nil, 0, (d.belt - 0.14 + d.low) / 2, 0, 0, 0, 0, "paint core")
-	add("Shoulder", "Block", d.W - 0.03, 0.14, d.L - d.nose - 0.1, nil, 0, d.belt - 0.07, d.nose / 2 - 0.01, 0, 0, 0, "paint core")
-	add("Bonnet", "Wedge", d.W - 0.06, 0.14, d.nose, nil, 0, d.belt - 0.07, front + 0.05 + d.nose / 2, 0, 0, 0, "paint core")
-	local top = d.H - 0.07
-	local a, b = front + d.nose + d.screen - 0.05, rear - 0.08 - d.back
-	add("Windows", "Block", d.W - 0.14, top - d.belt, b - a, GLASS, 0, (top + d.belt) / 2, (a + b) / 2, 0, 0, 0, "core")
-	add("Windscreen", "Wedge", d.W - 0.16, top - d.belt, d.screen, GLASS, 0, (top + d.belt) / 2, a - d.screen / 2, 0, 0, 0, "core")
-	add("Rear window", "Wedge", d.W - 0.16, top - d.belt, d.back, GLASS, 0, (top + d.belt) / 2, b + d.back / 2, 0, 180, 0)
-	add("Roof", "Block", d.W - 0.12, 0.07, b - a + 0.1, nil, 0, d.H - 0.035, (a + b) / 2, 0, 0, 0, "paint core")
-	for _, z in ipairs(d.pillars) do add("Pillar", "Block", d.W - 0.12, top - d.belt, 0.09, nil, 0, (top + d.belt) / 2, a + (b - a) * z, 0, 0, 0, "paint") end
-	for _, z in ipairs({ axle - d.base / 2, axle + d.base / 2 }) do
-		add("Wheels", "Cylinder", d.W + 0.02, d.wheel, d.wheel, TYRE, 0, d.wheel / 2, z, 0, 0, 0, "core")
-		add("Rims", "Cylinder", d.W + 0.035, d.wheel * 0.62, d.wheel * 0.62, SILVER, 0, d.wheel / 2, z)
+	local cut, deep, lean = d.cut or 0.3, 0.26, d.lean or 0.15
+	local tall, middle = d.belt - 0.13 - d.low, (d.belt - 0.13 + d.low) / 2
+	-- Lower body: full width in the middle, corners cut off in front and a little at the back
+	add("Body", "Block", d.W, tall, d.L - deep - 0.27, nil, 0, middle, (deep - 0.19) / 2, 0, 0, 0, "paint core")
+	add("Nose", "Block", d.W - 2 * cut, tall, deep, nil, 0, middle, front + 0.04 + deep / 2, 0, 0, 0, "paint core")
+	pair("Nose corner", "Wedge", tall, cut, deep, nil, d.W / 2 - cut / 2, middle, front + 0.04 + deep / 2, 0, 0, -90, "paint")
+	add("Back", "Block", d.W - 0.18, tall, 0.2, nil, 0, middle, rear - 0.13, 0, 0, 0, "paint core")
+	pair("Back corner", "Wedge", tall, 0.09, 0.2, nil, d.W / 2 - 0.045, middle, rear - 0.13, 0, 180, 90, "paint")
+	add("Shoulder", "Block", d.W - 0.05, 0.13, d.L - d.nose - 0.22, nil, 0, d.belt - 0.065, d.nose / 2 - 0.06, 0, 0, 0, "paint core")
+	add("Bonnet", "Wedge", d.W - 0.34, 0.13, d.nose, nil, 0, d.belt - 0.065, front + 0.05 + d.nose / 2, 0, 0, 0, "paint core")
+	-- Windows that lean in on all sides, posts along their edges
+	local top, half = d.H - 0.06, d.W / 2 - 0.05
+	local narrow = half - lean
+	local a, b = front + d.nose + d.screen - 0.05, rear - 0.1 - d.back
+	local mid, high = (top + d.belt) / 2, top - d.belt
+	add("Windows", "Block", 2 * narrow, high, b - a, GLASS, 0, mid, (a + b) / 2, 0, 0, 0, "core")
+	pair("Side windows", "Wedge", b - a + 0.1, high, lean, GLASS, half - lean / 2, mid, (a + b) / 2, 0, -90, 0, "core")
+	add("Windscreen", "Wedge", 2 * narrow + lean, high, d.screen, GLASS, 0, mid, a - d.screen / 2, 0, 0, 0, "core")
+	add("Rear window", "Wedge", 2 * narrow + lean, high, d.back, GLASS, 0, mid, b + d.back / 2, 0, 180, 0)
+	add("Roof", "Block", 2 * narrow + 0.05, 0.07, b - a + 0.12, nil, 0, d.H - 0.035, (a + b) / 2, 0, 0, 0, "paint core")
+	beams("Front post", { half - 0.02, d.belt - 0.02, a - d.screen + 0.05 }, { narrow, top + 0.02, a + 0.02 }, 0.1, 0.07, nil, "paint")
+	beams("Back post", { half - 0.03, d.belt - 0.02, b + d.back - 0.02 }, { narrow, top + 0.02, b - 0.02 }, 0.12, 0.1, d.post or BLACK, d.post == nil and "" or "paint")
+	for _, z in ipairs(d.pillars) do
+		z = a + (b - a) * z
+		beams("Post", { half + 0.004, d.belt, z }, { narrow + 0.004, top, z + 0.02 }, 0.02, 0.08, BLACK)
 	end
-	add("Bumpers", "Block", d.W - 0.04, 0.2, d.L, DARK, 0, d.low + 0.1, 0)
-	add("Door mirrors", "Block", d.W + 0.26, 0.13, 0.1, nil, 0, d.belt + 0.06, a - d.screen * 0.55, 0, 0, 0, "paint")
-	add("Rear plate", "Block", 0.43, 0.14, 0.02, WHITE, 0, d.low + 0.32, rear - 0.03)
-	-- Window line that climbs at the back
-	if d.kick then add("Window kick", "Wedge", d.W - 0.125, d.kick, 0.8, nil, 0, d.belt + d.kick / 2, b - 0.4, 0, 0, 0, "paint") end
-	return parts, add, pair, front, rear
+	if d.kick then -- the window line climbs at the back
+		pair("Window kick", "Wedge", 0.03, d.kick, 0.85, nil, half - 0.008 - lean * d.kick / high / 2, d.belt + d.kick / 2, b - 0.42, 0, 0, 0, "paint")
+	end
+	-- Wheels in dark arches
+	for _, z in ipairs({ axle - d.base / 2, axle + d.base / 2 }) do
+		add("Wheel arch", "Cylinder", d.W + 0.008, d.wheel + 0.12, d.wheel + 0.12, { 20, 20, 21 }, 0, d.wheel / 2 + 0.065, z)
+		add("Wheels", "Cylinder", d.W + 0.02, d.wheel, d.wheel, TYRE, 0, d.wheel / 2, z, 0, 0, 0, "core")
+		add("Rims", "Cylinder", d.W + 0.03, d.wheel * 0.68, d.wheel * 0.68, d.trim and SILVER or { 58, 60, 64 }, 0, d.wheel / 2, z)
+		if d.trim then
+			add("Hub", "Cylinder", d.W + 0.045, d.wheel * 0.24, d.wheel * 0.24, GREY, 0, d.wheel / 2, z)
+		else
+			for i = 0, 2 do add("Spoke", "Block", d.W + 0.045, d.wheel * 0.64, 0.055, SILVER, 0, d.wheel / 2, z, i * 60, 0, 0) end
+		end
+	end
+	add("Sills", "Block", d.W - 0.03, 0.1, d.base - d.wheel - 0.14, DARK, 0, d.low + 0.02, axle)
+	add("Bumpers", "Block", d.W - 2 * cut - 0.04, 0.13, d.L - 0.02, DARK, 0, d.low + 0.07, 0)
+	-- Doors: the gaps between them and the handles
+	local gap = { 74, 76, 80 }
+	for i, z in ipairs({ a - 0.32, a + (b - a) * d.pillars[1] + 0.03, a + (b - a) * (d.pillars[2] or 0.93) }) do
+		add("Door gap", "Block", d.W + 0.004, tall - 0.12, 0.014, gap, 0, middle + 0.05, z)
+		if i > 1 then add("Door handles", "Block", d.W + 0.035, 0.03, 0.15, nil, 0, d.belt - 0.2, z - 0.13, 0, 0, 0, "paint") end
+	end
+	pair("Door mirror", "Egg", 0.2, 0.15, 0.13, nil, d.W / 2 + 0.05, d.belt + 0.05, a - d.screen * 0.5, 0, 0, 0, "paint")
+	add("Front plate", "Block", 0.43, 0.13, 0.02, WHITE, 0, d.low + 0.2, front + 0.005)
+	add("Rear plate", "Block", 0.43, 0.13, 0.02, WHITE, 0, d.low + 0.32, rear - 0.02)
+	return parts, add, pair, front, rear, beams
 end
 
--- Mitsubishi Xpander: thin lamps high at the bonnet edge, the big lamps low in the bumper, chrome bars in between
+-- Mitsubishi Xpander: thin lamps high at the bonnet edge, the big lamps low in the bumper, chrome brackets in between
 local function xpander()
 	local paints = paintsWith({ { "Red", { 150, 20, 26 } }, { "Bronze", { 96, 84, 70 } } })
-	local d = { L = 4.595, W = 1.75, H = 1.75, kick = 0.1, base = 2.775, wheel = 0.66, low = 0.24, belt = 1.0, nose = 0.8, screen = 0.75, back = 0.3, pillars = { 0.36, 0.72 }, axle = 0.02 }
-	local parts, add, pair, f, r = car(d, paints)
-	pair("Day light", "Block", 0.5, 0.055, 0.05, LAMP, 0.58, 0.83, f + 0.03, 0, -6, 0)
-	add("Grille", "Block", 0.96, 0.32, 0.04, BLACK, 0, 0.66, f + 0.03)
-	pair("Headlight", "Block", 0.24, 0.24, 0.05, LAMP, 0.7, 0.58, f + 0.03, 0, -8, 0)
-	pair("Chrome bar", "Block", 0.075, 0.24, 0.06, SILVER, 0.53, 0.73, f + 0.02, 0, 0, -26)
-	pair("Chrome bar", "Block", 0.075, 0.22, 0.06, SILVER, 0.53, 0.52, f + 0.02, 0, 0, 28)
-	pair("Tail light", "Block", 0.12, 0.44, 0.08, RED, 0.76, 1.0, r - 0.07)
-	pair("Tail light", "Block", 0.34, 0.09, 0.06, RED, 0.6, 0.8, r - 0.05)
+	local d = { L = 4.595, W = 1.75, H = 1.75, kick = 0.12, base = 2.775, wheel = 0.66, low = 0.24, belt = 1.0, nose = 0.85, screen = 0.78, back = 0.3, pillars = { 0.36, 0.72 }, axle = 0.02 }
+	local parts, add, pair, f, r, beams = car(d, paints)
+	pair("Day light", "Block", 0.42, 0.045, 0.05, LAMP, 0.62, 0.85, f + 0.067, 0, -41, 0)
+	add("Grille", "Block", 1.0, 0.36, 0.05, BLACK, 0, 0.68, f + 0.03)
+	for _, y in ipairs({ 0.61, 0.76 }) do add("Grille bar", "Block", 0.92, 0.025, 0.06, GREY, 0, y, f + 0.025) end
+	pair("Lamp pocket", "Block", 0.28, 0.3, 0.05, BLACK, 0.72, 0.55, f + 0.166, 0, -41, 0)
+	pair("Headlight", "Block", 0.22, 0.2, 0.06, { 214, 222, 228 }, 0.72, 0.57, f + 0.166, 0, -41, 0)
+	beams("Chrome bar", { 0.6, 0.83, f + 0.06 }, { 0.5, 0.62, f + 0.02 }, 0.075, 0.05, SILVER)
+	beams("Chrome bar", { 0.5, 0.63, f + 0.02 }, { 0.62, 0.38, f + 0.06 }, 0.075, 0.05, SILVER)
+	pair("Tail light", "Block", 0.1, 0.4, 0.1, RED, 0.765, 1.02, r - 0.1, 0, 12, 0)
+	pair("Tail light", "Block", 0.36, 0.09, 0.06, RED, 0.6, 0.84, r - 0.05)
+	add("Rear guard", "Block", 1.0, 0.09, 0.03, SILVER, 0, 0.36, r - 0.005)
 	return finish("Xpander", "Car", d.W, d.L, d.H, nil, paints, parts)
 end
 
 -- Daihatsu Xenia: slim lamps joined by a wide dark grille, lamps at the back joined by a dark strip
 local function xenia()
 	local paints = paintsWith({ { "Red brown", { 110, 40, 34 } }, { "Silver", { 178, 182, 186 } } })
-	local d = { L = 4.395, W = 1.73, H = 1.69, base = 2.75, wheel = 0.63, low = 0.22, belt = 0.98, nose = 0.78, screen = 0.72, back = 0.24, pillars = { 0.36, 0.74 }, axle = 0.02 }
+	local d = { L = 4.395, W = 1.73, H = 1.69, base = 2.75, wheel = 0.63, low = 0.22, belt = 0.98, nose = 0.82, screen = 0.75, back = 0.24, pillars = { 0.36, 0.74 }, axle = 0.02, trim = true }
 	local parts, add, pair, f, r = car(d, paints)
-	add("Grille", "Block", 0.95, 0.32, 0.04, BLACK, 0, 0.5, f + 0.02)
-	add("Grille top", "Block", 1.2, 0.08, 0.05, BLACK, 0, 0.77, f + 0.03)
-	pair("Headlight", "Block", 0.38, 0.1, 0.06, LAMP, 0.66, 0.78, f + 0.04, 0, -8, 6)
-	pair("Fog light", "Block", 0.09, 0.28, 0.05, BLACK, 0.73, 0.48, f + 0.02, 0, 0, -10)
-	add("Rear strip", "Block", 1.0, 0.08, 0.05, BLACK, 0, 0.92, r - 0.04)
-	pair("Tail light", "Block", 0.36, 0.17, 0.06, RED, 0.68, 0.92, r - 0.05)
+	add("Grille", "Block", 1.05, 0.3, 0.05, BLACK, 0, 0.5, f + 0.03)
+	add("Grille side", "Block", 0.8, 0.12, 0.05, BLACK, 0, 0.31, f + 0.03)
+	add("Grille top", "Block", 1.2, 0.07, 0.05, BLACK, 0, 0.77, f + 0.03)
+	pair("Headlight", "Block", 0.36, 0.1, 0.06, { 214, 222, 228 }, 0.68, 0.79, f + 0.140, 0, -41, 5)
+	pair("Day light", "Block", 0.34, 0.02, 0.065, LAMP, 0.68, 0.745, f + 0.128, 0, -41, 5)
+	pair("Fog light", "Block", 0.07, 0.28, 0.05, BLACK, 0.715, 0.48, f + 0.170, 0, -41, 0)
+	add("Rear strip", "Block", 1.0, 0.07, 0.05, BLACK, 0, 0.9, r - 0.04)
+	pair("Tail light", "Block", 0.36, 0.15, 0.08, RED, 0.68, 0.9, r - 0.06, 0, 8, 0)
 	return finish("Xenia", "Car", d.W, d.L, d.H, nil, paints, parts)
 end
 
 -- Mitsubishi Pajero Sport: tall, high off the road, big wheels, chrome front, long tail lights that run down the back
 local function pajero()
 	local paints = paintsWith({ { "Pearl white", { 240, 240, 238 } }, { "Grey brown", { 88, 84, 80 } } })
-	local d = { L = 4.825, W = 1.815, H = 1.8, kick = 0.3, base = 2.8, wheel = 0.77, low = 0.34, belt = 1.14, nose = 1.1, screen = 0.66, back = 0.34, pillars = { 0.38, 0.76 }, axle = -0.06 }
-	local parts, add, pair, f, r = car(d, paints)
-	add("Grille", "Block", 0.96, 0.26, 0.04, BLACK, 0, 0.9, f + 0.03)
-	add("Grille bar", "Block", 1.0, 0.045, 0.06, SILVER, 0, 0.98, f + 0.03)
-	add("Grille bar", "Block", 0.9, 0.04, 0.06, SILVER, 0, 0.88, f + 0.03)
-	pair("Headlight", "Block", 0.36, 0.13, 0.06, LAMP, 0.7, 0.96, f + 0.04, 0, -8, 4)
-	pair("Chrome bar", "Block", 0.08, 0.46, 0.06, SILVER, 0.6, 0.7, f + 0.02, 0, 0, 16)
-	pair("Tail light", "Block", 0.24, 0.17, 0.08, RED, 0.75, 1.13, r - 0.07, 0, 0, 8)
-	pair("Tail light", "Block", 0.075, 0.62, 0.06, RED, 0.8, 0.8, r - 0.05, 0, 0, 4)
-	pair("Roof rail", "Block", 0.05, 0.05, 2.0, SILVER, 0.72, 1.825, 0.5)
-	add("Side step", "Block", 1.9, 0.05, 1.7, DARK, 0, 0.36, -0.06)
+	local d = { L = 4.825, W = 1.815, H = 1.8, kick = 0.3, base = 2.8, wheel = 0.77, low = 0.34, belt = 1.14, nose = 1.15, screen = 0.68, back = 0.34, pillars = { 0.38, 0.76 }, axle = -0.06 }
+	local parts, add, pair, f, r, beams = car(d, paints)
+	add("Grille", "Block", 1.0, 0.3, 0.05, BLACK, 0, 0.88, f + 0.03)
+	add("Grille bar", "Block", 1.04, 0.05, 0.06, SILVER, 0, 0.98, f + 0.03)
+	add("Grille bar", "Block", 0.96, 0.04, 0.06, SILVER, 0, 0.87, f + 0.03)
+	add("Lower grille", "Block", 0.9, 0.22, 0.05, BLACK, 0, 0.58, f + 0.03)
+	pair("Headlight", "Block", 0.36, 0.12, 0.06, { 214, 222, 228 }, 0.71, 0.97, f + 0.129, 0, -41, 3)
+	pair("Day light", "Block", 0.34, 0.02, 0.065, LAMP, 0.71, 0.915, f + 0.117, 0, -41, 3)
+	pair("Fog light", "Block", 0.15, 0.26, 0.05, { 200, 206, 210 }, 0.757, 0.62, f + 0.170, 0, -41, 0)
+	beams("Chrome bar", { 0.57, 0.94, f + 0.03 }, { 0.62, 0.44, f + 0.05 }, 0.08, 0.05, SILVER)
+	pair("Tail light", "Block", 0.2, 0.17, 0.1, RED, 0.76, 1.1, r - 0.09, 0, 10, 6)
+	pair("Tail light", "Block", 0.07, 0.6, 0.06, RED, 0.79, 0.76, r - 0.04, 0, 0, 4)
+	add("Rear bar", "Block", 0.9, 0.05, 0.04, SILVER, 0, 0.9, r - 0.02)
+	pair("Roof rail", "Block", 0.05, 0.05, 2.0, SILVER, 0.64, 1.825, 0.5)
+	add("Side step", "Block", 1.93, 0.05, 1.7, DARK, 0, 0.36, -0.06)
 	return finish("Pajero Sport", "Car", d.W, d.L, 1.835, nil, paints, parts)
 end
 
 -- Toyota Calya: small three-row car, big lamps swept back, one wide chrome line, upright lamps at the back
 local function calya()
 	local paints = paintsWith({ { "Orange", { 214, 90, 30 } }, { "Red", { 180, 26, 30 } }, { "Bronze", { 100, 86, 74 } } })
-	local d = { L = 4.11, W = 1.655, H = 1.6, base = 2.525, wheel = 0.57, low = 0.2, belt = 0.94, nose = 0.66, screen = 0.72, back = 0.2, pillars = { 0.36, 0.74 }, axle = 0.02 }
+	local d = { L = 4.11, W = 1.655, H = 1.6, base = 2.525, wheel = 0.57, low = 0.2, belt = 0.94, nose = 0.72, screen = 0.76, back = 0.22, pillars = { 0.36, 0.74 }, axle = 0.02, trim = true }
 	local parts, add, pair, f, r = car(d, paints)
-	add("Grille", "Block", 1.1, 0.36, 0.04, BLACK, 0, 0.44, f + 0.02)
-	add("Chrome line", "Block", 1.2, 0.05, 0.05, SILVER, 0, 0.7, f + 0.03)
-	pair("Headlight", "Block", 0.34, 0.2, 0.1, LAMP, 0.63, 0.73, f + 0.07, 0, -14, 12)
+	add("Grille", "Block", 1.1, 0.3, 0.05, BLACK, 0, 0.47, f + 0.03)
+	add("Chrome line", "Block", 1.1, 0.045, 0.05, SILVER, 0, 0.7, f + 0.03)
+	add("Chrome line", "Block", 0.9, 0.03, 0.06, SILVER, 0, 0.64, f + 0.03)
+	pair("Headlight", "Block", 0.38, 0.17, 0.08, { 214, 222, 228 }, 0.65, 0.73, f + 0.146, 0, -41, 10)
+	pair("Headlight", "Block", 0.1, 0.1, 0.085, LAMP, 0.6, 0.71, f + 0.091, 0, -41, 10)
 	add("Rear strip", "Block", 0.9, 0.05, 0.05, SILVER, 0, 0.82, r - 0.04)
-	pair("Tail light", "Block", 0.17, 0.24, 0.07, RED, 0.72, 0.88, r - 0.06)
-	pair("Tail light", "Wedge", 0.06, 0.2, 0.2, RED, 0.54, 0.86, r - 0.05, 0, 90, 0)
+	pair("Tail light", "Block", 0.17, 0.24, 0.09, RED, 0.7, 0.86, r - 0.07, 0, 10, 0)
+	pair("Tail light", "Wedge", 0.06, 0.2, 0.2, RED, 0.53, 0.84, r - 0.045, 0, 90, 0)
 	return finish("Calya", "Car", d.W, d.L, d.H, nil, paints, parts)
 end
 
 -- The small five-door hatchbacks (LCGC)
 local function ayla()
 	local paints = paintsWith({ { "Yellow", { 226, 196, 30 } }, { "Red", { 186, 22, 28 } }, { "Orange", { 220, 96, 28 } } })
-	local d = { L = 3.76, W = 1.665, H = 1.505, base = 2.525, wheel = 0.58, low = 0.2, belt = 0.92, nose = 0.7, screen = 0.72, back = 0.26, pillars = { 0.5 }, axle = 0 }
+	local d = { L = 3.76, W = 1.665, H = 1.505, base = 2.525, wheel = 0.58, low = 0.2, belt = 0.92, nose = 0.74, screen = 0.74, back = 0.28, pillars = { 0.5 }, axle = 0 }
 	local parts, add, pair, f, r = car(d, paints)
-	add("Grille", "Block", 1.1, 0.4, 0.04, BLACK, 0, 0.46, f + 0.02)
-	pair("Headlight", "Block", 0.36, 0.12, 0.1, LAMP, 0.62, 0.74, f + 0.07, 0, -14, 10)
-	pair("Tail light", "Block", 0.28, 0.17, 0.06, RED, 0.66, 0.86, r - 0.05)
+	add("Grille", "Block", 1.1, 0.34, 0.05, BLACK, 0, 0.45, f + 0.03)
+	add("Grille top", "Block", 1.05, 0.04, 0.05, BLACK, 0, 0.72, f + 0.03)
+	pair("Headlight", "Block", 0.38, 0.11, 0.08, { 214, 222, 228 }, 0.64, 0.74, f + 0.133, 0, -41, 8)
+	pair("Day light", "Block", 0.34, 0.02, 0.085, LAMP, 0.64, 0.69, f + 0.121, 0, -41, 8)
+	pair("Fog light", "Wedge", 0.05, 0.22, 0.14, BLACK, 0.682, 0.42, f + 0.170, 0, -41, 0)
+	pair("Tail light", "Block", 0.3, 0.16, 0.08, RED, 0.65, 0.84, r - 0.06, 0, 10, 0)
 	return finish("Ayla", "Car", d.W, d.L, d.H, nil, paints, parts)
 end
 local function brio()
 	local paints = paintsWith({ { "Lime", { 200, 214, 40 } }, { "Lime", { 200, 214, 40 } }, { "Red", { 190, 20, 28 } }, { "Orange", { 226, 84, 28 } } })
-	local d = { L = 3.815, W = 1.68, H = 1.485, kick = 0.24, base = 2.405, wheel = 0.57, low = 0.19, belt = 0.92, nose = 0.78, screen = 0.76, back = 0.36, pillars = { 0.55 }, axle = -0.06 }
+	local d = { L = 3.815, W = 1.68, H = 1.485, kick = 0.24, base = 2.405, wheel = 0.57, low = 0.19, belt = 0.92, nose = 0.8, screen = 0.78, back = 0.34, pillars = { 0.55 }, axle = -0.06 }
 	local parts, add, pair, f, r = car(d, paints)
-	add("Grille", "Block", 0.94, 0.3, 0.04, BLACK, 0, 0.56, f + 0.03)
-	add("Chrome line", "Block", 1.05, 0.07, 0.06, SILVER, 0, 0.75, f + 0.04)
-	pair("Bumper pocket", "Block", 0.2, 0.14, 0.04, BLACK, 0.68, 0.46, f + 0.02, 0, 0, 24)
-	pair("Headlight", "Block", 0.34, 0.16, 0.1, LAMP, 0.64, 0.73, f + 0.07, 0, -14, 8)
-	pair("Tail light", "Block", 0.09, 0.32, 0.07, RED, 0.77, 0.86, r - 0.05)
-	pair("Tail light", "Block", 0.24, 0.07, 0.07, RED, 0.68, 1.0, r - 0.06)
-	pair("Tail light", "Block", 0.2, 0.06, 0.06, RED, 0.7, 0.73, r - 0.05)
+	add("Grille", "Block", 1.0, 0.24, 0.05, BLACK, 0, 0.53, f + 0.03)
+	add("Chrome line", "Block", 1.1, 0.07, 0.06, SILVER, 0, 0.73, f + 0.035)
+	pair("Bumper pocket", "Block", 0.2, 0.16, 0.05, BLACK, 0.69, 0.42, f + 0.170, 0, -41, 18)
+	pair("Headlight", "Block", 0.36, 0.14, 0.08, { 214, 222, 228 }, 0.67, 0.74, f + 0.153, 0, -41, 7)
+	pair("Headlight", "Block", 0.1, 0.09, 0.085, LAMP, 0.61, 0.725, f + 0.089, 0, -41, 7)
+	pair("Tail light", "Block", 0.09, 0.32, 0.1, RED, 0.745, 0.84, r - 0.08, 0, 10, 0)
+	pair("Tail light", "Block", 0.24, 0.07, 0.07, RED, 0.66, 0.97, r - 0.055)
+	pair("Tail light", "Block", 0.2, 0.06, 0.06, RED, 0.66, 0.71, r - 0.05)
+	add("Spoiler", "Block", 1.1, 0.04, 0.2, nil, 0, 1.45, r - 0.42, 0, 0, 0, "paint")
 	return finish("Brio", "Car", d.W, d.L, d.H, nil, paints, parts)
 end
 
@@ -437,21 +489,29 @@ local function carry(load)
 		{ Name = "Black", paint = { 34, 35, 38 }, accent = { 44, 45, 48 } },
 		{ Name = "Silver", paint = { 150, 153, 158 }, accent = { 140, 143, 148 } },
 	}
-	local parts, add, pair = kit(paints)
+	local parts, add, pair, beams = kit(paints, true)
 	local W, L = 1.675, 4.195
 	local f, r = -L / 2, L / 2
-	add("Cab", "Block", W, 0.68, 1.5, nil, 0, 0.67, f + 0.8, 0, 0, 0, "paint core")
+	add("Cab", "Block", W, 0.68, 1.32, nil, 0, 0.67, f + 0.89, 0, 0, 0, "paint core")
+	add("Nose", "Block", W - 0.3, 0.68, 0.18, nil, 0, 0.67, f + 0.14, 0, 0, 0, "paint core")
+	pair("Nose corner", "Wedge", 0.68, 0.15, 0.18, nil, W / 2 - 0.075, 0.67, f + 0.14, 0, 0, -90, "paint")
+	beams("Front post", { W / 2 - 0.05, 1.14, f + 0.43 }, { W / 2 - 0.08, 1.8, f + 0.93 }, 0.06, 0.07, nil, "paint")
+	add("Door gap", "Block", W + 0.004, 0.6, 0.014, { 74, 76, 80 }, 0, 0.75, f + 0.56)
+	add("Door gap", "Block", W + 0.004, 0.6, 0.014, { 74, 76, 80 }, 0, 0.75, f + 1.42)
+	add("Door handles", "Block", W + 0.035, 0.035, 0.15, BLACK, 0, 0.98, f + 1.28)
+	add("Front plate", "Block", 0.43, 0.13, 0.02, WHITE, 0, 0.47, f - 0.015)
+	add("Wheel arch", "Cylinder", W + 0.008, 0.7, 0.7, { 20, 20, 21 }, 0, 0.35, f + 0.75)
 	add("Bonnet", "Wedge", W - 0.04, 0.16, 0.42, nil, 0, 1.08, f + 0.27, 0, 0, 0, "paint")
 	add("Shoulder", "Block", W - 0.02, 0.16, 1.07, nil, 0, 1.08, f + 1.015, 0, 0, 0, "paint core")
 	add("Windscreen", "Wedge", W - 0.14, 0.64, 0.5, GLASS, 0, 1.47, f + 0.66, 0, 0, 0, "core")
 	add("Windows", "Block", W - 0.12, 0.64, 0.56, GLASS, 0, 1.47, f + 1.18, 0, 0, 0, "core")
 	add("Cab back", "Block", W - 0.08, 0.72, 0.1, nil, 0, 1.47, f + 1.5, 0, 0, 0, "paint")
 	add("Roof", "Block", W - 0.1, 0.08, 0.72, nil, 0, 1.83, f + 1.18, 0, 0, 0, "paint core")
-	add("Bumper", "Block", W - 0.02, 0.3, 0.1, DARK, 0, 0.44, f + 0.04)
+	add("Bumper", "Block", W - 0.26, 0.28, 0.1, DARK, 0, 0.44, f + 0.04)
 	add("Guard frame", "Block", W - 0.2, 0.05, 0.05, SILVER, 0, 1.55, f + 1.6)
 	add("Grille", "Block", 0.96, 0.14, 0.04, BLACK, 0, 0.8, f + 0.04)
-	pair("Headlight", "Block", 0.24, 0.22, 0.06, LAMP, 0.6, 0.8, f + 0.05, 0, -8, 0)
-	pair("Signal", "Block", 0.07, 0.22, 0.07, AMBER, 0.76, 0.8, f + 0.07, 0, -8, 0)
+	pair("Headlight", "Block", 0.24, 0.2, 0.06, { 214, 222, 228 }, 0.57, 0.8, f + 0.055, 0, -8, 0)
+	pair("Signal", "Block", 0.1, 0.2, 0.06, AMBER, 0.735, 0.8, f + 0.11, 0, -50, 0)
 	pair("Door mirror", "Block", 0.16, 0.2, 0.08, BLACK, W / 2 + 0.06, 1.3, f + 0.5)
 	-- Open bed with low sides
 	add("Frame", "Block", 0.9, 0.18, 2.6, BLACK, 0, 0.5, r - 1.35)
@@ -462,7 +522,8 @@ local function carry(load)
 	add("Rear plate", "Block", 0.43, 0.14, 0.02, WHITE, 0, 0.58, r - 0.02)
 	for _, z in ipairs({ f + 0.75, f + 0.75 + 2.205 }) do
 		add("Wheels", "Cylinder", W - 0.02 + (z < 0 and 0.04 or 0), 0.58, 0.58, TYRE, 0, 0.29, z, 0, 0, 0, "core")
-		add("Rims", "Cylinder", W + (z < 0 and 0.035 or 0), 0.34, 0.34, SILVER, 0, 0.29, z)
+		add("Rims", "Cylinder", W + (z < 0 and 0.035 or 0), 0.36, 0.36, SILVER, 0, 0.29, z)
+		add("Hub", "Cylinder", W + (z < 0 and 0.045 or 0.01), 0.13, 0.13, GREY, 0, 0.29, z)
 	end
 	if load == "sacks" then
 		add("Load", "Block", 1.45, 0.55, 2.2, { 206, 196, 170 }, 0, 1.03, r - 1.27, 0, 0, 0, "core")
@@ -481,23 +542,34 @@ local function angkot()
 		{ Name = "Light blue", paint = { 78, 160, 206 }, accent = { 60, 130, 176 } },
 		{ Name = "Red", paint = { 186, 40, 38 }, accent = { 150, 30, 30 } },
 	}
-	local parts, add, pair = kit(paints)
+	local parts, add, pair, beams = kit(paints, true)
 	local W, L = 1.57, 3.72
 	local f, r = -L / 2, L / 2
-	add("Body", "Block", W, 0.72, L - 0.08, nil, 0, 0.64, 0, 0, 0, 0, "paint core")
-	add("Stripe", "Block", W + 0.01, 0.2, L - 0.06, nil, 0, 0.8, 0, 0, 0, 0, "accent")
-	add("Windscreen", "Wedge", W - 0.12, 0.76, 0.5, GLASS, 0, 1.38, f + 0.4, 0, 0, 0, "core")
-	add("Windows", "Block", W - 0.08, 0.76, L - 0.8, GLASS, 0, 1.38, 0.3, 0, 0, 0, "core")
-	add("Roof", "Block", W - 0.06, 0.1, L - 0.76, nil, 0, 1.81, 0.28, 0, 0, 0, "paint core")
-	for _, z in ipairs({ -0.5, 0.45, 1.7 }) do add("Pillar", "Block", W - 0.06, 0.76, 0.1, nil, 0, 1.38, z, 0, 0, 0, "paint") end
-	add("Open door", "Block", 0.04, 1.2, 0.8, { 18, 19, 22 }, -W / 2 + 0.01, 1.04, 0)
-	add("Bumpers", "Block", W - 0.02, 0.18, L, DARK, 0, 0.38, 0)
-	pair("Headlight", "Block", 0.26, 0.17, 0.06, LAMP, 0.6, 0.78, f + 0.04)
+	add("Body", "Block", W, 0.72, L - 0.3, nil, 0, 0.64, 0.1, 0, 0, 0, "paint core")
+	add("Nose", "Block", W - 0.32, 0.72, 0.2, nil, 0, 0.64, f + 0.15, 0, 0, 0, "paint core")
+	pair("Nose corner", "Wedge", 0.72, 0.16, 0.2, nil, W / 2 - 0.08, 0.64, f + 0.15, 0, 0, -90, "paint")
+	add("Stripe", "Block", W + 0.01, 0.2, L - 0.32, nil, 0, 0.8, 0.1, 0, 0, 0, "accent core")
+	add("Windscreen", "Wedge", W - 0.24, 0.76, 0.5, GLASS, 0, 1.38, f + 0.4, 0, 0, 0, "core")
+	add("Windows", "Block", W - 0.32, 0.76, L - 0.8, GLASS, 0, 1.38, 0.3, 0, 0, 0, "core")
+	pair("Side windows", "Wedge", L - 0.8, 0.76, 0.12, GLASS, W / 2 - 0.1, 1.38, 0.3, 0, -90, 0, "core")
+	add("Roof", "Block", W - 0.26, 0.1, L - 0.76, nil, 0, 1.81, 0.28, 0, 0, 0, "paint core")
+	beams("Front post", { W / 2 - 0.05, 0.98, f + 0.17 }, { W / 2 - 0.16, 1.78, f + 0.67 }, 0.08, 0.07, nil, "paint")
+	for _, z in ipairs({ -0.5, 0.45, 1.68 }) do beams("Pillar", { W / 2 - 0.032, 1.0, z }, { W / 2 - 0.152, 1.77, z + 0.01 }, 0.02, 0.1, nil, "paint") end
+	add("Open door", "Block", 0.04, 0.72, 0.8, { 18, 19, 22 }, -W / 2 + 0.01, 0.72, 0)
+	add("Door gap", "Block", W + 0.014, 0.62, 0.014, { 74, 76, 80 }, 0, 0.7, -0.47)
+	add("Grille", "Block", 0.7, 0.13, 0.03, BLACK, 0, 0.8, f + 0.045)
+	add("Bumpers", "Block", W - 0.32, 0.18, L, DARK, 0, 0.38, 0)
+	pair("Headlight", "Block", 0.24, 0.17, 0.06, { 214, 222, 228 }, 0.5, 0.8, f + 0.055)
+	pair("Signal", "Block", 0.12, 0.15, 0.05, AMBER, 0.69, 0.8, f + 0.13, 0, -51, 0)
 	pair("Tail light", "Block", 0.14, 0.34, 0.06, RED, 0.68, 0.84, r - 0.04)
+	pair("Door mirror", "Block", 0.12, 0.17, 0.05, BLACK, W / 2 + 0.05, 1.15, f + 0.35)
+	add("Front plate", "Block", 0.43, 0.13, 0.02, WHITE, 0, 0.55, f + 0.035)
 	add("Rear plate", "Block", 0.43, 0.14, 0.02, WHITE, 0, 0.62, r - 0.03)
 	for _, z in ipairs({ -1.0, 1.05 }) do
+		add("Wheel arch", "Cylinder", W + 0.008, 0.68, 0.68, { 20, 20, 21 }, 0, 0.345, z)
 		add("Wheels", "Cylinder", W + 0.02, 0.56, 0.56, TYRE, 0, 0.28, z, 0, 0, 0, "core")
-		add("Rims", "Cylinder", W + 0.035, 0.33, 0.33, SILVER, 0, 0.28, z)
+		add("Rims", "Cylinder", W + 0.035, 0.36, 0.36, SILVER, 0, 0.28, z)
+		add("Hub", "Cylinder", W + 0.045, 0.13, 0.13, GREY, 0, 0.28, z)
 	end
 	return finish("Angkot", "Car", W, L, 1.86, nil, paints, parts)
 end

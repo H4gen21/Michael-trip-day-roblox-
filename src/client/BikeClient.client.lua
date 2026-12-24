@@ -21,6 +21,7 @@ local Engines = require(ReplicatedStorage:WaitForChild("Engines"))
 local Places = require(ReplicatedStorage:WaitForChild("Places"))
 local RoadMap = require(ReplicatedStorage:WaitForChild("RoadMap"))
 local TurnSignals = require(ReplicatedStorage:WaitForChild("TurnSignals"))
+local RiderView = require(ReplicatedStorage:WaitForChild("RiderView"))
 local VehicleSpecs = require(ReplicatedStorage:WaitForChild("VehicleSpecs"))
 local Riding = require(ReplicatedStorage:WaitForChild("Riding"))
 local event = ReplicatedStorage:WaitForChild("BikeEvent")
@@ -590,12 +591,17 @@ local function setView(fromSeat)
 		if viewRun == mine then player.CameraMinZoomDistance, player.CameraMaxZoomDistance = before[1], before[2] end
 	end)
 end
-local viewItem = Hud.item(6, "", function() if driving() then setView(not inside) end end)
+-- The view from the driver's seat of the bus, or from the rider's eyes on the motorbike
+local function switchView()
+	if driving() then setView(not inside) elseif root and root.Parent then RiderView.toggle() end
+end
+local viewItem = Hud.item(6, "", switchView)
 viewItem.set("Driver's view", false)
+RiderView.start(function() return root and root.Parent and not driving() and not Crash.isDown() and root or nil end, function() return picker.Visible or Hud.open() end)
 UserInputService.InputBegan:Connect(function(input, typing)
 	if typing then return end
 	if input.KeyCode == Enum.KeyCode.F then useDoors() end
-	if input.KeyCode == Enum.KeyCode.V and driving() then setView(not inside) end
+	if input.KeyCode == Enum.KeyCode.V then switchView() end
 end)
 
 -- The horn: H, or the round button on a touch screen. Held it is one long honk, tapped it beeps as fast as you can tap.
@@ -727,7 +733,7 @@ local function onSeated(humanoid, active, seatPart)
 			event:FireServer("doors", 0) -- as they may have been left open
 			BusDrive.balls(r.Parent, false)
 		end
-		viewItem.set(bus() and "Driver's view" .. Hud.key("V") or "Driver's view", driving())
+		viewItem.set((driving() and "Driver's view" or "Rider's view") .. Hud.key("V"), true)
 		if driving() or busView then setView(false) end
 		while r.Parent and r.Anchored do
 			if groundUnder(r.Position) then event:FireServer("ground ready") end
@@ -954,6 +960,11 @@ RunService.Heartbeat:Connect(function(dt)
 		lv.VectorVelocity = lv.VectorVelocity + Vector3.new(look.Z, 0, -look.X) * (swing * 3.4 * M) -- its middle is ahead of the rear axle
 	end
 	ao.CFrame = CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch + (big and 0 or bike.nose) + jolt + rumble(root.Position), 0, hit and lean + hit.lean or lean)
+
+	if not big then
+		-- At speed the front wheel hardly turns; the handlebar shows it larger than it is
+		RiderView.ride(speed, math.clamp(bike.wheel * 2.5, -0.5, 0.5), hit and lean + hit.lean or lean, bike.gas, bike.brake)
+	end
 
 	local done, side, i = locate(root.Position)
 	local left = total - done
