@@ -33,6 +33,9 @@ local QUEUE_CUT = 60 -- the same at the other lights in those areas, on roads wi
 -- after how many seconds a car and a motorbike start to steer
 -- Cars never cross the middle line of a two-way road, not even past you or a wreck: they brake, honk and wait.
 local ROUND = { least = 16, seconds = 3, car = 0.35, bike = 0.15 }
+-- The streets without traffic at the start: part of their names, how far along the commute they can be (metres), and how
+-- many of the first U-turn openings to look at for the place where the traffic turns round
+local CALM = { streets = "Kelapa Kopyor", within = 1500, openings = 6 }
 -- Those dips: seconds on the other side, seconds of rest after each, how many seconds away the nearest oncoming vehicle
 -- has to be to start and to stay, how often someone takes a tighter gap than that, and how far over the middle line (m)
 -- On these streets every motorbike rides on the other side by choice, as long as nobody comes the other way: goes over when
@@ -183,6 +186,46 @@ for index, path in ipairs(paths) do
 			end
 		end
 	end
+end
+
+-- No traffic in the housing area where the commute starts. Everyone who comes from the city turns round at the last U-turn
+-- opening before it, and nobody appears beyond that. Found by the names of the streets, so the start can move within the area.
+do
+	local ride, back = paths[1], paths[2]
+	local last
+	for _, p in ipairs(Route.Points) do
+		local s = p.name and string.find(p.name, CALM.streets, 1, true) and project(ride, p.x, p.z)
+		if s and s < CALM.within * M then last = math.max(last or 0, s) end
+	end
+	if last and back and back.ride and Roads.hasTurns then
+		-- the openings are listed along the commute, so the first few are enough
+		for number = 1, math.min(CALM.openings, #Openings) do Roads.lay(number) end
+		local x, z = pointAt(ride, last)
+		local home = project(back, x, z)
+		local turn
+		for _, bucket in pairs(back.turnsAt or NONE) do
+			for _, way in ipairs(bucket) do
+				if way.path.into == 1 and way.s < home and (not turn or way.s > turn.s) then turn = way end
+			end
+		end
+		if turn then
+			turn.share, turn.always = 1, true
+			ride.calmTo, back.calmFrom = turn.path.intoAt, turn.s
+			back.noneFrom = turn.from -- who appears later than this no longer sees the turn coming
+			-- and nobody turns into the area
+			for _, path in ipairs(paths) do
+				for _, bucket in pairs(path.turnsAt or NONE) do
+					for _, way in ipairs(bucket) do
+						if way.path.into == 2 and way.path.intoAt > turn.from then way.share = 0 end
+					end
+				end
+			end
+		end
+	end
+end
+-- Whether this place on a path is in that area; margin: also the last bit before it, where nobody may appear
+local function noTraffic(path, s, margin)
+	return path.calmTo and s < path.calmTo or path.calmFrom and s > (margin and path.noneFrom or path.calmFrom + 5 * M) or false
 end
 
 -- The streets of EAGER, found by the names along the rides
@@ -477,7 +520,7 @@ local function spawnVehicle(v, p, filling)
 		local gap = (filling and 70 or NEAR) + math.random() * (FAR - (filling and 70 or NEAR))
 		s = me.s + (math.random() < 0.65 and gap or -gap)
 	end
-	if s < 0 or s > path.length or jam and (s < jam.from or s > jam.to) then return end
+	if s < 0 or s > path.length or noTraffic(path, s, true) or jam and (s < jam.from or s > jam.to) then return end
 	local _, _, hw, two, _, wild, crowd, _, keep = pointAt(path, s)
 	hw, two = roadFor(v, hw, two, keep)
 	local share = Crowds.Share[crowd] * p.part
@@ -1331,7 +1374,7 @@ local function step(dt)
 					elseif not turnFree(v, way) then
 						if gap < free then free, ahead, waiting = gap, 0, true end
 						if gap < 3 * M then v.turnWait = v.turnWait + dt end
-						if v.turnWait > 40 then way = nil end
+						if v.turnWait > 40 and not way.always then way = nil end
 					end
 				end
 				if not way then v.uturn, v.place, v.signal, toTurn = nil, v.home, 0, nil end
@@ -1638,6 +1681,8 @@ local function step(dt)
 			-- a vehicle that cannot get past you gives up after a while, so a queue never locks up
 			if not path.cross and (far > GONE or off > 900 or v.stuck > (far > 250 and 45 or 20)) then gone = true end
 			if path.turn and v.stuck > 25 then gone = true end
+			-- who missed the turn before the streets without traffic goes as soon as nobody is near
+			if not gone and v.dir == 1 and noTraffic(path, v.s) and v.nearest and (v.nearest.pos.X - v.x) ^ 2 + (v.nearest.pos.Z - v.z) ^ 2 > NEAR ^ 2 then gone = true end
 			if gone then
 				retire(v)
 			else
