@@ -82,7 +82,7 @@ function M:WaitForChild(n) return assert(self[n],"no child "..n) end
 function M:FindFirstChild(n) return self[n] end
 function M:IsA(c) return self.ClassName==c end
 function M:GetPropertyChangedSignal(n) self._s[n]=self._s[n] or signal() return self._s[n] end
-function M:RequestStreamAroundAsync() end
+function M:RequestStreamAroundAsync() end;function M:HasAppearanceLoaded() return true end
 function M:GetAttribute(k) return self._p["attr_"..k] end
 function M:SetAttribute(k,v) self._p["attr_"..k]=v self:GetPropertyChangedSignal("attr_"..k):fire() end
 function M:GetAttributeChangedSignal(k) return self:GetPropertyChangedSignal("attr_"..k) end

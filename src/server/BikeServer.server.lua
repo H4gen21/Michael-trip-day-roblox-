@@ -3,6 +3,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Route = require(ReplicatedStorage:WaitForChild("RouteData"))
 local Bikes = require(ReplicatedStorage:WaitForChild("Bikes"))
+local RiderSize = require(ReplicatedStorage:WaitForChild("RiderSize"))
 -- Bikes roll through what lies on the road after a crash: a small part under a wheel would throw them into the air.
 local PhysicsService = game:GetService("PhysicsService")
 PhysicsService:RegisterCollisionGroup("Bike")
@@ -276,7 +277,15 @@ local function onCharacter(player, character)
 	local hrp = character:WaitForChild("HumanoidRootPart", 10)
 	if not humanoid or not hrp then return end
 	if Bikes.bus(player:GetAttribute("Bike")) then player:SetAttribute("Bike", Bikes.Default) end -- a new start is by motorbike
-	task.wait(0.5)
+	task.wait(0.1)
+	RiderSize.fit(character) -- before they sit down: how high they sit depends on it
+	task.spawn(function() -- clothes and body can arrive late
+		if not player:HasAppearanceLoaded() then
+			player.CharacterAppearanceLoaded:Wait()
+			RiderSize.fit(character)
+		end
+	end)
+	task.wait(0.4)
 	-- After a reset or a fall the player's side asks for the bike where the player was; at the start if it does not ask
 	local before = newest[player]
 	if before then
