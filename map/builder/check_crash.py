@@ -76,7 +76,7 @@ function bike(x,z,yaw) -- a fresh bike with its rider on it
  local m=Obj("Bike","Model",workspace);local r=Obj("Root","Part",m);r.CFrame=CFrame.new(x,2,z)*CFrame.Angles(0,yaw,0);r.CanCollide=false
  for _=1,2 do Obj("Contact","Part",m) end Obj("Velocity","LinearVelocity",r).Enabled=true Obj("Upright","AlignOrientation",r).Enabled=true return r end
 function person() local ch=Obj("ran","Model",workspace);local h=Obj("Humanoid","Humanoid",ch);h.Health=100;h.SeatPart=true;local hr=Obj("HumanoidRootPart","Part",ch);hr.CFrame=CFrame.new(0,3,0)
- local t=Obj("UpperTorso","Part",ch);t.CFrame=CFrame.new(0,3,0);for _,n in ipairs({"LeftShoulder","RightHip","Neck"}) do local limb=Obj(n.."Part","Part",ch) limb.CanCollide=false local j=Obj(n,"Motor6D",limb) j.Part0,j.Part1,j.C0,j.C1,j.Enabled=t,limb,CFrame.new(1,0,0),CFrame.new(0,1,0),true end player.Character=ch return h,hr end
+ local t=Obj("UpperTorso","Part",ch);t.CFrame=CFrame.new(0,3,0);for _,n in ipairs({"LeftShoulder","RightHip","Neck"}) do local limb=Obj(n.."Part","Part",ch) limb.CanCollide=false local j=Obj(n,"Motor6D",limb) j.Part0,j.Part1,j.C0,j.C1,j.Enabled=t,limb,CFrame.new(1,0,0),CFrame.new(0,1,0),true end;for _,n in ipairs({"LeftKnee","RightElbow","Waist"}) do Obj(n,"AnimationConstraint",Obj(n.."Part","Part",ch)).Enabled=true end player.Character=ch return h,hr end
 ''')
 L.execute(r'''
 math.randomseed(4);honks=0;backs=0;Crash.back=function() backs=backs+1 end
@@ -99,7 +99,7 @@ function run(kind,typ,theirs,mine,angle,aim,turned)
   if v.crash and not out.wreck then local b=v.crash.body;out.wreck=true;out.v=b.AssemblyLinearVelocity.Magnitude/KMH;out.spin=b.AssemblyAngularVelocity.Y;out.made=alive-before
    out.loose=0 for _,l in ipairs({v.big,v.small}) do for _,p in ipairs(l) do if not p.gone and not p.Anchored and not p.Massless then out.loose=out.loose+1 end end end end
   beat(1/60)
-  if out.thrown and not out.flight and hr.AssemblyLinearVelocity.Magnitude>1 then out.flight=hr.AssemblyLinearVelocity end
+  if out.thrown and not out.flight and hr.AssemblyLinearVelocity.Magnitude>1 then out.flight=hr.AssemblyLinearVelocity;for _,m in ipairs(player.Character:GetDescendants()) do if m.ClassName=="AnimationConstraint" then assert(m.Enabled==(m.Name=="Waist"),"limbs hang loose") end end end
  end
  out.dented=v.seen.hurt~=nil;out.halt=v.halt~=nil;out.honks=honks;out.hit=hit~=nil
  -- the wreck clears, the player is up again, and everything is as it was
@@ -107,7 +107,7 @@ function run(kind,typ,theirs,mine,angle,aim,turned)
  if out.thrown then assert(r:FindFirstChild("Velocity").Enabled==false and r.Upright.Enabled==false and r.CanCollide) end
  assert(not v.crash and #Server.wrecks==0,"wreck stays") assert(not Crash.isDown(),"player stays down") if out.wreck then assert(not v.active) end
  Server.mend(v);Parts.mend(v.seen);assert(print_state(v)==tidy,"vehicle not whole again");assert(math.abs(v.width-Models[typ].Width/MET)<1e-9)
- if out.thrown then assert(h.PlatformStand==false and h["HumanoidStateType.Seated"]==true) for _,m in ipairs(player.Character:GetDescendants()) do if m.ClassName=="Motor6D" then assert(m.Enabled) end assert(m.ClassName~="BallSocketConstraint") end end
+ if out.thrown then assert(h.PlatformStand==false and h["HumanoidStateType.Seated"]==true) for _,m in ipairs(player.Character:GetDescendants()) do if m.ClassName=="Motor6D" or m.ClassName=="AnimationConstraint" then assert(m.Enabled) end assert(m.ClassName~="BallSocketConstraint") end end
  return out end
 ''')
 PART=sys.argv[1] if len(sys.argv)>1 else 'all'

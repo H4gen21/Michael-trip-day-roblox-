@@ -122,6 +122,7 @@ class Bus(rail.Builder):
         s.drawn=np.array([not(old.contains(t) and all(abs(h-s.bed(*p))<.25 for p,h in zip(c,hh))) for t,c,hh in zip(n.tri,n.co,n.h)])
     # ---- how far each point of the roads stands above the land
     steep={}    # edge: how much steeper its ramp may be (set by world.py)
+    standing=None  # streets below the flyovers, of the road map and the railway (set by world.py)
     streets=None  # tar that is there already, on the ground (set by world.py)
     def lifts(s):
         need=collections.defaultdict(float);E=s.edges;up_nodes=set()
@@ -260,7 +261,7 @@ class Bus(rail.Builder):
                     for z in parts_of(g.difference(hub)):
                         c=list(z.simplify(.35).coords)
                         for a,b in zip(c,c[1:]): s.lay('Roads','Road',a,b,w,.5,UP if r['kind'] in main else UP-.03,col=col,extend=min(w*.3,2))
-                        if r['kind'] in main and w>=6: s.marks(z,r,w)
+                        if r['kind'] in main and w>=6: s.marks(z,r,w,c)
                 flat.clear()
             for i in run:
                 e=E[i];x,y=s.lift.get(e['a'],0),s.lift.get(e['b'],0)
@@ -299,8 +300,9 @@ class Bus(rail.Builder):
             h0=min(ga,gb)-.6;top=(ga+x+gb+y)/2+UP-.22;s.beam('Flyovers','Ramp',(*a,(h0+ga+x)/2),(*b,(h0+gb+y)/2),w+.5,max(.3,top-h0-abs(x+ga-y-gb)/2),col=GREY,mat=CONCRETE,solid=True,extend=.3)
         else:
             s.beam('Flyovers','Flyover',(*a,ga+x+UP-.2-T/2),(*b,gb+y+UP-.2-T/2),w+.6,T,col=GREY,mat=CONCRETE,solid=True,extend=.4)
-            k=round((a[0]+a[1])/30)
-            if low>1.2 and not s.surface(m,(i,),1.2) and e['len']>14: z=s.high(*m);t=(ga+x+gb+y)/2-1;s.part('Flyovers','Flyover pillar',*m,(z-.5+t)/2,(1.5,t-z+.5,min(w*.55,5)),u,col=GREY,mat=CONCRETE,solid=True)
+            # a pillar where no street runs below, in the middle or a little further along
+            spot=next(((v,p) for v in(.5,.3,.7,.15,.85) for p in[(a[0]+(b[0]-a[0])*v,a[1]+(b[1]-a[1])*v)] if not s.surface(p,(i,),1.2) and not(s.standing is not None and s.standing.intersects(Point(p).buffer(1)))),None) if low>1.2 and e['len']>14 else None
+            if spot: v,m=spot;z=s.high(*m);t=(ga+x)*(1-v)+(gb+y)*v-1;s.part('Flyovers','Flyover pillar',*m,(z-.5+t)/2,(1.5,t-z+.5,min(w*.55,5)),u,col=GREY,mat=CONCRETE,solid=True)
         for sg in(-1,1):
             c=max(1,round(e['len']/5));t=sg*(w/2+.12);run=None
             for j in range(c+1):
@@ -309,12 +311,15 @@ class Bus(rail.Builder):
                 if free and run is None: run=j/c
                 if not free and run is not None:
                     P=lambda v:(a[0]+(b[0]-a[0])*v+n[0]*t,a[1]+(b[1]-a[1])*v+n[1]*t,ga+x+(gb+y-ga-x)*v+UP+.45);s.beam('Flyovers','Flyover wall',P(run),P(j/c),.24,.9,col=(186,186,180),mat=CONCRETE,solid=True,extend=.1);run=None
-    def marks(s,z,r,w):
+    def marks(s,z,r,w,c):
+        # c: the corners of the road as drawn; the lines take their height from its pieces, not from the land, which may rise a little above them
+        P=[s.drape(a,b) for a,b in zip(c,c[1:])];P=[p for i,q in enumerate(P) for p in(q if i==0 else q[1:])];at=np.r_[0,np.cumsum([math.dist(a[:2],b[:2]) for a,b in zip(P,P[1:])])];road=LineString([p[:2] for p in P]);lean=[s.lean(p,q,w) for p,q in zip(P,P[1:])]
+        def up(q,t): d=road.project(Point(q));return float(np.interp(d,at,[p[2] for p in P]))+t*lean[min(max(bisect.bisect_right(at,d)-1,0),len(lean)-1)]+UP+.02
         lanes=max(2,round(w/3.6));d=8;two=not r.get('one')
         while d<z.length-8:
             for k in range(1,lanes):
-                t=(k/lanes-.5)*w;a,b=z.interpolate(d-2.6),z.interpolate(d+2.6);u=unit(a.coords[0],b.coords[0]);h=s.high((a.x+b.x)/2,(a.y+b.y)/2)
-                p,q=(a.x-u[1]*t,a.y+u[0]*t),(b.x-u[1]*t,b.y+u[0]*t);s.beam('Markings','Dash',(*p,s.high(*p)+UP+.01),(*q,s.high(*q)+UP+.01),.16,.03,col=(236,236,230))
+                t=(k/lanes-.5)*w;a,b=z.interpolate(d-2.6),z.interpolate(d+2.6);u=unit(a.coords[0],b.coords[0])
+                p,q=(a.x-u[1]*t,a.y+u[0]*t),(b.x-u[1]*t,b.y+u[0]*t);s.beam('Markings','Dash',(*p,up(p,t)),(*q,up(q,t)),.16,.03,col=(236,236,230))
             d+=34
     def barriers(s):
         # walls along the edges of the toll road, open where a ramp joins
@@ -344,7 +349,7 @@ class Bus(rail.Builder):
     # ---- what is around
     def buildings2(s):
         rnd=random.Random(3);A=rail_areas;s.allrun=s.allrun.union(shapely.union_all([q['line'].buffer(1.7) for q in s.buses]))
-        road=shapely.union_all([l.buffer(e['w']/2+.7,quad_segs=2) for l,e in zip(s.lines_,s.edges)]+[Polygon(b) for b in s.stop_areas]);s.built2=[];s.done2=0
+        road=shapely.union_all([l.buffer(e['w']/2+.7,quad_segs=2) for l,e in zip(s.lines_,s.edges)]+[Polygon(b) for b in s.stop_areas]);s.built2=[];s.done2=0;s.nogo=STRtree(parts_of(road,'Polygon')+[z for m in parts_of(road,'MultiPolygon') for z in m.geoms]+(parts_of(s.streets,'Polygon')+[z for m in parts_of(s.streets,'MultiPolygon') for z in m.geoms] if s.streets is not None else []))
         WALL=[(222,214,200),(205,196,180),(236,230,218),(190,198,200),(214,184,160),(200,210,190),(226,206,170),(188,176,164)];ROOF=[(150,78,56),(134,70,54),(164,92,66),(112,104,100)]
         T=pq.read_table(HERE+'/data/bus_buildings.parquet').to_pylist();todo=[];hub=s.hub.buffer(5);shapely.prepare(hub)
         for b in T:
@@ -372,7 +377,9 @@ class Bus(rail.Builder):
             elif H>24: ok=A.tower(s,g,H,base,nm or 'Tower',style='flats' if cl=='apartments' or cl=='residential' else rnd.choice(['office','glass']),accent=rnd.choice([(200,120,70),(180,186,190),(150,120,96),(110,130,150)]));back,ink=(40,60,90),(255,255,255)
             elif area>500: ok=A.low(s,g,H,base,nm or 'Building',wall=col,roof=rnd.choice(ROOF),hip=H<9 and area<900);back,ink=(40,60,90),(255,255,255)
             else:
-                q=g.minimum_rotated_rectangle;m,u,L,_=A.face(q,0);W=A.face(q,1)[2];q_=q.centroid;low=min(s.high(*p) for p in list(q.exterior.coords)[:4])-.4;ok=False
+                q=rail.trim(g.minimum_rotated_rectangle,s.nogo)
+                if q is None: continue
+                m,u,L,_=A.face(q,0);W=A.face(q,1)[2];q_=q.centroid;low=min(s.high(*p) for p in list(q.exterior.coords)[:4])-.4;ok=False
                 if min(L,W)<2.5 or q.intersects(s.allrun) or hit is not None and q.intersection(hit).area>.12*q.area: continue
                 s.part('Buildings',nm or 'Building',q_.x,q_.y,(low+base+H)/2,(L,base+H-low,W),u,col=col,mat=CONCRETE,solid=True)
                 if H<9.5 and s.axis.distance(q_)<62: s.part('Buildings','Tiled roof',q_.x,q_.y,base+H+.2,(L+.8,.45,W+.8),u,col=rnd.choice(ROOF),mat=rail.BRICK)
@@ -407,7 +414,7 @@ class Bus(rail.Builder):
                 for t in((-1,10.5) if city else (13,) if far else (rnd.uniform(15,30),)):
                     if t<0: t=-(rnd.uniform(9.5,11))
                     t+=rnd.uniform(-1,1);x,y=p.x-u[1]*t,p.y+u[0]*t;z=Point(x,y)
-                    if hub.contains(z) or len(road.query(z,predicate='within')) or len(house.query(z.buffer(1.5),predicate='intersects')) or any(math.dist((x,y),o)<9 for o in trees[-40:]): continue
+                    if hub.contains(z) or len(road.query(z.buffer(.9),predicate='intersects')) or len(house.query(z.buffer(1.5),predicate='intersects')) or any(math.dist((x,y),o)<9 for o in trees[-40:]): continue
                     if len(trees)>40 and s.axis.distance(z)<5: continue
                     trees.append((x,y));h=s.high(x,y);k=rnd.uniform(.8,1.25);palm=city and rnd.random()<.3
                     s.part('Trees','Trunk',x,y,h+(3 if palm else 1.5)*k,(.3*k,(6 if palm else 3.2)*k,.3*k),col=(112,88,64),mat=rail_areas.WOOD);s.part('Trees','Leaves',x,y,h+(6.2 if palm else 4.4)*k,(3.8*k,(.5 if palm else 3.4)*k,3.8*k),(math.cos(d),math.sin(d)),col=(84,128,66) if rnd.random()<.6 else (70,112,60),mat=GRASS,shape=1 if palm else 0)
@@ -421,8 +428,8 @@ class Bus(rail.Builder):
                 if s.hub.contains(p): continue
                 e=min(s.surface(p.coords[0],band=.5),key=lambda t:s.lines_[t[0]].distance(p),default=None)
                 if e is None: continue
-                w=s.edges[e[0]]['w']/2+.9;x,y=p.x-u[1]*w,p.y+u[0]*w
-                if s.surface((x,y),band=.3) or len(blocked.query(Point(x,y))): continue
+                fly=e[1]>.5;w=s.edges[e[0]]['w']/2+(.12 if fly else .9);x,y=p.x-u[1]*w,p.y+u[0]*w  # on a flyover they stand on its wall
+                if s.surface((x,y),band=0 if fly else .3) or len(blocked.query(Point(x,y))): continue
                 h=s.high(x,y)+e[1];s.part('Street lamps','Street lamp',x,y,h+4.2,(.18,8.6,.18),u,col=(206,210,212),mat=METAL);s.part('Street lamps','Street lamp',x+u[1]*1.1,y-u[0]*1.1,h+8.4,(.3,.14,2.6),u,col=(226,228,226),mat=METAL)
     def toll(s):
         # a gate stands wherever the map data has a booth on or beside the way of the bus
@@ -445,18 +452,20 @@ class Bus(rail.Builder):
             for t in(-w,w): s.part('Signs','Gantry',p.x+n[0]*t,p.y+n[1]*t,h+3.6,(.35,7.2,.35),u,col=(176,180,184),mat=METAL,solid=True)
             s.part('Signs','Gantry',p.x,p.y,h+7,(2*w,.35,.35),n,col=(176,180,184),mat=METAL);s.part('Signs','Toll sign',p.x,p.y,h+8.4,(min(2*w,11),2.4,.18),n,col=GREEN,kids=s.both(words))
     def footbridges(s):
-        s.over=0
+        s.over=0;decks=[]
         for c in s.B['footbridges']:
             l=LineString(c)
             if s.hub.intersects(l): continue
-            top=max([h for d in np.arange(0,l.length,4) for _,h in s.surface(l.interpolate(d).coords[0])]+[0]);h=max(s.high(*p) for p in c)+top+6;s.over+=1;P=list(l.simplify(.5).coords)
-            for a,b in zip(P,P[1:]):
-                u=unit(a,b);s.beam('Footbridges','Footbridge',(*a,h),(*b,h),2.6,.4,col=(190,192,190),mat=CONCRETE,solid=True,extend=.6);s.beam('Footbridges','Footbridge roof',(*a,h+2.9),(*b,h+2.9),3,.14,col=(70,130,180),mat=METAL,extend=.6)
-                for t in(-1.25,1.25): s.beam('Footbridges','Footbridge rail',(a[0]-u[1]*t,a[1]+u[0]*t,h+.75),(b[0]-u[1]*t,b[1]+u[0]*t,h+.75),.08,1.1,col=(66,120,170),mat=METAL,solid=True)
-                L=math.dist(a,b)
-                for i in range(max(1,round(L/18))+1):
-                    v=i/max(1,round(L/18));x,y=a[0]+(b[0]-a[0])*v,a[1]+(b[1]-a[1])*v
-                    if not s.surface((x,y),band=.8): g=s.high(x,y);s.part('Footbridges','Footbridge post',x,y,(g+h)/2-.1,(.5,h-g-.2,.5),u,col=(150,152,156),mat=CONCRETE,solid=True)
+            top=max([h for d in np.arange(0,l.length,4) for _,h in s.surface(l.interpolate(d).coords[0])]+[0]);h=max(s.high(*p) for p in c)+top+6;s.over+=1;P=list(l.simplify(.5).coords);decks+=[(a,b,h,LineString([a,b]).buffer(1.2,cap_style='flat')) for a,b in zip(P,P[1:])]
+        for k,(a,b,h,_) in enumerate(decks):
+            u=unit(a,b);s.beam('Footbridges','Footbridge',(*a,h),(*b,h),2.6,.4,col=(190,192,190),mat=CONCRETE,solid=True,extend=.6);s.beam('Footbridges','Footbridge roof',(*a,h+2.9),(*b,h+2.9),3,.14,col=(70,130,180),mat=METAL,extend=.6)
+            cross=shapely.union_all([g for j,(_,_,h_,g) in enumerate(decks) if j!=k and abs(h-h_)<2.5]+[Polygon()])  # no rail across the way onto the next one
+            for t in(-1.25,1.25):
+                for q in parts_of(LineString([(a[0]-u[1]*t,a[1]+u[0]*t),(b[0]-u[1]*t,b[1]+u[0]*t)]).difference(cross)): p,z=q.coords[0],q.coords[-1];s.beam('Footbridges','Footbridge rail',(*p,h+.75),(*z,h+.75),.08,1.1,col=(66,120,170),mat=METAL,solid=True)
+            L=math.dist(a,b)
+            for i in range(max(1,round(L/18))+1):
+                v=i/max(1,round(L/18));x,y=a[0]+(b[0]-a[0])*v,a[1]+(b[1]-a[1])*v
+                if not s.surface((x,y),band=.8): g=s.high(x,y);s.part('Footbridges','Footbridge post',x,y,(g+h)/2-.1,(.5,h-g-.2,.5),u,col=(150,152,156),mat=CONCRETE,solid=True)
     # ---- the stops
     def make_stops(s):
         s.stop_areas=[];s.places=[];seen={}
