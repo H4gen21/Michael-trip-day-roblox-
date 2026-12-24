@@ -547,7 +547,7 @@ BUILDINGS=[('SUMMARECON MALL SERPONG',99,-71,WHITE,None,WHITE,mall_sms,dict(back
  ('BINUS UNIVERSITY',17137,4286,(104,108,114),(62,68,76),WHITE,binus_anggrek,dict(back=(226,92,34),size=25,drop=7.9)),('BINUS UNIVERSITY',17044,4238,(122,126,130),None,WHITE,anggrek_slab,dict(back=ORANGE,size=25,drop=7.4)),('RS EMC ALAM SUTERA',2626,-555,WHITE,None,TEAL_,hospital,dict(text='emc healthcare')),
  ('LIVING WORLD',2890,-508,(222,222,218),None,(24,92,168),living_world,dict(text=False)),('BETHSAIDA HOSPITAL',-547,-1644,(226,232,238),(36,104,176),(255,255,255),None),('CBD CILEDUG',8947,1798,(222,196,150),None,(200,30,36),cbd_ciledug,dict(text=False)),
  # the tower at the turn into Jalan Kyai Maja: its name low enough to read from the turn
- ('Springwood Residence',1186,1670,(226,220,208),(84,100,116),WHITE,springwood,dict(top=12.4,back=(34,48,84))),
+ ('Springwood Residence',1186,1670,(226,220,208),(84,100,116),WHITE,springwood,dict(top=12.4,size=30,back=(34,48,84))),
  ('RAMAYANA',9997,1449,(232,232,228),None,(200,30,36),ramayana,dict(top=13.2)),('RS SARI ASIH',10096,1291,WHITE,None,(0,130,80),sari_asih),
  ('BROOKLYN',3324,159,(222,232,234),(146,190,206),WHITE,brooklyn,dict(back=(34,34,38),top=9)),('Dark tower',3395,189,(40,40,44),(26,28,32),WHITE,slab_strips((78,78,84),3,8),dict(text=False)),('ALEXANDRIA',4355,-408,(238,238,234),(120,134,142),WHITE,alexandria,dict(back=(176,104,52),top=5)),
  ('Permata Eksekutif',15202,2617,(232,216,184),(112,84,70),(150,30,34),permata),('Permata Eksekutif B',15251,2617,(232,216,184),(112,84,70),(150,30,34),permata,dict(text=False)),('GRAHA PENA',16662,2734,(212,216,220),(120,150,180),WHITE,graha_pena,dict(text=False))]

@@ -484,14 +484,19 @@ end
 -- Fastest speed for the speed bumps and rumble strips ahead, until the back wheels are over them
 local function bumpSpeed(v)
 	local fastest = math.huge
-	for _, bump in ipairs(v.path.bumps or {}) do
-		local gap = (bump.s - v.s) * v.dir
-		if gap > -(v.long / 2 + 1) * M and gap < 120 * M then
-			local over = bump.kind == "tall" and v.overTall or bump.kind == "bump" and v.overBump or math.max(v.want * BUMP.rumble, v.overBump)
-			local left = math.max(gap - (v.long / 2 + 1.5) * M, 0) -- until the front wheels are at it
-			fastest = math.min(fastest, math.sqrt(over * over + 2 * BUMP.brakes * M * left))
+	local function look(bumps, at) -- at: where the vehicle is, counted along the road these bumps are on
+		for _, bump in ipairs(bumps or {}) do
+			local gap = (bump.s - at) * v.dir
+			if gap > -(v.long / 2 + 1) * M and gap < 120 * M then
+				local over = bump.kind == "tall" and v.overTall or bump.kind == "bump" and v.overBump or math.max(v.want * BUMP.rumble, v.overBump)
+				local left = math.max(gap - (v.long / 2 + 5) * M, 0) -- until the front wheels are nearly at it: brakes follow a little late
+				fastest = math.min(fastest, math.sqrt(over * over + 2 * BUMP.brakes * M * left))
+			end
 		end
 	end
+	local path = v.path
+	look(path.bumps, v.s)
+	if path.into and v.dir == 1 and path.last - v.s < 120 * M then look(paths[path.into].bumps, path.intoAt + v.s - path.last) end
 	return fastest
 end
 
@@ -1544,7 +1549,7 @@ local function step(dt)
 			local width = two and hw or 2 * hw
 			local like = math.max(math.min(v.want * math.clamp(0.72 + width * 0.06, 0.8, 1.3) * mood(v, dt) * Crowds.Speed[crowd], v.bend, (v.crossing and 12 or v.manner == "cutting" and 18 or 108) * KMH), 0.1)
 			like = math.max(math.min(like, Crash.look(v, dt), slip, calm, v.weave and 42 * KMH or math.huge), 0.1) -- slows down to look at a crash
-			if path.bumps then like = math.min(like, bumpSpeed(v)) end
+			if path.bumps or path.into then like = math.min(like, bumpSpeed(v)) end
 			if v.uturn then like = math.min(like, math.sqrt((U_TURN.kmh * KMH) ^ 2 + 3.2 * M * math.max(v.uturn.s - v.s, 0))) elseif path.turn then like = math.min(like, U_TURN.kmh * KMH) end
 			-- Wants back in but someone is right beside: drops back until there is a gap
 			if two and not v.weave and not v.swerve and v.dir == 1 and v.manner == "normal" and v.kind == "Motorbike" and v.side > -0.15 and leftmost > v.side - 0.1 then like = math.min(like, 7 * KMH) end
