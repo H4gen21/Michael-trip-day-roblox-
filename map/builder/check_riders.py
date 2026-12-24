@@ -34,7 +34,7 @@ local function character(name) local c=Obj(name);local h=Obj("Humanoid",{Health=
 -- The same object, but with some things of its own; its functions still work on the real one
 local function through(base,own) return setmetatable(own,{__index=function(t,k) local v=base[k] if type(v)=="function" then return function(self,...) if self==t then self=base end return v(self,...) end end return v end,__newindex=function(_,k,v) base[k]=v end}) end
 -- A world of its own for the scripts of the server and of each player
-local function side(w)
+function side(w)
  local got,beat={},{PreSimulation=signal(),PreRender=signal(),IsServer=function() return not w end,IsClient=function() return w~=nil end};local RS=game:GetService("ReplicatedStorage")
  local env=setmetatable({},{__index=_G})
  local function find(_,n) if w and RS[n] and tostring(RS[n]._p.Class):find("RemoteEvent") then
@@ -57,7 +57,7 @@ function join(name) local p=Obj(name);Obj("PlayerGui").Parent=p;local w={player=
 ana,budi=join("ana"),join("budi");ana.shadow(budi);budi.shadow(ana)
 for _,w in ipairs(people) do w.side=side(w)
  if SRC.RailData then w.side.run("Trains","\nTRAINS={state=state,trains=trains,carFrame=carFrame,clock=clock,riding=function() return riding end,name=Runs.name}") end
- if SRC.BusData then w.side.run("Bus","\nBUSES={buses=buses,busFrame=busFrame,clock=clock,riding=function() return riding end,name=Runs.name}") end end
+ if SRC.BusData then w.side.run("Bus","\nBUSES={lines=lines,buses=buses,busFrame=busFrame,clock=clock,riding=function() return riding end,name=Runs.name}") end end
 function frame(dt) NOW=NOW+dt;post();TICK()
  for _,w in ipairs(people) do local at=w.body.CFrame;w.past[#w.past+1]={NOW,at};while w.past[2] and w.past[2][1]<=NOW-PING do table.remove(w.past,1) end end
  for _,w in ipairs(people) do for of,q in pairs(w.sees) do q.Character.HumanoidRootPart.CFrame=people[of].past[1][2] end end
@@ -91,4 +91,11 @@ SEATS=tostring(ana.player:GetAttribute("BusSeat")).." and "..tostring(budi.playe
 SAT,SATLATE=ride(BUS,15);SIT=ana.player:GetAttribute("BusSeat")~=nil and budi.player:GetAttribute("BusSeat")~=nil''')
     say(G.IN and G.LATE>1 and G.MOST<.15,f'bus, both standing: each sees the other {G.MOST:.2f} m off at most; {G.LATE:.1f} m without the correction')
     say(G.SIT and G.SAT<.15,f'bus, both sitting ({G.SEATS}): {G.SAT:.2f} m off at most; {G.SATLATE:.1f} m without the correction')
+    # the server and every player work out the buses on their own: also someone who joins later has each one in the same place
+    L.execute(r'''for i=1,150 do frame(1/30) end;cici=join("cici");cici.side=side(cici);cici.side.run("Bus","\nBUSES={lines=lines,buses=buses,clock=clock,name=Runs.name}")
+local R=server.env.require("BusRuns");local M=R.lines and server.env.require("BusData").StudsPerMetre;APART,COUNT,KNOWN=0,0,{}
+for i,runs in ipairs({R,ana.side.env.BUSES,budi.side.env.BUSES,cici.side.env.BUSES}) do local n=0 for _,l in ipairs(runs.lines) do n=n+#l.bumps end KNOWN[i]=n end
+for step=1,400 do NOW=NOW+3;local at={} for _,o in ipairs(R.buses(R.clock())) do at[R.name(o.line,o.due)]=o.s end
+ for _,w in ipairs({ana,budi,cici}) do local T=w.side.env.BUSES;local n=0 for _,o in ipairs(T.buses(T.clock())) do local s=at[T.name(o.line,o.due)];n=n+1;COUNT=COUNT+1;APART=math.max(APART,s and math.abs(o.s-s)/M or 1e9) end end end''')
+    say(G.COUNT>500 and G.APART<.01 and len(set(G.KNOWN.values()))==1,f'buses for the server, ana, budi and cici, who joins later: at most {G.APART:.2f} m apart in {G.COUNT} places; speed bumps each of them knows on the bus lines: {list(G.KNOWN.values())}')
 print('ALL OK' if ok else 'SOMETHING FAILED');sys.exit(not ok)
