@@ -12,6 +12,7 @@ local Lighting = game:GetService("Lighting")
 local Rail = require(ReplicatedStorage:WaitForChild("RailData"))
 local Hud = require(ReplicatedStorage:WaitForChild("Hud"))
 local event = ReplicatedStorage:WaitForChild("RailEvent")
+local riders = require(ReplicatedStorage:WaitForChild("Riders")).client()
 local player = Players.LocalPlayer
 local M = Rail.StudsPerMetre
 local CARS, CAR = Rail.Cars, Rail.CarLength
@@ -377,12 +378,13 @@ RunService.PreSimulation:Connect(function(dt)
 	end
 
 	-- Carry the player along with the car.
+	local found = false
 	if riding then
-		local found = false
 		for _, n in ipairs(near) do
 			if n.k == riding.k and n.car == riding.car then
 				found = true
 				if (n.frame.Position - riding.frame.Position).Magnitude > 0.0005 then body.CFrame = n.frame * riding.frame:Inverse() * body.CFrame end
+				riders.me(Runs.name(n.k) .. "/" .. n.car, n.frame, body)
 			end
 		end
 		if not found and not leaving then
@@ -395,6 +397,8 @@ RunService.PreSimulation:Connect(function(dt)
 		end
 	end
 
+	if not found then riders.me(nil) end
+
 	-- Nearest cars first, measured from where the player is now.
 	if body then here = body.Position end
 	for _, n in ipairs(near) do n.away = (n.frame.Position - here).Magnitude end
@@ -402,6 +406,7 @@ RunService.PreSimulation:Connect(function(dt)
 
 	moveParts, moveFrames = {}, {}
 	poses = {}
+	local cars = {} -- the same by the name that all players know
 	local detailed, plain = 0, 0
 	for _, n in ipairs(near) do
 		local key = n.k .. "/" .. n.car
@@ -414,6 +419,7 @@ RunService.PreSimulation:Connect(function(dt)
 				if n.o.at then side = (n.o.left == n.o.line.east) and -1 or 1 end
 				put(set, n.frame, n.o.doors, side, riding and riding.k == n.k and riding.car == n.car)
 				poses[key] = n
+				cars[Runs.name(n.k) .. "/" .. n.car] = n
 				n.done = true
 			end
 		end
@@ -429,6 +435,7 @@ RunService.PreSimulation:Connect(function(dt)
 			if set then put(set, n.car == 1 and n.frame or n.frame * CFrame.Angles(0, math.pi, 0), 0) end
 		end
 	end
+	riders.show(cars)
 	tidy(detailPool)
 	tidy(simplePool)
 	tidy(cabPool)

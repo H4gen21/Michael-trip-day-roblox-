@@ -6,6 +6,7 @@ local Bus = require(ReplicatedStorage:WaitForChild("BusData"))
 
 workspace:SetAttribute("BusClockStart", workspace:GetServerTimeNow())
 require(ReplicatedStorage:WaitForChild("BusSeats")).serve() -- the seats in the buses
+require(ReplicatedStorage:WaitForChild("Riders")).serve() -- where riders stand, for the other players
 local event = Instance.new("RemoteEvent")
 event.Name = "BusEvent"
 event.Parent = ReplicatedStorage
