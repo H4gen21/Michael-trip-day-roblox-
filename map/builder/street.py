@@ -171,19 +171,27 @@ def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid
     for i,(x,y,l1,l2,an,h,nm) in enumerate(placed):
         j=lt.nearest(Point(x,y));g=allr[j][1];q=g.interpolate(g.project(Point(x,y)));vx,vy=q.x-x,q.y-y
         best=max(range(4),key=lambda k:math.cos(an+k*math.pi/2)*vx+math.sin(an+k*math.pi/2)*vy);t=an+best*math.pi/2;fx,fy=math.cos(t),math.sin(t)
+        row=30<=max(l1,l2)>=2.2*min(l1,l2) and 8<=min(l1,l2)<=21 and 6<=h<13 and (x,y) not in dressed  # a long narrow building at a street: a row of shophouses, not a hall
+        if row:  # beside a ride it looks at the riders, even where a lane runs behind it
+            l_=min((l for _,l in lines),key=lambda l:l.distance(bp[i]));q_=l_.interpolate(l_.project(Point(x,y)))
+            if l_.distance(bp[i])<45: vx,vy=q_.x-x,q_.y-y
+            best=max((k for k in range(4) if (l1 if k%2 else l2)==max(l1,l2)),key=lambda k:math.cos(an+k*math.pi/2)*vx+math.sin(an+k*math.pi/2)*vy);t=an+best*math.pi/2;fx,fy=math.cos(t),math.sin(t)
         w,d=(l2,l1) if best%2==0 else (l1,l2);gap=q.distance(Point(x+fx*d/2,y+fy*d/2))-allr[j][0]/2;near=0 if whole.contains(Point(x,y)) else min(l.distance(bp[i]) for _,l in lines)
         st=look(Point(x,y).buffer(0) if 0 else Point(q.x,q.y));area=l1*l2;mine=names.get(i,[])
-        if (x,y) in dressed: mine=[q for q in mine if q[1]!='public' and not any(t in q[0].lower() for t in('mall','living world','hospital','summarecon'))]
+        if (x,y) in dressed: mine=[q for q in mine if q[1]!='public' and not any(t in q[0].lower() for t in('mall','living world','hospital','summarecon',"mcdonald",'tentrem'))]
         if keepout.contains(Point(x,y)): continue
         big=area>800 or (x,y) in dressed;hall=area>5000 and h<30 or (x,y) in dressed and not dressed[(x,y)][2]  # malls and halls have few windows
         kind='m' if hall else 'o' if h>=13 else 'm' if big else 's' if (mine or (gap<12 and near<45 and rnd.random()<(st or LOOK['main'][0])['shop'])) and w>2.5 else 'h'
         if (x,y) in S.tiled: kind='h';mine=[]
-        S.put(True,'B',x,y,H(x,y),turn(fx,fy),w,d,h,kind,rnd.randint(1,999),1 if near<60 else 0,*([rgb(dressed[(x,y)][2])] if dressed.get((x,y),(0,0,None))[2] else ['-'] if (x,y) in S.finished else []))
+        row=row and kind=='m' and near<70;n=round(w/18) if row else 1  # each part of a row gets its own front
+        if row: kind='s'
+        for c in range(n) if row else (): o=(c+.5)/n*w-w/2;S.put(True,'B',x-fy*o,y+fx*o,H(x,y),turn(fx,fy),w/n,d,h,kind,rnd.randint(1,999),1 if near<60 else 0)
+        if not row: S.put(True,'B',x,y,H(x,y),turn(fx,fy),w,d,h,kind,rnd.randint(1,999),1 if near<60 else 0,*([rgb(dressed[(x,y)][2])] if dressed.get((x,y),(0,0,None))[2] else ['-'] if (x,y) in S.finished else []))
         # signs, side by side on the front
-        room=max(1,int(w//4.5));mine=sorted({n:k for n,k in mine if n!=nm}.items(),key=lambda q:q[1]=='public')[:min(room,6)];top=3.35 if kind!='m' else min(h-1.2,6)
+        room=max(1,int(w//4.5));mine=sorted({n:k for n,k in mine if n!=nm}.items(),key=lambda q:q[1]=='public')[:min(room,max(6,2*n))];top=3.35 if kind!='m' else min(h-1.2,6)
         if gap>40 or near>80: continue
         for c,(n_,k_) in enumerate(mine):
             ww=min(w/len(mine)-.3,8);o=(c+.5)/len(mine)*w-w/2;b,tc=colours(n_,k_,rnd);sx,sy=x+fx*(d/2+.22)-fy*o,y+fy*(d/2+.22)+fx*o
             if ww>1.2: S.put(False,'S',sx,sy,H(x,y)+top+.5,turn(fx,fy),ww,1.05,rgb(b),rgb(tc),text=n_)
-        if nm and (h>=13 or big) and (x,y) not in dressed: S.put(True,'S',x+fx*(d/2+.3),y+fy*(d/2+.3),H(x,y)+max(h-2.4,4.5),turn(fx,fy),min(w*.8,26),min(3.2,max(1.6,h/10)),'none','ffffff',text=nm)
+        if nm and (h>=13 or big and not row) and (x,y) not in dressed: S.put(True,'S',x+fx*(d/2+.3),y+fy*(d/2+.3),H(x,y)+max(h-2.4,4.5),turn(fx,fy),min(w*.8,26),min(3.2,max(1.6,h/10)),'none','ffffff',text=nm)
     return S
