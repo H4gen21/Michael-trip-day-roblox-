@@ -70,7 +70,7 @@ Enum=setmetatable({},{__index=function(_,k)return setmetatable({},{__index=funct
 function signal() local s={h={}} function s:Connect(f) s.h[#s.h+1]=f return {Disconnect=function() for i,g in ipairs(s.h) do if g==f then table.remove(s.h,i) break end end end} end function s:fire(...) for _,f in ipairs(s.h) do f(...) end end return s end
 local M={};local I={};I.__index=function(o,k) if (k=="AssemblyLinearVelocity" or k=="AssemblyAngularVelocity") and o._p and o._p[k]==nil then return Vector3.new() end if k=="AssemblyMass" and o._p[k]==nil then return 20 end
  if M[k] then return M[k] end
- local s=rawget(o,"_s"); if k=="Activated" or k=="Seated" or k=="InputBegan" or k=="InputEnded" or k=="WindowFocusReleased" or k=="OnClientEvent" or k=="Heartbeat" or k=="PlayerAdded" or k=="PlayerRemoving" or k=="CharacterAdded" or k=="OnServerEvent" then s[k]=s[k] or signal() return s[k] end
+ local s=rawget(o,"_s"); if k=="Activated" or k=="InputChanged" or k=="Seated" or k=="InputBegan" or k=="InputEnded" or k=="WindowFocusReleased" or k=="OnClientEvent" or k=="Heartbeat" or k=="PlayerAdded" or k=="PlayerRemoving" or k=="CharacterAdded" or k=="OnServerEvent" then s[k]=s[k] or signal() return s[k] end
  if o._p[k]~=nil then return o._p[k] end
  if k=="Position" and o._p.CFrame then return o._p.CFrame.p end
  for _,c in ipairs(o._c) do if c._p.Name==k then return c end end end
@@ -104,7 +104,7 @@ RaycastParams={new=function() return {} end}
 function M:Sit(h) self.Occupant=h; self:GetPropertyChangedSignal("Occupant"):fire(); h.Seated:fire(true,nil); h.SeatPart=self; h:GetPropertyChangedSignal("SeatPart"):fire() end -- as when the bike loads late: seated first, seat after
 function M:BulkMoveTo(ps,cs) for i,p in ipairs(ps) do p.CFrame=cs[i] end end
 os.clock=function() return NOW end; NOW=0;warn=print
-WAITS=0;GROUND=nil;task={wait=function() WAITS=WAITS+1; if WAITS==50 then anchoredWithoutGround=workspace["ran_Motor"].Root.Anchored; GROUND=Obj("Ground");GROUND.Parent=workspace end end,spawn=function(f,...) f(...) end,delay=function(n,f) LATER[#LATER+1]={NOW+n,f} end};LATER={}
+WAITS=0;GROUND=nil;task={wait=function() WAITS=WAITS+1; if WAITS==50 then anchoredWithoutGround=workspace["ran_Motor"].Root.Anchored; GROUND=Obj("Ground");GROUND.Parent=workspace end end,spawn=function(f,...) f(...) end,delay=function(n,f,...) local a=table.pack(...);LATER[#LATER+1]={NOW+n,function() f(table.unpack(a,1,a.n)) end} end};LATER={}
 S={};game={GetService=function(_,n) S[n]=S[n] or Obj(n,n) return S[n] end};workspace=Obj("workspace");Obj("Terrain").Parent=workspace
 Obj("RouteData").Parent=game:GetService("ReplicatedStorage");workspace.CurrentCamera=Obj("Camera","Camera",{ViewportSize=Vector2.new(844,390)})
 player=Obj("ran","Player",{UserId=5});Obj("PlayerGui").Parent=player;char=Obj("ran","Model");hum=Obj("Humanoid","Humanoid",{Health=100});hum.Parent=char;HRP=Obj("HumanoidRootPart");HRP.CFrame=CFrame.new(0,0,0);HRP.Parent=char;char.Parent=workspace;player.Character=char;player.Parent=game:GetService("Players");S.Players._p.LocalPlayer=player
@@ -245,6 +245,32 @@ if spots: # a road that only Scenery draws, 40 studs from where the player stand
     x,y,z=spots[-1][1:];L.execute('SF=Obj("Scenery");SF.Parent=workspace;local p=Obj("B");p.Size=Vector3.new(200,.18,24);p.Color={R=62/255,G=62/255,B=68/255};p.CFrame=CFrame.new(%f,%f,%f);p.CanCollide=false;p.Parent=SF'%(x,y,z+52))
     o=G.summon(x,y,z);L.execute('SF:Destroy()');print('with a drawn road 40 studs away the bike stands',round(o[3]-z),'studs away');assert o[0] and (len(spots)==1 or 40<=o[3]-z<=64)
 print('motorbike fetched on foot at',len(got),'places (place, player stayed, bike m away, m higher):',got);assert all(o[1] and o[2]<=125 for o in got),'fetching the motorbike moves the player or leaves it far away'
+# a new body after a reset or a fall comes back where the last one was, riding and on foot; the skip places; the map
+L.execute('''function reborn(x,y,z,walk) summon(x,y,z);if walk then hum.SeatPart=nil;hum.Seated:fire(false,nil);HRP.CFrame=CFrame.new(x,y+3,z);HRP.Position=Vector3.new(x,y+3,z) end
+R.Position=R.CFrame.p;R.AssemblyMass=20;R.AssemblyLinearVelocity=Vector3.new();NOW=NOW+5;if walk then S.RunService.Heartbeat:fire(1/60) else step(1/60,0,0) end
+hum.SeatPart=nil;owner=nil;NOW=NOW+5;player.CharacterAdded:fire(char);grab();R.Position=R.CFrame.p;R.AssemblyMass=20;R.AssemblyLinearVelocity=Vector3.new();step(1/60,0,0);HRP.Position=R.Position;return R.CFrame.p.X,R.CFrame.p.Z end
+function skips() local o={} for _,s in ipairs(require({Name="Places"}).sections(ROUTE.Points,ROUTE.Sections or {})) do o[#o+1]={s.name,s.point} end return o end
+function mapped() local gui=player.PlayerGui;local s=gui.ScreenSize.Screen;local m=require({Name="RoadMap"}).views;local o={}
+for _,z in ipairs({{705,338},{390,786},{1180,820},{1900,980}}) do s.AbsoluteSize={X=z[1],Y=z[2]};s:GetPropertyChangedSignal("AbsoluteSize"):fire()
+ for _=1,2 do NOW=NOW+1;S.RunService.Heartbeat:fire(0.2);local c=gui.LargeMap.Large;o[#o+1]={c.Visible and c.Size[2] or gui.RoadMap.Small.Size[2],c.Visible and c.Size[4] or gui.RoadMap.Small.Size[4],c.Visible and m.large.lines or m.small.lines,z[1],z[2]};S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode.N},false) end end return o end
+function shot(large) local gui=player.PlayerGui;local o={} for _,f in ipairs((large and gui.LargeMap.Large.Area or gui.RoadMap.Small)._c) do if f.Visible~=false and f.Position then
+ local c=f.BackgroundColor3;local t=f.TextColor3;o[#o+1]={f.ClassName,f.Position[2],f.Position[4],f.Size[2],f.Size[4],f.Rotation or 0,f.Text or "",f.ClassName=="Frame" and c or t,f.ZIndex or 1} end end return o end''')
+q=list(G.ROUTE.Points.values());spot=q[len(q)*2//3]
+for walk in(False,True):
+    x_,z_=G.reborn(spot.x,spot.y,spot.z,walk);d_=math.dist((x_,z_),(spot.x,spot.z));print('a new body',"after walking" if walk else 'after riding','comes back',round(d_*.28),'m from the last one');assert d_<150
+L.execute('''BLINKS="";local E,Q={KeyCode=Enum.KeyCode.E},{KeyCode=Enum.KeyCode.Q};local gui=player.PlayerGui.TurnSignals
+local function lamps() local n,sum=0,0 for _,p in ipairs(B.Looks._c) do for _,g in ipairs(p._c) do if g.Name=="Turn signal" then n=n+1;sum=sum+R.CFrame:PointToObjectSpace(p.Position).X;ON=g.Enabled end end end return n,sum end
+for _,k in ipairs({{Q,-1,"Left"},{E,1,"Right"}}) do S.UserInputService.InputBegan:fire(k[1],false);step(0.1,0,0);local n,sum=lamps();assert(player:GetAttribute("Signal")==k[2] and n>=2 and sum*k[2]>0 and ON and gui[k[3]].Visible,"no turn signal")
+ step(0.4,0,0);lamps();assert(not ON,"does not blink");BLINKS=BLINKS..k[3].." "..n.." lamps " end
+S.UserInputService.InputBegan:fire(E,false);step(0.1,0,0);assert(player:GetAttribute("Signal")==0 and lamps()==0 and not gui.Right.Visible,"stays on")
+S.UserInputService.InputBegan:fire(Q,false);hum.Seated:fire(false,nil);S.RunService.Heartbeat:fire(0.1);assert(player:GetAttribute("Signal")==0,"stays on after getting off")
+S.UserInputService.InputBegan:fire(E,false);assert(player:GetAttribute("Signal")==0,"signals on foot");SEAT:Sit(hum);step(1/60,0,0)''');print('turn signals:',G.BLINKS)
+L.execute('''local other=require({Name="Hud"}).status("Test",2,320);summon(R.Position.X,R.Position.Y,R.Position.Z);hum.SeatPart=nil;hum.Seated:fire(false,nil);HRP.Position=R.Position+Vector3.new(90,3,0)
+other.show("Next train");S.RunService.Heartbeat:fire(1/60);PARKED=status();assert(PARKED:find("parked %d+ m away") and CHIP.Visible and not CHIP.Frame.Visible,"a station hides where the motorbike is");other.show(nil);S.RunService.Heartbeat:fire(1/60);assert(CHIP.Frame.Visible)
+SEAT:Sit(hum);step(1/60,0,0)''');print('at a station:',repr(G.PARKED))
+print('skip places:',[(o[1],o[2],round(al[o[2]-1]*.28)) for o in G.skips().values()])
+if ride==1:
+    sizes=[tuple(o.values()) for o in G.mapped().values()];print('map (width, height, lines, screen):',sizes);assert all(o[2]>0 and o[0]<o[3] and o[1]<o[4] for o in sizes)
 # ground that loads late: a hidden floor carries the bike and it slows down, and the floor goes once the ground is back
 q=rl.interpolate(rl.length*.4);b_=rl.interpolate(rl.length*.4+5);y_=surface(q.x,q.y,road_y(FULL.project(q))+15)[0];G.moved(q.x,q.y,0,0,math.atan2(-(b_.x-q.x),-(b_.y-q.y)),y_)
 L.execute('NOW=NOW+5;for i=1,400 do step(1/20,1,0);local v=R.Velocity.VectorVelocity;R.AssemblyLinearVelocity=v end;FAST=R.Velocity.VectorVelocity.Magnitude;local g=GROUND;GROUND=nil;for i=1,60 do step(1/20,1,0);R.AssemblyLinearVelocity=R.Velocity.VectorVelocity end;FLOORY=workspace["Safety floor"].CFrame.p.Y+1;SLOW=R.Velocity.VectorVelocity.Magnitude;GROUND=g;step(1/20,1,0);AWAYY=workspace["Safety floor"].CFrame.p.Y')
