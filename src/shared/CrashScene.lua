@@ -23,7 +23,7 @@ local IMPATIENT = 6 -- how long the ambulance waits behind someone before it squ
 local LONGEST = 200 -- the scene never lasts longer than this
 local LEAVE = 320 -- studs: when every player is this far away the scene ends
 local APART, MOST = 150, 3 -- metres between two scenes, and how many there can be at once
-local SEEN = 600 -- studs: from this close the players' sides are told about it
+local SEEN = 750 -- studs: from this close the players' sides are told about it, the same as for the vehicles (TrafficServer)
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Route = require(ReplicatedStorage:WaitForChild("RouteData"))

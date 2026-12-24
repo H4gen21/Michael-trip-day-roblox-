@@ -65,7 +65,7 @@ function run(seconds,each) for f=1,math.floor(seconds*30+.5) do NOW=NOW+1/30;pos
   local t=CLOCK();server.beat:fire(1/30);COST=COST+CLOCK()-t;for _,w in ipairs({people.ana,people.budi}) do if not w.gone then w.beat:fire(1/30) end end if each then each() end end end
 -- How far the vehicles near a spot are from where the server has them, on the side of w
 function off(w,at,reach) local all,most,n,miss=0,0,0,0 for id,v in ipairs(vehicles) do if v.active and v.x and not v.crash and (v.x-at.X)^2+(v.z-at.Z)^2<(reach*M)^2 then local c=w.seen[id] if not c or not c.active or not c.x or c.life~=v.life%256 then miss=miss+1 else local d=math.sqrt((c.x-v.x)^2+(c.z-v.z)^2)*.28;all=all+d;most=math.max(most,d);n=n+1 end end end return n,miss,n>0 and all/n or 0,most end
-function between(reach) local n,only,all,most=0,0,0,0;local a,b=people.ana,people.budi;local at=a.root.Position for id,v in pairs(a.seen) do if v.active and v.x and (v.x-at.X)^2+(v.z-at.Z)^2<(reach*M)^2 then local c=b.seen[id] if not c or not c.active or not c.x or c.life~=v.life then only=only+1 else local d=math.sqrt((c.x-v.x)^2+(c.z-v.z)^2)*.28;n=n+1;all=all+d;most=math.max(most,d) end end end return n,only,n>0 and all/n or 0,most end
+function between(reach) local n,only,all,most=0,0,0,0;local a,b=people.ana,people.budi;local at=a.root.Position for id,v in pairs(a.seen) do local o=b.root.Position;if v.active and v.x and (v.x-at.X)^2+(v.z-at.Z)^2<(reach*M)^2 and (v.x-o.X)^2+(v.z-o.Z)^2<(195*M)^2 then local c=b.seen[id] if not c or not c.active or not c.x or c.life~=v.life then only=only+1 else local d=math.sqrt((c.x-v.x)^2+(c.z-v.z)^2)*.28;n=n+1;all=all+d;most=math.max(most,d) end end end return n,only,n>0 and all/n or 0,most end
 function near(w,reach) local n=0;local at=w.root.Position for _,v in ipairs(vehicles) do if v.active and v.x and (v.x-at.X)^2+(v.z-at.Z)^2<(reach*M)^2 then n=n+1 end end return n end
 ''')
 G.CLOCK=time.perf_counter;G.ACROSS=lambda *a:False
@@ -84,6 +84,7 @@ say(sum(g[1] for g in got)>200 and sum(g[2] for g in got)<=.02*sum(g[1] for g in
 say(c(3)<1 and max(g[4] for g in got)<8,f'the same vehicle is {c(3):.2f} m apart between the two screens on average, at most {max(g[4] for g in got):.1f} m; {c(7):.2f} m from where the server has it, at most {max(g[8] for g in got):.1f} m')
 say((bytes_of(ana)-b0)/10<20000 and two<3*one+5,f'{(bytes_of(ana)-b0)/10/1000:.1f} KB/s for each, server {two:.1f} ms per frame here with two')
 # ana rides into the car or motorbike in front
+if abs(ana.s-budi.s)*.28>120: budi.s=ana.s-60/.28;G.run(3)  # held up at a light: catches up
 hits=0
 for go in range(6):
     ana.stands=False;ana.blind=True;ana.want=80/3.6/.28;ana.thrown=None
@@ -95,6 +96,7 @@ if S_:
     say(S_.budi is not None and S_.budi<.5,f'budi sees the same wreck {S_.budi if S_.budi is None else round(S_.budi,2)} s after the server has it')
     v=G.vehicles[S_.id]
     d=[len(list((w.seen[S_.id].dents or L.table()).values())) for w in(ana,budi)];say(d[0]==d[1]>0,f'dents on it: {d[0]} for ana, {d[1]} for budi')
+    if abs(ana.s-budi.s)*.28>200: budi.s=ana.s-150/.28  # held up on the way, and too far off to see it
     budi.stands=True;G.run(12)
     if v.crash and v.crash.scene:
         n=[[len(list(s.people.values())) for s in w.view.current().values()] for w in(ana,budi)];say(n[0]==n[1] and n[0] and n[0][0]>=4,f'people round it: {n[0]} for ana, {n[1]} for budi')
