@@ -128,8 +128,9 @@ sig=[]
 for lo,la in json.load(open(HERE+'/data/signals.json')):
     q=Point(*loc(lo,la))
     if min(l.distance(q) for l in lines_)<30*max(LS,.4): sig.append(q)
-# lights that the map data leaves out, as ran knows them: Jalan MH Thamrin at Jalan Gading Utara, right into Gading Serpong, straight on to the clock tower
-MORE=[(1528,1087)]
+# lights that the map data leaves out, both real: Jalan MH Thamrin at Jalan Gading Utara (right into Gading Serpong, straight on to the
+# clock tower) and the end of Bulevar Graha Raya at Jalan KH. Hasyim Ashari
+MORE=[(1528,1087),(7153,1931)]
 if WHOLE and LS==1: sig+=[Point(x-cx,y-cy) for x,y in MORE]
 junc=[]
 for q in sorted(sig,key=lambda q:rl.project(q)):
@@ -1187,7 +1188,7 @@ def stops(line,phase):
         c=shapely.union_all(j).centroid
         if line in(rl,bl) and TR and TRZ.buffer(5).contains(c): continue  # the ride passes below these lights
         near=[line.project(q) for q in j if line.distance(q)<30]
-        if near and min(near)>20 and line.length-max(near)>5: o.append((min(near)-7,1-phase if line is bl and c.distance(Point(2485-cx,-559-cy))<20 else phase))  # at the clock tower the boulevard waits while Raya Serpong goes
+        if near and min(near)>20 and line.length-max(near)>5: o.append((min(near)-7,1-phase if line is bl and any(c.distance(Point(x-cx,y-cy))<20 for x,y in((2485,-559),(7153,1931))) else phase))  # at the clock tower the boulevard waits while Raya Serpong goes; Jalan KH. Hasyim Ashari waits while Graha Raya goes
     return o
 near=lambda line,c:line.distance(c)
 ARMS=[Point(x-cx,y-cy) for x,y in((2463,-550),(2506,-568),(2414.6,-607.6))]  # the clock tower: poles on the left kerb with an arm over the road
@@ -1202,7 +1203,11 @@ def lamp(line,s):
 FORK=Point(16545-cx,2663.5-cy) if WHOLE and LS==1 else None
 # Junctions whose lights were looked up: riding direction there, middle of the stop line, and the poles as (x, y, metres the arm
 # reaches over the road, or 'low' for the small pole at the kerb, or None for a plain pole). All lights of one direction change together.
-PLACED=[((-.6,.8),(1536.5,1058.5),[(1541,1061.7,None)]),  # Jalan MH Thamrin at Jalan Gading Utara, the way back: on the end of the divider
+PLACED=[((.55,-.83),(1527.5,1093.5),[(1541.6,1060.9,None),(1549,1074.9,None)]),  # Jalan MH Thamrin at Jalan Gading Utara, to the clock tower: past the turn, on the divider and at the left kerb
+ ((.25,.97),(7144,1915.5),[(7155.3,1923.6,None),(7171.6,1923,'low')]),  # the end of Bulevar Graha Raya: on the divider, and low at the corner across
+ ((-1,0),(7179,1930),[(7171,1922.4,5)]),  # there from Ciledug, along Jalan KH. Hasyim Ashari
+ ((1,0),(7133,1932),[(7135.5,1936.3,4.5)]),  # there from Cipondoh
+ ((-.6,.8),(1536.5,1058.5),[(1540,1063.2,None)]),  # Jalan MH Thamrin at Jalan Gading Utara, the way back: on the end of the divider
  ((-.5,.85),(2417,-612),[(2408.8,-617.3,7)]),  # the clock tower, from Raya Serpong northbound: left kerb
  ((0,-1),(8598.5,1651),[(8604.3,1649.5,None)]),  # above the underpass at Ciledug, southbound: held before the crossing, not on the deck
  ((1,.1),(16278,2641),[(16286.5,2647.2,'low'),(16334,2653.4,4.5)]),  # Jalan Pos Pengumben at Jalan Panjang: from Joglo
@@ -1274,7 +1279,7 @@ for _,g,tw in sorted(found,key=lambda t:-t[0]):
     kept_.append(g);paths.append(([(x*SPM,-y*SPM,4 if t else 3.5,t) for (x,y),t in zip(g.coords,tw+tw[-1:])],past(g,stops(g,1)),True))
 # Junctions where the crossing road shares its length with the ride, so the rule above leaves it out: here only the part
 # that is its own is kept. Traffic.client.lua lets vehicles change over where such a path starts or ends on a ride.
-BUSY=[(106.777148,-6.216124)]  # Jalan Raya Pos Pengumben meets Jalan Raya Kebayoran Lama
+BUSY=[(106.777148,-6.216124),(106.692058,-6.222646)]  # Jalan Raya Pos Pengumben meets Jalan Raya Kebayoran Lama; Bulevar Graha Raya meets Jalan KH. Hasyim Ashari
 for c in [Point(*loc(lo,la)) for lo,la in BUSY]:
     if all_rl.distance(c)>40: continue
     N=[n for n in NG if 150<math.dist(n,(c.x,c.y))<230];best={}

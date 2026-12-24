@@ -211,6 +211,16 @@ def coffee_house(w,a,x,y):
     k.box('Pole sign',10.6,0,-1.2,.35,7.6,.35,BLACK,METAL)
     for i,c in enumerate(((196,44,40),(232,190,60),(120,30,34),(24,24,26))): k.box('Pole sign panel',10.6,7-1.35*i,-1.2,1.7,1.25,.5,c,SMOOTH,False)
     return 'built'
+def road_barriers(w,runs):
+    """Rows of orange plastic road barriers, end to end, so nobody rides through: each run from (x, y) to (x, y)."""
+    n=0
+    for (x0,y0),(x1,y1) in runs:
+        L=math.dist((x0,y0),(x1,y1));m=max(1,round(L/1.3))
+        for i in range(m):
+            t=(i+.5)/m;k=Kit(w,x0+(x1-x0)*t,y0+(y1-y0)*t,-(y1-y0),x1-x0);n+=1
+            k.box('Road barrier',0,0,0,L/m-.06,.95,.4,(232,92,36),SMOOTH);k.box('Road barrier panel',0,.25,0,L/m*.72,.45,.44,(240,196,60),SMOOTH,False)
+        w.keepout.append(LineString([(x0,y0),(x1,y1)]).buffer(1.5))
+    return n
 def build(w,lines,wanted,railings=()):
     a=Along(w)
     if a.l.length<20000: return
@@ -219,4 +229,7 @@ def build(w,lines,wanted,railings=()):
     n['academy wall']=long_wall(a,a.s(*P(4090,8)),a.s(*P(4262,-12)),-1,academy);n['creeper']=graha_raya_exit(w,a,*P(7147,1900));n['stalls']=market(w,a,*P(8991,1705))
     leaf_panels(w,*P(6810,1015));n['mosque']=white_mosque(w,a,*P(16819,2960));n['classical']=classical(w,a,*P(17274,3730));n['board']=direction_board(w,a,*P(15650,2600))
     n['suites']=suites(w,a,*P(17302,3058));n['railing']=bridge_railing(w,railings);n['sheds']=sheds(w,a,10490,10920);n['J.CO']=coffee_house(w,a,*P(13826,2412))
+    # the entrance into Gading Serpong from Jalan Raya Serpong: the divider runs on to the turn, and a second row stands on the island,
+    # so nobody cuts across against the traffic; the turn itself stays open between them
+    n['barriers']=road_barriers(w,[(P(1539.2,1064.6),P(1534.9,1071.8)),(P(1518.9,1071.5),P(1509.9,1084.6))])
     print('sights',n)
