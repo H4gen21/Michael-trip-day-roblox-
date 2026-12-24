@@ -27,6 +27,7 @@ local Engines = require(ReplicatedStorage:WaitForChild("Engines"))
 local Places = require(ReplicatedStorage:WaitForChild("Places"))
 local RoadMap = require(ReplicatedStorage:WaitForChild("RoadMap"))
 local TurnSignals = require(ReplicatedStorage:WaitForChild("TurnSignals"))
+local Sidewalks = require(ReplicatedStorage:WaitForChild("Sidewalks"))
 local event = ReplicatedStorage:WaitForChild("BikeEvent")
 local player = Players.LocalPlayer
 
@@ -923,6 +924,7 @@ RunService.Heartbeat:Connect(function(dt)
 	if late then speed = math.min(speed, math.max(speed - 2 * (big and BUS.braking or BRAKING) * dt, 20)) end
 
 	overBump(root.Position, dt)
+	if not big then speed = Sidewalks.ride(root.Position, speed, dt) end
 
 	local swing = 0 -- how fast the bus turns, in radians per second to the left
 	if big then
@@ -963,7 +965,7 @@ RunService.Heartbeat:Connect(function(dt)
 		if rise then lv.VectorVelocity = lv.VectorVelocity + Vector3.new(0, rise, 0) end
 		lv.VectorVelocity = lv.VectorVelocity + Vector3.new(look.Z, 0, -look.X) * (swing * 3.4 * M) -- its middle is ahead of the rear axle
 	end
-	ao.CFrame = CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch + jolt + rumble(root.Position), 0, hit and lean + hit.lean or lean)
+	ao.CFrame = CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch + jolt + rumble(root.Position) + (big and 0 or Sidewalks.shake()), 0, hit and lean + hit.lean or lean)
 
 	local done, side, i = locate(root.Position)
 	local left = total - done
