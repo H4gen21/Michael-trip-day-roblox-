@@ -193,7 +193,7 @@ function draw.K(cf, a)
 end
 function draw.D(cf, a) -- black bands on a white divider
 	local c, long = along(cf, a)
-	for k = 0, 1 do part("Block", off(c, 0, 0.43, -long / 4 + k * long / 2), 0.62, 0.9, long / 4, rgb(34, 34, 36), CONCRETE) end
+	for k = 0, 1 do part("Block", off(c, 0, 0.47, -long / 4 + k * long / 2), 0.62, 0.96, long / 4, rgb(34, 34, 36), CONCRETE) end
 end
 
 -- upright banner on a pole

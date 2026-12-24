@@ -60,7 +60,8 @@ class World:
         for i,l in enumerate(B.lines_):
             if B.edges[i]['lv']>0 and l.distance(L.E.line)<14 and not B.hub.contains(l): c=l.centroid;B.least.append((i,L.bed(c.x,c.y)+8.1-B.high(c.x,c.y)))
         B.steep={int(i):1.15 for j,_ in B.least for i in B.etree.query(B.lines_[j],predicate='dwithin',distance=110)}  # so that their ramps still end before the next junction
-        s.widths();B.lifts();B.courses();B.make_stops();B.toll();s.stops=translate(shapely.union_all([Polygon(b).buffer(1) for b in B.stop_areas]+[LineString(q['P']).buffer(1.8) for q in B.buses]),-s.cx,-s.cy);shapely.prepare(s.stops);s.keep=shapely.union_all([s.yard,s.stops,translate(flavor_bliss.AREA.buffer(-1),-s.cx,-s.cy)]);shapely.prepare(s.keep)
+        s.widths();B.lifts();B.courses();B.make_stops();B.toll();s.side=translate(shapely.union_all([l.buffer(e['w']/2+.6,quad_segs=2) for l,e in zip(B.lines_,B.edges) if not B.hub.contains(l) and max(B.lift.get(e['a'],0),B.lift.get(e['b'],0))<4]),-s.cx,-s.cy);shapely.prepare(s.side)  # streets that the bus map draws
+        s.stops=translate(shapely.union_all([Polygon(b).buffer(1) for b in B.stop_areas]+[LineString(q['P']).buffer(1.8) for q in B.buses]),-s.cx,-s.cy);shapely.prepare(s.stops);s.keep=shapely.union_all([s.yard,s.stops,translate(flavor_bliss.AREA.buffer(-1),-s.cx,-s.cy)]);shapely.prepare(s.keep)
     def widths(s):
         """The road map's streets can be wider than those of the bus map: a bus stops at the kerb that is really drawn."""
         B=s.bus;at=[(Point(q['at']),q['hall']) for l in B.B['lines'] for q in l['stops']]
@@ -99,7 +100,7 @@ class World:
                 continue
             for q in parts_of(l.difference(known)) if known.intersects(l) else [l]:
                 if q.length>3: R.append(dict(r,points=[tuple(p) for p in q.coords]))
-        L.R=dict(L.R,roads=R);road=L.mapped;L.mapped=lambda l:False;L.build();L.mapped=road
+        L.R=dict(L.R,roads=R);road=L.mapped;L.mapped=lambda l:False;L.above=[l.buffer(e['w']/2+1) for l,e in zip(B.lines_,B.edges) if max(B.lift.get(e['a'],0),B.lift.get(e['b'],0))>1];L.build();L.mapped=road
         # ---- the buses
         near=shapely.union_all([g.buffer(16) for w,g in s.streets]).buffer(0);hub=B.hub;B.allrun=L.allrun;B.crossroads=L.crossroads;B.cross=[];B.count=0
         B.hub=shapely.union_all([hub,s.tar.buffer(.05)]);shapely.prepare(B.hub);lift=[max(B.lift.get(e['a'],0),B.lift.get(e['b'],0)) for e in B.edges]
