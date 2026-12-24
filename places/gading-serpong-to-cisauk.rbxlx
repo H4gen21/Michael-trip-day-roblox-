@@ -29811,16 +29811,19 @@ local function lookAhead(v)
 	v.turning = v.signals and dx * x3 + dz * z3 &lt; 0.75 and (dx * z3 - dz * x3 &gt; 0 and 1 or -1) * dir or 0
 	v.bendPath, v.bend, v.bendLimit = path, s, math.huge
 	local lowest = math.huge
-	for ahead = -4 * M, math.min(v.speed * v.speed / (2 * BENDS.brakes * M) + 8 * M, BENDS.sees * M), 2 * M do
+	for ahead = -10 * M, math.min(v.speed * v.speed / (2 * BENDS.brakes * M) + 8 * M, BENDS.sees * M), 2 * M do
 		local on, at = path, s + ahead * dir
 		if path.into and at &gt; path.last and dir == 1 then on, at = paths[path.into], path.intoAt + at - path.last end
 		local bend = bendAt(on, at)
 		if math.abs(bend) &gt; 0.002 then
-			-- the lane on the inside of the bend is tighter
-			local radius = math.max(1 / math.abs(bend) - (bend &gt; 0 and side or -side) * M, 4 * M)
-			local limit = pull * radius
-			local now = limit + 2 * BENDS.brakes * M * math.max(ahead, 0) -- 4 m back: the tail is still in the bend
-			if now &lt; lowest then lowest, v.bend, v.bendLimit = now, at, limit end
+			-- The lane on the inside of the bend is tighter. The speed counts along the middle of the path, and whoever is on
+			-- the outside goes further in the same time.
+			local middle = 1 / math.abs(bend)
+			local radius = math.max(middle - (bend &gt; 0 and side or -side) * M, 4 * M)
+			local limit = pull * middle * middle / math.max(radius, middle * 0.7)
+			local now = limit + 2 * BENDS.brakes * M * math.max(ahead, 0)
+			-- 4 m back: the tail is still in the bend. After one that is too tight to steer through they first have to get straight.
+			if now &lt; lowest and (ahead &gt;= -4 * M or radius &lt;= 4 * M) then lowest, v.bend, v.bendLimit = now, at, limit end
 			if on ~= path and now == lowest then v.bend = s + ahead * dir end
 		end
 	end
