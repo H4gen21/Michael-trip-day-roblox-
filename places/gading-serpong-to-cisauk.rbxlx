@@ -21129,6 +21129,11 @@ local GAP = 75 -- seconds that must stay behind a bus with players when another 
 local CLOSE = 30 -- the same behind an empty one; closer than this and the empty one leaves the timetable
 local APART = 14 -- metres between a bus that is called and a bus of another line at the same stop
 
+-- Speed bumps: a bus slows down to about this many km/h over one and makes up for it before and after, so its times at the
+-- stops stay the same. reach: metres before and after a bump in which it does that, less when a stop or another bump is
+-- closer; least: not when even that is closer than this. brakes: m/s2, so where there is little room it slows down less.
+local BUMP = { kmh = 20, reach = 200, least = 50, brakes = 0.7 }
+
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Bus = require(ReplicatedStorage:WaitForChild("BusData"))
@@ -21223,6 +21228,62 @@ do
 	folder.AttributeChanged:Connect(read)
 	Runs.folder, Runs.shifts = folder, shifts
 end
+-- The bumps on each line (RouteData.Bumps, not in every map)
+do
+	local route
+	if RunService:IsServer() then
+		route = ReplicatedStorage:FindFirstChild("RouteData")
+		Runs.folder:SetAttribute("Route", route ~= nil)
+	elseif Runs.folder:GetAttribute("Route") then -- both sides must know the same bumps
+		route = ReplicatedStorage:WaitForChild("RouteData")
+	end
+	local bumps = route and require(route).Bumps or {}
+	for _, line in ipairs(lines) do
+		local track = line.track
+		line.bumps = {}
+		for i = 1, bumps[1] and #track.x - 1 or 0 do
+			local x, z = track.x[i], track.z[i]
+			local dx, dz = track.x[i + 1] - x, track.z[i + 1] - z
+			local flat = math.max(math.sqrt(dx * dx + dz * dz), 0.001)
+			for _, b in ipairs(bumps) do
+				local along = ((b.x - x) * dx + (b.z - z) * dz) / flat
+				if b.kind ~= "rumble" and along &gt;= 0 and along &lt; flat and math.abs((b.x - x) * dz - (b.z - z) * dx) / flat &lt; b.half
+					and math.abs(dx * b.ux + dz * b.uz) / flat &gt; 0.8 and math.abs(track.y[i] + (track.y[i + 1] - track.y[i]) * along / flat - b.y) &lt; 3 * M then
+					local s = track.s[i] + (track.s[i + 1] - track.s[i]) * along / flat
+					local reach = math.min(BUMP.reach * M, s, track.length - s)
+					for _, stop in ipairs(line.stops) do reach = math.min(reach, math.abs(stop.s - s)) end
+					local speed = track.speed[i] + (track.speed[i + 1] - track.speed[i]) * along / flat
+					local before = line.bumps[#line.bumps]
+					if speed / M * 3.6 &gt; BUMP.kmh and reach &gt; BUMP.least * M and not (before and s - before.s &lt; BUMP.least * M) then
+						table.insert(line.bumps, { s = s, reach = reach, speed = speed })
+					end
+				end
+			end
+		end
+	end
+end
+for _, line in ipairs(lines) do
+	for i, b in ipairs(line.bumps) do
+		local after = line.bumps[i + 1]
+		if after then
+			local apart = after.s - b.s
+			b.reach, after.reach = math.min(b.reach, apart), math.min(after.reach, apart)
+		end
+		b.less = math.min(1 - BUMP.kmh / (b.speed / M * 3.6), BUMP.brakes * M * b.reach / 5 / (0.6 * b.speed ^ 2))
+	end
+end
+-- Where a bus is that would be at s without the bumps: a little ahead before each one, a little behind after it
+local function overBumps(line, s)
+	local moved = s
+	for _, b in ipairs(line.bumps) do
+		local d = s - b.s
+		if math.abs(d) &lt; b.reach then
+			local wide = b.reach / 5
+			moved = moved - b.less * wide * (1 - 2 / (math.exp(2 * d / wide) + 1)) * (1 - (d / b.reach) ^ 2) ^ 2
+		end
+	end
+	return moved
+end
 -- A bus goes by a name, which is also the name of the attribute with its shift
 local function nameOf(line, due) return string.format("b%s_%d", line.id, due) end
 local function named(name)
@@ -21251,7 +21312,8 @@ local function state(line, due, now)
 		end
 		waited = line.leave[i] - (line.track.time[stop.point] - line.zero)
 	end
-	o.s, o.speed = driven(line.track, t + line.zero - waited)
+	local s, speed = driven(line.track, t + line.zero - waited)
+	o.s, o.speed = overBumps(line, s), speed * (overBumps(line, s + 1) - overBumps(line, s))
 	return o
 end
 local function buses(now)
