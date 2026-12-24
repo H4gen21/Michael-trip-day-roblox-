@@ -46,6 +46,15 @@ local Horns = {
 Horns.CarrySacks, Horns.CarryTarpaulin = Horns.Carry, Horns.Carry
 Horns.Motorbike, Horns.Car = Horns.Vario125, Horns.Xenia -- for a vehicle without its own
 Horns.Reach = REACH
+-- Honking away in a jam: short and long, each in their own rhythm
+Horns.Spam = {
+	{ 0.1, 0.07, 0.1, 0.07, 0.1, 0.07, 0.3 },
+	{ 0.12, 0.1, 0.12, 0.5, 0.12, 0.1, 0.12 },
+	{ 0.5, 0.15, 0.8 },
+	{ 0.15, 0.1, 0.15, 0.1, 0.6 },
+	{ 0.25, 0.3, 0.25, 0.3, 0.25, 0.3, 0.4 },
+	{ 0.08, 0.06, 0.08, 0.06, 0.08, 0.06, 0.08, 0.4, 0.5 },
+}
 for name, id in pairs(IDS) do
 	if id ~= "" then Horns[name].sound, Horns[name].loop = "rbxassetid://" .. id, LOOPS[name] or LOOP end
 end

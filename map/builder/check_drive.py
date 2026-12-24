@@ -24,6 +24,7 @@ def slabs(x,z,top):  # road slabs that lie .46 stud higher than the road, 40 stu
 G.RAY=slabs;G.ACROSS=lambda *a:False
 check=open(HERE+'/check.py',encoding='utf-8').read()
 L.execute(re.search(r"L\.execute\(r'''(.*?)'''\)",check,re.S)[1])  # the stand-in for the Roblox API of check.py
+import mock_net;L.execute(mock_net.LUA)
 G.SRC=L.table_from(src)
 L.execute(r'''
 table.clone=function(t) local c={} for k,v in pairs(t) do c[k]=v end return c end;table.clear=function(t) for k in pairs(t) do t[k]=nil end end
@@ -36,6 +37,7 @@ do local new=CFrame.new;CFrame.new=function(x,y,z) if type(x)=="table" then retu
 game:GetService("TextService").GetTextSize=function(_,t,size,_,room) return {Y=size*2} end
 player.DisplayName="ran";player.CameraMinZoomDistance,player.CameraMaxZoomDistance=0.5,128
 LATER={};task.delay=function(t,f) LATER[#LATER+1]={NOW+t,f} end
+do local I=getmetatable(player);local old=I.__index;I.__index=function(o,k) local own=rawget(o,"own");if own and own[k]~=nil then return own[k] end return old(o,k) end end -- methods of one object
 ROUTE=require("RouteData");BUS=require("BusData")''')
 road=np.array([(p.x,p.y,p.z) for r in [G.ROUTE.Points,*[q.points for q in G.ROUTE.Rides.values()]] for p in r.values()]+[tuple(v[k:k+3]) for l in G.BUS.Lines.values() for v in [list(l.track.values())] for k in range(0,len(v),6)])
 fine=[road[:1]]
@@ -49,7 +51,9 @@ assert(load(SRC.BikeServer,"server"))()
 Obj("BusEvent").Parent=S.ReplicatedStorage;S.ReplicatedStorage.BusEvent.FireClient=function() end
 assert(load(SRC.BikeClient.."\nAPI={speed=function() return speed end,setSpeed=function(v) speed=v end,yaw=function() return yaw end,setYaw=function(v) yaw=v end,busRides=busRides,ride=function() return ride end,served=served,status=status,doors=useDoors,back=backToRoad,arrive=arrive,rides=rides}","client"))()
 math.randomseed(1)
-do local s=SRC.Traffic:gsub("local vehicles = {}","vehicles = {}",1) assert(load(s,"traffic"))() end
+-- vehicles: those of the server, which every player sees
+do local s=SRC.TrafficServer:gsub("local vehicles = {}","vehicles = {}",1) assert(load(s,"traffic server"))() end;assert(load(SRC.Traffic,"traffic"))()
+workspace:SetAttribute("BusClockStart",NOW);do local f=Obj("BusShifts","Folder");f.Parent=S.ReplicatedStorage;rawset(f,"own",{GetAttributes=function() return {} end,AttributeChanged=signal()}) end;require("BusSeats").serve() -- what BusServer does first
 assert(load(SRC.Bus.."\nTOLL={held=held,lanes=lanes,at=at,cars=carPool,folder=folder}","bus"))()
 function grab() B=workspace["ran_Motor"];R=B.Root;SEAT=hum.SeatPart;assert(SEAT and SEAT.Parent==B and not R.Anchored,"not seated") R.Position=R.CFrame.p;HRP.Position=R.Position;R.AssemblyMass=20;R.AssemblyLinearVelocity=Vector3.new();if B.Body then B.Body.Position=R.Position;B.Body.CFrame=R.CFrame end;workspace.CurrentCamera.CFrame=R.CFrame end
 grab()
@@ -109,7 +113,6 @@ for n,r in enumerate(list(G.API.busRides.values()),1):
 # passengers: ana gets on the bus that ran drives, changes seats and gets off; and sits down in a bus of the timetable
 L.execute(r"""
 ana=Obj("ana","Player",{UserId=6,DisplayName="ana"});do local c=Obj("ana","Model");anaHum=Obj("Humanoid","Humanoid",{Health=100,HipHeight=2});anaHum.Parent=c;anaBody=Obj("HumanoidRootPart","Part",{Size=Vector3.new(2,2,1)});anaBody.Parent=c;c.PrimaryPart=anaBody;ana.Character=c;anaChar=c end
-local I=getmetatable(player);local old=I.__index;I.__index=function(o,k) local own=rawget(o,"own");if own and own[k]~=nil then return own[k] end return old(o,k) end -- methods of one object
 rawset(S.Players,"own",{GetPlayerFromCharacter=function(_,c) return c==anaChar and ana or player end});table.find=table.find or function(t,v) for i,x in ipairs(t) do if x==v then return i end end end
 local function sit(seat,h) if h.SeatPart then return end local w=Obj("SeatWeld","Weld");w.Parent=seat;h.SeatPart=seat;h.Sit=true;seat.Occupant=h
  rawset(w,"own",{Destroy=function() seat._p.Occupant=nil;h._p.SeatPart=nil;for i,c in ipairs(seat._c) do if c==w then table.remove(seat._c,i) end end;seat:GetPropertyChangedSignal("Occupant"):fire() end});seat:GetPropertyChangedSignal("Occupant"):fire() end
@@ -127,7 +130,8 @@ if not S.ReplicatedStorage:FindFirstChild("BusSeatEvent") then require("BusSeats
 local seats=require("BusSeats").client();local at,shown=CFrame.new(100,5,100),0
 local ev=S.ReplicatedStorage.BusSeatEvent;local fs=ev.FireServer;rawset(ev,"own",{FireServer=function(self,...) self.OnServerEvent:fire(ana,...) end})
 local place=require("BusModel").Seats[4];anaBody.CFrame=at*place*CFrame.new(0,2,0);anaBody.Position=anaBody.CFrame.p;anaHum.Sit=false
-R1=seats.hold("s61e/1",at);local prompt=workspace["Bus seat"].ProximityPrompt;E1=prompt.Enabled
+R1=seats.hold("s61e/1",at);local prompt for _,c in ipairs(workspace._c) do if c.Name=="Bus seat" then prompt=c.ProximityPrompt end end -- the last one: hers
+;E1=prompt.Enabled
 prompt.Triggered:fire(ana);SEATED=ana:GetAttribute("BusSeat");local far=CFrame.new(300,5,40)*CFrame.Angles(0,1,0);local s=seats.hold("s61e/1",far);MISS=s and (s.p-(far*place).p).Magnitude;E2=prompt.Enabled
 ev.OnServerEvent:fire(player,"s61e/1",4);STOLEN=player:GetAttribute("BusSeat")
 NOW=NOW+1;S2=seats.hold("s61e/1",far)~=nil;rawset(anaHum,"own",{Sit=false});local up=seats.hold("s61e/1",far);rawset(anaHum,"own",nil);UP=up and far:PointToObjectSpace(up.p);AFTER=ana:GetAttribute("BusSeat");LAST=seats.hold("s61e/1",far)
