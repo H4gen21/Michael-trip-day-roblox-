@@ -123,30 +123,35 @@ end
 local JOINTS = { "Shoulder", "Elbow", "Hip", "Knee" }
 -- Lets the arms and legs hang loose. Returns a function that puts everything back.
 local function goLimp(character)
-	local made, was = {}, {}
+	local made, was, loose = {}, {}, {}
 	for _, m in ipairs(character:GetDescendants()) do
-		if m:IsA("Motor6D") and m.Part0 and m.Part1 then
-			local limb = false
-			for _, name in ipairs(JOINTS) do if m.Name:find(name, 1, true) then limb = true end end
-			if limb then
-				local a, b = Instance.new("Attachment"), Instance.new("Attachment")
-				a.CFrame, b.CFrame = m.C0, m.C1
-				a.Parent, b.Parent = m.Part0, m.Part1
-				local ball = Instance.new("BallSocketConstraint")
-				ball.Attachment0, ball.Attachment1, ball.LimitsEnabled, ball.UpperAngle = a, b, true, 80
-				ball.Parent = m.Part0
-				local apart = Instance.new("NoCollisionConstraint")
-				apart.Part0, apart.Part1 = m.Part0, m.Part1
-				apart.Parent = m.Part0
-				for _, x in ipairs({ a, b, ball, apart }) do table.insert(made, x) end
-				table.insert(was, { m, m.Part1, m.Part1.CanCollide })
+		local limb = false
+		for _, name in ipairs(JOINTS) do if m.Name:find(name, 1, true) then limb = true end end
+		if limb and m:IsA("AnimationConstraint") then
+			-- The newer avatar joints: such a body has ball joints of its own, which hold it together from here
+			if m.Enabled then
 				m.Enabled = false
-				m.Part1.CanCollide = true
+				table.insert(loose, m)
 			end
+		elseif limb and m:IsA("Motor6D") and m.Part0 and m.Part1 then
+			local a, b = Instance.new("Attachment"), Instance.new("Attachment")
+			a.CFrame, b.CFrame = m.C0, m.C1
+			a.Parent, b.Parent = m.Part0, m.Part1
+			local ball = Instance.new("BallSocketConstraint")
+			ball.Attachment0, ball.Attachment1, ball.LimitsEnabled, ball.UpperAngle = a, b, true, 80
+			ball.Parent = m.Part0
+			local apart = Instance.new("NoCollisionConstraint")
+			apart.Part0, apart.Part1 = m.Part0, m.Part1
+			apart.Parent = m.Part0
+			for _, x in ipairs({ a, b, ball, apart }) do table.insert(made, x) end
+			table.insert(was, { m, m.Part1, m.Part1.CanCollide })
+			m.Enabled = false
+			m.Part1.CanCollide = true
 		end
 	end
 	return function()
 		for _, w in ipairs(was) do w[1].Enabled, w[2].CanCollide = true, w[3] end
+		for _, m in ipairs(loose) do m.Enabled = true end
 		for _, x in ipairs(made) do x:Destroy() end
 	end
 end
