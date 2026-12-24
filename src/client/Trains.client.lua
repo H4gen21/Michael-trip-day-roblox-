@@ -1,6 +1,7 @@
--- Runs the commuter trains between Jatake and Tanah Abang on each player's own screen.
--- Every train follows the published timetable, so only the cars near the camera need to exist.
-local BRING_SECONDS = 8 -- "Bring the next train" lets it arrive this many seconds from now
+-- Draws the commuter trains between Jatake and Tanah Abang, and carries the player along in one. Where they are follows
+-- from the timetable and the shared clock (RailRuns), so everyone sees the same trains; the server decides which run ahead
+-- of the timetable (RunControl). Only the cars near the camera need to exist.
+local BRING_FROM = 20 -- the next train can be called when it is more than this many seconds away
 local DETAIL_METRES, SIMPLE_METRES = 90, 800 -- how far away cars are drawn with doors and seats, and as plain boxes
 local DETAIL_CARS, SIMPLE_CARS = 9, 30
 
@@ -14,185 +15,14 @@ local event = ReplicatedStorage:WaitForChild("RailEvent")
 local player = Players.LocalPlayer
 local M = Rail.StudsPerMetre
 local CARS, CAR = Rail.Cars, Rail.CarLength
-local A = Rail.Acceleration
 local FLOOR = Rail.PlatformHeight
 
--- Tracks -----------------------------------------------------------------------------------------
-local function newTrack(flat)
-	local t = { x = {}, y = {}, z = {}, s = { 0 }, last = 1 }
-	for i = 1, #flat, 3 do
-		local n = #t.x + 1
-		t.x[n], t.y[n], t.z[n] = flat[i], flat[i + 1], flat[i + 2]
-		if n > 1 then t.s[n] = t.s[n - 1] + math.sqrt((t.x[n] - t.x[n - 1]) ^ 2 + (t.y[n] - t.y[n - 1]) ^ 2 + (t.z[n] - t.z[n - 1]) ^ 2) end
-	end
-	t.length = t.s[#t.s]
-	return t
-end
-local function at(t, s)
-	local lo, hi = 1, #t.s - 1
-	while lo < hi do
-		local mid = math.floor((lo + hi + 1) / 2)
-		if t.s[mid] <= s then lo = mid else hi = mid - 1 end
-	end
-	local w = (s - t.s[lo]) / (t.s[lo + 1] - t.s[lo])
-	return Vector3.new(t.x[lo] + (t.x[lo + 1] - t.x[lo]) * w, t.y[lo] + (t.y[lo + 1] - t.y[lo]) * w, t.z[lo] + (t.z[lo + 1] - t.z[lo]) * w)
-end
-local function nearest(t, p)
-	local best, bs = math.huge, 0
-	for i = 1, #t.x - 1 do
-		local dx, dz = t.x[i + 1] - t.x[i], t.z[i + 1] - t.z[i]
-		local w = math.clamp(((p.X - t.x[i]) * dx + (p.Z - t.z[i]) * dz) / (dx * dx + dz * dz), 0, 1)
-		local d = (p.X - t.x[i] - dx * w) ^ 2 + (p.Z - t.z[i] - dz * w) ^ 2
-		if d < best then best, bs = d, t.s[i] + (t.s[i + 1] - t.s[i]) * w end
-	end
-	return bs, math.sqrt(best)
-end
-
--- Timetable --------------------------------------------------------------------------------------
--- The day's real trains, each with one trip east, one trip west, or both. Times are seconds since midnight.
-local DAY = 86400
-local ENTER = 60 / 3.6 * M -- speed of trains that come onto the map or leave it west of Jatake
-local YARD = 180 -- how long a train stands at the platform before its first trip or after its last one
-local function travelled(leg, t)
-	if leg.enters then
-		-- the way in from the west: count back from the stop
-		local left = leg.stop - t
-		local d, v
-		if left < ENTER / A then d, v = A * left * left / 2, A * left else d, v = ENTER * ENTER / A / 2 + ENTER * (left - ENTER / A), ENTER end
-		return leg.to - d, v
-	end
-	t = t - leg.start
-	local total = leg.stop - leg.start
-	local ramp = leg.v / A
-	if t < ramp then return leg.from + A * t * t / 2, A * t end
-	if t > total - ramp and not leg.leaves then return leg.to - A * (total - t) ^ 2 / 2, A * (total - t) end
-	return leg.from + leg.v * ramp / 2 + leg.v * (t - ramp), leg.v
-end
+while not workspace:GetAttribute("ClockBase") do workspace:GetAttributeChangedSignal("ClockBase"):Wait() end
+local Runs = require(ReplicatedStorage:WaitForChild("RailRuns"))
+local at, nearest, lines, services, clock = Runs.at, Runs.nearest, Runs.lines, Runs.services, Runs.clock
+local state, trains, carFrame, nextArrival = Runs.where, Runs.trains, Runs.carFrame, Runs.nextArrival
 local half = CARS * CAR / 2
-local lines = {}
-for name, l in pairs(Rail.Lines) do
-	lines[name] = { name = name, east = name:sub(1, 4) == "east", track = newTrack(l.track), stops = l.stops }
-end
-local function plan(run, east, suffix)
-	local line = lines[(east and "east" or "west") .. suffix]
-	local p = { number = run.number, to = run.to, line = line, stops = line.stops, arrive = {}, leave = {}, legs = {} }
-	local pattern, last = Rail.Timetable.Patterns[run.pattern], nil
-	for n = 1, #pattern, 3 do
-		local i = east and pattern[n] or #line.stops + 1 - pattern[n]
-		p.arrive[i], p.leave[i] = run.start + pattern[n + 1], run.start + pattern[n + 2]
-		if last then
-			local from, to, time = line.stops[last].s, line.stops[i].s, p.arrive[i] - p.leave[last]
-			p.legs[#p.legs + 1] = { from = from, to = to, start = p.leave[last], stop = p.arrive[i], index = i, v = A / 2 * (time - math.sqrt(math.max(0, time * time - 4 * (to - from) / A))) }
-		else
-			p.first = i
-		end
-		last = i
-	end
-	p.last = last
-	p.begin, p.finish = p.leave[p.first] - YARD, p.arrive[last] + YARD
-	if east and p.first == 1 then
-		local d = line.stops[1].s - half - 1
-		p.begin = p.arrive[1] - (d - ENTER * ENTER / A / 2) / ENTER - ENTER / A
-		table.insert(p.legs, 1, { enters = true, to = line.stops[1].s, start = p.begin, stop = p.arrive[1], index = 1 })
-	else
-		p.arrive[p.first] = p.begin
-	end
-	if not east and last == #line.stops then
-		local d = line.track.length - half - 1 - line.stops[last].s
-		p.finish = p.leave[last] + (d - ENTER * ENTER / A / 2) / ENTER + ENTER / A
-		p.legs[#p.legs + 1] = { leaves = true, from = line.stops[last].s, start = p.leave[last], stop = p.finish, v = ENTER }
-	else
-		p.leave[last] = p.finish
-	end
-	return p
-end
-local services = {}
-for i, t in ipairs(Rail.Timetable.Trains) do
-	local e, w = t.east and plan(t.east, true, t.track), t.west and plan(t.west, false, t.track)
-	if e and w then
-		-- the same train goes back: its signs change over while it stands at Tanah Abang
-		w.begin, w.arrive[1] = e.arrive[e.last] + 20, e.arrive[e.last]
-		e.finish, e.leave[e.last] = w.begin, w.leave[1]
-	end
-	services[i] = { east = e, west = w, begin = (e or w).begin, finish = (w or e).finish }
-end
--- The game's clock starts at a fixed time of day when the server starts, and every player can move their own ahead.
--- How far this player has skipped ahead. The trains and the buses share it, so both always show the same time of day.
-local function ahead() return player:GetAttribute("SkipAhead") or 0 end
-local function skipAhead(seconds) player:SetAttribute("SkipAhead", ahead() + math.max(0, seconds)) end
-local base = workspace:GetAttribute("ClockBase")
-while not base do
-	workspace:GetAttributeChangedSignal("ClockBase"):Wait()
-	base = workspace:GetAttribute("ClockBase")
-end
-local function clock() return workspace:GetServerTimeNow() - base + ahead() end
 local function timeOfDay(now) return string.format("%02d:%02d", math.floor(now / 3600) % 24, math.floor(now / 60) % 60) end
-
--- Where a train is. k counts the trains of the day, plus 1000 for each day.
-local function state(k, now)
-	local service = services[k % 1000]
-	local t = now - math.floor(k / 1000) * DAY
-	if t < service.begin or t >= service.finish then return nil end
-	local p = service.east
-	if not p or t >= p.finish then p = service.west end
-	local o = { plan = p, line = p.line, t = t, speed = 0, doors = 0 }
-	local stop = p.first
-	for _, leg in ipairs(p.legs) do
-		if t < leg.start then break end
-		if t < leg.stop then
-			o.s, o.speed = travelled(leg, t)
-			o.next = leg.index
-			return o
-		end
-		stop = leg.index
-	end
-	o.s, o.at, o.next = p.stops[stop].s, stop, stop
-	o.closes = p.leave[stop] - 2 - t
-	o.doors = math.clamp(math.min((t - p.arrive[stop] - 1) / 1.5, o.closes / 1.5), 0, 1)
-	o.left = p.stops[stop].left
-	return o
-end
-local function trains(now)
-	local out = {}
-	local today = math.floor(now / DAY)
-	for day = math.max(0, today - 1), today do
-		for i, service in ipairs(services) do
-			local t = now - day * DAY
-			if t >= service.begin and t < service.finish then
-				local o = state(day * 1000 + i, now)
-				o.k = day * 1000 + i
-				out[#out + 1] = o
-			end
-		end
-	end
-	return out
-end
--- Car 1 leads towards Tanah Abang. The car's front (-Z) always points to the car 1 end.
-local function carFrame(o, c)
-	local way = o.line.east and 1 or -1
-	local middle = o.s + way * (CARS / 2 + 0.5 - c) * CAR
-	local reach = CAR * 0.35
-	local a, b = at(o.line.track, middle + way * reach), at(o.line.track, middle - way * reach)
-	local p = (a + b) / 2
-	return CFrame.lookAt(p, p + (a - b))
-end
--- The next train to stop at a station, for one direction (and one track): seconds until it arrives, and its trip
-local function nextArrival(east, station, now, track)
-	local best, trip, leaves
-	local today = math.floor(now / DAY)
-	for day = math.max(0, today - 1), today + 1 do
-		for _, service in ipairs(services) do
-			local p = service[east and "east" or "west"]
-			if p and (not track or p.line.name == track) then
-				for i, arrive in pairs(p.arrive) do
-					local wait = arrive + day * DAY - now
-					if p.stops[i].name == station and p.leave[i] + day * DAY - 4 > now and (i ~= p.last or p.legs[#p.legs].leaves) and (not best or wait < best) then best, trip, leaves = wait, p, p.leave[i] end
-				end
-			end
-		end
-	end
-	return best, trip, leaves
-end
 
 -- Cars -------------------------------------------------------------------------------------------
 local folder = Instance.new("Folder")
@@ -383,28 +213,23 @@ end
 local chip = Hud.status("Train", 2, 320)
 local names = {}
 for i, station in ipairs(Rail.Stations) do names[i] = station.name end
-Hud.list(6, "Go to a train station", names, function(i) event:FireServer(names[i]) end)
+Hud.list(6, "Go to a train station", names, function(i) event:FireServer("go", names[i]) end)
 
 local riding -- { k, car, frame } of the car the player stands in
 local seated = false -- on the motorbike: the panel stays away
 local platform -- the station the player is at, and the direction of the nearer track
 local fallen -- the station whose tracks the player stands on
-local function act()
-	local now = clock()
-	if riding then
-		local o = state(riding.k, now)
-		if o and o.next and not o.at then
-			skipAhead(o.plan.arrive[o.next] - o.t - BRING_SECONDS)
-		elseif o and o.at then
-			skipAhead(o.closes - 3)
-		end
-	elseif fallen then
-		event:FireServer(fallen)
-	elseif platform then
-		local wait = nextArrival(platform.east, platform.name, now)
-		if wait then skipAhead(wait - BRING_SECONDS) end
-	end
-end
+-- What the server said about the last request, shown for a few seconds
+local note, noteUntil = nil, 0
+local function say(text) note, noteUntil = text, os.clock() + 5 end
+event.OnClientEvent:Connect(function(what, wanted, needed)
+	if what == "votes" then say(string.format("%d of %d riders needed want this", wanted, needed))
+	elseif what == "behind" then say("Another train with passengers is just ahead")
+	elseif what == "taken" then say("There are players in that train, so it keeps to its time") end
+end)
+local function skip() event:FireServer("skip") end
+local function climb() event:FireServer("go", fallen) end
+local function bring() if platform then event:FireServer("bring", platform.name, platform.east) end end
 local function minutes(t)
 	t = math.max(0, math.floor(t))
 	if t >= 3600 then return string.format("%d h %02d min", math.floor(t / 3600), math.floor(t / 60) % 60) end
@@ -442,12 +267,13 @@ local function showStatus(now, position)
 		local p = o.plan
 		local stop = p.stops[o.next]
 		local title = string.format("%s   Train %s to %s\n", timeOfDay(now), p.number, p.to)
+		if os.clock() < noteUntil then title = title .. note .. "\n" end
 		if o.at == p.last and not p.legs[#p.legs].leaves then
 			chip.show(title .. stop.name .. ", this train ends here", ALONE)
 		elseif o.at then
-			chip.show(string.format("%s%s, doors close in %s", title, stop.name, minutes(o.closes)), ALONE, { "Leave now", act })
+			chip.show(string.format("%s%s, doors close in %s", title, stop.name, minutes(o.closes)), ALONE, { "Leave now", skip })
 		elseif stop then
-			chip.show(string.format("%sNext: %s in %s   %d km/h", title, stop.name, minutes(p.arrive[o.next] - o.t), math.floor(o.speed / M * 3.6 + 0.5)), ALONE, { "Skip to " .. stop.name, act })
+			chip.show(string.format("%sNext: %s in %s   %d km/h", title, stop.name, minutes(p.arrive[o.next] - o.t), math.floor(o.speed / M * 3.6 + 0.5)), ALONE, { "Skip to " .. stop.name, skip })
 		else
 			chip.show(title .. "This train leaves the map here", ALONE)
 		end
@@ -481,7 +307,15 @@ local function showStatus(now, position)
 				end
 			end
 			showBoards(station.name, boards[true], boards[false])
-			chip.show(text, nil, { fallen and "Climb onto the platform" or "Bring the next train", act })
+			if os.clock() < noteUntil then text = text .. "\n" .. note end
+			local wait, trip = nextArrival(platform.east, station.name, now)
+			if fallen then
+				chip.show(text, nil, { "Climb onto the platform", climb })
+			elseif trip and wait > BRING_FROM then
+				chip.show(text, nil, { "Bring the train to " .. trip.to, bring })
+			else
+				chip.show(text)
+			end
 			return
 		end
 	end
@@ -489,7 +323,7 @@ local function showStatus(now, position)
 end
 
 -- Every frame ------------------------------------------------------------------------------------
-local poses, sinceStatus, leaving = {}, 1, false
+local poses, sinceStatus, leaving, told = {}, 1, false, 0
 local usual -- how far the camera may zoom out outside the train
 local function inside(cf, p)
 	local l = cf:PointToObjectSpace(p)
@@ -511,6 +345,12 @@ RunService.PreSimulation:Connect(function(dt)
 		for key, pose in pairs(poses) do
 			if inside(pose.frame, here) then riding = { k = pose.k, car = pose.car, frame = pose.frame } break end
 		end
+	end
+	-- Tells the server which train they are in: at once when that changes, and every few seconds while they are
+	told = told + dt
+	if (riding and riding.k) ~= (was and was.k) or riding and told > 2 then
+		told = 0
+		event:FireServer("aboard", riding and Runs.name(riding.k) or nil)
 	end
 	if (riding ~= nil) ~= (was ~= nil) then
 		player:SetAttribute("OnTrain", riding ~= nil)
@@ -549,7 +389,7 @@ RunService.PreSimulation:Connect(function(dt)
 			leaving = true
 			local service = services[riding.k % 1000]
 			local p = service.west or service.east
-			event:FireServer(p.stops[p.last].name)
+			event:FireServer("go", p.stops[p.last].name)
 			task.delay(3, function() leaving = false end)
 		end
 	end

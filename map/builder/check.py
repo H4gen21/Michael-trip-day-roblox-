@@ -50,7 +50,6 @@ src={P(i,'Name').text:P(i,'Source').text for i in root.iter('Item') if i.get('cl
 import ctypes,gc;i=cf=g=refs=None;del root;gc.collect()  # the file itself takes gigabytes: give them back before the ride
 if sys.platform=='linux': ctypes.CDLL(None).malloc_trim(0)
 L=lupa.LuaRuntime(unpack_returned_tuples=True)
-L.execute('table.clear=function(t) for k in pairs(t) do t[k]=nil end end')  # Luau has it, plain Lua does not
 def ray(x,z,top):
     q=surface(x,z,top) or surface(x+.05,z+.03,top) or surface(x-.05,z-.03,top);return (float(q[0]),*map(float,q[1])) if q else None
 L.globals().RAY=ray;L.globals().ACROSS=lambda x,z,dx,dz:any(BN[k]=='Divider' for k in T.query(LineString([(x,z),(x+dx,z+dz)]),predicate='intersects'));L.execute(r'''
@@ -110,21 +109,24 @@ S={};game={GetService=function(_,n) S[n]=S[n] or Obj(n,n) return S[n] end};works
 Obj("RouteData").Parent=game:GetService("ReplicatedStorage");workspace.CurrentCamera=Obj("Camera","Camera",{ViewportSize=Vector2.new(844,390)})
 player=Obj("ran","Player",{UserId=5});Obj("PlayerGui").Parent=player;char=Obj("ran","Model");hum=Obj("Humanoid","Humanoid",{Health=100});hum.Parent=char;HRP=Obj("HumanoidRootPart");HRP.CFrame=CFrame.new(0,0,0);HRP.Parent=char;char.Parent=workspace;player.Character=char;player.Parent=game:GetService("Players");S.Players._p.LocalPlayer=player
 ''')
+import os;sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)));import mock_net;L.execute(mock_net.LUA)
 L.globals().SRC=L.table_from(src);L.globals().SEED=int(sys.argv[3]) if len(sys.argv)>3 else 1
 L.execute('''script={WaitForChild=function(_,k) return k end}
 require=function(m) return assert(load(assert(SRC[m],"no module"),m))() end
 local D=require("RouteData");local ready={RouteData=D};require=function(m) local n=m.Name if not ready[n] then ready[n]=assert(load(assert(SRC[n],"no module "..tostring(n)),n))() end return ready[n] end;ROUTE=D
 game:GetService("TextService").GetTextSize=function(_,t,size,_,room) local n=0 for l in (t.."\\n"):gmatch("(.-)\\n") do n=n+math.max(1,math.ceil(#l*7/room.X)) end return {Y=n*size} end
-for _,n in ipairs({"Hud","Bikes","VehicleModels","Horns","HeldHorn","Engines","UTurns","Crowds","Crash","CrashScene","Credits","BusModel"}) do Obj(n).Parent=S.ReplicatedStorage or game:GetService("ReplicatedStorage") end
+for n in pairs(SRC) do if n~="RouteData" and not S.ReplicatedStorage[n] then Obj(n).Parent=S.ReplicatedStorage end end
 assert(load(SRC.BikeServer,"server"))();assert(load(SRC.BikeClient,"client"))()
 math.randomseed(SEED)
-do local src=SRC.Traffic:gsub("local vehicles = {}","vehicles = {}",1) assert(load(src,"traffic"))() end
+-- vehicles: those of the server, which every player sees; drawn: how this player's side draws them
+do local src=SRC.TrafficServer:gsub("local vehicles = {}","vehicles = {}",1) assert(load(src,"traffic server"))() end
+do local src=SRC.Traffic:gsub("local vehicles = {}","local vehicles = {} drawn = vehicles",1) assert(load(src,"traffic"))() end
 function snap() local o={} for i,v in ipairs(vehicles) do if v.active and v.x then o[#o+1]={i,v.kind,v.manner,v.x,v.z,v.speed,v.s,v.dir,v.index,v.side,v.stuck,(v.runsRed or v.sneaks or v.manner=='cutting') and 1 or 0} end end return o end
 assert(anchoredWithoutGround,"bike let go before the ground was there")
 function grab() B=workspace["ran_Motor"];R=B.Root;SEAT=hum.SeatPart;assert(owner==player and not R.Anchored and SEAT.Parent==B) end
 grab();R.Position=R.CFrame.p;HRP.Position=R.Position;R.AssemblyMass=20;R.AssemblyLinearVelocity=Vector3.new()
 function step(dt,th,st) NOW=NOW+dt;SEAT.ThrottleFloat=th;SEAT.SteerFloat=st;local new=hum.SeatPart;if new and not new.ThrottleFloat then new.ThrottleFloat=0;new.SteerFloat=0 end;S.RunService.Heartbeat:fire(dt) local v=R.Velocity.VectorVelocity; return v.X,v.Z,R.Upright.CFrame.yaw end
-function moved(x,z,vx,vz,y,h) h=(h or RAY(x,z,R.Position.Y+7) or R.Position.Y-1.7)+1.7 R.Position=Vector3.new(x,h,z);HRP.Position=R.Position;R.AssemblyLinearVelocity=Vector3.new(vx,0,vz) R.CFrame=CFrame.new(x,h,z)*CFrame.Angles(0,y,0) end
+function moved(x,z,vx,vz,y,h) h=(h or RAY(x,z,R.Position.Y+7) or R.Position.Y-1.7)+1.7 R.Position=Vector3.new(x,h,z);HRP.Position=R.Position;R.AssemblyLinearVelocity=Vector3.new(vx,0,vz) HRP.AssemblyLinearVelocity=R.AssemblyLinearVelocity R.CFrame=CFrame.new(x,h,z)*CFrame.Angles(0,y,0) end
 HUD=require({Name="Hud"});function row(t) for _,r in ipairs(HUD.rows) do if r.button.Text:find(t,1,true) then return r.button end end end
 CHIP=player.PlayerGui.Hud.Status.Bike;function status() return CHIP.TextLabel.Text end''')
 G=L.globals();pt=[(p.x,p.z) for p in G.ROUTE.Points.values()];ry=[p.y for p in G.ROUTE.Points.values()];al=np.r_[0,np.cumsum([math.dist(a,b) for a,b in zip(pt,pt[1:])])];road_y=lambda s:float(np.interp(s,al,ry));rl=LineString(pt)
@@ -248,7 +250,7 @@ q=rl.interpolate(rl.length*.4);b_=rl.interpolate(rl.length*.4+5);y_=surface(q.x,
 L.execute('NOW=NOW+5;for i=1,400 do step(1/20,1,0);local v=R.Velocity.VectorVelocity;R.AssemblyLinearVelocity=v end;FAST=R.Velocity.VectorVelocity.Magnitude;local g=GROUND;GROUND=nil;for i=1,60 do step(1/20,1,0);R.AssemblyLinearVelocity=R.Velocity.VectorVelocity end;FLOORY=workspace["Safety floor"].CFrame.p.Y+1;SLOW=R.Velocity.VectorVelocity.Magnitude;GROUND=g;step(1/20,1,0);AWAYY=workspace["Safety floor"].CFrame.p.Y')
 print('late ground: floor',round(G.FLOORY-y_,2),'studs above the road, speed',round(G.FAST),'to',round(G.SLOW),', floor gone after:',G.AWAYY<-1000);assert abs(G.FLOORY-y_)<1 and G.SLOW<22 and G.AWAYY<-1000
 # riding into traffic at full speed: a wreck that the others queue behind, the player gets a bike back, and it all clears up
-L.execute("""local Crash=require({Name="Crash"});CRASH=""
+L.execute("""local Crash,Mine=require({Name="CrashServer"}),require({Name="Crash"});CRASH="" -- the server's side of a crash and the player's
 -- can a motorbike, 1 m wide, get past everything within 20 m of the crash without leaving the road? A flood fill over half metres.
 function ROOM(c) local w,p=c.wreck.v,c.path;local T;for i=1,#p.points-1 do if p.along[i+1]>=c.s then T=p.points[i] break end end if not T then return end
  local hw,x0,z0,dx,dz=T.hw,c.x,c.z,w.dx,w.dz;local off=(w.s0side or w.side);local boxes={} -- places as seen from the crash: f ahead, a to the right, in metres
@@ -264,11 +266,11 @@ function OVER(seen) for _,q in ipairs(Crash.obstacles) do for _,o in ipairs(vehi
  local x,z=q.x-o.x,q.z-o.z;local f,a=math.abs(x*o.dx+z*o.dz)*.28,math.abs(z*o.dx-x*o.dz)*.28;local c=math.abs(q.dx*o.dx+q.dz*o.dz);local n=math.sqrt(math.max(1-c*c,0))
  if f<(o.long+q.long*c+q.width*n)/2-.1 and a<(o.width+q.width*c+q.long*n)/2-.1 then seen[o]=q.what..string.format(" %.1fx%.1f",q.width,q.long).." at "..math.floor(o.speed*.28*3.6).." by "..o.kind.." "..tostring(o.manner)..string.format(" f%.1f a%.1f",f,a) end end end end end
 -- pushes cars sideways until one loses control, then watches who crashes into it
-local rides,GO=Crash.ride,nil;Crash.ride=function(dt,root,going) return rides(dt,root,GO or going) end -- GO: the way the bike goes, whatever way the client steers
+local rides,GO=Mine.ride,nil;Mine.ride=function(dt,root,going) return rides(dt,root,GO or going) end -- GO: the way the bike goes, whatever way the client steers
 do local tries,slid=0,nil;local yaw=R.CFrame.yaw
  local home=R.Position
  while tries<40 and not slid do tries=tries+1;Crash.pileups=0
-  if Crash.isDown() then for i=1,100 do step(1/20,0,0);if not Crash.isDown() then break end end end
+  if Mine.isDown() then for i=1,100 do step(1/20,0,0);if not Mine.isDown() then break end end end
   grab();R.Position=R.Position or R.CFrame.p;R.AssemblyMass=20
   for i=1,tries==1 and 100 or 30 do local vx,vz=step(1/20,1,0);moved(home.X+70*math.cos(yaw),home.Z-70*math.sin(yaw),vx,vz,yaw,home.Y+20) end -- gets up to speed out of reach
   local v,best=nil,0 for _,o in ipairs(vehicles) do if o.active and not o.crash and o.x and o.yaw and o.kind=="Car" and o.speed>best then v,best=o,o.speed end end
@@ -288,7 +290,7 @@ for _,kind in ipairs({"Car","Motorbike"}) do
  for i=1,30 do GO=Vector3.new(lx*fast,0,lz*fast);step(1/20,1,0);GO=nil;if #Crash.wrecks>0 then break end local ax,az=v.x-R.Position.X,v.z-R.Position.Z;local n=math.sqrt(ax*ax+az*az);if n>3 then lx,lz=ax/n,az/n;yaw=math.atan2(-lx,-lz) end moved(R.Position.X+lx*fast/20,R.Position.Z+lz*fast/20,lx*fast,lz*fast,yaw,v.y+.4) end -- keeps aiming, they may swerve
  if #Crash.wrecks>0 then break end end -- a slight touch is only a dent: then the next one
  assert(#Crash.wrecks>0,"no crash with the "..v.type);v=Crash.wrecks[#Crash.wrecks].v;CRASH=CRASH..kind..string.format(" hit at %.0f km/h; ",v.crash.force)
- local body,Scene=v.crash.body,require({Name="CrashScene"});local cx,cz,w,t0=v.x,v.z,v.crash,NOW;local busy,most,came,off=Scene.current()~=nil,0,nil,nil
+ local body,Scene=v.crash.model,require({Name="CrashScene"});local cx,cz,w,t0=v.x,v.z,v.crash,NOW;local busy,most,came,off=Scene.current()~=nil,0,nil,nil
  -- waits 15 m before the crash and watches: with people and an ambulance the jam has to build up and go away again
  while (v.crash==w or Scene.current()) and NOW-t0<240 do HRP.Position=R.Position;step(1/20,0,0);local n=0
   for _,o in ipairs(vehicles) do if o.active and not o.crash and o.x and (o.x-cx)^2+(o.z-cz)^2<(60/.28)^2 and o.speed<15/3.6/.28 then n=n+1 end end;OVER(seen);most=math.max(most,n);crowd=math.max(crowd or 0,Scene.current() and #Scene.current().people or 0);if NOW-t0>15 and NOW-t0-(asked or 0)>2 and Scene.current() then asked=NOW-t0;ROOM(Scene.current()) end
