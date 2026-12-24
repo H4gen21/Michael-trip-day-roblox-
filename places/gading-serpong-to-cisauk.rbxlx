@@ -69,6 +69,773 @@ end
 function Sidewalks.shake() return jolt + math.sin(os.clock() * 41) * HARD.shake * rough end
 
 return Sidewalks
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="shared_RiderView"><Properties><string name="Name">RiderView</string><ProtectedString name="Source">-- The view from the rider's own eyes on the motorbike: camera, arms and hands on the handlebar, a dashboard that works,
+-- free look, and mirrors that show what is behind. All of it is only made on the rider's own screen.
+-- The handlebar and the front wheel turn with the steering in the outside view as well.
+--
+-- Roblox has no reflections. Each mirror is a small ViewportFrame with copies of the biggest things behind the bike: the road,
+-- buildings and the closest vehicles. The copies stand mirrored left to right, so that a car that comes up on the right also
+-- shows on the right side of the glass, as in a real mirror.
+local M = 1 / 0.28 -- studs per metre
+local GROUND = CFrame.new(0, -1.7, 0) -- the ground, from the middle of the bike's root
+local EYE = Vector3.new(0, 1.37, 0.3) * M -- a little further back than real eyes, so that dashboard and road fit in one view
+local DOWN = math.rad(-12) -- how far the rider looks down
+local LEAN = 0.45 -- the part of the bike's lean that the head follows
+local LOOK = { left = math.rad(150), up = math.rad(50), down = math.rad(-65), mouse = 0.0035, touch = 0.006 } -- free look, radians per pixel
+-- What the mirrors show. Less on a phone. far: metres; often: times per second, each mirror
+local PC = { things = 80, ground = 30, vehicles = 8, often = 30, scan = 400 }
+local PHONE = { things = 40, ground = 16, vehicles = 5, often = 15, scan = 200 }
+local FAR, CLOSE = 110, 14 -- metres: up to here things show, and up to here vehicles have their small parts
+local MIRROR = { field = 34, out = 9, down = -3 } -- degrees: height of the picture, and how far the glass is turned out and down
+local JACKET, CUFF = Color3.fromRGB(50, 54, 64), Color3.fromRGB(34, 36, 42)
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Hud = require(ReplicatedStorage:WaitForChild("Hud"))
+local Crash = require(ReplicatedStorage:WaitForChild("Crash"))
+local player = Players.LocalPlayer
+local RiderView = {}
+
+local touch = UserInputService.TouchEnabled
+local SHOWN = touch and PHONE or PC
+local wanted, active = false, false -- wanted: chosen by the player; active: seen right now
+local free, turned, tilted = false, 0, 0 -- free look, and where the head points: radians to the left and up
+local now = { speed = 0, turn = 0, lean = 0, gas = 0, brake = 0 }
+local bars = { turn = 0, gas = 0, brake = 0 } -- as they are drawn, a little behind `now`
+
+-- Shapes ------------------------------------------------------------------------------------------
+local function part(name, shape, size, color, parent)
+	local p = Instance.new(shape == "Wedge" and "WedgePart" or "Part")
+	p.Name, p.Size, p.Color = name, size, color
+	if shape == "Cylinder" or shape == "Ball" then p.Shape = Enum.PartType[shape] end
+	if shape == "Egg" then -- a ball that may be longer than it is wide
+		local mesh = Instance.new("SpecialMesh")
+		mesh.MeshType = Enum.MeshType.Sphere
+		mesh.Parent = p
+	end
+	p.Material = Enum.Material.SmoothPlastic
+	p.CanCollide, p.CanQuery, p.CanTouch, p.Massless, p.CastShadow = false, false, false, true, false
+	p.Parent = parent
+	return p
+end
+-- A frame at `at` whose X axis points along `along`
+local function pointing(at, along)
+	local x = along.Unit
+	local z = x:Cross(math.abs(x.Y) &gt; 0.95 and Vector3.new(0, 0, 1) or Vector3.new(0, 1, 0)).Unit
+	return CFrame.fromMatrix(at, x, z:Cross(x), z)
+end
+
+-- What of the bike turns with the handlebar ------------------------------------------------------------
+local TURNS = { "Handlebar", "Grip", "Brake lever", "Mirror", "Dial", "Dash", "[Ss]creen", "Pod", "pod", "Neck", "Fork", "Front fender", "Switch" }
+local FRONT = { Wheel = true, Rim = true, Spoke = true, Hub = true, ["Brake disc"] = true, Tyre = true } -- there is one at the back as well
+local steers -- names that VehicleModels marks itself, with Steer = true
+local function turns(name, place)
+	if not steers then
+		steers = {}
+		for _, model in pairs(require(ReplicatedStorage:WaitForChild("VehicleModels"))) do
+			for _, d in ipairs(type(model) == "table" and model.Kind == "Motorbike" and model.Parts or {}) do
+				if d.Steer then steers[d.Name] = true end
+			end
+		end
+	end
+	if FRONT[name] then return place.Position.Z &lt; 0 end
+	if steers[name] then return true end
+	for _, pattern in ipairs(TURNS) do if string.find(name, pattern) then return true end end
+	return false
+end
+
+-- The bike being ridden: its turning parts, and where the things are that the hands and the screens need
+local bike
+local function readBike(model)
+	local looks = model:FindFirstChild("Looks")
+	if not looks then return nil end
+	local b = { model = model, looks = looks, moving = {}, grips = {}, levers = {}, glass = {} }
+	local wheel, bar
+	for _, p in ipairs(looks:GetChildren()) do
+		local hold = p:FindFirstChild("Hold")
+		if hold then
+			local place = GROUND:Inverse() * hold.C0 -- from the ground between the wheels
+			local side = place.Position.X &lt; 0 and -1 or 1
+			if turns(p.Name, place) then table.insert(b.moving, { hold = hold, place = place, part = p, lever = p.Name == "Brake lever" and side or nil }) end
+			if p.Name == "Wheel" and place.Position.Z &lt; 0 then wheel = place.Position end
+			if p.Name == "Handlebar" then bar = place.Position end
+			local this = { place = place, size = p.Size, round = p:IsA("Part") and p.Shape == Enum.PartType.Cylinder, part = p }
+			if p.Name == "Grip" then b.grips[side] = this end
+			if p.Name == "Brake lever" then b.levers[side] = this end
+			if p.Name == "Mirror glass" then b.glass[side] = this end
+			if p.Name == "Dial" then b.dial = this end
+			if p.Name == "Dash screen" then b.dash = this end
+			if p.Name == "Screen" then b.screen = this end
+			if p.Name == "Dial needle" then b.needle = p end
+		end
+	end
+	if not wheel or not bar or not b.grips[1] or not b.grips[-1] then return nil end -- still loading
+	-- It turns round the line from the front wheel to the handlebar
+	b.pivot = CFrame.new(bar) * CFrame.Angles(math.atan2(bar.Z - wheel.Z, bar.Y - wheel.Y), 0, 0)
+	return b
+end
+local function turnBars(angle)
+	return bike.pivot * CFrame.Angles(0, angle, 0) * bike.pivot:Inverse()
+end
+local function turnBike()
+	local turn = turnBars(bars.turn)
+	for _, m in ipairs(bike.moving) do
+		-- A lever is pulled towards the grip round its inner end
+		local place = m.place
+		if m.lever and bars.brake &gt; 0 then
+			local inner = CFrame.new(place.Position - Vector3.new(m.lever * m.part.Size.X / 2, 0, 0))
+			place = inner * CFrame.Angles(0, -m.lever * 0.16 * bars.brake, 0) * inner:Inverse() * place
+		end
+		if m.hold.Parent then m.hold.C0 = GROUND * turn * place end
+	end
+end
+
+-- Hands and arms -----------------------------------------------------------------------------------------
+-- In metres, for the right hand, from the middle of the grip: x along the bar to the outside, y up, z back to the rider. Each
+-- finger is a line of joints that goes from the knuckle over the bar and closes below it. The second line is the finger
+-- stretched out over the brake lever.
+local FINGERS = {
+	{ x = 0.034, long = 0.90, thick = 0.0150 }, -- little finger, at the outer end
+	{ x = 0.012, long = 1.00, thick = 0.0168 },
+	{ x = -0.011, long = 1.05, thick = 0.0176, reach = 1 },
+	{ x = -0.034, long = 0.98, thick = 0.0172, reach = 1 },
+}
+local CLOSED = { { 0.036, 0.004 }, { 0.020, -0.034 }, { -0.018, -0.033 }, { -0.029, -0.006 } } -- up, back: knuckle, two joints, tip
+local REACHING = { { 0.036, 0.002 }, { 0.026, -0.040 }, { 0.006, -0.066 }, { -0.014, -0.064 } }
+local THUMB = { { -0.042, 0.014, 0.056 }, { -0.058, -0.004, 0.034 }, { -0.054, -0.026, 0.016 }, { -0.040, -0.031, -0.006 } }
+local WRIST = Vector3.new(0.004, 0.034, 0.100)
+local ELBOW = Vector3.new(0.37, 1.0, 0.13) -- from the ground between the wheels
+local function v3(t) return Vector3.new(t[1], t[2], t[3]) end
+
+local skin = Color3.fromRGB(198, 142, 104)
+local function darker(c, by) return Color3.new(c.R * by, c.G * by, c.B * by) end
+-- One arm. Returns a function that places its parts: at (the frame of the grip, from the ground between the wheels), side,
+-- and how far the brake is pulled.
+local function makeArm(folder, add)
+	local shade, pink = darker(skin, 0.93), skin:Lerp(Color3.fromRGB(240, 205, 190), 0.5)
+	local limbs, eggs = {}, {}
+	-- A rounded piece from one joint to the next: a cylinder with a ball on its far end
+	local function limb(name, thick, color, ball)
+		local l = { thick = thick, rod = part(name, "Cylinder", Vector3.new(0.1, thick * M, thick * M), color, folder) }
+		if ball then l.ball = part(name, "Ball", Vector3.new(1, 1, 1) * thick * M, color, folder) end
+		add(l.rod)
+		if l.ball then add(l.ball) end
+		table.insert(limbs, l)
+		return l
+	end
+	local function egg(name, x, y, z, color)
+		local p = part(name, "Egg", Vector3.new(x, y, z) * M, color, folder)
+		add(p)
+		table.insert(eggs, p)
+		return p
+	end
+	local fingers = {}
+	for i, f in ipairs(FINGERS) do
+		fingers[i] = { knuckle = egg("Knuckle", f.thick * 1.12, 0.017, 0.024, shade) }
+		for k = 1, 3 do fingers[i][k] = limb("Finger", f.thick * (1.03 - 0.07 * k), skin, true) end
+		fingers[i].bone = egg("Hand", f.thick * 1.1, 0.013, 0.074, skin)
+		fingers[i].nail = egg("Nail", f.thick * 0.62, 0.005, 0.011, pink)
+	end
+	local thumb = { limb("Thumb", 0.0235, skin, true), limb("Thumb", 0.021, skin, true), limb("Thumb", 0.019, skin, true) }
+	local palm = egg("Hand", 0.092, 0.036, 0.102, skin)
+	local heel = egg("Hand", 0.070, 0.040, 0.066, skin)
+	local base = egg("Hand", 0.040, 0.036, 0.066, skin) -- of the thumb
+	local wrist = limb("Wrist", 0.050, skin, true)
+	local wristWide = egg("Wrist", 0.060, 0.044, 0.060, skin)
+	local cuff, cuffEdge = limb("Cuff", 0.079, CUFF), limb("Cuff", 0.083, CUFF)
+	local sleeve = { limb("Sleeve", 0.084, JACKET, true), limb("Sleeve", 0.092, JACKET, true), limb("Sleeve", 0.102, JACKET, true) }
+	local fold = { egg("Sleeve", 0.03, 0.094, 0.094, JACKET), egg("Sleeve", 0.03, 0.102, 0.102, JACKET) }
+
+	return function(put, grip, side, brake)
+		local function at(x, y, z) return grip * Vector3.new(x * side * M, y * M, z * M) end
+		local function stretch(l, a, b)
+			local way = b - a
+			l.rod.Size = Vector3.new(math.max(way.Magnitude, 0.02), l.thick * M, l.thick * M)
+			put(l.rod, pointing((a + b) / 2, way))
+			if l.ball then put(l.ball, CFrame.new(b)) end
+		end
+		for i, f in ipairs(FINGERS) do
+			local mine, joints = fingers[i], {}
+			for k = 1, 4 do
+				local c, r = CLOSED[k], REACHING[k]
+				local t = f.reach and 0.35 + 0.65 * brake or 0 -- two fingers always rest near the lever
+				local y, z = c[1] + (r[1] - c[1]) * t, c[2] + (r[2] - c[2]) * t
+				if f.reach and k &gt; 2 then z = z + 0.012 * brake end -- the lever comes with them
+				joints[k] = at(f.x, y, z * f.long)
+			end
+			for k = 1, 3 do stretch(mine[k], joints[k], joints[k + 1]) end
+			put(mine.knuckle, grip * CFrame.new(f.x * side * M, 0.0385 * M, 0.006 * M))
+			local from, to = at(f.x * 0.72, 0.036, 0.074), at(f.x, 0.0375, 0.010) -- the back of the hand, over the bone
+			put(mine.bone, CFrame.lookAt((from + to) / 2, to))
+			local tip = joints[4] - joints[3]
+			put(mine.nail, CFrame.lookAt(joints[4] - tip * 0.1, joints[4] + tip) * CFrame.new(0, -f.thick * 0.42 * M, 0))
+		end
+		for k = 1, 3 do stretch(thumb[k], at(table.unpack(THUMB[k])), at(table.unpack(THUMB[k + 1]))) end
+		put(palm, grip * CFrame.new(0, 0.0245 * M, 0.044 * M) * CFrame.Angles(math.rad(-4), 0, 0))
+		put(heel, grip * CFrame.new(0.002 * side * M, 0.023 * M, 0.078 * M))
+		put(base, grip * CFrame.new(-0.034 * side * M, 0.012 * M, 0.050 * M) * CFrame.Angles(0, side * 0.3, 0))
+		-- From the wrist to the elbow, which stays with the body
+		local hand = at(WRIST.X, WRIST.Y, WRIST.Z)
+		local elbow = Vector3.new(ELBOW.X * side, ELBOW.Y, ELBOW.Z) * M
+		local way = elbow - hand
+		local function along(t) return hand + way * t end
+		stretch(wrist, at(0.002, 0.026, 0.072), along(0.12))
+		put(wristWide, pointing(along(0.0), way) * CFrame.Angles(0, math.rad(90), 0))
+		stretch(cuffEdge, along(0.115), along(0.15))
+		stretch(cuff, along(0.12), along(0.24))
+		stretch(sleeve[1], along(0.23), along(0.5))
+		stretch(sleeve[2], along(0.5), along(0.8))
+		stretch(sleeve[3], along(0.8), along(1.25))
+		put(fold[1], pointing(along(0.40), way) * CFrame.Angles(0, 0.2, 0))
+		put(fold[2], pointing(along(0.68), way) * CFrame.Angles(0, -0.25, 0.1))
+	end
+end
+
+-- Screens on the bike ------------------------------------------------------------------------------------
+-- The side of a flat part that faces the rider: its frame (looking at the rider), width and height in studs
+local function faceOf(this, tilt)
+	local cf, size = this.place, this.size
+	local axes = { { cf.RightVector, size.X }, { cf.UpVector, size.Y }, { cf.LookVector, size.Z } }
+	local thin = 1
+	if not this.round then
+		for i = 2, 3 do if axes[i][2] &lt; axes[thin][2] then thin = i end end
+	end
+	local out = table.remove(axes, thin)
+	local normal = out[1]
+	if normal:Dot(EYE - cf.Position) &lt; 0 then normal = -normal end
+	local up, high, wide
+	if this.round then
+		up = Vector3.new(0, 1, -0.2)
+		up = (up - normal * up:Dot(normal)).Unit
+		high, wide = size.Y, size.Y
+	else
+		local best = math.abs(axes[1][1].X) &lt; math.abs(axes[2][1].X) and 1 or 2 -- the one that goes up, not across
+		up, high, wide = axes[best][1], axes[best][2], axes[3 - best][2]
+		if up:Dot(Vector3.new(0, 1, -0.2)) &lt; 0 then up = -up end
+	end
+	local back = -normal
+	return CFrame.fromMatrix(cf.Position + normal * (out[2] / 2 - 0.013), up:Cross(back), up, back), wide, high
+end
+-- A thin clear part in the surface, whose front, with the screen on it, stands 0.012 studs before it
+local function screenOn(folder, name, this, pixels)
+	local frame, wide, high = faceOf(this)
+	local p = part(name, "Block", Vector3.new(wide, high, 0.05), Color3.new(0, 0, 0), folder)
+	p.Transparency = 1
+	-- Pictures in a ViewportFrame only show when the gui is kept with the player's other guis, not in the world
+	local gui = Instance.new("SurfaceGui")
+	gui.Name, gui.Adornee, gui.Face, gui.ResetOnSpawn = "Rider " .. name, p, Enum.NormalId.Front, false
+	gui.SizingMode, gui.CanvasSize = Enum.SurfaceGuiSizingMode.FixedSize, Vector2.new(pixels, math.floor(pixels * high / wide + 0.5))
+	gui.LightInfluence, gui.MaxDistance, gui.ZIndexBehavior = 0, 30, Enum.ZIndexBehavior.Sibling
+	gui.Parent = player:WaitForChild("PlayerGui")
+	return { part = p, gui = gui, place = frame, wide = pixels, high = gui.CanvasSize.Y }
+end
+local function box(parent, x, y, w, h, color, round)
+	local f = Instance.new("Frame")
+	f.AnchorPoint, f.Position, f.Size = Vector2.new(0.5, 0.5), UDim2.new(0, x, 0, y), UDim2.new(0, w, 0, h)
+	f.BackgroundColor3, f.BorderSizePixel = color, 0
+	if round then Hud.round(f, round) end
+	f.Parent = parent
+	return f
+end
+local function words(parent, x, y, w, h, text, size, color)
+	local l = Instance.new("TextLabel")
+	l.AnchorPoint, l.Position, l.Size = Vector2.new(0.5, 0.5), UDim2.new(0, x, 0, y), UDim2.new(0, w, 0, h)
+	l.BackgroundTransparency, l.Font, l.TextSize, l.TextColor3, l.Text = 1, Enum.Font.GothamBold, size, color, text
+	l.Parent = parent
+	return l
+end
+local GREEN, UNLIT = Color3.fromRGB(70, 235, 110), Color3.fromRGB(58, 62, 66)
+-- Two arrows that blink with the turn signals. Returns a function to call with the side that is lit now.
+local function arrows(parent, xl, xr, y, size)
+	local l, r = words(parent, xl, y, size * 1.5, size * 1.5, "◀", size, UNLIT), words(parent, xr, y, size * 1.5, size * 1.5, "▶", size, UNLIT)
+	return function(side) l.TextColor3, r.TextColor3 = side &lt; 0 and GREEN or UNLIT, side &gt; 0 and GREEN or UNLIT end
+end
+local function fuel(parent, x, y, w, h, on, off)
+	for i = 1, 6 do box(parent, x - w / 2 + (i - 0.5) * w / 6, y, w / 6 - 4, h, i &lt;= 4 and on or off, 2) end
+end
+
+-- A round clock with a needle, as on the Scoopy: 0 to 140 km/h over 240 degrees
+local MOST, FROM, SWEEP = 140, -120, 240
+local function makeDial(screen)
+	local gui, c, r = screen.gui, screen.wide / 2, screen.wide / 2
+	local ink, red = Color3.fromRGB(30, 28, 28), Color3.fromRGB(205, 30, 32)
+	box(gui, c, c, 2 * r, 2 * r, Color3.fromRGB(26, 26, 28), r)
+	box(gui, c, c, 1.9 * r, 1.9 * r, Color3.fromRGB(238, 233, 222), r)
+	for kmh = 0, MOST, 10 do
+		local a = math.rad(FROM + SWEEP * kmh / MOST)
+		local long = kmh % 20 == 0
+		local tick = box(gui, c + math.sin(a) * r * 0.86, c - math.cos(a) * r * 0.86, long and 7 or 4, long and r * 0.15 or r * 0.09, kmh &gt;= 100 and red or ink)
+		tick.Rotation = math.deg(a)
+		if long then words(gui, c + math.sin(a) * r * 0.635, c - math.cos(a) * r * 0.635, r * 0.5, r * 0.3, tostring(kmh), r * 0.2, kmh &gt;= 100 and red or ink) end
+	end
+	words(gui, c, c + r * 0.36, r, r * 0.2, "km/h", r * 0.15, ink)
+	local lit = arrows(gui, c - r * 0.26, c + r * 0.26, c + r * 0.66, r * 0.24)
+	local hand = Instance.new("Frame") -- as large as the clock, so that it turns round the middle
+	hand.Size, hand.BackgroundTransparency = UDim2.new(1, 0, 1, 0), 1
+	box(hand, c, c - r * 0.33, 9, r * 0.92, red, 4)
+	hand.Parent = gui
+	box(gui, c, c, r * 0.2, r * 0.2, ink, r * 0.1)
+	return function(kmh, side)
+		hand.Rotation = FROM + SWEEP * math.clamp(kmh, 0, MOST) / MOST
+		lit(side)
+	end
+end
+-- The small screen below it, with distance and fuel
+local function makeOdometer(screen)
+	local gui, w, h = screen.gui, screen.wide, screen.high
+	local ink, faint = Color3.fromRGB(28, 34, 26), Color3.fromRGB(140, 152, 132)
+	box(gui, w / 2, h / 2, w, h, Color3.fromRGB(170, 184, 158), 8)
+	local far = words(gui, w * 0.31, h / 2, w * 0.6, h, "", h * 0.42, ink)
+		fuel(gui, w * 0.79, h / 2, w * 0.32, h * 0.45, ink, faint)
+	return function(_, _, metres) far.Text = string.format("%.1f km", metres / 1000) end
+end
+-- The Vario's screen: everything in digits
+local function makeDigital(screen)
+	local gui, w, h = screen.gui, screen.wide, screen.high
+	local light, faint = Color3.fromRGB(226, 240, 255), Color3.fromRGB(52, 66, 84)
+	box(gui, w / 2, h / 2, w, h, Color3.fromRGB(14, 20, 30), 10)
+	local fast = words(gui, w * 0.44, h * 0.42, w * 0.44, h * 0.8, "0", h * 0.74, light)
+	words(gui, w * 0.72, h * 0.62, w * 0.16, h * 0.25, "km/h", h * 0.17, light)
+	local lit = arrows(gui, w * 0.09, w * 0.91, h * 0.2, h * 0.26)
+	local clock = words(gui, w * 0.72, h * 0.22, w * 0.24, h * 0.3, "", h * 0.21, light)
+	fuel(gui, w * 0.79, h * 0.86, w * 0.32, h * 0.13, light, faint)
+	local far = words(gui, w * 0.26, h * 0.87, w * 0.46, h * 0.24, "", h * 0.18, light)
+	return function(kmh, side, metres)
+		fast.Text = tostring(math.floor(kmh + 0.5))
+		lit(side)
+		clock.Text = os.date("%H:%M")
+		far.Text = string.format("TRIP %.1f", metres / 1000)
+	end
+end
+
+-- Mirrors ---------------------------------------------------------------------------------------------------
+-- Mirrored left to right. Blocks, wedges, balls and cylinders keep their shape that way.
+local function flip(cf)
+	local x, y, z, a, b, c, d, e, f, g, h, i = cf:GetComponents()
+	return CFrame.new(-x, y, z, a, -b, -c, -d, e, f, -g, h, i)
+end
+local function copyOf(p, parent)
+	local c = p:IsA("WedgePart") and Instance.new("WedgePart") or Instance.new("Part")
+	if p:IsA("Part") then c.Shape = p.Shape end
+	c.Anchored = true
+	c.Size, c.Color, c.Material, c.Transparency = p.Size, p.Color, p.Material, p.Transparency
+	c.CFrame = flip(p.CFrame)
+	c.Parent = parent
+	return c
+end
+local function makeMirror(folder, this, side)
+	local screen = screenOn(folder, side &lt; 0 and "left mirror" or "right mirror", this, this.round and 220 or 280)
+	local view = Instance.new("ViewportFrame")
+	view.Size, view.BorderSizePixel = UDim2.new(1, 0, 1, 0), 0
+	view.BackgroundColor3, view.Ambient, view.LightColor = Color3.fromRGB(176, 204, 230), Color3.fromRGB(150, 152, 158), Color3.fromRGB(255, 250, 240)
+	view.LightDirection = Vector3.new(0.4, -1, 0.3)
+	Hud.round(view, this.round and screen.wide / 2 or math.floor(screen.high * 0.28))
+	local camera = Instance.new("Camera")
+	camera.FieldOfView = MIRROR.field
+	camera.Parent = view
+	view.CurrentCamera = camera
+	view.Parent = screen.gui
+	local half = math.tan(math.rad(MIRROR.field / 2)) * screen.wide / screen.high -- of its width, per metre away
+	-- Looks back from the glass: a frame from the ground between the wheels
+	local eye = CFrame.new(screen.place.Position) * CFrame.Angles(0, math.pi - side * math.rad(-MIRROR.out), 0) * CFrame.Angles(math.rad(MIRROR.down), 0, 0)
+	return { screen = screen, view = view, camera = camera, half = half, eye = eye, things = {}, vehicles = {}, since = 0, side = side }
+end
+
+-- Goes through what is drawn round the player, a few hundred parts per frame, and picks what shows largest in each mirror
+local STILL = { "Scenery", "Roads", "Side streets", "Rail roads", "Sidewalks", "Buildings", "Rail buildings", "Landmarks", "Overhead" }
+local MOVING = { "Buses", "Trains" }
+local scan
+local function newScan(own)
+	local s = { lists = {}, list = 1, at = 1, found = { {}, {} } }
+	for i, names in ipairs({ STILL, MOVING }) do
+		for _, name in ipairs(names) do
+			local folder = workspace:FindFirstChild(name)
+			if folder then table.insert(s.lists, { parts = i == 1 and folder:GetChildren() or folder:GetDescendants(), moving = i == 2 }) end
+		end
+	end
+	for _, other in ipairs(Players:GetPlayers()) do
+		local model = workspace:FindFirstChild(other.Name .. "_Motor")
+		local looks = model and model ~= own and model:FindFirstChild("Looks")
+		if looks then table.insert(s.lists, { parts = looks:GetChildren(), moving = true, small = true }) end
+	end
+	return s
+end
+-- How large something looks in a mirror, or nil when it does not show there
+local function sizeIn(mirror, position, radius)
+	local at = mirror.now:PointToObjectSpace(position)
+	local deep = -at.Z
+	if deep + radius &lt; 2 or deep - radius &gt; FAR * M then return nil end
+	if math.abs(at.X) - radius &gt; math.max(deep + radius, 0) * mirror.half + 1 then return nil end
+	return radius / math.max(at.Magnitude - radius, 6)
+end
+local function look(mirrors, list, part_, ground)
+	if not part_:IsA("BasePart") or part_.Transparency &gt; 0.6 then return end
+	local radius = part_.Size.Magnitude / 2
+	if radius &lt; (list.small and 0.9 or 2.5) then return end
+	for i, mirror in ipairs(mirrors) do
+		local large = sizeIn(mirror, part_.Position, radius)
+		if large then table.insert(scan.found[i], { part = part_, large = ground and 1e6 + large or list.moving and large * 8 or large, moving = list.moving }) end
+	end
+end
+local groundParams
+local function groundBehind(mirrors)
+	local ground = workspace:FindFirstChild("Ground")
+	if not ground then return end
+	if not groundParams then
+		groundParams = OverlapParams.new()
+		groundParams.FilterType = Enum.RaycastFilterType.Include
+		groundParams.FilterDescendantsInstances = { ground }
+		groundParams.MaxParts = SHOWN.ground
+	end
+	-- a box from the mirrors back
+	local reach = 40 * M
+	local middle = mirrors[1].now * CFrame.new(0, 0, -reach / 2)
+	for _, p in ipairs(workspace:GetPartBoundsInBox(CFrame.new(middle.Position) * mirrors[1].now.Rotation, Vector3.new(30 * M, 30, reach), groundParams)) do
+		look(mirrors, { small = true }, p, true)
+	end
+end
+local function show(mirror, found)
+	table.sort(found, function(a, b) return a.large &gt; b.large end)
+	local keep = {}
+	for i = 1, math.min(#found, SHOWN.things + SHOWN.ground) do keep[found[i].part] = found[i] end
+	for p, t in pairs(mirror.things) do
+		if not keep[p] then
+			t.copy:Destroy()
+			mirror.things[p] = nil
+		end
+	end
+	for p, f in pairs(keep) do
+		local t = mirror.things[p]
+		if t and not f.moving and (t.color ~= p.Color or t.size ~= p.Size) then -- the scenery uses its parts again for something else
+			t.copy:Destroy()
+			t = nil
+		end
+		if not t then
+			mirror.things[p] = { copy = copyOf(p, mirror.view), moving = f.moving, color = p.Color, size = p.Size, at = p.CFrame }
+		elseif not f.moving and t.at ~= p.CFrame then
+			t.at, t.copy.CFrame = p.CFrame, flip(p.CFrame)
+		end
+	end
+end
+local function scanSome(mirrors, own)
+	if not scan then
+		scan = newScan(own)
+		groundBehind(mirrors)
+	end
+	local left = SHOWN.scan
+	while left &gt; 0 do
+		local list = scan.lists[scan.list]
+		if not list then
+			local done = scan
+			scan = nil
+			for i, mirror in ipairs(mirrors) do show(mirror, done.found[i]) end
+			return
+		end
+		local p = list.parts[scan.at]
+		if p then
+			if p.Parent then look(mirrors, list, p) end
+			scan.at, left = scan.at + 1, left - 1
+		else
+			scan.list, scan.at = scan.list + 1, 1
+		end
+	end
+end
+
+local function showVehicles(mirror)
+	local close = {}
+	for _, v in ipairs(Crash.vehicles()) do
+		if v.shown and v.big then
+			local at = Vector3.new(v.x, v.y or mirror.now.Position.Y, v.z)
+			if sizeIn(mirror, at, 2 * M) then table.insert(close, { v = v, away = (at - mirror.now.Position).Magnitude }) end
+		end
+	end
+	table.sort(close, function(a, b) return a.away &lt; b.away end)
+	local keep, built = {}, 0
+	for i = 1, math.min(#close, SHOWN.vehicles) do
+		local v = close[i].v
+		local detail = v.detailed and close[i].away &lt; CLOSE * M
+		local c = mirror.vehicles[v]
+		if c and (c.of ~= v.big or c.detail ~= detail) and built &lt; 1 then -- its parts were made again, or it came close
+			c.folder:Destroy()
+			c = nil
+		end
+		if not c and built &lt; 1 then
+			built = built + 1
+			c = { of = v.big, detail = detail, folder = Instance.new("Folder"), pairs = {} }
+			c.folder.Parent = mirror.view
+			for _, parts in ipairs({ v.big, detail and v.small or {} }) do
+				for _, p in ipairs(parts) do table.insert(c.pairs, { p, copyOf(p, c.folder) }) end
+			end
+		end
+		mirror.vehicles[v] = c
+		if c then
+			keep[v] = true
+			for _, pair in ipairs(c.pairs) do pair[2].CFrame = flip(pair[1].CFrame) end
+		end
+	end
+	for v, c in pairs(mirror.vehicles) do
+		if not keep[v] then
+			c.folder:Destroy()
+			mirror.vehicles[v] = nil
+		end
+	end
+end
+local function moveMirror(mirror)
+	mirror.camera.CFrame = flip(mirror.now)
+	for p, t in pairs(mirror.things) do
+		if t.moving then t.copy.CFrame = flip(p.CFrame) end
+	end
+	showVehicles(mirror)
+end
+
+-- Everything that is only there in the rider's view -------------------------------------------------------------
+local own -- { folder, place, screens, gauges, mirrors }
+local function strip()
+	if not own then return end
+	own.folder:Destroy()
+	for _, gui in ipairs(own.guis) do gui:Destroy() end
+	if bike and bike.needle then bike.needle.LocalTransparencyModifier = 0 end
+	own, scan = nil, nil
+end
+local function skinOf()
+	local character = player.Character
+	local hand = character and (character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm"))
+	return hand and hand.Color or skin
+end
+local function dress(root)
+	strip()
+	skin = skinOf()
+	local folder = Instance.new("Folder")
+	folder.Name = "Rider view"
+	own = { folder = folder, guis = {}, gauges = {}, mirrors = {}, screens = {}, holds = {}, root = root }
+	local function add(p) -- welded to the bike, so that they move as one
+		local w = Instance.new("Weld")
+		w.Name, w.Part0, w.Part1 = "Hold", root, p
+		w.Parent = p
+		own.holds[p] = w
+	end
+	own.arms = { [1] = makeArm(folder, add), [-1] = makeArm(folder, add) }
+	local function screen(s)
+		add(s.part)
+		table.insert(own.guis, s.gui)
+		table.insert(own.screens, s)
+		return s
+	end
+	if bike.dial then
+		table.insert(own.gauges, makeDial(screen(screenOn(folder, "speedometer", bike.dial, 400))))
+		if bike.needle then bike.needle.LocalTransparencyModifier = 1 end
+		if bike.screen then table.insert(own.gauges, makeOdometer(screen(screenOn(folder, "odometer", bike.screen, 300)))) end
+	elseif bike.dash then
+		table.insert(own.gauges, makeDigital(screen(screenOn(folder, "speedometer", bike.dash, 460))))
+	end
+	for _, side in ipairs({ -1, 1 }) do
+		if bike.glass[side] then
+			local mirror = makeMirror(folder, bike.glass[side], side)
+			screen(mirror.screen)
+			table.insert(own.mirrors, mirror)
+		end
+	end
+	folder.Parent = bike.model
+end
+local function placeOwn()
+	local function put(p, frame) own.holds[p].C0 = GROUND * frame end
+	local turn = turnBars(bars.turn)
+	for _, s in ipairs(own.screens) do put(s.part, turn * s.place) end
+	for side, arm in pairs(own.arms) do
+		local grip = turn * CFrame.new(bike.grips[side].place.Position)
+		-- The right hand rolls back with the gas
+		if side &gt; 0 then grip = grip * CFrame.Angles(math.rad(26) * bars.gas, 0, 0) end
+		arm(put, grip, side, bars.brake)
+	end
+end
+
+-- The own body is out of the way in this view: the arms above take its place
+local function hideBody(hidden)
+	for _, p in ipairs(player.Character and player.Character:GetDescendants() or {}) do
+		if p:IsA("BasePart") or p:IsA("Decal") then p.LocalTransparencyModifier = hidden and 1 or 0 end
+	end
+end
+
+-- Camera and free look ---------------------------------------------------------------------------------------------
+local lookItem, lookButton, viewButton, hint
+local hintUntil, hiddenAt = 0, 0
+local function freeLook(on)
+	free = on
+	if not on then UserInputService.MouseBehavior = Enum.MouseBehavior.Default end
+	if lookItem then lookItem.set((on and "Look ahead" or "Look around") .. Hud.key("C"), active) end
+	if lookButton then lookButton.BackgroundColor3 = on and Color3.fromRGB(40, 110, 190) or Color3.fromRGB(60, 66, 76) end
+end
+local function enter()
+	active = true
+	turned, tilted = 0, 0
+	workspace.CurrentCamera.CameraType = Enum.CameraType.Scriptable
+	freeLook(false)
+	hintUntil, hiddenAt = os.clock() + 7, -10
+end
+local function leave(root)
+	active = false
+	freeLook(false)
+	strip()
+	hideBody(false)
+	hint.show(nil)
+	local camera = workspace.CurrentCamera
+	-- Roblox's own camera goes on from the direction it finds: behind the bike
+	if root and root.Parent then
+		local ahead = root.CFrame.LookVector
+		camera.CFrame = CFrame.lookAt(root.Position - Vector3.new(ahead.X, -0.35, ahead.Z) * 14, root.Position + Vector3.new(0, 2, 0))
+	end
+	camera.CameraType = Enum.CameraType.Custom
+end
+local function turnHead(dx, dy, by)
+	turned = math.clamp(turned - dx * by, -LOOK.left, LOOK.left)
+	tilted = math.clamp(tilted - dy * by, LOOK.down - DOWN, LOOK.up - DOWN)
+end
+
+local metres, lit, litSince = 0, 0, 0
+local frame = 0
+-- riding(): the root of the motorbike the player rides, or nil. covered(): whether a card or a menu needs the mouse.
+function RiderView.start(riding, covered)
+	hint = Hud.status("Rider's view", 10, 210)
+	lookItem = Hud.item(6, "Look around", function() if active then freeLook(not free) end end)
+	lookItem.set("Look around", false)
+	if touch then
+		local gui = Hud.gui("RiderView")
+		local function button(text, action)
+			local b = Hud.text("TextButton", gui, UDim2.new(0, 56, 0, 40), 13)
+			b.AnchorPoint, b.Text, b.Visible, b.BackgroundColor3 = Vector2.new(1, 1), text, false, Color3.fromRGB(60, 66, 76)
+			b.Activated:Connect(action)
+			return b
+		end
+		viewButton = button("View", RiderView.toggle)
+		lookButton = button("Look", function() if active then freeLook(not free) end end)
+		-- Above the horn and the turn signals
+		Hud.onScreen(function()
+			local small = Hud.small()
+			local wide = small and 56 or 80
+			viewButton.Size, lookButton.Size = UDim2.new(0, wide, 0, 40), UDim2.new(0, wide, 0, 40)
+			viewButton.Position = UDim2.new(1, small and -107 or -186, 1, small and -90 or -198)
+			lookButton.Position = UDim2.new(1, small and -171 or -274, 1, small and -90 or -198)
+		end)
+	end
+	UserInputService.InputBegan:Connect(function(input, typing)
+		if not typing and input.KeyCode == Enum.KeyCode.C and active then freeLook(not free) end
+	end)
+	-- On a touch screen a finger on the right half turns the head. The left half has Roblox's stick.
+	local finger, last
+	UserInputService.InputBegan:Connect(function(input, taken)
+		if not taken and active and free and input.UserInputType == Enum.UserInputType.Touch and input.Position.X &gt; Hud.size() * 0.45 then finger, last = input, input.Position end
+	end)
+	UserInputService.InputChanged:Connect(function(input)
+		if input ~= finger then return end
+		if active and free then turnHead(input.Position.X - last.X, input.Position.Y - last.Y, LOOK.touch) end
+		last = input.Position
+	end)
+	UserInputService.InputEnded:Connect(function(input) if input == finger then finger = nil end end)
+
+	local triedAt = -10
+	RunService.PreRender:Connect(function(dt)
+		local root = riding()
+		if viewButton then viewButton.Visible, lookButton.Visible = root ~= nil, active end
+		if not root then
+			if active then leave(nil) end
+			if bike then bike = nil end
+			return
+		end
+		-- The bike, also when it was painted or changed meanwhile
+		local looks = root.Parent:FindFirstChild("Looks")
+		if bike and bike.looks ~= looks then
+			strip()
+			bike = nil
+		end
+		if not bike and looks and os.clock() - triedAt &gt; 0.3 then
+			triedAt = os.clock()
+			bike = readBike(root.Parent)
+			if bike then turnBike() end
+		end
+		local ease = math.min(dt * 12, 1)
+		local before = { bars.turn, bars.gas, bars.brake }
+		bars.turn = bars.turn + (now.turn - bars.turn) * ease
+		bars.gas = bars.gas + (now.gas - bars.gas) * ease
+		bars.brake = bars.brake + (now.brake - bars.brake) * ease
+		local moved = math.abs(bars.turn - now.turn) &gt; 0.0005 or math.abs(bars.gas - now.gas) &gt; 0.004 or math.abs(bars.brake - now.brake) &gt; 0.004
+		if not moved then bars.turn, bars.gas, bars.brake = now.turn, now.gas, now.brake end
+		moved = before[1] ~= bars.turn or before[2] ~= bars.gas or before[3] ~= bars.brake
+		if bike and moved then turnBike() end
+		metres = metres + math.abs(now.speed) / M * dt
+
+		if wanted ~= active then
+			if wanted then enter() else leave(root) end
+		end
+		if not active then return end
+		if bike and (not own or own.root ~= root) then
+			dress(root)
+			moved = true
+		end
+		if own and moved then placeOwn() end
+		if os.clock() - hiddenAt &gt; 0.3 then -- again and again, as clothes may load late
+			hiddenAt = os.clock()
+			hideBody(true)
+		end
+
+		-- The head
+		local open = covered()
+		if free then
+			if not touch then
+				UserInputService.MouseBehavior = open and Enum.MouseBehavior.Default or Enum.MouseBehavior.LockCenter
+				if not open then
+					local d = UserInputService:GetMouseDelta()
+					turnHead(d.X, d.Y, LOOK.mouse)
+				end
+			end
+		else
+			local back = math.max(1 - 9 * dt, 0)
+			turned, tilted = turned * back, tilted * back
+		end
+		local camera = workspace.CurrentCamera
+		if camera.CameraType ~= Enum.CameraType.Scriptable then camera.CameraType = Enum.CameraType.Scriptable end
+		local body = root.CFrame * GROUND
+		local ahead = CFrame.new(body * EYE) * root.CFrame.Rotation * CFrame.Angles(0, 0, -now.lean * (1 - LEAN))
+		camera.CFrame = ahead * CFrame.Angles(0, turned, 0) * CFrame.Angles(DOWN + tilted, 0, 0)
+		camera.Focus = camera.CFrame * CFrame.new(0, 0, -10)
+		if os.clock() &lt; hintUntil then
+			hint.show(touch and "View: outside again\nLook: drag to look around" or "V: outside again\nC: look around with the mouse", { below = true })
+		else
+			hint.show(nil)
+		end
+		if not own then return end
+
+		-- Dashboard, ten times a second is enough for the digits; the needle goes along every frame
+		local side = player:GetAttribute("Signal") or 0
+		if side ~= lit then lit, litSince = side, os.clock() end
+		local blink = (os.clock() - litSince) % 0.7 &lt; 0.4 and side or 0
+		for _, gauge in ipairs(own.gauges) do gauge(math.abs(now.speed) / M * 3.6, blink, metres) end
+
+		-- Mirrors, one after the other, and only while they can be seen
+		frame = frame + 1
+		local turn = body * turnBars(bars.turn)
+		for i, mirror in ipairs(own.mirrors) do
+			mirror.now = turn * mirror.eye
+			mirror.since = mirror.since + dt
+			local way = (turn * mirror.screen.place.Position - camera.CFrame.Position).Unit
+			if (frame + i) % 2 == 0 and mirror.since &gt;= 0.9 / SHOWN.often and way:Dot(camera.CFrame.LookVector) &gt; 0.3 then
+				mirror.since = 0
+				moveMirror(mirror)
+			end
+		end
+		if #own.mirrors &gt; 0 then scanSome(own.mirrors, root.Parent) end
+	end)
+end
+function RiderView.toggle() wanted = not wanted end
+function RiderView.on() return active end
+-- Every frame while riding. speed: studs per second; turn: of the front wheel, radians to the left; lean: as the bike has it;
+-- gas and brake: 0 to 1
+function RiderView.ride(speed, turn, lean, gas, brake)
+	now.speed, now.turn, now.lean, now.gas, now.brake = speed, turn, lean, gas, brake
+end
+
+return RiderView
 </ProtectedString></Properties></Item><Item class="ModuleScript" referent="shared_Riding"><Properties><string name="Name">Riding</string><ProtectedString name="Source">-- How a player's motorbike moves: gas, brakes, leaning and turning. Only calculates; BikeClient puts it on the bike.
 -- What each model can do comes from VehicleSpecs. Speeds in metres per second, angles in radians, left is positive.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -22224,6 +22991,7 @@ end
 -- Traffic ---------------------------------------------------------------------------
 -- all: the list of vehicles, by number, which this keeps looking at. tell: the event to the server
 function Crash.traffic(all, tell) vehicles, event = all, tell end
+function Crash.vehicles() return vehicles end
 
 -- People who pass a crash turn their heads
 function Crash.heads(v, dt)
@@ -25053,6 +25821,8 @@ local function draw()
 	more.Position = UDim2.new(1, -8, 0, 52 + high)
 	showMore()
 end
+-- Whether the menu or the credits are open, so that the mouse is needed
+function Hud.open() return panel.Visible or Hud.credits.Visible end
 function Hud.closeMenu()
 	panel.Visible, page = false, nil
 	draw()
@@ -25105,6 +25875,7 @@ end
 -- The credits, over the middle of the screen until they are closed
 local credits = Instance.new("Frame")
 credits.Name = "Credits"
+Hud.credits = credits
 credits.AnchorPoint, credits.Position = Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, 6)
 credits.BackgroundColor3, credits.BackgroundTransparency, credits.Visible = DARK, 0.05, false
 credits.Active = true -- a tap on the card does not reach the game behind it
@@ -26725,9 +27496,9 @@ local function scoopy()
 	add("Neck", "Cylinder", 0.14, 0.07, 0.07, BLACK, 0, 0.96, -0.36, 0, 0, 80, "fine")
 	add("Handlebar pod", "Cylinder", 0.24, 0.15, 0.15, nil, 0, 1.0, -0.36, 0, 0, 0, "paint")
 	pair("Handlebar pod end", "Ball", 0.14, 0.14, 0.14, nil, 0.12, 1.0, -0.36, 0, 0, 0, "paint fine")
-	add("Dial", "Cylinder", 0.02, 0.105, 0.105, { 196, 198, 200 }, 0, 1.068, -0.335, 60, 90, 0, "fine")
+	add("Dial", "Cylinder", 0.02, 0.105, 0.105, { 196, 198, 200 }, 0, 1.062, -0.3, 125, 90, 0, "fine")
 	add("Dial needle", "Block", 0.008, 0.045, 0.01, RED, 0.008, 1.083, -0.322, -30, 0, 24, "fine")
-	add("Screen", "Block", 0.1, 0.035, 0.012, BLACK, 0, 1.03, -0.288, -50, 0, 0, "fine")
+	add("Screen", "Block", 0.1, 0.035, 0.012, BLACK, 0, 0.995, -0.28, -30, 0, 0, "fine")
 	bars(add, pair, 0.99, -0.35, true)
 	-- Flat floor that curves up at both ends
 	add("Floor", "Block", 0.34, 0.05, 0.42, DARK, 0, 0.32, -0.15, 0, 0, 0)
@@ -26786,8 +27557,8 @@ local function vario(name, paints, stripes)
 	add("Handlebar pod", "Wedge", 0.28, 0.12, 0.18, BLACK, 0, 0.985, -0.4, 0, 0, 0)
 	pair("Pod edge", "Block", 0.035, 0.03, 0.2, nil, 0.13, 1.0, -0.38, 26, 16, 0, "paint fine")
 	add("Small screen", "Block", 0.16, 0.09, 0.012, GLASS, 0, 1.06, -0.41, 42, 0, 0, "fine")
-	add("Dash", "Block", 0.24, 0.02, 0.12, BLACK, 0, 1.04, -0.305, -30, 0, 0, "fine")
-	add("Dash screen", "Block", 0.17, 0.012, 0.055, { 92, 122, 146 }, 0, 1.053, -0.303, -30, 0, 0, "fine")
+	add("Dash", "Block", 0.24, 0.02, 0.12, BLACK, 0, 1.04, -0.305, 40, 0, 0, "fine")
+	add("Dash screen", "Block", 0.17, 0.012, 0.055, { 92, 122, 146 }, 0, 1.053, -0.297, 40, 0, 0, "fine")
 	bars(add, pair, 0.99, -0.33, false)
 	add("Floor", "Block", 0.33, 0.05, 0.4, BLACK, 0, 0.34, -0.15, 0, 0, 0)
 	add("Under floor", "Block", 0.3, 0.1, 0.52, BLACK, 0, 0.275, -0.14, 0, 0, 0, "fine")
@@ -29490,6 +30261,7 @@ local Places = require(ReplicatedStorage:WaitForChild("Places"))
 local RoadMap = require(ReplicatedStorage:WaitForChild("RoadMap"))
 local TurnSignals = require(ReplicatedStorage:WaitForChild("TurnSignals"))
 local Sidewalks = require(ReplicatedStorage:WaitForChild("Sidewalks"))
+local RiderView = require(ReplicatedStorage:WaitForChild("RiderView"))
 local VehicleSpecs = require(ReplicatedStorage:WaitForChild("VehicleSpecs"))
 local Riding = require(ReplicatedStorage:WaitForChild("Riding"))
 local event = ReplicatedStorage:WaitForChild("BikeEvent")
@@ -30059,12 +30831,17 @@ local function setView(fromSeat)
 		if viewRun == mine then player.CameraMinZoomDistance, player.CameraMaxZoomDistance = before[1], before[2] end
 	end)
 end
-local viewItem = Hud.item(6, "", function() if driving() then setView(not inside) end end)
+-- The view from the driver's seat of the bus, or from the rider's eyes on the motorbike
+local function switchView()
+	if driving() then setView(not inside) elseif root and root.Parent then RiderView.toggle() end
+end
+local viewItem = Hud.item(6, "", switchView)
 viewItem.set("Driver's view", false)
+RiderView.start(function() return root and root.Parent and not driving() and not Crash.isDown() and root or nil end, function() return picker.Visible or Hud.open() end)
 UserInputService.InputBegan:Connect(function(input, typing)
 	if typing then return end
 	if input.KeyCode == Enum.KeyCode.F then useDoors() end
-	if input.KeyCode == Enum.KeyCode.V and driving() then setView(not inside) end
+	if input.KeyCode == Enum.KeyCode.V then switchView() end
 end)
 
 -- The horn: H, or the round button on a touch screen. Held it is one long honk, tapped it beeps as fast as you can tap.
@@ -30196,7 +30973,7 @@ local function onSeated(humanoid, active, seatPart)
 			event:FireServer("doors", 0) -- as they may have been left open
 			BusDrive.balls(r.Parent, false)
 		end
-		viewItem.set(bus() and "Driver's view" .. Hud.key("V") or "Driver's view", driving())
+		viewItem.set((driving() and "Driver's view" or "Rider's view") .. Hud.key("V"), true)
 		if driving() or busView then setView(false) end
 		while r.Parent and r.Anchored do
 			if groundUnder(r.Position) then event:FireServer("ground ready") end
@@ -30424,6 +31201,11 @@ RunService.Heartbeat:Connect(function(dt)
 		lv.VectorVelocity = lv.VectorVelocity + Vector3.new(look.Z, 0, -look.X) * (swing * 3.4 * M) -- its middle is ahead of the rear axle
 	end
 	ao.CFrame = CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch + (big and 0 or bike.nose + Sidewalks.shake()) + jolt + rumble(root.Position), 0, hit and lean + hit.lean or lean)
+
+	if not big then
+		-- At speed the front wheel hardly turns; the handlebar shows it larger than it is
+		RiderView.ride(speed, math.clamp(bike.wheel * 2.5, -0.5, 0.5), hit and lean + hit.lean or lean, bike.gas, bike.brake)
+	end
 
 	local done, side, i = locate(root.Position)
 	local left = total - done
