@@ -851,8 +851,9 @@ RunService.Heartbeat:Connect(function(dt)
 	-- Hitting traffic: how hard decides what happens to both.
 	local hit = Crash.ride(dt, root, look * speed, big and Crash.BUS or nil)
 	if Crash.isDown() then return end
-	if hit and hit.speed then speed = math.min(speed, hit.speed) end
+	if hit and hit.speed then speed = big and speed < 0 and math.max(speed, hit.speed) or math.min(speed, hit.speed) end
 
+	local before = speed
 	-- Hitting something: lose the speed instead of pushing against the wall.
 	local actual = root.AssemblyLinearVelocity:Dot(look)
 	if speed > actual + 15 then speed = math.max(actual, 0) end
@@ -884,6 +885,8 @@ RunService.Heartbeat:Connect(function(dt)
 		speed = math.min(speed + COASTING * dt, 0)
 	end
 
+	-- The bus stands against someone: no gas in that direction
+	if hit and hit.held == 1 then speed = math.min(speed, math.max(before, 0)) elseif hit and hit.held then speed = math.max(speed, math.min(before, 0)) end
 	if late then speed = math.min(speed, math.max(speed - 2 * (big and BUS.braking or BRAKING) * dt, 20)) end
 
 	local swing = 0 -- how fast the bus turns, in radians per second to the left

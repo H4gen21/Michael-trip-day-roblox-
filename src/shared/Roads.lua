@@ -276,6 +276,26 @@ local function hold(seconds)
 	held = seconds
 end
 
+-- Speed bumps and rumble strips (Route.Bumps, not in every map): each path gets the ones it crosses, in path.bumps as
+-- { s, kind }. Only when the path runs along that road at that height, so not from a road that crosses it or passes under it.
+for _, bump in ipairs(Route.Bumps or {}) do
+	for _, path in ipairs(paths) do
+		for i = 1, #path.points - 1 do
+			local a, b = path.points[i], path.points[i + 1]
+			local dx, dz, len = b.x - a.x, b.z - a.z, path.along[i + 1] - path.along[i]
+			if len > 0 then
+				local on = ((bump.x - a.x) * dx + (bump.z - a.z) * dz) / len -- how far along this piece
+				local beside = math.abs((bump.x - a.x) * dz - (bump.z - a.z) * dx) / len
+				local parallel = math.abs(dx * bump.ux + dz * bump.uz) / len
+				if on >= 0 and on < len and beside < bump.half and parallel > 0.8 and math.abs(a.y + (b.y - a.y) * on / len - bump.y) < 3 * M then
+					path.bumps = path.bumps or {}
+					table.insert(path.bumps, { s = path.along[i] + on, kind = bump.kind })
+				end
+			end
+		end
+	end
+end
+
 local Roads = { paths = paths, turns = turns, busy = busy, BUCKET = BUCKET, pointAt = pointAt, pose = pose, project = project, layTurn = layTurn, lightColor = lightColor, hold = hold }
 Roads.hasTurns = #(Route.Sections or {}) > 1 -- the openings belong to the map with the whole commute
 Roads.count = #paths + 2 * #Openings -- the highest number a path can have

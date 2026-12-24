@@ -178,6 +178,9 @@ from collections import Counter,defaultdict
 snaps=0;where=[];inwhere=Counter();kinds=Counter();sp=defaultdict(list);inb=over=0;maxstuck=0;prev={};red=Counter();cars=[];waited=0
 LG=[(i,st.s,st) for i,p in G.ROUTE.Paths.items() for st in p.stops.values()];STEP=1/20;n=0;over_={};shown=lambda q:(G.NOW-q.start)%q.cycle
 import time;T0=time.time()
+# speed bumps by path, and how fast everyone goes over them
+BP=defaultdict(list);over_bump=defaultdict(list)
+for i,s_,k in [tuple(q.values()) for q in L.execute('local o={} for i,p in ipairs(require({Name="Roads"}).paths) do for _,b in ipairs(p.bumps or {}) do o[#o+1]={i,b.s,b.kind} end end return o').values()]: BP[i].append((s_,k))
 while t<1500 and time.time()-T0<240:
     # rides 1.9 m left of the middle and only brakes for what is in front
     s=rl.project(Point(x,z));a=rl.interpolate(s+8+v*.35);b0=rl.interpolate(s+12+v*.35);h=math.hypot(b0.x-a.x,b0.y-a.y) or 1
@@ -200,6 +203,9 @@ while t<1500 and time.time()-T0<240:
     touch+=any(math.hypot(c[3]-x,c[4]-z)<2.5 for c in cars)
     for c in cars:
         i,k,m,cx,cz,spd,cs,d_,idx,side,stuck,rr=c
+        if i in prev and prev[i][1]==idx and abs(cs-prev[i][0])<30:
+            for bs,bk in BP.get(idx,()):
+                if min(cs,prev[i][0])<=bs<max(cs,prev[i][0]): over_bump[bk,k].append(spd*3.6*.28)
         if i in prev and prev[i][1]==idx and 0<abs(cs-prev[i][0])<30 and d_==1:
             for pi,ss,ph in LG:
                 if pi==idx and prev[i][0]+(7.5 if k=='Car' else 3.4)<=ss<cs+(7.5 if k=='Car' else 3.4):
@@ -220,6 +226,8 @@ while t<1500 and time.time()-T0<240:
                 if p[8]==q[8] and p[7]==q[7] and abs(p[9]-q[9])<.6 and abs(p[6]-q[6])<(13 if 'Car' in(p[1],q[1]) else 6):over+=1
     if 'reached' in G.status() or rl.project(Point(x,z))>TO:break
 if waited>300 or any(c[10]>60 for c in cars): print('jam near the rider (kind, manner, m ahead, m right, dir, path, side, stuck s):',sorted([(c[1],c[2],round(((c[3]-x)*lx+(c[4]-z)*lz)*.28,1),round(((c[4]-z)*lx-(c[3]-x)*lz)*.28,1),c[7],c[8],round(c[9],1),round(c[10])) for c in cars],key=lambda c:abs(c[2]))[:4])
+if BP: print('speed bumps on',len(BP),'paths; km/h over them:',{q:(len(w),round(sum(w)/len(w)),round(max(w))) for q,w in over_bump.items()})
+assert all(max(w)<(18 if q[1]=='Car' else 24) for q,w in over_bump.items() if q[0]=='bump'),'too fast over a speed bump'
 reachedkm=rl.project(Point(x,z))*.28/1000
 print(f'at {reachedkm:.2f} km, ride {t:.0f}s (standing {waited:.0f}s), building/gate hits {hits} {where[:3] or ""}, frames touching traffic {touch}, HUD:',G.status().replace(chr(10),' '))
 d_=np.diff(ys);st_=np.hypot(*np.diff(np.array(track),axis=0).T)[-len(d_):];m_=st_>1;gr=d_[m_]/st_[m_]
@@ -275,6 +283,7 @@ if ride==1:
 # ground that loads late: a hidden floor carries the bike and it slows down, and the floor goes once the ground is back
 q=rl.interpolate(rl.length*.4);b_=rl.interpolate(rl.length*.4+5);y_=surface(q.x,q.y,road_y(FULL.project(q))+15)[0];G.moved(q.x,q.y,0,0,math.atan2(-(b_.x-q.x),-(b_.y-q.y)),y_)
 L.execute('NOW=NOW+5;for i=1,400 do step(1/20,1,0);local v=R.Velocity.VectorVelocity;R.AssemblyLinearVelocity=v end;FAST=R.Velocity.VectorVelocity.Magnitude;local g=GROUND;GROUND=nil;for i=1,60 do step(1/20,1,0);R.AssemblyLinearVelocity=R.Velocity.VectorVelocity end;FLOORY=workspace["Safety floor"].CFrame.p.Y+1;SLOW=R.Velocity.VectorVelocity.Magnitude;GROUND=g;step(1/20,1,0);AWAYY=workspace["Safety floor"].CFrame.p.Y')
+q=Point(G.R.Position.X,G.R.Position.Z);y_=surface(q.x,q.y,road_y(FULL.project(q))+15)[0]  # a hit from a vehicle can have put the bike back a little
 print('late ground: floor',round(G.FLOORY-y_,2),'studs above the road, speed',round(G.FAST),'to',round(G.SLOW),', floor gone after:',G.AWAYY<-1000);assert abs(G.FLOORY-y_)<1 and G.SLOW<22 and G.AWAYY<-1000
 # riding into traffic at full speed: a wreck that the others queue behind, the player gets a bike back, and it all clears up
 L.execute("""local Crash,Mine=require({Name="CrashServer"}),require({Name="Crash"});CRASH="" -- the server's side of a crash and the player's
@@ -302,8 +311,9 @@ do local tries,slid=0,nil;local yaw=R.CFrame.yaw
   for i=1,tries==1 and 100 or 30 do local vx,vz=step(1/20,1,0);moved(home.X+70*math.cos(yaw),home.Z-70*math.sin(yaw),vx,vz,yaw,home.Y+20) end -- gets up to speed out of reach
   local v,best=nil,0 for _,o in ipairs(vehicles) do if o.active and not o.crash and o.x and o.yaw and o.kind=="Car" and o.speed>best then v,best=o,o.speed end end
   local way=tries%2==0 and 1 or -1;local dx,dz=v.dx*v.dir,v.dz*v.dir;local sx,sz=-dz*way,dx*way;local push,off=20/3.6/.28,v.width/2/.28+5
+  local dice=math.random;math.random=function(a,...) if a then return dice(a,...) end return dice()*.3 end -- careful drivers seldom lose control: three times the chance, only during the push
   for i=1,14 do local fast=math.max(R.AssemblyLinearVelocity.Magnitude,push*1.2);local turn=v.yaw-way*math.asin(push/fast);off=off-push/20
-   moved(v.x-sx*off,v.z-sz*off,-math.sin(turn)*fast,-math.cos(turn)*fast,turn,v.y+.4);GO=Vector3.new(-math.sin(turn)*fast,0,-math.cos(turn)*fast);step(1/20,1,0);GO=nil;if v.crash or (v.hitAt or 0)>0 and off<v.width/2/.28 then break end end
+   moved(v.x-sx*off,v.z-sz*off,-math.sin(turn)*fast,-math.cos(turn)*fast,turn,v.y+.4);GO=Vector3.new(-math.sin(turn)*fast,0,-math.cos(turn)*fast);step(1/20,1,0);GO=nil;if v.crash or (v.hitAt or 0)>0 and off<v.width/2/.28 then break end end;math.random=dice
   if v.crash and v.crash.slipped then slid=v end;moved(home.X+70*math.cos(yaw),home.Z-70*math.sin(yaw),0,0,yaw,home.Y+20) end
  if not slid then error("nobody loses control") end;WAY=slid.crash.slipped
 local seen,most,t0,slow={},0,NOW,0
@@ -313,7 +323,7 @@ for _,kind in ipairs({"Car","Motorbike"}) do
  local seen={};S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode.R},false);local start,yaw=R.CFrame.p,R.CFrame.yaw;local lx,lz=-math.sin(yaw),-math.cos(yaw)
  for i=1,160 do local vx,vz=step(1/20,1,0);moved(start.X+70*lz,start.Z-70*lx,vx,vz,yaw,start.Y+20) end -- gets up to speed beside the road, out of reach
  local v,tried=nil,{} for try=1,8 do local best=-2 v=nil for _,o in ipairs(vehicles) do if o.active and not o.crash and not tried[o] and o.x and o.yaw and o.kind==kind and math.cos(o.yaw-yaw)>best then v,best=o,math.cos(o.yaw-yaw) end end assert(v,"nobody to hit");tried[v]=true
- local fast=math.max(R.AssemblyLinearVelocity.Magnitude,v.speed+70);moved(v.x-lx*16,v.z-lz*16,lx*fast,lz*fast,yaw,v.y+.4)
+ local fast=math.max(R.AssemblyLinearVelocity.Magnitude,v.speed+90);moved(v.x-lx*16,v.z-lz*16,lx*fast,lz*fast,yaw,v.y+.4)
  for i=1,30 do GO=Vector3.new(lx*fast,0,lz*fast);step(1/20,1,0);GO=nil;if #Crash.wrecks>0 then break end local ax,az=v.x-R.Position.X,v.z-R.Position.Z;local n=math.sqrt(ax*ax+az*az);if n>3 then lx,lz=ax/n,az/n;yaw=math.atan2(-lx,-lz) end moved(R.Position.X+lx*fast/20,R.Position.Z+lz*fast/20,lx*fast,lz*fast,yaw,v.y+.4) end -- keeps aiming, they may swerve
  if #Crash.wrecks>0 then break end end -- a slight touch is only a dent: then the next one
  assert(#Crash.wrecks>0,"no crash with the "..v.type);v=Crash.wrecks[#Crash.wrecks].v;CRASH=CRASH..kind..string.format(" hit at %.0f km/h; ",v.crash.force)

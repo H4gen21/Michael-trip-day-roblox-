@@ -43,6 +43,8 @@ local WEAVE = { out = { 3, 7 }, rest = { 1.5, 6 }, start = 4, stay = 2.5, tight 
 -- for you when you would be in front of them within this many seconds, the way you are moving. behind: seconds that whoever
 -- comes from behind needs to have left before they move over in front of them. room: metres they keep beside you.
 local CARE = { brakes = 2, sees = 0.9, behind = 1.6, room = 0.45 }
+-- Speed bumps: km/h over a bump, each driver their own; over rumble strips the part of the speed they like. brakes: m/s2
+local BUMP = { Car = { 10, 15 }, Motorbike = { 15, 20 }, rumble = 0.75, brakes = 1.6 }
 -- A driver honks when a motorbike slips past with less room than this (metres), this often
 local TIGHT, TIGHT_SHARE = 0.25, 0.5
 -- U-turns through the openings in the dividers (ReplicatedStorage.UTurns): the part of all vehicles that turns at each one,
@@ -436,6 +438,20 @@ local function cutQueue(v, zone, s)
 	v.zone = zone
 	if cutSide(v, s) then v.manner, v.lane = "cutting", nil end
 end
+-- Fastest speed for the speed bumps and rumble strips ahead, until the back wheels are over them
+local function bumpSpeed(v)
+	local fastest = math.huge
+	for _, bump in ipairs(v.path.bumps or {}) do
+		local gap = (bump.s - v.s) * v.dir
+		if gap > -(v.long / 2 + 1) * M and gap < 120 * M then
+			local over = bump.kind == "bump" and v.overBump or math.max(v.want * BUMP.rumble, v.overBump)
+			local left = math.max(gap - (v.long / 2 + 1.5) * M, 0) -- until the front wheels are at it
+			fastest = math.min(fastest, math.sqrt(over * over + 2 * BUMP.brakes * M * left))
+		end
+	end
+	return fastest
+end
+
 local function spawnVehicle(v, p, filling)
 	local here = p.here
 	-- A direction of a ride, or a crossing road or shortcut, close to the player
@@ -502,6 +518,7 @@ local function spawnVehicle(v, p, filling)
 	Crash.mend(v)
 	v.life = v.life + 1
 	v.want = between(math.random() < (v.habit.fast or 0) and v.habit.fastKmh or v.habit.kmh) * KMH
+	v.overBump = between(BUMP[v.kind] or BUMP.Car) * KMH
 	v.past = math.random() < v.habit.past and 1 + math.random() * 4 or 0 -- metres past the stop line where they wait
 	v.sneaks, v.signals = math.random() < v.habit.sneaks, math.random() < v.habit.signals
 	v.over, v.inch, v.blocked, v.through, v.lane, v.signal, v.startled = 0, 0, 0, nil, nil, 0, 0
@@ -512,7 +529,7 @@ local function spawnVehicle(v, p, filling)
 	v.uturn, v.turnWait, v.rested = nil, 0, math.huge
 	v.weaves, v.weave, v.weaveRest = math.random() < v.habit.weaves, nil, between(WEAVE.rest)
 	if v.manner == "sidewalk" or v.manner == "lawan arah" then v.want = math.min(v.want * 0.5, 22 * KMH) elseif path.small then v.want = v.want * 0.6 end
-	v.speed, v.stuck, v.held, v.waiting, v.active = v.want * 0.7, 0, 0, false, true
+	v.speed, v.stuck, v.held, v.waiting, v.active = math.min(v.want * 0.7, bumpSpeed(v)), 0, 0, false, true
 	v.bend, v.think, v.lean, v.flip, v.yaw, v.x = math.huge, math.random() * 0.4, 0, 0, nil, nil
 	v.nextMood, v.moodEnds, v.mood = 8 + math.random() * 40, 0, 1
 end
@@ -864,6 +881,20 @@ local function extent(p, dx, dz)
 	local along = math.min(math.abs(p.busX * dx + p.busZ * dz), 1)
 	local crooked = math.sqrt(1 - along * along)
 	return 6.1 * along + 1.3 * crooked, 1.3 * along + 6.1 * crooked
+end
+-- How deep vehicle v would stand in the bus of player p, in metres, once it is `on` metres further along
+-- and `over` metres to the right of its road. Both boxes are
+-- turned the way they stand; below 0 is the room between them.
+local function intoBus(p, v, on, over)
+	local x = (v.x - p.pos.X) / M + v.dx * v.dir * on - v.dz * over
+	local z = (v.z - p.pos.Z) / M + v.dz * v.dir * on + v.dx * over
+	local fx, fz, long, wide = v.dx, v.dz, v.long / 2, v.width / 2
+	local along, crooked = math.abs(p.busX * fx + p.busZ * fz), math.abs(p.busX * fz - p.busZ * fx)
+	return math.min(
+		6 + long * along + wide * crooked - math.abs(x * p.busX + z * p.busZ),
+		1.25 + long * crooked + wide * along - math.abs(z * p.busX - x * p.busZ),
+		long + 6 * along + 1.25 * crooked - math.abs(x * fx + z * fz),
+		wide + 6 * crooked + 1.25 * along - math.abs(z * fx - x * fz))
 end
 local everyone = {}
 -- Where this player is now. Returns false while they have no character.
@@ -1222,6 +1253,19 @@ local function step(dt)
 			elseif level and not riding and math.abs(forward) < (v.long / 2 + yourLong + 1) * M and across < touch + 0.8 * M and yours < 5 * M then
 				slip = (v.kind == "Car" and 20 or 32) * KMH -- squeezes past you
 			end
+			-- A bus is long and stands across the lane in a bend: nobody drives into its side. Who waits beside one that stands
+			-- still may brush past its corner after a while, or the road would stay closed.
+			if p.bus and level and v.x and math.abs(forward) < 14 * M and across < 10 * M then
+				local pace = v.speed / M
+				local soon = intoBus(p, v, 0.4 + pace * pace / 12, 0)
+				local stands = velocity.Magnitude < 1 * M
+				if soon > (stands and (v.pressed or 0) > 3 and 0.35 or 0.05) and soon > intoBus(p, v, 0, 0) + 0.01 then
+					limit = 0
+					v.pressed = (v.pressed or 0) + dt
+				elseif not stands or across > 8 * M then
+					v.pressed = 0
+				end
+			end
 			-- Everyone else who is close: stops behind them and does not move over into them either
 			for _, q in ipairs(#watch > 1 and watch or NONE) do
 				local qx, qz = q.pos.X - v.x, q.pos.Z - v.z
@@ -1429,6 +1473,7 @@ local function step(dt)
 			local width = two and hw or 2 * hw
 			local like = math.max(math.min(v.want * math.clamp(0.72 + width * 0.06, 0.8, 1.3) * mood(v, dt) * Crowds.Speed[crowd], v.bend, (v.crossing and 12 or v.manner == "cutting" and 18 or 108) * KMH), 0.1)
 			like = math.max(math.min(like, Crash.look(v, dt), slip, calm, v.weave and 42 * KMH or math.huge), 0.1) -- slows down to look at a crash
+			if path.bumps then like = math.min(like, bumpSpeed(v)) end
 			if v.uturn then like = math.min(like, math.sqrt((U_TURN.kmh * KMH) ^ 2 + 3.2 * M * math.max(v.uturn.s - v.s, 0))) elseif path.turn then like = math.min(like, U_TURN.kmh * KMH) end
 			-- Wants back in but someone is right beside: drops back until there is a gap
 			if two and not v.weave and not v.swerve and v.dir == 1 and v.manner == "normal" and v.kind == "Motorbike" and v.side > -0.15 and leftmost > v.side - 0.1 then like = math.min(like, 7 * KMH) end
@@ -1553,6 +1598,10 @@ local function step(dt)
 				if step > 0 then step = math.clamp(v.keepRight - v.side, 0, step) else step = math.clamp(v.keepLeft - v.side, step, 0) end
 			end
 			if step > 0 then step = math.clamp(yourRight - v.side, 0, step) else step = math.clamp(yourLeft - v.side, step, 0) end
+			if p.bus and level and v.x and step ~= 0 and math.abs(forward) < 14 * M and across < 10 * M then
+				local soon = intoBus(p, v, 0, step)
+				if soon > 0 and soon > intoBus(p, v, 0, 0) then step = 0 end
+			end
 			-- Back from the other side of the road, but not through a divider: rides on to where it ends
 			if v.back and step ~= 0 then
 				local ax, az, _, _, ay = pose(path, v.s, v.side * M)
