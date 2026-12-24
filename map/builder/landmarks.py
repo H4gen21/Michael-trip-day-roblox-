@@ -375,6 +375,8 @@ def name_buildings(w,named):
 BUILDINGS=[('SUMMARECON MALL SERPONG',99,-71,WHITE,None,WHITE,mall_sms,dict(back=(206,66,34))),('Mall @ Alam Sutera',2882,1987,(206,196,176),None,WHITE,mall_alsut,dict(back=(126,30,32))),('BINUS UNIVERSITY',2406,1796,(150,170,186),(74,104,130),WHITE,binus_alsut,dict(text=False)),
  ('BINUS UNIVERSITY',17137,4286,(160,162,166),(74,82,92),WHITE,binus_anggrek,dict(back=ORANGE,size=25)),('BINUS UNIVERSITY',17044,4238,(108,112,118),(62,68,76),WHITE,None,dict(back=ORANGE,size=25)),('RS EMC ALAM SUTERA',2626,-555,WHITE,(62,104,168),TEAL_,hospital,dict(text='emc healthcare')),
  ('LIVING WORLD',2890,-508,(222,222,218),None,(24,92,168),living_world),('BETHSAIDA HOSPITAL',-547,-1644,(226,232,238),(36,104,176),(255,255,255),None),('CBD CILEDUG',8947,1798,(222,196,150),None,(200,30,36),None),
+ # the tower at the turn into Jalan Kyai Maja: its name low enough to read from the turn
+ ('Springwood Residence',1186,1670,(226,220,208),(84,100,116),WHITE,None,dict(top=17,back=(34,48,84))),
  ('RAMAYANA',9997,1449,(226,214,190),None,(200,30,36),None),('RS SARI ASIH',10096,1291,WHITE,(70,130,110),(0,130,80),None)]
 ALSO={'SUMMARECON MALL SERPONG':(((14,55),mall_sms),((330,0),mall_sms_entrance))}  # more spots from which the name must be readable: here the car park side at the start of the ride, and the front on the boulevard
 # footbridges as the street photos show them: position, billboard, side panels, handrail. Billboards carry no real advert.
