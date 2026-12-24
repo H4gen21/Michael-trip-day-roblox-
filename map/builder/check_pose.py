@@ -5,6 +5,7 @@ import sys,os,re,json,math
 HERE=os.path.dirname(os.path.abspath(__file__))
 exec(re.match(r'(.*?)\ndef gui\(',open(HERE+'/check_view.py',encoding='utf-8').read().replace('sys.exit','_'),re.S)[1])  # its stand-in for the Roblox API
 L.execute(r'''
+getmetatable(Vector3.new()).Lerp=getmetatable(Vector3.new()).Lerp or function(a,b,t) return a+(b-a)*t end
 local C=getmetatable(CFrame.new());local get=C.__index
 C.__add=function(c,v) return CFrame.new(c[1]+v.X,c[2]+v.Y,c[3]+v.Z,table.unpack(c,4,12)) end;C.__sub=function(c,v) return c+v*-1 end
 C.__index=function(c,k) if k=="ToObjectSpace" then return function(a,b) return a:Inverse()*b end elseif k=="Lerp" then return function(a,b,t) return b end end return get(c,k) end
@@ -43,7 +44,7 @@ POSE=require("RiderPose");POSE.start();CLOCK=0;os.clock=function() CLOCK=CLOCK+1
 R=list(G.Bikes.Order.values());dump=sys.argv[sys.argv.index('--dump')+1] if '--dump' in sys.argv else None;out={}
 STUD=.28;H=1.6/(5.2*STUD)
 for id in R:
-    for label,(tall,wide,deep,cls) in {'standard':(H,.75*H*1.0,.9*H,'Motor6D'),'slim, new joints':(H,.6*H,.7*H,'AnimationConstraint')}.items():
+    for label,(tall,wide,deep,cls) in {'standard':(H,.75*H*1.0,.9*H,'Motor6D'),'slim, new joints':(H,.6*H,.7*H,'AnimationConstraint'),'bulky, short legs':(.9,.59,.95,'AnimationConstraint')}.items():
         G.RV.ride(0,0,0,0,0);G.ride(id);c=G.person(tall,wide,deep,cls);G.PERSON=c;G.ID=id;G.TALL=tall
         # How high Roblox seats someone: measured in Studio, soles 17 cm above the floorboard of the Scoopy in the usual pose
         L.execute('''player.Character=PERSON;local r=PERSON.HumanoidRootPart;local s=Obj("Seat","VehicleSeat");s.Parent=BIKE;SEAT_=s;s.CFrame=ROOT.CFrame*GROUND_*Bikes.seat(ID)
@@ -52,7 +53,7 @@ r.CFrame=s.CFrame*CFrame.new(0,(0.88-0.745)/.28+TALL,0);PERSON.Humanoid.SeatPart
             L.execute('''local t=... local pivot=CFrame.new(0,0,0) for _,p in ipairs(BIKE.Looks._c) do if p.Name=="Grip" then local at=ROOT.CFrame*p.Hold.C0;local mid=CFrame.new(ROOT.Position.X,at.Position.Y,at.Position.Z);p.CFrame=mid*CFrame.Angles(0,t,0)*mid:Inverse()*at end end''',turn)
             L.execute('S.RunService.PreSimulation:fire(1/60) S.RunService.PreSimulation:fire(1/60)')
             m=G.measure();hand=[m.hand[1],m.hand[2]];sole=[m.sole[1],m.sole[2]];bend=m.bend
-            good=max(hand)*28<1.5 and max(map(abs,sole))*28<1 and m.open*28<.1 and m.out>.5 and m.knees<-.3
+            good=max(hand)*28<1.5 and min(sole)*28>-1 and max(sole)*28<(9 if 'bulky' in label else 1) and abs(m.foot.Z)*28<14 and m.lean<(36 if turn else 31) and m.open*28<.1 and m.out>.5 and m.knees<-.3
             cm=lambda v:round(v*28,1)
             say(good,f"{id}, {label}, bar {turn:+.1f}: hands {[cm(v) for v in hand]} cm off, soles {[cm(v) for v in sole]} cm above the floor, joints open {cm(m.open)} cm, leans {m.lean:.0f} degrees, elbows bent {bend[1]:.0f} and {bend[2]:.0f}, wrists {bend[3]:.0f}, knees {bend[4]:.0f}, foot {cm(m.foot.X)}, {cm(m.foot.Z)} from the middle")
             if turn>=0:
