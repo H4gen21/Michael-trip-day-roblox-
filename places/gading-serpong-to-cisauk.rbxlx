@@ -28033,7 +28033,7 @@ local function blow(v, number, wait)
 	v.rest = between(HORN_REST)
 	v.blast = wait
 	for _, length in ipairs(number == 0 and Horns[v.horn].blasts or Horns.Spam[number]) do v.blast = v.blast + length end
-	tell(v.x, v.z, Horns.Reach + 60 * M, "honk", v.id, number, wait)
+	tell(v.x, v.z, Horns.Reach + 60 * M, nil, "honk", v.id, number, wait)
 end
 local function honk(v, away, p, atPlayer)
 	if v.rest &gt; 0 or v.blast or away &gt; Horns.Reach or (p.quiet &gt; 0 and not (atPlayer and p.quiet &lt; HONKS_APART - 0.3)) then return end
