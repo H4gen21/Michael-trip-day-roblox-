@@ -13,7 +13,8 @@ local Engines = {}
 local PHONE = { -3, 6, 4 }
 local CLIPS = {
 	ScooterIdle = {
-		{ id = 136200967719021, rpm = 2200, gain = 0.5, from = 0, to = 2.28, fade = 0.6, even = 140 }, -- moped_idle: swells from about 100 to 270
+		-- Honda Elite scooter, idling; quiet but even. Its revs are not measured: it plays at its own pitch when idling.
+		{ id = 9125609442, rpm = 1700, gain = 3, from = 2.2, to = 10.8, fade = 0.5 },
 	},
 	Scooter = {
 		{ id = 92379146137061, rpm = 12300, gain = 0.32 }, -- moped_high: fires at 103 Hz
@@ -23,11 +24,11 @@ local CLIPS = {
 	},
 	Car = { { id = 88371564154279, rpm = 1860, gain = 0.2, tone = PHONE } }, -- four cylinders, steady
 	DieselIdle = {
-		{ id = 14489765378, rpm = 850, gain = 0.8, tone = PHONE }, -- 1GD FTV 2.8L, idle
+		-- A 2003 Dodge Ram, idling; the store does not say whether it is a diesel. Quiet; revs not measured, as above.
+		{ id = 9125349929, rpm = 750, gain = 5.6, from = 7, to = 42, fade = 0.5, tone = PHONE },
 	},
 	Diesel = {
 		{ id = 103505661643065, rpm = 2000, gain = 0.5, from = 0, to = 1.85, fade = 0.3, tone = PHONE }, -- at 2000
-		{ id = 14489765378, rpm = 850, gain = 0.8, tone = PHONE }, -- 1GD FTV 2.8L, idle
 	},
 }
 -- How the kinds of engine work. idle: revs when standing.

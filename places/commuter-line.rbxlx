@@ -3970,18 +3970,19 @@ end
 -- Sounds and sparks ----------------------------------------------------------
 -- Recordings from Roblox's Creator Store, some played together: a big crash is metal and glass. Each layer: asset id,
 -- volume, pitch, and from which second to which second of the recording. They are not equally loud: measured in Studio, the
--- metal crash peaks at 278, the impact at 98, the glass at 153 and the fall at 97. The tyres are not measured yet.
+-- metal crash peaks at 278, the impact at 98, the glass at 153 and the fall at 97. The tyres
+-- start at 0.1 s, peak at 269 and are loud until 1.2 s.
 -- map/sounds/crashes.wav, made by map/sounds/crashes.py, has them all as well, for when nothing in the store fits: upload
 -- it and put its id in SOUNDS. at: where each one starts and ends in that file, as crashes.py prints them.
 local SOUNDS = "" -- "rbxassetid://..."
 local METAL_CRASH, METAL_IMPACT, METAL_BENDS = 9116546593, 9116669896, 9116554136
-local GLASS, THUD, TYRES = 9113850618, 9113471570, 9126104015
+local GLASS, THUD, TYRES = 9113850618, 9113471570, 9120397746
 local KINDS = {
 	scrape = { volume = 0.35, at = { { 0.000, 0.550 }, { 0.670, 1.220 } }, layers = { { METAL_BENDS, 0.25, 1.5, 0.5, 1.1 } } },
 	knock = { volume = 0.4, at = { { 1.340, 1.640 }, { 1.760, 2.060 } }, layers = { { THUD, 1.2, 1.25, 4.7, 5.3 } } },
 	crunch = { volume = 0.8, at = { { 2.180, 2.980 }, { 3.100, 3.900 } }, layers = { { METAL_IMPACT, 1.6, 0.9, 0, 0.5 }, { METAL_CRASH, 0.35, 1.15, 0.15, 0.9 }, { METAL_BENDS, 0.45, 1.1, 0.5, 1.2 } } },
 	crash = { volume = 1.3, at = { { 4.020, 5.920 }, { 6.040, 7.940 } }, layers = { { METAL_CRASH, 1.1, 0.95, 0.15, 2.2 }, { GLASS, 1.2, 0.9, 0.1, 0.8 }, { METAL_BENDS, 0.35, 0.9, 8.1, 9 } } },
-	skid = { volume = 0.5, at = { { 8.060, 9.360 }, { 9.480, 10.780 } }, layers = { { TYRES, 0.45, 0.95, 0, 1.5 } } },
+	skid = { volume = 0.5, at = { { 8.060, 9.360 }, { 9.480, 10.780 } }, layers = { { TYRES, 0.42, 0.95, 0.1, 1.6 } } },
 }
 local SPOTS = 9
 local FADE = 0.3 -- seconds: a recording is cut off, so it goes quiet at the end
@@ -4985,7 +4986,7 @@ Trains: timetable Gapeka 2026 of the Directorate General of Railways (DJKA), as 
 
 SOUNDS
 
-From the Roblox Creator Store, by ProSoundEffects, diman's group, SpartanXGeneral, davidoa9922, SyTheBloxz, AGENTPOLICE12 and aku_indonesia850.
+From the Roblox Creator Store, by ProSoundEffects, diman's group, SpartanXGeneral, davidoa9922, SyTheBloxz and aku_indonesia850.
 
 This game is made by a fan of the route. It is not made, approved or sponsored by any company, school or transport operator in it. Some names are changed.
 ]]
@@ -5044,7 +5045,8 @@ local Engines = {}
 local PHONE = { -3, 6, 4 }
 local CLIPS = {
 	ScooterIdle = {
-		{ id = 136200967719021, rpm = 2200, gain = 0.5, from = 0, to = 2.28, fade = 0.6, even = 140 }, -- moped_idle: swells from about 100 to 270
+		-- Honda Elite scooter, idling; quiet but even. Its revs are not measured: it plays at its own pitch when idling.
+		{ id = 9125609442, rpm = 1700, gain = 3, from = 2.2, to = 10.8, fade = 0.5 },
 	},
 	Scooter = {
 		{ id = 92379146137061, rpm = 12300, gain = 0.32 }, -- moped_high: fires at 103 Hz
@@ -5054,11 +5056,11 @@ local CLIPS = {
 	},
 	Car = { { id = 88371564154279, rpm = 1860, gain = 0.2, tone = PHONE } }, -- four cylinders, steady
 	DieselIdle = {
-		{ id = 14489765378, rpm = 850, gain = 0.8, tone = PHONE }, -- 1GD FTV 2.8L, idle
+		-- A 2003 Dodge Ram, idling; the store does not say whether it is a diesel. Quiet; revs not measured, as above.
+		{ id = 9125349929, rpm = 750, gain = 5.6, from = 7, to = 42, fade = 0.5, tone = PHONE },
 	},
 	Diesel = {
 		{ id = 103505661643065, rpm = 2000, gain = 0.5, from = 0, to = 1.85, fade = 0.3, tone = PHONE }, -- at 2000
-		{ id = 14489765378, rpm = 850, gain = 0.8, tone = PHONE }, -- 1GD FTV 2.8L, idle
 	},
 }
 -- How the kinds of engine work. idle: revs when standing.
