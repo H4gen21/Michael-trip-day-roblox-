@@ -112,6 +112,8 @@ py map/builder/check_scenery.py places/world.rbxlx build/world-all-parts.rbxlx
 
 `world.py` puts the three builders on one shared ground. To save memory, more than half of the parts (rails, wires, pavements, side streets, buildings, trees) are not in the place file as parts. They are lists in `ReplicatedStorage.Scenery`, and `src/client/Scenery.client.lua` builds them near the player. So they only show up after pressing Play, not in the edit view. `--all-parts` makes a map with everything as real parts, only for the checks: give that file to `check.py`, `check_ground.py`, `check_rail.py`, `check_bus.py`, `check_street.py` and `check_land.py FILE 8535 -2046`.
 
+`check_glitches.py FILE` looks through an all-parts map for things that float, stand in a road, lie under the ground, flicker, hang low over stairs, cover a sign, or lane lines that sink into the road. It prints a list with places instead of a pass or fail: compare it with the list of the map before. It needs about 6 GB of memory.
+
 ## Commuter line
 
 `places/commuter-line.rbxlx` is the KRL line from Stasiun Jatake to Stasiun Tanah Abang on its own, at real length. Press Play, walk to a platform and step into a train. The trains follow the real timetable (`map/builder/data/timetable.csv`, 201 trains, valid from 1 December 2026), and the panel shows the time, the train number and where it goes. Most trains stop at every station; a few start or end at Serpong and never reach Jatake. **Bring the next train** and **Skip to** save waiting, and **Stations** takes you to any station.

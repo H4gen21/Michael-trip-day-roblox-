@@ -86,8 +86,9 @@ class World:
         if road and not s.hub_town(x,y): return None
         return ((134,134,114),272) if s.hub_town(x,y) or x>18450 else ((126,142,106),272) if x>15900 else ((118,140,98),272)
     def hub_town(s,x,y): return any(math.dist(q['at'],(x,y))<rail_areas.CITY[q['name']] for q in s.line.R['stations'] if q['name'] in rail_areas.CITY)
-    def draw(s,placed,shape):
-        L,B=s.line,s.bus;houses=[translate(shape(p),s.cx,s.cy) for p in placed];net=shapely.union_all([l.buffer(e['w']/2+.5,quad_segs=2) for l,e in zip(B.lines_,B.edges) if not B.hub.contains(l)])
+    def draw(s,placed,shape,rows=()):
+        # rows: the houses behind the first row, which the player's computer draws
+        L,B=s.line,s.bus;houses=[translate(q,s.cx,s.cy) for q in [*map(shape,placed),*rows]];net=shapely.union_all([l.buffer(e['w']/2+.5,quad_segs=2) for l,e in zip(B.lines_,B.edges) if not B.hub.contains(l)])
         track=L.E.line.buffer(22);known=s.tar.union(net).difference(track);shapely.prepare(known)
         # ---- the line: only streets that nobody else draws, and no building twice
         L.avoid=shapely.union_all(houses+[s.tar.difference(track),net,flavor_bliss.AREA]);shapely.prepare(L.avoid);R=[];shapely.prepare(net);over=net.buffer(1)
@@ -107,6 +108,7 @@ class World:
             # a street of the road map on the ground below does not take the place of a flyover
             B.hub=hub;class_(i,x,y,col);B.hub=flat
         B.deck=deck;s.clash=[(round(l.length),B.edges[i]['r'].get('name'),round(lift[i],1),*[round(v) for v in l.centroid.coords[0]]) for i,l in enumerate(B.lines_) if lift[i]>.5 and flat.contains(l) and not hub.contains(l)]
+        B.standing=shapely.union_all([s.tar]+[LineString(r['points']).buffer(L.width(r)/2) for r in R if not r['bridge'] and not r['tunnel']]);shapely.prepare(B.standing)  # no pillar of a flyover stands in these
         s._roads(hub,flat);B.hub=hub;B.streets=s.tar;B.tarred=shapely.union_all([g.buffer(w/2+.1,cap_style='flat') for w,g in s.streets]);shapely.prepare(B.tarred);B.patches();B.path_zone=B.path_zone.difference(near.buffer(230));B.rivers()
         B.hub=shapely.union_all([hub,s.tar.buffer(1),*houses,*L.built]);shapely.prepare(B.hub);B.buildings2()
         B.hub=hub.union(near);shapely.prepare(B.hub);B.footbridges();B.gantries();B.lamps();B.plants();B.car_lanes();B.hub=hub;s._lanes(near)

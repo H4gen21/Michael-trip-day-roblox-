@@ -21,7 +21,7 @@ def face(r,i):
     return m,u,L,n
 def boxes(b,q):
     import rail
-    o=[z for z in rail.blocks(q) if not z.intersects(b.allrun)];return sorted((z for z in o if min(face(z,0)[2],face(z,1)[2])>=3),key=lambda z:-z.area)[:8]
+    o=[z for z in(rail.trim(z,b.nogo,3) for z in rail.blocks(q)) if z is not None and not z.intersects(b.allrun)];return sorted((z for z in o if min(face(z,0)[2],face(z,1)[2])>=3),key=lambda z:-z.area)[:8]
 def dims(z): m,u,L,_=face(z,0);W=face(z,1)[2];return z.centroid,u,L,W
 def slab(b,name,z,h0,h1,grow=0,**k):
     c,u,L,W=dims(z);b.part('Rail buildings',name,c.x,c.y,(h0+h1)/2,(L+2*grow,h1-h0,W+2*grow),u,**{'mat':CONCRETE,**k})
@@ -187,7 +187,7 @@ class Yard:
     def __init__(s,b):
         s.b=b;s.t=STRtree(b.built) if b.built else None;s.used=[];s.rnd=random.Random(11)
         s.road=shapely.union_all([LineString(r['points']).buffer(b.width(r)/2+.2,quad_segs=2) for r in b.R['roads'] if not r['bridge'] and not r['tunnel']]);shapely.prepare(s.road);shapely.prepare(b.block)
-    def free(s,g,roads=True): return not(s.b.block.intersects(g) or roads and s.road.intersects(g) or (s.t is not None and len(s.t.query(g,predicate='intersects'))) or any(g.intersects(u) for u in s.used)) and s.b.zone.contains(g)
+    def free(s,g,roads=True): return not(s.b.block.intersects(g) or s.road.intersects(g) and (roads or s.road.intersection(g).area>.35*g.area) or (s.t is not None and len(s.t.query(g,predicate='intersects'))) or any(g.intersects(u) for u in s.used)) and s.b.zone.contains(g)
     def p(s,name,x,y,h,size,u=(1,0),**k): s.b.part('Rail props',name,x,y,h,size,u,**k)
     def spot(s,x,y,u,L,W,roads=True,keep=True):
         g=Polygon([(x+u[0]*a-u[1]*c,y+u[1]*a+u[0]*c) for a,c in((-L/2,-W/2),(L/2,-W/2),(L/2,W/2),(-L/2,W/2))])
@@ -201,8 +201,10 @@ class Yard:
             s.p('Palm trunk',x,y,h+3.4*k,(.35,6.8*k,.35),col=(140,124,100),mat=WOOD,solid=True)
             for i in range(2): a=i*math.pi/2+k;s.p('Palm leaves',x,y,h+6.8*k,(5.4*k,.12,1),(math.cos(a),math.sin(a)),col=(70,120,60),mat=GRASS)
             return True
-        s.p('Tree trunk',x,y,h+1.6*k,(.45,3.4*k,.45),col=(104,84,66),mat=WOOD,solid=True);s.p('Tree crown',x,y,h+4.9*k,(4.8*k,)*3,col=s.rnd.choice([(62,104,50),(72,116,56),(54,94,48)]),mat=GRASS,shape=BALL)
-        if size>=1.2: a=s.rnd.uniform(0,6.28);s.p('Tree crown',x+1.7*math.cos(a),y+1.7*math.sin(a),h+6.1*k,(3.8*k,)*3,col=(66,110,52),mat=GRASS,shape=BALL)
+        if s.b.block.intersects(Point(x,y).buffer(2.4*k)): return False  # its crown would reach into a platform, a walkway or a hall
+        c=max(4.9*k,3.3+2.4*k)  # high enough to walk and ride under
+        s.p('Tree trunk',x,y,h+(c-1.6*k)/2,(.45,c-1.6*k,.45),col=(104,84,66),mat=WOOD,solid=True);s.p('Tree crown',x,y,h+c,(4.8*k,)*3,col=s.rnd.choice([(62,104,50),(72,116,56),(54,94,48)]),mat=GRASS,shape=BALL)
+        if size>=1.2: a=s.rnd.uniform(0,6.28);s.p('Tree crown',x+1.7*math.cos(a),y+1.7*math.sin(a),h+c+1.2*k,(3.8*k,)*3,col=(66,110,52),mat=GRASS,shape=BALL)
         return True
     def lamp(s,x,y,u,twin=False):
         if not s.spot(x,y,u,.6,.6): return
@@ -215,7 +217,7 @@ class Yard:
             a=(i-(n-1)/2)*.9;X,Y=x+u[0]*a,y+u[1]*a
             if not s.spot(X,Y,v,1.9,.6): continue
             h=s.b.high(X,Y)+.1;k+=1;c=s.rnd.choice(s.BIKES);s.p('Parked bike',X,Y,h+.75,(1.2,.38,.34),v,col=c)
-            if k%2: s.p('Parked bike',X,Y,h+.32,(1.75,.55,.12),v,col=(34,34,36))
+            s.p('Parked bike',X,Y,h+.27,(1.75,.65,.12),v,col=(34,34,36))
             if i<riders: s.p('Ojol jacket',X-v[0]*.15,Y-v[1]*.15,h+1.25,(.35,.7,.5),v,col=(34,150,70));s.p('Ojol helmet',X-v[0]*.12,Y-v[1]*.12,h+1.75,(.32,)*3,col=(34,150,70),shape=BALL)
         return k
     def van(s,x,y,u,col,roads=False,tall=1.9,length=4.1,name='Angkot'):
@@ -225,14 +227,14 @@ class Yard:
         return True
     def cart(s,x,y,u,col=None):
         if not s.spot(x,y,u,2,1.2): return False
-        h=s.b.high(x,y)+.1;c=col or s.rnd.choice([(200,60,50),(60,120,190),(230,180,60),(70,150,90)]);s.p('Food cart',x,y,h+.75,(1.7,.9,.8),u,col=c,mat=WOOD,solid=True);s.p('Umbrella pole',x,y,h+1.7,(.07,1.3,.07),u,col=(220,220,220),mat=METAL)
+        h=s.b.high(x,y)+.1;c=col or s.rnd.choice([(200,60,50),(60,120,190),(230,180,60),(70,150,90)]);s.p('Food cart',x,y,h+.75,(1.7,.9,.8),u,col=c,mat=WOOD,solid=True);s.p('Cart wheel',x,y,h+.15,(.5,.5,.86),u,col=(34,34,36));s.p('Umbrella pole',x,y,h+1.7,(.07,1.3,.07),u,col=(220,220,220),mat=METAL)
         s.p('Umbrella',x,y,h+2.35,(2.3,.14,2.3),u,col=s.rnd.choice([(210,50,50),(60,110,190),(240,200,70),(230,120,50)]));return True
     def tent(s,x,y,u):
         if not s.spot(x,y,u,3,2): return False
         h=s.b.high(x,y)+.1;s.p('Market tent',x,y,h+2.2,(3.1,.1,2.4),u,roll=.16,col=s.rnd.choice([(40,90,190),(40,90,190),(230,120,40)]));s.p('Market table',x,y,h+.45,(2.8,.9,1.2),u,col=s.rnd.choice([(230,180,60),(120,170,70),(200,90,60),(160,130,100)]),solid=True);return True
     def stop(s,x,y,u,text):
         if not s.spot(x,y,u,5.4,1.8): return False
-        h=s.b.high(x,y);n=(-u[1],u[0]);s.p('Bus stop',x,y,h+2.6,(5,.15,2),u,col=(60,90,140),mat=METAL);s.p('Bus stop bench',x,y,h+.5,(3.4,.12,.5),u,col=(190,194,198),mat=METAL);s.p('Bus stop back',x+n[0]*.8,y+n[1]*.8,h+1.5,(4.6,1.6,.08),u,col=(170,196,208),mat=GLASS,clear=.5)
+        h=s.b.high(x,y);n=(-u[1],u[0]);s.p('Bus stop',x,y,h+2.6,(5,.15,2),u,col=(60,90,140),mat=METAL);s.p('Bus stop bench',x,y,h+.5,(4.6,.12,.5),u,col=(190,194,198),mat=METAL);s.p('Bus stop back',x+n[0]*.8,y+n[1]*.8,h+1.35,(4.6,2.3,.08),u,col=(170,196,208),mat=GLASS,clear=.5)
         for e in(-1,1): s.p('Bus stop post',x+u[0]*e*2.3,y+u[1]*e*2.3,h+1.3,(.12,2.6,.12),u,col=(60,90,140),mat=METAL)
         s.p('Sign',x-n[0]*.95,y-n[1]*.95,h+2.55,(4.4,.45,.1),u,col=(24,70,130),kids=s.b.both(text));return True
     def pylon(s,x,y,h_=34):
@@ -359,7 +361,7 @@ def fittings(b,y,st,look):
             if st['name']=='Tanah Abang': J={0:5,1:6,2:3,3:4}[min(range(4),key=lambda i:abs(t+(0,9,17,27)[i]))]
             spots=[span[0]+(span[1]-span[0])*k for k in(.22,.78,.1,.9,.04,.96,.35,.65)];good=[d for d in spots if clear(d)]
             for d in(good or spots)[:2]:
-                c=row(d);x,z=b.E.on(d,c[face_]+sg*1.9);u=b.E.at(d)[2];b.part(f,'Train board',x,z,b.hb+P+2.75,(3.4,.75,.16),(-u[1],u[0]),col=(20,22,26),kids=b.both(f'Jalur {J}   {to if J not in(3,4) or st['name']!='Tanah Abang' else 'Lin Cikarang'}',col=(255,176,40)))
+                c=row(d);x,z=b.E.on(d,c[face_]+sg*1.9);u=b.E.at(d)[2];b.part(f,'Train board',x,z,b.hb+P+2.75,(3.4,.75,.16),(-u[1],u[0]),col=(20,22,26),kids=b.both(f'Jalur {J}   {to if J not in(3,4) or st['name']!='Tanah Abang' else 'Lin Cikarang'}',col=(255,176,40)));b.part(f,'Sign rod',x,z,b.hb+P+(3.24 if look['canopy']=='flat' else 3.45),(.06,.28 if look['canopy']=='flat' else .7,.06),u,col=(120,124,128),mat=METAL)
         n=0
         for i,c in enumerate(cs[1:-1]):
             d=c[0]+4;wide=c[2]-c[1]
@@ -383,7 +385,9 @@ def cisauk(b,y,st):
         y.van(*A(203+i*4,345-i*14),(.25,-.97),(240,240,238),roads=True,tall=2.9,length=8,name='Shuttle bus')
     x,z=A(222,352);h=b.high(x,z);b.part('Rail props','Sign',x,z,h+5.2,(16,1.4,.3),(.25,-.97),col=(40,120,90),kids=b.both('TERMINAL INTERMODA BSD CITY'))
     for i in range(14): y.tree(*A(-10+18*(i%7),140+(i//7)*76),1)       # round the sports field
-    b.part('Rail props','Sports field',*A(-1,178),b.high(*A(-1,178))+.12,(86,.1,60),(1,0),col=(104,146,78),mat=GRASS)
+    import rail
+    x,y_=A(-1,178);z=rail.trim(shapely.box(x-43,y_-30,x+43,y_+30),b.nogo)  # beside the streets, not across them
+    if z is not None: x0,y0,x1,y1=z.bounds;b.part('Rail props','Sports field',(x0+x1)/2,(y0+y1)/2,b.high((x0+x1)/2,(y0+y1)/2)+.12,(x1-x0,.1,y1-y0),(1,0),col=(104,146,78),mat=GRASS)
     x,z=A(-56,190);h=b.high(x,z);y.p('Radio mast',x,z,h+21,(1,42,1),col=(200,70,60),mat=METAL)
 def palmerah(b,y,st):
     X,Y=st['at'];A=lambda dx,dy:(X+dx,Y+dy)
