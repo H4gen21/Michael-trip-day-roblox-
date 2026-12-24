@@ -25,6 +25,9 @@ local function go(player, name)
 	local character = player.Character
 	local humanoid = character and character:FindFirstChild("Humanoid")
 	if not station or not humanoid or humanoid.Health <= 0 then return end
+	-- Off the seat at once: moving a player who still sits in the bus somebody drives would move that bus too
+	local hold = humanoid.SeatPart and humanoid.SeatPart:FindFirstChild("SeatWeld")
+	if hold then hold:Destroy() end
 	humanoid.Sit = false
 	local spot = Vector3.new(station.px, station.py + 3, station.pz)
 	pcall(function() player:RequestStreamAroundAsync(spot, 5) end)
