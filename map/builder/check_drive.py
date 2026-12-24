@@ -34,7 +34,7 @@ L.execute(r'''
 table.clone=function(t) local c={} for k,v in pairs(t) do c[k]=v end return c end;table.clear=function(t) for k in pairs(t) do t[k]=nil end end
 script={WaitForChild=function(_,k) return k end}
 local ready={};require=function(m) local n=type(m)=="string" and m or m.Name if not ready[n] then ready[n]=assert(load(assert(SRC[n],"no module "..tostring(n)),n))() end return ready[n] end
-local I=getmetatable(player);local old=I.__index;I.__index=function(o,k) if k=="PreSimulation" or k=="PreRender" or k=="Triggered" then o._s[k]=o._s[k] or signal() return o._s[k] end if k=="GetServerTimeNow" then return function() return NOW end end if k=="IsServer" then return function() return true end end return old(o,k) end
+local I=getmetatable(player);local old=I.__index;I.__index=function(o,k) if k=="PreSimulation" or k=="PreRender" or k=="PreSimulation" or k=="Triggered" then o._s[k]=o._s[k] or signal() return o._s[k] end if k=="GetServerTimeNow" then return function() return NOW end end if k=="IsServer" then return function() return true end end return old(o,k) end
 typeof=function(v) return type(v)=="table" and rawget(v,"X") and "Vector3" or type(v) end
 for n in pairs(SRC) do if n~="RouteData" and n~="Bus" and n~="Hud" and n~="Scenery" then Obj(n).Parent=game:GetService("ReplicatedStorage") end end;Obj("Hud").Parent=S.ReplicatedStorage
 do local new=CFrame.new;CFrame.new=function(x,y,z) if type(x)=="table" then return new(x.X,x.Y,x.Z) end return new(x or 0,y or 0,z or 0) end end

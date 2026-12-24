@@ -46,7 +46,7 @@ def cisauk(b,st,look,d):
     b.sign(f,'Cisauk',d,42.4,12.1,9,2,back=look['band'])
     # the leaning zinc pillars at the exits; that they lean is from a newspaper report, their places are a guess
     for t,sg in((-24,-1),(30,1)):
-        for k in(-10,-5,5,10):
+        for k in(5,10):  # on the other half the stairs come up from the street
             for e in(-1.3,1.3): p,q=b.E.on(d+k,t+sg*.5),b.E.on(d+k+e,t+sg*2.6);b.beam('Station Cisauk','Leaning pillar',(*p,b.hb+.1),(*q,b.hb+10.4),.3,.3,col=(176,182,188),mat=1088)
     # the skywalk to the BSD Intermoda terminal, along its line on the map
     w=max((x['points'] for x in b.R['footbridges'] if x['kind']=='footway' and math.dist(st['at'],x['points'][0])<500 and math.dist(st['at'],x['points'][-1])<500),key=len);w=w if math.dist(w[0],st['at'])<math.dist(w[-1],st['at']) else w[::-1]
@@ -79,7 +79,8 @@ def kebayoran(b,st,look,d):
     f='Station Kebayoran'
     for t,sg in((-12,-1),(26,1)):
         for k in range(12):
-            s=d-46+99*k/11;x,y=b.E.on(s,t+sg*.25);b.part(f,'Hall pilaster',x,y,b.hb+10.9,(1.3,8.4,.5),b.E.at(s)[2],col=(186,190,194),mat=1088)
+            s=d-46+99*k/11;x,y=b.E.on(s,t+sg*.25)
+            if abs(s-(d-20 if t<0 else d+10))>2.7: b.part(f,'Hall pilaster',x,y,b.hb+10.9,(1.3,8.4,.5),b.E.at(s)[2],col=(186,190,194),mat=1088)  # not in the doorways
             if k<11: x,y=b.E.on(s+4.5,t+sg*.1);b.part(f,'Tall window',x,y,b.hb+12.6,(1.5,3.2,.24),b.E.at(s)[2],col=(70,88,102),mat=1568)
         b.box(f,'Lattice panels',d-46,d+53,t+sg*.05-.12,t+sg*.05+.12,14.4,15.1,col=(66,68,72),mat=1088)
     for t in(-14.5,28.5): b.fence(f,'Green fence',d-70,d+90,t,1.7,(46,124,76),(36,100,62),step=8,gaps=[(d-36,d-14),(d+4,d+30)])

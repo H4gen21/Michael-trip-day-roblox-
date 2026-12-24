@@ -189,8 +189,8 @@ def sheds(w,a,s0,s1):
         for e in(-10.5,-3.5,3.5,10.5): k.box('Shed post',e,-.4,-7.4,.25,4.5,.25,(120,122,124),METAL)
         for i in range(5):  # slabs of stone against each other, and blocks on the forecourt
             c=((150,148,142),(96,92,88),(186,176,158),(168,120,96),(206,200,188))[(i+n)%5]
-            k.box('Stone slabs',-8.4+4.2*i,0,-10.5,2.6,1.7,1.1,c,CONC)
-            if i%2==n%2: k.box('Stone blocks',-8+4*i,0,-5.4,1.5,.7,1.2,c,CONC)
+            k.box('Stone slabs',-8.4+4.2*i,-.3,-10.5,2.6,2,1.1,c,CONC)
+            if i%2==n%2: k.box('Stone blocks',-8+4*i,-.3,-5.4,1.5,1,1.2,c,CONC)
     return n
 def coffee_house(w,a,x,y):
     """The black and grey building with wooden slats at km 22.85: J.CO and MAKO."""

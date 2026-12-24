@@ -1,0 +1,241 @@
+-- Puts every player on a motorbike in a riding position: hands on the grips, feet on the floorboard, elbows down.
+-- Roblox only has one way to sit, with the arms and legs in the air. Each player's side does this for everyone it sees, so nothing
+-- is sent. It writes the joints right after the animations did; when someone gets off or falls, it stops and the animations go on.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local M = require(ReplicatedStorage:WaitForChild("RouteData")).StudsPerMetre
+local RiderPose = {}
+
+local FAR = 60 * M -- further away nobody sees it
+local IN = 0.25 -- seconds to get from the usual pose to this one
+local STRETCH = 0.96 -- arms and legs are never quite straight
+local LEAN = math.rad(38) -- forward at most, for riders with short arms
+local FORWARD, FORWARD_MOST = 0.1 * M, 0.22 * M -- riders of 1.6 m slide forward on the seat, those with short legs or arms further
+local EASY = math.rad(30) -- leaning more than this, they rather slide forward
+local BACK = 0.08 * M -- the feet stay on the floorboard: at most this far behind where they would like to be, and higher if need be
+local FOOT = 0.02 * M -- how far before the middle of the floorboard the ankles would like to be
+local X = Vector3.new(1, 0, 0)
+local LIMBS = { "UpperArm", "LowerArm", "Hand", "UpperLeg", "LowerLeg", "Foot" }
+
+-- The joints of a character, by the part they carry: { joint, at, to }. `at` is in the part before it, `to` in the part itself.
+-- Characters have Motor6Ds or, since the new avatar joints, AnimationConstraints. nil: not complete yet, or an R6 body
+function RiderPose.joints(character)
+	local joints = {}
+	local function find(name)
+		local p = character:FindFirstChild(name)
+		for _, j in ipairs(p and p:GetChildren() or {}) do
+			if j:IsA("Motor6D") then
+				joints[name] = { j, j.C0, j.C1, p }
+				return true
+			elseif j:IsA("AnimationConstraint") and j.Attachment0 and j.Attachment1 and j.Attachment1.Parent == p then
+				joints[name] = { j, j.Attachment0.CFrame, j.Attachment1.CFrame, p }
+				return true
+			end
+		end
+		return false
+	end
+	for _, name in ipairs({ "LowerTorso", "UpperTorso", "Head" }) do if not find(name) then return nil end end
+	for _, side in ipairs({ "Left", "Right" }) do
+		for _, limb in ipairs(LIMBS) do if not find(side .. limb) then return nil end end
+	end
+	return joints
+end
+
+-- A frame whose -Y points along `down` and whose X is as near to `right` as that allows
+local function limb(at, down, right)
+	local y = -down.Unit
+	local x = (right - y * right:Dot(y)).Unit
+	return CFrame.fromMatrix(at, x, y, x:Cross(y))
+end
+
+-- Two bones from `start` to `goal`, bending towards `pole`. upper and lower: joints of those parts; last: the joint after them.
+-- Returns where both parts are. The shoulder joint sits beside the middle of the arm, so it takes a few rounds to get it exact.
+-- hinge: 1 for a knee, which bends to the front, -1 for an elbow.
+local function twoBones(hinge, start, goal, pole, upper, lower, last)
+	local side = lower[2].Position - upper[3].Position -- from the first joint to the second, in the upper part
+	local a, b = math.abs(side.Y), (last[2].Position - lower[3].Position).Magnitude
+	local off = Vector3.new(side.X, 0, side.Z)
+	local first, frame, knee = start, nil, nil
+	for _ = 1, 10 do
+		local way = goal - first
+		local d = math.clamp(way.Magnitude, math.abs(a - b) + 0.01, a + b - 0.001)
+		way = way.Unit
+		local bend = (pole - way * pole:Dot(way)).Unit
+		local along = (a * a - b * b + d * d) / (2 * d)
+		knee = first + way * along + bend * math.sqrt(math.max(a * a - along * along, 0))
+		frame = limb(Vector3.new(), knee - first, way:Cross(bend) * hinge)
+		first = first:Lerp(start + frame * off, 0.6)
+	end
+	local top = frame + (start - frame * upper[3].Position)
+	local elbow = top * lower[2].Position
+	return top, elbow
+end
+
+-- Where each part of the body is from the HumanoidRootPart, and the lean that brings the arms within reach.
+-- grips, feet: for -1 (left) and 1 (right). A grip is a frame with X to the right along the bar; a foot the place of the ankle.
+function RiderPose.solve(joints, grips, feet, forward)
+	local pose = {}
+	local hips = CFrame.new(0, 0, -forward) * joints.LowerTorso[2] * joints.LowerTorso[3]:Inverse()
+	pose.LowerTorso = hips
+	local waist = hips * joints.UpperTorso[2]
+	local hands = {}
+	for side, name in pairs({ [-1] = "Left", [1] = "Right" }) do
+		-- The bar lies in the closed hand, its back up and forward; the arm comes from above and behind
+		local back = (Vector3.new(0, 0.45, 1)).Unit
+		local bar = grips[side].RightVector * side
+		back = (back - bar * back:Dot(bar)).Unit
+		local hand = CFrame.fromMatrix(grips[side].Position, back:Cross(bar), back, bar)
+		hands[side] = { name = name, hand = hand, wrist = hand * joints[name .. "Hand"][3].Position }
+	end
+	-- Lean forward only as far as needed
+	local lean, chest = 0, nil
+	local along = grips[1].Position - grips[-1].Position
+	local twist = math.atan2(-along.Z, along.X) * 0.5 -- the shoulders turn along with the handlebar
+	while true do
+		chest = waist * CFrame.Angles(-lean, 0, 0) * CFrame.Angles(0, twist, 0) * joints.UpperTorso[3]:Inverse()
+		local most = 0
+		for side, h in pairs(hands) do
+			local upper, lower, last = joints[h.name .. "UpperArm"], joints[h.name .. "LowerArm"], joints[h.name .. "Hand"]
+			local out = lower[2].Position - upper[3].Position
+			local long = math.abs(out.Y) + (last[2].Position - lower[3].Position).Magnitude
+			h.start = chest * upper[2].Position
+			most = math.max(most, (h.wrist - h.start - chest.RightVector * out.X).Magnitude / long)
+		end
+		if most <= STRETCH - 0.015 or lean >= LEAN then break end
+		lean = math.min(lean + math.rad(2), LEAN)
+	end
+	pose.UpperTorso = chest
+	pose.Head = chest * joints.Head[2] * CFrame.Angles(0, -twist, 0) * CFrame.Angles(lean * 0.8, 0, 0) * joints.Head[3]:Inverse() -- still looks at the road
+
+	local lifted = 0 -- how far the feet stay above the floorboard
+	for side, h in pairs(hands) do
+		local upper, lower = joints[h.name .. "UpperArm"], joints[h.name .. "LowerArm"]
+		local top, elbow = twoBones(-1, h.start, h.wrist, Vector3.new(side * 0.55, -1, 0.25), upper, lower, joints[h.name .. "Hand"])
+		pose[h.name .. "UpperArm"] = top
+		-- The forearm takes half of the twist between elbow and hand
+		local right = (top.RightVector + h.hand.RightVector).Unit
+		local fore = limb(Vector3.new(), h.wrist - elbow, right)
+		pose[h.name .. "LowerArm"] = fore + (elbow - fore * lower[3].Position)
+		pose[h.name .. "Hand"] = h.hand
+
+		local thigh, shin, foot = joints[h.name .. "UpperLeg"], joints[h.name .. "LowerLeg"], joints[h.name .. "Foot"]
+		local hip = hips * thigh[2].Position
+		-- As far forward on the floorboard as the legs allow. Legs that are too short for it do not reach down to it
+		local ankle = feet[side]
+		local down = shin[2].Position - thigh[3].Position
+		local reach = (math.abs(down.Y) + (foot[2].Position - shin[3].Position).Magnitude) * STRETCH
+		local dx, dy = ankle.X - hip.X, hip.Y - ankle.Y
+		local z = math.clamp(hip.Z - math.sqrt(math.max(reach * reach - dx * dx - dy * dy, 0)), ankle.Z, ankle.Z + BACK)
+		local low = math.sqrt(math.max(reach * reach - dx * dx - (z - hip.Z) ^ 2, 0))
+		lifted = math.max(lifted, dy - low)
+		ankle = Vector3.new(ankle.X, math.max(ankle.Y, hip.Y - low), z)
+		local upperLeg, knee = twoBones(1, hip, ankle, Vector3.new(side * 0.12, 0.5, -1), thigh, shin, foot)
+		pose[h.name .. "UpperLeg"] = upperLeg
+		local lowerLeg = limb(Vector3.new(), ankle - knee, X)
+		pose[h.name .. "LowerLeg"] = lowerLeg + (knee - lowerLeg * shin[3].Position)
+		pose[h.name .. "Foot"] = CFrame.Angles(0, -side * math.rad(6), 0) * (foot[3] - foot[3].Position):Inverse() + ankle
+		pose[h.name .. "Foot"] = pose[h.name .. "Foot"] * CFrame.new(-foot[3].Position)
+	end
+	return pose, lean, lifted
+end
+-- How far forward someone sits: found once, with the handlebar straight, so that nobody slides about while steering
+function RiderPose.slide(joints, grips, feet)
+	local a, b = grips[-1].Position, grips[1].Position
+	local straight = {}
+	for side = -1, 1, 2 do straight[side] = CFrame.new(side * (b - a).Magnitude / 2, (a.Y + b.Y) / 2, (a.Z + b.Z) / 2) end
+	local forward = FORWARD
+	while forward < FORWARD_MOST do
+		local _, lean, lifted = RiderPose.solve(joints, straight, feet, forward)
+		if lean <= EASY and lifted <= 0.001 then break end
+		forward = math.min(forward + 0.02 * M, FORWARD_MOST)
+	end
+	return forward
+end
+
+local BEFORE = { LowerTorso = "HumanoidRootPart", UpperTorso = "LowerTorso", Head = "UpperTorso" }
+for _, side in ipairs({ "Left", "Right" }) do
+	BEFORE[side .. "UpperArm"], BEFORE[side .. "LowerArm"], BEFORE[side .. "Hand"] = "UpperTorso", side .. "UpperArm", side .. "LowerArm"
+	BEFORE[side .. "UpperLeg"], BEFORE[side .. "LowerLeg"], BEFORE[side .. "Foot"] = "LowerTorso", side .. "UpperLeg", side .. "LowerLeg"
+end
+-- What each joint has to be set to for that pose
+function RiderPose.turns(joints, pose)
+	local turns = {}
+	for name, joint in pairs(joints) do
+		local before = pose[BEFORE[name]]
+		local own = before and before:Inverse() * pose[name] or pose[name]
+		turns[joint[1]] = joint[2]:Inverse() * own * joint[3]
+	end
+	return turns
+end
+
+-- The grips and the floorboard of a motorbike, or nil: a bus, or not here yet
+local function holds(model)
+	local looks, root = model:FindFirstChild("Looks"), model:FindFirstChild("Root")
+	if not looks or not root then return nil end
+	local found = { looks = looks, floor = looks:FindFirstChild("Floor"), grips = {} }
+	for _, p in ipairs(looks:GetChildren()) do
+		if p.Name == "Grip" then found.grips[root.CFrame:PointToObjectSpace(p.Position).X < 0 and -1 or 1] = p end
+	end
+	return found.floor and found.grips[1] and found.grips[-1] and found or nil
+end
+
+local riders = {} -- by player: { character, seat, holds, joints, turns, since, next }
+local function near(a, b) return a and (a.Position - b.Position).Magnitude < 0.004 and a.RightVector:Dot(b.RightVector) > 0.99999 end
+
+local function pose(player, rider, root, now)
+	local character = rider.character
+	if not rider.joints or not rider.holds or rider.holds.looks.Parent ~= rider.seat.Parent then
+		if now < rider.next then return end
+		rider.next = now + 0.5
+		rider.holds = holds(rider.seat.Parent)
+		rider.joints = rider.holds and RiderPose.joints(character)
+		rider.turns, rider.forward = nil, nil
+		if not rider.joints then return end
+		rider.size = character.UpperTorso.Size
+		rider.since = rider.since or now
+	elseif character.UpperTorso.Size ~= rider.size then -- got another size: read the joints again
+		rider.joints = nil
+		return
+	end
+	local spot, h = root.CFrame, rider.holds
+	local left, right, floor = spot:ToObjectSpace(h.grips[-1].CFrame), spot:ToObjectSpace(h.grips[1].CFrame), spot:ToObjectSpace(h.floor.CFrame)
+	if not rider.turns or not (near(rider.left, left) and near(rider.right, right) and near(rider.floor, floor)) then
+		rider.left, rider.right, rider.floor = left, right, floor
+		local feet = {}
+		for side, name in pairs({ [-1] = "Left", [1] = "Right" }) do
+			local ankle, foot = rider.joints[name .. "Foot"][3].Position, character[name .. "Foot"].Size
+			local wide = math.min(rider.joints[name .. "UpperLeg"][2].Position.X * side, math.max(h.floor.Size.X / 2 - foot.X * 0.4, 0.05 * M))
+			feet[side] = floor * Vector3.new(side * math.abs(wide), h.floor.Size.Y / 2 + foot.Y / 2 + ankle.Y, -FOOT)
+		end
+		local grips = { [-1] = left, [1] = right }
+		rider.forward = rider.forward or RiderPose.slide(rider.joints, grips, feet)
+		rider.turns = RiderPose.turns(rider.joints, (RiderPose.solve(rider.joints, grips, feet, rider.forward)))
+	end
+	local part = math.min((now - rider.since) / IN, 1)
+	for joint, turn in pairs(rider.turns) do joint.Transform = part < 1 and joint.Transform:Lerp(turn, part) or turn end
+end
+
+function RiderPose.start()
+	RunService.PreSimulation:Connect(function() -- after the animations, before anything is drawn
+		local now, camera = os.clock(), workspace.CurrentCamera
+		for _, player in ipairs(Players:GetPlayers()) do
+			local character = player.Character
+			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+			local seat, root = humanoid and humanoid.SeatPart, character and character:FindFirstChild("HumanoidRootPart")
+			local rider = riders[player]
+			if not seat or not root or seat.Name ~= "Seat" or not seat:IsA("VehicleSeat") or humanoid.Health <= 0 or not seat.Parent then
+				riders[player] = nil
+			elseif (root.Position - camera.CFrame.Position).Magnitude < FAR then
+				if not rider or rider.seat ~= seat or rider.character ~= character then
+					rider = { character = character, seat = seat, next = 0 }
+					riders[player] = rider
+				end
+				pose(player, rider, root, now)
+			end
+		end
+	end)
+	Players.PlayerRemoving:Connect(function(player) riders[player] = nil end)
+end
+
+return RiderPose

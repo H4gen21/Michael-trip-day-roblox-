@@ -18,6 +18,7 @@ A.add_argument('--world',action='store_true',help='with --section all: also Stas
 HERE=os.path.dirname(os.path.abspath(__file__));A.add_argument('--data',default=HERE+'/data');A.add_argument('--out',required=True);a=A.parse_args()
 LS=a.length_scale;WHOLE=a.section=='all';ALL=not a.section.isdigit();APART=set() if a.world else {'cisauk'};WD=None  # APART: rides with a map of their own
 sys.path.insert(0,HERE);import terrain,hills,street,landmarks,refresh_scripts,gading_serpong,brandnames
+LOW=3.2  # metres: no building is lower, or its door and windows stick out at the top
 SPM=1/0.28;ROAD_REACH=45 if ALL else 60;BUILD_REACH=38 if ALL else 55
 random.seed(7)
 R=json.load(open(HERE+'/../route.json',encoding='utf-8'))
@@ -564,6 +565,7 @@ for b in load('building',['height','num_floors','names','measured_height','class
     ps=sorted((q for o in getattr(real,'geoms',[real]) if o.geom_type=='Polygon' for q in pieces(o)),key=lambda q:-q.area)
     hh=b['height'] or (b['num_floors'] and b['num_floors']*3.5) or b['measured_height'] or random.choice([4,4,7,7,10])
     if GS.sector.contains(Point(gx,gy)) and real.area<260: hh=min(hh,gading_serpong.SECTOR_HOUSE)
+    hh=max(hh,LOW)
     for i,m in enumerate(ps):
         q=list(m.exterior.coords);l1,l2=math.dist(q[0],q[1]),math.dist(q[1],q[2])
         if min(l1,l2)<2 or max(l1,l2)>(35 if LS<1 else 500): continue
@@ -682,7 +684,8 @@ def unpaved():
 for q in unpaved(): fills+=[t for t in shapely.constrained_delaunay_triangles(q.simplify(.1).buffer(.1,join_style='mitre')).geoms if t.area>.1]  # what the slabs missed
 left_=[(round(h.centroid.x+cx),round(h.centroid.y+cy),round(h.area,1)) for h in unpaved()]
 for m in slabs:
-    c=list(m.exterior.coords);x,y=m.centroid.coords[0];folders['Roads'].append(part('Corner',x*SPM,.045,-y*SPM,math.dist(c[0],c[1])*SPM+.5,.09,math.dist(c[1],c[2])*SPM+.5,yaw(c[1][0]-c[0][0],-(c[1][1]-c[0][1])),tone(x*SPM,-y*SPM),272,False))
+    if TR and TRZ.intersects(m): continue  # the underpass lies below
+    c=list(m.exterior.coords);x,y=m.centroid.coords[0];folders['Roads'].append(part('Corner',x*SPM,.085,-y*SPM,math.dist(c[0],c[1])*SPM+.5,.09,math.dist(c[1],c[2])*SPM+.5,yaw(c[1][0]-c[0][0],-(c[1][1]-c[0][1])),tone(x*SPM,-y*SPM),272,False))
 # median: long pieces of tarmac just under the road top, right up to the divider on both sides, cut where the median bends or widens.
 # A wide one lies in two halves, so that each follows the slope of its own side.
 dry=[]
@@ -978,7 +981,7 @@ def slab(name,p,q,wide_,thick,col,mat,solid_,over=0,roll=0):  # roll: rise per m
 for t in fills:
     c=list(t.exterior.coords)[:3];h=np.maximum(high([p[0] for p in c],[p[1] for p in c]),dirt([p[0] for p in c],[p[1] for p in c]))
     if TR and TRZ.intersects(t): continue
-    for c_,r_,sz in hills.wedges(*[(p[0]*SPM,float(k)*SPM+.2+.09,-p[1]*SPM) for p,k in zip(c,h)],.5): folders['Roads'].append(part('Corner',*c_,*sz,r_,tone(c_[0],c_[2]),272,False,1,'WedgePart')+('fixed',))
+    for c_,r_,sz in hills.wedges(*[(p[0]*SPM,float(k)*SPM+.2+.13,-p[1]*SPM) for p,k in zip(c,h)],.5): folders['Roads'].append(part('Corner',*c_,*sz,r_,tone(c_[0],c_[2]),272,False,1,'WedgePart')+('fixed',))
 # parks, sports fields and open land in a neighbourhood that is built whole: a thin cover that follows the land, and trees
 GREEN={'park':((98,132,72),1280),'pitch':((104,146,84),1280),'court':((84,126,112),816),'bare':((142,112,78),1360),'campus':((158,158,154),816),'field':((112,134,76),1280),'wood':((84,112,62),1280),**gading_serpong.GREENS};plant=[];used_=LAKE
 for g_ in sorted(json.load(open(HERE+'/data/parks.json',encoding='utf-8'))['greens']+[dict(kind='verge',outline=[(x+cx,y+cy) for x,y in q.exterior.coords]) for q in verges] if not AREA.is_empty else [],key=lambda g:gading_serpong.FIRST.index(g['kind']) if g['kind'] in gading_serpong.FIRST else 9):
@@ -1143,6 +1146,7 @@ for x_,y_,kind_,*_ in json.load(open(HERE+'/data/bumps.json')) if LS==1 else []:
     if l.distance(p)>6 or l.length<4: continue
     k_=min(max(l.project(p),1),l.length-1);m0,m1=l.interpolate(k_-1),l.interpolate(k_+1);L_=m0.distance(m1);ux,uy=(m1.x-m0.x)/L_,(m1.y-m0.y)/L_;mx_,my_=(m0.x+m1.x)/2,(m0.y+m1.y)/2
     if any(math.dist((mx_,my_),b[:2])<6 and b[-1]==kind_ for b in BUMPS): continue
+    if depth(np.array([mx_]),np.array([my_]))[0]>.3: continue  # it would hang above the ride in the underpass
     BUMPS.append((mx_,my_,ux,uy,w/2,kind_))
     if kind_=='rumble':
         for j_ in range(4):
@@ -1446,15 +1450,20 @@ for s_ in SS:
     p=s_['roads'][0]['points'][0];d_=rl.project(Point((p[0]-cx)*LS,(p[1]-cy)*LS))*SPM
     i=max(1,min(range(1,len(P)),key=lambda i:abs(RP.project(Point(P[i-1]))-d_)));starts.append((s_['start'],1 if s_ is SS[0] else i))
 # trees, poles, shop fronts and signs are drawn by the player's own computer, only near the rider
-wetland=[g.buffer(w/2+6) for w,g in wet]+[TRZ.buffer(5),LAKE.buffer(1)];overhead_=[LineString([mv(p) for p in q]) for q in X_['footbridges']]+[LineString([mv(p) for p in q['points']]).buffer(6) for q in X_['overpasses']]
+wetland=[g.buffer(w/2+6) for w,g in wet]+[TRZ.buffer(5),LAKE.buffer(1)];longer_=lambda c,d=4:LineString([(c[0][0]+(c[0][0]-c[1][0])*d/(math.dist(c[0],c[1]) or 1),c[0][1]+(c[0][1]-c[1][1])*d/(math.dist(c[0],c[1]) or 1)),*c[1:-1],(c[-1][0]+(c[-1][0]-c[-2][0])*d/(math.dist(c[-1],c[-2]) or 1),c[-1][1]+(c[-1][1]-c[-2][1])*d/(math.dist(c[-1],c[-2]) or 1))])
+overhead_=[longer_([mv(p) for p in q]) for q in X_['footbridges']]+[LineString([mv(p) for p in q['points']]).buffer(6) for q in X_['overpasses']]
+STREET.land=lambda x,y:len(soil.tree.query(Point(x,y),predicate='intersects'))>0  # trees and rows of houses need ground below them
 none_=Point(0,0).buffer(0);street.build(STREET,HERE,high,[('main' if WHOLE or a.section.isdigit() else a.section,rl)]+[(r['id'],r['rl']) for r in rides],[l for _,l in cuts],fr_,br_,walks,med,divider,paved,placed,allr,
  shapely.union_all(wetland),shapely.union_all([q.buffer(2) for q in overhead_]) if overhead_ else none_,covered,MARK.colour,shapely.union_all(MARK.views) if MARK.views else none_,shapely.union_all(MARK.clear) if MARK.clear else none_,islands,PAINT,AREA,[(w,True,g) for w,g,_ in sideok if AREA.contains(g) and w>=4 and g.length>12],plant)
 # the houses behind the first row, as whole rows, and big trees on the open land between them and along the rivers
 wet_=shapely.union_all(wetland);shapely.prepare(wet_);keep_=shapely.union_all([covered.buffer(4)]+[c_.buffer(1) for c_ in MARK.clear]);shapely.prepare(keep_)
 def taken_(b):
     c_=b.buffer(-1);return paved.intersects(c_) or wet_.intersects(c_) or keep_.intersects(c_) or any(homes[i].intersection(b).area>.12*b.area for i in htree.query(b,predicate='intersects'))
-height_=lambda b:b['height'] or (b['num_floors'] and b['num_floors']*3.5) or b['measured_height'] or 5
+height_=lambda b:max(LOW,b['height'] or (b['num_floors'] and b['num_floors']*3.5) or b['measured_height'] or 5)
 back_rows=hind.rows([(g,height_(b)) for g,b in behind],taken_) if ALL else []
+rowbox=lambda r:translate(shapely.affinity.rotate(shapely.box(-r[2]/2,-r[3]/2,r[2]/2,r[3]/2),r[4],origin=(0,0),use_radians=True),r[0],r[1])
+back_rows=[r for r in back_rows if all(STREET.land(*c_) for c_ in rowbox(r).exterior.coords[:4])]
+if WD: back_rows=[r for r in back_rows if not WD.hubs.intersects(Point(r[:2])) and not WD.keep.intersects(rowbox(r))]  # the line draws its own houses there
 for x,y,l1,l2,t,h in back_rows: STREET.put(True,'V',x,y,float(high(x,y)[0]) if np.ndim(high(x,y)) else float(high(x,y)),street.turn(-math.sin(t),math.cos(t)),l1,l2,h,int(x*7+y*13)%997)
 full_=STRtree(homes+[shapely.affinity.translate(shapely.affinity.rotate(shapely.box(-a_/2,-b_/2,a_/2,b_/2),t,origin=(0,0),use_radians=True),x,y) for x,y,a_,b_,t,_ in back_rows]);rough=random.Random(5);crowns=0
 sides=shapely.union_all([l.simplify(3) for l in lines_]);belt=sides.buffer(190,quad_segs=3).difference(sides.buffer(38,quad_segs=3)).difference(AREA) if ALL else none_;shapely.prepare(belt)
@@ -1464,8 +1473,9 @@ if ALL:
         for j_ in range(int((y1-y0)/19)):
             q_=Point(x0+19*(i_+rough.random()),y0+19*(j_+rough.random()))
             if not belt.contains(q_): continue
-            river=wet_.distance(q_);r_=rough.uniform(6,10)
-            if river<3 or rough.random()>(.85 if river<45 else .4) or paved.intersects(q_.buffer(r_*.6)) or keep_.distance(q_)<8 or len(full_.query(q_.buffer(r_*.75),predicate='intersects')): continue
+            river=wet_.distance(q_);r_=rough.uniform(6,10);r_=next((v for v in(r_,r_*.8,r_*.65) if not paved.intersects(q_.buffer(v))),0)  # the crown keeps off the road
+            if not r_ or WD and WD.hubs.intersects(q_): continue
+            if river<3 or rough.random()>(.85 if river<45 else .4) or keep_.distance(q_)<8 or len(full_.query(q_.buffer(r_*.75),predicate='intersects')): continue
             h_=high(q_.x,q_.y);STREET.put(True,'W',q_.x,q_.y,float(h_[0]) if np.ndim(h_) else float(h_),0,round(r_,1),rough.randint(1,999));crowns+=1
 print('rows of houses behind the first',len(back_rows),'of',len(behind),'houses, big trees',crowns)
 # the names of the small streets, for the line at the top of the screen
@@ -1500,11 +1510,12 @@ P=[(x_,z_) for x_,z_,*_ in P3];d=(P[1][0]-P[0][0],P[1][1]-P[0][1]);n=math.hypot(
 off_=-13 if EXACT else 24  # studs to the right; at ran's start on the left, between the road and the house
 spawn=part('Start',P[0][0]-d[1]/n*off_,.5,P[0][1]+d[0]/n*off_,10,1,10,((1,0,0),(0,1,0),(0,0,1)),(66,133,244),272,True,1,'SpawnLocation',st('Neutral','true','bool')+st('Duration',0,'int'))
 # put everything on the land
-FLATS={'Road','Joint','Median','Divider','Island','Kerb','Bike lane','Sidewalk','Dash','Side dash','Guide','Shortcut guide','Zebra','Bump bar','Bump block','Railing','River','River bend','Pond'};UP=.2
+FLATS={'Road','Corner','Joint','Median','Divider','Island','Kerb','Bike lane','Sidewalk','Dash','Side dash','Guide','Shortcut guide','Zebra','Bump bar','Bump block','Railing','River','River bend','Pond'};UP=.2;PAINTED={'Bike lane','Dash','Side dash','Zebra','Bump bar'}
 top_=lambda x,y:np.maximum(high(x,y),dirt(x,y))  # never below the land where the net beside a cut differs a little
 def lay(t,low):
     # one flat piece, bent along the slope and tilted sideways with it
     name,X,Y,Z,sx,sy,sz,r,col,mat,co,shape,cls,ex,_=t;hf=Hlow if low else top_;x,y=X/SPM,-Z/SPM
+    if name in PAINTED: Y+=.05  # a road is bent only where it has to be, so the land under a line can be a little higher than the road there
     if shape==2:
         w=sy/SPM/2;h=hf([x,x+w,x-w,x,x],[y,y,y,y+w,y-w]);n=np.array([-(h[1]-h[2])/2/w,1,(h[3]-h[4])/2/w]);n/=np.linalg.norm(n);b=np.cross(n,(1.,0,0));b/=np.linalg.norm(b);c=np.cross(n,b)
         return [(name,X,Y+UP+h[0]*SPM,Z,sx,sy,sz,np.array([n,b,c]).T,col,mat,co,shape,cls,ex)]
@@ -1531,7 +1542,7 @@ for k,v in folders.items():
         elif t[0] in FLATS: o+=lay(t,bool(under) and k in('Roads','Markings') and t[0]!='Side dash' and TRZ.contains(Point(t[1]/SPM,-t[3]/SPM)))
     folders[k]=[part_xml(*t) for t in o]
 sp_=P[0][0]-d[1]/n*24,P[0][1]+d[0]/n*24;spawn=list(spawn[:-1]);spawn[2]+=float(high(sp_[0]/SPM,-sp_[1]/SPM)[0])*SPM;spawn=part_xml(*spawn)
-if WD: WD.draw(placed,box_)
+if WD: WD.draw(placed,box_,[rowbox(r) for r in back_rows])
 bliss_=''
 if BLISS and not WD:
     F_=flavor_bliss.solo(cx,cy,hills.shift(land,cx,cy),translate(shapely.union_all([g.buffer(w/2) for w,g,_ in allr if g.distance(plot_)<60]),cx,cy),translate(near_route,cx,cy));print('Flavor Bliss',{k:len(v) for k,v in F_.items()})
