@@ -421002,6 +421002,33 @@ local function groundUnder(pos, far)
 	return workspace:Raycast(pos + Vector3.new(0, 7, 0), Vector3.new(0, -60, 0), params)
 end
 
+-- Rumble strips are only drawn on the road: how far the nose dips on one right now, in radians. The bus feels less of it.
+local SHAKE = 0.022
+local strips = {}
+for _, b in ipairs(Route.Bumps or {}) do
+	if b.kind == "rumble" then
+		local key = math.floor(b.x / 64) .. "," .. math.floor(b.z / 64)
+		strips[key] = strips[key] or {}
+		table.insert(strips[key], b)
+	end
+end
+local function rumble(pos)
+	if math.abs(speed) &lt; 8 * KMH then return 0 end
+	local cx, cz = math.floor(pos.X / 64), math.floor(pos.Z / 64)
+	for ix = cx - 1, cx + 1 do
+		for iz = cz - 1, cz + 1 do
+			for _, b in ipairs(strips[ix .. "," .. iz] or {}) do
+				local dx, dz = pos.X - b.x, pos.Z - b.z
+				local along, across = dx * b.ux + dz * b.uz, dx * b.uz - dz * b.ux
+				if math.abs(along) &lt; 2 * M and math.abs(across) &lt; b.half and math.abs(pos.Y - b.y) &lt; 12 then
+					return math.sin(os.clock() * 75) * SHAKE * (driving() and 0.25 or 1)
+				end
+			end
+		end
+	end
+	return 0
+end
+
 -- Puts the bike at a spot with the player on it. parked: only brings the bike, the player stays where they are.
 local function placeAt(x, y, z, heading, parked)
 	Crash.standUp()
@@ -421628,7 +421655,7 @@ RunService.Heartbeat:Connect(function(dt)
 		if rise then lv.VectorVelocity = lv.VectorVelocity + Vector3.new(0, rise, 0) end
 		lv.VectorVelocity = lv.VectorVelocity + Vector3.new(look.Z, 0, -look.X) * (swing * 3.4 * M) -- its middle is ahead of the rear axle
 	end
-	ao.CFrame = CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch, 0, hit and lean + hit.lean or lean)
+	ao.CFrame = CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch + rumble(root.Position), 0, hit and lean + hit.lean or lean)
 
 	local done, side, i = locate(root.Position)
 	local left = total - done
