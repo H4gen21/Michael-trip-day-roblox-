@@ -357,7 +357,7 @@ def cbd_ciledug(k,L,h):
     d=W_*.17;q=k.turned(0,W_/2-d/2,-d*.15);q.pillar('Corner tower',0,0,0,h+3,d,PINK,SMOOTH);q.pillar('Corner tower glass',0,h*.45,0,h*.35,d+.2,(120,156,170),SMOOTH,False)
     for i in range(5): q.pillar('Pointed roof',0,h+3+i*1.3,0,1.35,d*(1.08-i*.2),(176,200,196),SMOOTH,False)
     q.pillar('Pointed roof',0,h+9.4,0,3,.3,WHITE,METAL,False)
-    cbd_sides(k,L,h);k.sign(W_*.2,h-5.4,.8,W_*.24,3,'CBD CILEDUG',(200,24,34),WHITE);w.views.append(LineString([k.at(0,2),(lambda q:(q.x,q.y))(w.road(k.x,k.y))]).buffer(7))
+    cbd_sides(k,L,h);k.box('Name board',W_*.2,h-7.1,1.4,W_*.25,3.4,2,WHITE,SMOOTH,False);k.sign(W_*.2,h-5.4,2.5,W_*.24,3,'CBD CILEDUG',(200,24,34),WHITE);w.views.append(LineString([k.at(0,2),(lambda q:(q.x,q.y))(w.road(k.x,k.y))]).buffer(7))
     if not w.paved.intersects(LineString([k.at(-W_*.35,7),k.at(W_*.35,7)]).buffer(2.5)):
         k.box('Food court roof',0,3.4,7,W_*.7,.25,4.6,WHITE,SMOOTH,False)
         for i in range(6): r=(i-2.5)*W_*.12;k.pillar('Food court post',r+W_*.06,0,9,3.4,.16,WHITE,METAL,False);k.box('Food stall',r,0,7,W_*.08,1.1,1.6,SHOPS[i],SMOOTH,False)
@@ -430,11 +430,11 @@ def timber_shops(k,L,h):
     for f,l,H in sides(k.W,k,120):
         f.box('Shop glass',0,.2,.05,l*.94,3,.2,(56,68,78),SMOOTH,False);f.box('Shop back band',0,4.6,.05,l*.9,H-5.6,.3,(60,58,58),SMOOTH,False);f.box('Timber frame',0,H-1.1,.2,l+.4,1.3,1.2,(158,98,58),SMOOTH,False)
         for e in(-1,1): f.box('Timber frame',e*(l/2-.6),0,.2,1.2,H-1,1.2,(158,98,58),SMOOTH,False)
-def burger_sign(k,x,y):
-    # the tall red board on a dark pole at the road; plain words, no logo
+def pole_sign(k,x,y,text="McDonald's",line='buka 24 jam',col=(196,30,36),edge=(250,196,40),col2=(34,60,140)):
+    # a tall board on a dark pole at the road; plain words, no logo
     w=k.W;x,y=w.spot(x,y,1.4);r=min(w.rides,key=lambda q:q.distance(Point(x,y)));s=r.project(Point(x,y));a,b=r.interpolate(max(s-5,0)),r.interpolate(s+5);q=Kit(w,x,y,a.x-b.x,a.y-b.y)
-    q.pillar('Sign pole',0,0,0,9.4,.55,(48,48,52),METAL);q.box('Sign board',0,10.6,0,5.6,1.8,.5,(196,30,36),SMOOTH,False);q.box('Sign board edge',0,12.4,0,5.7,.3,.55,(250,196,40),SMOOTH,False);q.box('Sign board',0,9.4,0,4.6,1,.5,(34,60,140),SMOOTH,False)
-    for t in(0,180): f=q.turned(t);f.sign(0,11.5,.3,5.2,1.4,"McDonald's",WHITE);f.sign(0,9.9,.3,4.2,.8,'buka 24 jam',WHITE,far=False)
+    q.pillar('Sign pole',0,0,0,9.4,.55,(48,48,52),METAL);q.box('Sign board',0,10.6,0,5.6,1.8,.5,col,SMOOTH,False);q.box('Sign board edge',0,12.4,0,5.7,.3,.55,edge,SMOOTH,False);q.box('Sign board',0,9.4,0,4.6,1,.5,col2,SMOOTH,False)
+    for t in(0,180): f=q.turned(t);f.sign(0,11.5,.3,5.2,1.4,text,WHITE);f.sign(0,9.9,.3,4.2,.8,line,WHITE,far=False)
     w.keepout.append(Point(x,y).buffer(2));w.view(x,y,(80,50,25))
 def burger(red,at):
     """A low restaurant with a flat white canopy: a dark one with red boxes, or one of brown wood with white letters. at: where its pole stands."""
@@ -444,7 +444,7 @@ def burger(red,at):
             if red: f.box('Burger wall',0,4,.05,l+.1,H-4,.3,(66,66,70),SMOOTH,False);f.box('Burger box',l*.28,3.9,.2,l*.26,H-2.6,.9,(204,36,38),SMOOTH,False)
             else:
                 f.box('Burger wall',0,4,.05,l+.1,H-4,.3,(58,54,52),SMOOTH,False);f.box('Burger box',l*.18,3.9,.2,l*.5,H-3,.9,(134,72,44),SMOOTH,False);f.box('Burger fin',-l*.3,0,.6,.7,H+1.2,1.4,(204,36,38),SMOOTH,False)
-        k.sign(L*(.28 if red else .18),h-.9,1.2,min(L*.44,9),1.7,"McDonald's",(255,200,40) if red else WHITE);k.W.view(*k.at(0,1));burger_sign(k,*k.W.wanted(*at))
+        k.sign(L*(.28 if red else .18),h-.9,1.2,min(L*.44,9),1.7,"McDonald's",(255,200,40) if red else WHITE);k.W.view(*k.at(0,1));pole_sign(k,*k.W.wanted(*at))
     return look
 def manor_row(k,L,h):
     # Joglo: two floors of shophouses in pale blue-grey, small balconies, a dark sloping roof with little chimneys, a pavilion with a pointed roof
@@ -469,6 +469,44 @@ def arched_row(k,L,h):
     for i in range(1,n-1,4):
         r=(i+.5)*s-L/2;brick=i%8==1
         k.box('Row bay',r,3.2,.4,s*.8,h-3,1.2,(170,122,94) if brick else (120,106,92),BRICK if brick else SMOOTH,False);k.disc('Row arch',r,h-.2,.2,s*1.1,.6,WHITE);k.disc('Row arch window',r,h-.2,.3,s*.8,.6,(170,122,94) if brick else (84,116,116))
+def flats(tone,trim,crane=False):
+    """A tower of flats: upright strips between the windows, stacks of balconies, a parking podium and a raised roof edge. crane: still being built."""
+    def look(k,L,h):
+        for f,l,H in sides(k.W,k,300,8):
+            if H<30: f.box('Flats podium gap',0,3.4,.1,l*.94,1.8,.4,(58,60,64),SMOOTH,False);continue  # a low block at the foot of the towers
+            n=max(2,round(l/6.5));s_=l/n;m=int((H-16)//7)
+            for i in range(n+1): f.box('Flats strip',i*s_-l/2,13,.05,.9,H-13,.7,trim,SMOOTH,False)
+            if not crane:
+                for i in range(0,n,2):
+                    for u in range(m): f.box('Flats balcony',(i+.5)*s_-l/2,16+u*7,.4,s_-1.4,1.1,1.1,tone,SMOOTH,False)
+                f.box('Flats edge',0,H-1.6,.1,l+.4,2.4,1,WHITE,SMOOTH,False)
+            f.box('Flats podium',0,0,.1,l+.4,13,.9,(150,152,156),CONC,False)
+            for u in(3.4,7.6): f.box('Flats podium gap',0,u,.4,l*.94,1.8,.6,(58,60,64),SMOOTH,False)
+        if crane:
+            Y=(222,178,60);k.box('Crane',0,h,-6,1.4,16,1.4,Y,METAL,False);k.box('Crane',8,h+13,-6,38,1.1,1.1,Y,METAL,False);k.box('Crane',-13,h+11.6,-6,4,2,2,(120,122,126),CONC,False)
+    return look
+def factory_office(k,L,h):
+    # the long pale office of the factory beside the road: a blue roof edge, one tilted-looking band of glass, white floors below
+    for f,l,H in sides(k.W,k,least=10):
+        f.box('Office glass',0,H*.55,.05,l*.94,H*.22,.3,(92,122,142),SMOOTH,False);f.box('Office glass',0,.4,.05,l*.9,H*.24,.3,(72,90,104),SMOOTH,False);f.box('Office ledge',0,H*.42,.1,l+.3,.6,.9,WHITE,SMOOTH,False);f.box('Office edge',0,H-.9,.1,l+.5,1,1,(52,112,168),SMOOTH,False)
+        for i in range(int(l//9)+1): f.box('Office fin',(i-int(l//9)/2)*9*.98,0,.1,.5,H-.9,.6,(214,218,222),SMOOTH,False)
+def aqua_hotel(k,L,h):
+    # white, with one tall field of aqua glass and rows of windows beside it
+    for f,l,H in sides(k.W,k,300):
+        f.box('Aqua glass',-l*.24,4.6,.1,l*.42,H-6.4,.6,(104,176,190),SMOOTH,False);f.box('Hotel edge',0,H-1.2,.1,l+.4,1.4,1,WHITE,SMOOTH,False);f.box('Hotel foot glass',0,.2,.05,l*.92,3.6,.3,(60,74,84),SMOOTH,False);f.box('Hotel canopy',0,4,.8,l+.4,.5,2,WHITE,SMOOTH,False)
+        for i in range(1,4): f.box('Aqua line',-l*.24,4.6+i*(H-6.4)/4,.45,l*.42,.25,.2,WHITE,SMOOTH,False)
+def seafood_market(k,L,h):
+    # two floors of dark glass behind bright red columns, a grey roof edge, a brick-red gable over the door
+    for f,l,H in sides(k.W,k,150):
+        n=max(2,round(l/6));f.box('Market glass',0,.3,.05,l*.96,2.9,.2,(56,70,78),SMOOTH,False);f.box('Market glass',0,4,.05,l*.96,H-5.2,.2,(74,94,102),SMOOTH,False);f.box('Market ledge',0,3.2,.1,l+.3,.7,.8,(96,100,104),SMOOTH,False);f.box('Market edge',0,H-1,.1,l+.5,1.1,1.2,(120,124,128),SMOOTH,False)
+        for i in range(n+1): f.box('Market column',(i/n-.5)*(l-.8),0,.2,.9,H-.6,.9,(204,36,40),SMOOTH,False)
+    k.box('Market porch',L*.3,0,1,9,h-1,2.4,(150,62,50),BRICK,False);k.box('Market door',L*.3,.1,2.25,5,3,.2,(48,56,62),SMOOTH,False)
+    for e in(-1,1): triangle(k,'Market gable',L*.3+e*2.4,h-1,1,4.8,2.2,2.6,(150,62,50),e<0)
+def supermarket(k,L,h):
+    # low and white with a red roof edge; its board stands on a pole at the road
+    for f,l,H in sides(k.W,k,150):
+        f.box('Shop edge',0,H-1.1,.1,l+.4,1.2,.9,(206,28,36),SMOOTH,False);f.box('Shop glass',0,.3,.05,l*.7,3,.2,(66,82,92),SMOOTH,False);f.box('Shop canopy',0,3.5,.8,l*.8,.4,2.2,WHITE,SMOOTH,False)
+    pole_sign(k,*k.W.wanted(4322,-196),'SUPER INDO','supermarket',(206,28,36),WHITE,(40,44,52))
 def slab_strips(tone,every,low=0,high_=0):  # strips that run up a tower, on every side the riders see
     def look(k,L,h):
         for f,l,H in sides(k.W,k,300):
@@ -626,6 +664,10 @@ BUILDINGS=[('SUMMARECON MALL SERPONG',99,-71,WHITE,None,WHITE,mall_sms,dict(back
  ('Permata Eksekutif',15202,2617,(232,216,184),(112,84,70),(150,30,34),permata),('Permata Eksekutif B',15251,2617,(232,216,184),(112,84,70),(150,30,34),permata,dict(text=False)),('GRAHA PENA',16662,2734,(212,216,220),(120,150,180),WHITE,graha_pena,dict(text=False)),
  ('HOTEL TENTREM',3205,-341,(66,80,104),(40,52,76),WHITE,tentrem,dict(back=(34,38,46),size=30)),('Shops beside the hotel',3162,-357,(70,66,64),None,WHITE,timber_shops,dict(text=False)),
  ("McDonald's by the monument",817,1225,(66,66,70),None,WHITE,burger(True,(826,1246)),dict(text=False)),("McDonald's Graha Raya",5368,-19,(96,62,46),None,WHITE,burger(False,(5392,-30)),dict(text=False)),
+ ('Flats MH Thamrin',1425,1326,(206,208,210),(96,106,118),WHITE,flats((222,222,220),(232,232,230)),dict(text=False)),('Flats MH Thamrin B',1481,1301,(206,208,210),(96,106,118),WHITE,flats((222,222,220),(232,232,230)),dict(text=False)),
+ ('Flats Raya Serpong',2417,-253,(196,190,176),(74,74,72),WHITE,flats((196,190,176),(208,202,188),True),dict(text=False)),('Flats Raya Serpong B',2444,-257,(214,222,232),(84,108,140),WHITE,flats((226,230,236),WHITE),dict(text=False)),
+ ('TOTO',1348,1201,(228,230,230),None,WHITE,factory_office,dict(back=(74,92,112),size=16)),('MERCURE',2705,-507,(234,236,236),(92,112,126),WHITE,aqua_hotel,dict(back=(96,40,110),size=22)),('Pink building',3272,-273,(206,136,126),(92,100,112),WHITE,slab_strips((190,116,108),9),dict(text=False)),
+ ('PULAU SENTOSA',3545,685,(112,116,120),None,WHITE,seafood_market,dict(back=(196,34,40),size=20)),('SUPER INDO',4338,-156,(238,238,234),None,WHITE,supermarket,dict(back=(206,28,36),size=22)),
  ('Shophouses Joglo, two floors',12282,2245,(222,226,232),None,WHITE,manor_row,dict(text=False)),('Shophouses Joglo, three floors',13248,2440,WHITE,None,WHITE,arched_row,dict(text=False))]
 ALSO={'SUMMARECON MALL SERPONG':(((14,55),mall_sms),((330,0),mall_sms_entrance))}  # more spots from which the name must be readable: here the car park side at the start of the ride, and the front on the boulevard
 # footbridges as the street photos show them: position, billboard, side panels, handrail. Billboards carry no real advert.
@@ -706,6 +748,7 @@ def build(w,places,roofs,landmarks,shape,roadway,wanted):
         if w.near(x,y,25): f(w,x,y)
     for name,x,y,wall,glass,ink,extra,*more in BUILDINGS:
         x,y=wanted(x,y)
+        if any((p[0],p[1]) in w.colour and g.contains(Point(x,y)) for g,p in w.boxes): continue  # part of a building that already has its look
         if w.near(x,y,200): dress(w,x,y,name,wall,glass,ink,extra=extra,**(more[0] if more else {}))
     for x,y,near,f in((-496,-1955,25,paramount_gate),(2625,1800,25,gantry),(18590,3599,25,market_fence),(5324.7,-46,150,transmart)):
         x,y=wanted(x,y)
