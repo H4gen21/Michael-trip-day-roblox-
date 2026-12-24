@@ -59,17 +59,5 @@ R['rides']=[r for r in R['rides'] if not r['id'].startswith('syahdan')]+[
  dict(id='syahdan',start=R['sections'][0]['start'],end='BINUS Syahdan',after='commute',roads=path([end_,corner,gate]),oncoming=path([gate,corner,home])),
  dict(id='syahdan2',start='Stasiun Palmerah',end='BINUS Syahdan',roads=path([station,gate]),oncoming=path([gate,station]))]
 for r in R['rides'][-2:]: print(r['id'],list(dict.fromkeys(d['name'] for d in r['roads']))[-9:],round(sum(math.dist(*q) for d in r['roads'] for q in zip(d['points'],d['points'][1:]))))
-# The second ride to BINUS Alam Sutera, as ran described it: after the U-turn on Jalan Raya Serpong left at the pinned street, by the small roads to a three-way junction, then BINUS.
-# The map data stops between the Tifico factory and Kampung Kosong; the link over that gap (about 80 m) is a guess
-A2=next(r for r in R['rides'] if r['id']=='alsut2');gate2=tuple(A2['roads'][-1]['points'][-1])
-near_=lambda p:P[min(P,key=lambda k:math.dist(P[k],p))]
-into,past=near_((1943,1333)),near_((2052.7,1336.7));link=lambda a,b:[dict(name=None,road_class='residential',two_way=True,points=[[round(v,2) for v in q] for q in (a,b)])]
-def cut(o,way):  # the link meets Jalan HD Dero between two crossings, so only the part beyond it is used
-    d=o[0] if way>0 else o[-1];i=min(range(len(d['points'])),key=lambda i:math.dist(d['points'][i],(2009,1374)));d['points']=d['points'][i:] if way>0 else d['points'][:i+1];return o
-on,off=cut(path([past,gate2]),1),cut(path([gate2,past]),-1);out=on[0]['points'][0]
-A2['roads']=path([tuple(A2['roads'][0]['points'][0]),near_((1190,1523)),near_((1501,1135)),into])+link(into,out)+on
-A2['oncoming']=off+link(out,into)+path([into,tuple(A2['oncoming'][-1]['points'][-1])])
-A2['note']='after the U-turn left into the small road that ran pinned, through Kampung Kosong; the link between the factory road and the kampung is a guess'
-for k in('roads','oncoming'): print('alsut2',k,round(sum(math.dist(*q) for d in A2[k] for q in zip(d['points'],d['points'][1:]))),[(d['name'],d['road_class'],d['two_way'],*d['points'][-1]) for d in A2[k]])
 json.dump(R,open(ROUTE,'w',encoding='utf-8',newline='\n'),ensure_ascii=False,separators=(',',':'))
 for q in R['sections'][:1]: print([(d['name'],*d['points'][-1]) for d in q['oncoming'][-22:]])
