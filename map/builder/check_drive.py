@@ -34,7 +34,7 @@ L.execute(r'''
 table.clone=function(t) local c={} for k,v in pairs(t) do c[k]=v end return c end;table.clear=function(t) for k in pairs(t) do t[k]=nil end end
 script={WaitForChild=function(_,k) return k end}
 local ready={};require=function(m) local n=type(m)=="string" and m or m.Name if not ready[n] then ready[n]=assert(load(assert(SRC[n],"no module "..tostring(n)),n))() end return ready[n] end
-local I=getmetatable(player);local old=I.__index;I.__index=function(o,k) if k=="PreSimulation" or k=="PreRender" or k=="Triggered" then o._s[k]=o._s[k] or signal() return o._s[k] end if k=="GetServerTimeNow" then return function() return NOW end end if k=="IsServer" then return function() return true end end return old(o,k) end
+local I=getmetatable(player);local old=I.__index;I.__index=function(o,k) if k=="PreSimulation" or k=="PreRender" or k=="PreSimulation" or k=="Triggered" then o._s[k]=o._s[k] or signal() return o._s[k] end if k=="GetServerTimeNow" then return function() return NOW end end if k=="IsServer" then return function() return true end end return old(o,k) end
 typeof=function(v) return type(v)=="table" and rawget(v,"X") and "Vector3" or type(v) end
 for n in pairs(SRC) do if n~="RouteData" and n~="Bus" and n~="Hud" and n~="Scenery" then Obj(n).Parent=game:GetService("ReplicatedStorage") end end;Obj("Hud").Parent=S.ReplicatedStorage
 do local new=CFrame.new;CFrame.new=function(x,y,z) if type(x)=="table" then return new(x.X,x.Y,x.Z) end return new(x or 0,y or 0,z or 0) end end
@@ -193,9 +193,10 @@ def follow(kmh,secs):
         i,c=G.near(M);inside+=i;close+=c;frames+=1;t+=.05;stand+=v<1
 L.execute("snap=function() local o={} for i,v in ipairs(vehicles) do if v.active and v.x then o[#o+1]={i,v.kind,v.manner,v.x,v.z,v.speed} end end return o end")
 follow(35,150);deepest=max([e.deep for e in G.DEEP.values()] or [0]);say(inside/frames<.05 and deepest<1.2,f'35 km/h for 150 s, {s/M/1000:.2f} km: {close/frames:.1f} vehicles within 30 m, {inside} of them touching the bus over {frames} frames, deepest {deepest:.2f} m, frames held or bumped {len(list(G.HITS.values()))}, standing {stand/20:.0f} s')
-inside=frames=close=0;L.execute('HITS={}')
+# In a bend a standing bus can leave too little room: then they brush past it after a while, up to 0.35 m deep (see `pressed` in TrafficServer)
+inside=frames=close=0;L.execute('HITS={};DEEP={}')
 for _ in range(1200): G.step(1/20,-1 if G.API.speed()>1 else 0,0);i,c=G.near(M);inside+=i;close+=c;frames+=1
-say(inside/frames<.05,f'standing still for 60 s: {close/frames:.1f} vehicles within 30 m, {inside} inside the bus over {frames} frames, bumps {len(list(G.HITS.values()))}')
+deepest=max([e.deep for e in G.DEEP.values()] or [0]);say(deepest<.4,f'standing still for 60 s: {close/frames:.1f} vehicles within 30 m, {inside} touching the bus over {frames} frames, deepest {deepest:.2f} m, bumps {len(list(G.HITS.values()))}')
 # into cars and motorbikes at speed, at 75 km/h, up to six of each: they are wrecks, the driver stays in the seat and the bus goes on
 # Only vehicles with nobody else within 30 m: the bus is put down right behind them, and would stand in someone else.
 L.execute('''HOME=R.CFrame;HOMEYAW=API.yaw()

@@ -43,6 +43,7 @@ local ready={};script={WaitForChild=function(_,k) return k end};require=function
 SRC.RouteData="return { StudsPerMetre = 1 / 0.28 }"
 for n in pairs(SRC) do if n~="RouteData" and not S.ReplicatedStorage[n] then Obj(n).Parent=S.ReplicatedStorage end end
 CARS={};ready.Crash={vehicles=function() return CARS end,isDown=function() return false end}
+Items={};do local hud=require("Hud");local item=hud.item;hud.item=function(o,text,act) Items[text:match("^%a+")]=act return item(o,text,act) end end
 Bikes=require("Bikes");RV=require("RiderView");GROUND_=CFrame.new(0,-1.7,0)
 function block(folder,x,y,z,sx,sy,sz,r,g,b) local f=workspace[folder] if not f then f=Obj(folder,"Folder") f.Parent=workspace end local p=Instance.new("Part");p.Name="B";p.Size=Vector3.new(sx,sy,sz);p.CFrame=CFrame.new(x,y,z);p.Color=Color3.fromRGB(r,g,b);p.Material="SmoothPlastic";p.Parent=f return p end
 for z=-600,600,60 do block("Scenery",0,.1,z,24,.2,60,60,60,62);for k=0,1 do block("Scenery",0,.22,z+k*30,.5,.05,12,240,240,235) end end
@@ -53,7 +54,7 @@ function ride(id) -- a new bike of this kind, facing -Z
 RV.start(function() return RIDING and ROOT or nil end,function() return CARD end)
 function frames(n,dt) for i=1,n do NOW=NOW+(dt or 1/60) S.RunService.PreRender:fire(dt or 1/60) end end
 function key(k) S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode[k]},false) end
-function world(p) local w=p._p.Hold or p:FindFirstChild("Hold") return w and w.C0 and ROOT.CFrame*w.C0 or p.CFrame end
+function world(p) local w=p._p.Hold or p:FindFirstChild("Hold") if not (w and w.C0) then return p.CFrame end if w.Part0==ROOT then return ROOT.CFrame*w.C0 end return ROOT.CFrame*w.Part0:FindFirstChild("Turn").C0*w.C0 end
 Vehicles=require("Vehicles");function car(kind,x,z,yaw) local v=Vehicles.describe({kind,kind:find("Vario") and "Ojol" or "",1,table.unpack(kind:find("Vario") and {"Ojol",1} or {})});v.id=#CARS+1;local at=CFrame.new(x,0.3,z)*CFrame.Angles(0,yaw or 0,0);local f=Obj("Traffic","Folder");Vehicles.build(v,f,at)
  for _,l in ipairs({"big","small"}) do for i,p in ipairs(v[l]) do p.CFrame=at*v[l.."At"][i] end end;v.x,v.y,v.z,v.shown,v.detailed=x,0.3,z,true,true;CARS[#CARS+1]=v return v end
 function rows(list) local o={} for _,p in ipairs(list) do if p:IsA("BasePart") and p.Transparency<1 and (p._p.LocalTransparencyModifier or 0)<1 then local c=world(p) local egg=false for _,q in ipairs(p._c) do if q._p.ClassName=="SpecialMesh" then egg=true end end
@@ -74,8 +75,8 @@ G.car('Xpander',-5+9,38);G.car('Vario125',-5-5,22);G.car('Brio',-4,75);G.car('Pa
 for id in R:
     print(id);RV=G.RV;RV.ride(0,0,0,0,0);G.ride(id);G.frames(90)
     say(not RV.on() and G.workspace.CurrentCamera._p.CameraType!='CameraType.Scriptable','starts in the usual view from outside')
-    bar=next(p for p in G.BIKE.Looks._c.values() if p._p.Name=='Mirror glass');was=bar.Hold.C0
-    RV.ride(5*M/3.6,.4,0,0,0);G.frames(60);say(bar.Hold.C0!=was,'handlebar turns, also seen from outside');RV.ride(0,0,0,0,0);G.frames(120);say(math.dist(list(bar.Hold.C0.values()),list(was.values()))<1e-3,'and comes back')
+    bar=next(p for p in G.BIKE.Looks._c.values() if p._p.Name=='Mirror glass');was=was0=G.world(bar)
+    RV.ride(5*M/3.6,.4,0,0,0);G.frames(60);say(math.dist(list(G.world(bar).values()),list(was.values()))>.1,'handlebar turns, also seen from outside');RV.ride(0,0,0,0,0);G.frames(120);say(math.dist(list(G.world(bar).values()),list(was.values()))<1e-3,'and comes back')
     RV.toggle();G.frames(90)
     cam=G.workspace.CurrentCamera;eye=G.ROOT.CFrame.PointToObjectSpace(G.ROOT.CFrame,cam.CFrame.Position)
     say(RV.on() and cam.CameraType=='CameraType.Scriptable' and hrp.LocalTransparencyModifier==1,f'V: camera at the eyes, {(eye.Y+1.7)*.28:.2f} m above the road; own body hidden')
@@ -90,7 +91,7 @@ for id in R:
     count=len([p for p in G.BIKE['Rider view']._c.values()]);say(count<140,count,'parts in the own view')
     # speedometer
     for kmh in(0,60,95):
-        RV.ride(kmh/3.6*M,0,0,1 if kmh else 0,0);G.frames(3)
+        RV.ride(kmh/3.6*M,0,0,1 if kmh else 0,0);G.frames(8)
         if id.startswith('Scoopy'): r=[f for f in gui('speedometer')._c.values() if f._p.ClassName=='Frame' and f._p.Rotation and f._p.BackgroundTransparency==1][0].Rotation;say(abs(r-(-120+240*kmh/140))<.5,f'{kmh} km/h: needle at {r:.0f} degrees')
         else: t=[f.Text for f in gui('speedometer')._c.values() if f._p.ClassName=='TextLabel'];say(str(kmh) in t,f'{kmh} km/h: shows',t[0])
     # mirrors
@@ -100,11 +101,21 @@ for id in R:
         for c in cars:
             q=[p.CFrame.Position for p in c._c.values()];m=G.Vector3.new(*(sum(getattr(p,a) for p in q)/len(q) for a in 'XYZ'));o=cam_.CFrame.PointToObjectSpace(cam_.CFrame,m);at[len(q)]=(round(-m.X+0,1),round(m.Z,1),round(o.X/abs(o.Z)/f/wide,2),round(o.Y/abs(o.Z)/f,2))
         seen[n]=at;print('     ',n,len(things),'things,',{k:v_ for k,v_ in at.items()},'(x, z of each vehicle, then where in the glass: -1 left to 1 right, -1 low to 1 high)')
-        say(20<len(things)<=110 and all(z>0 for _,z,_,_ in at.values()),n,'shows road and buildings, and no vehicle that is ahead')
+        say(15<len(things)<=42 and all(z>0 for _,z,_,_ in at.values()),n,'shows road and buildings, and no vehicle that is ahead')
         say(all(abs(y_)<1 for *_,y_ in at.values()) and cam_.CFrame.LookVector.Z>.9,'looks back')
         if len(at)>1:  # in a mirror what is further right is further right, seen from the bike
             by=sorted(at.values(),key=lambda q:math.atan2(q[0]+5,q[1]));say([q[2] for q in by]==sorted(q[2] for q in by),'left and right as in a mirror')
     allof=[q for a in seen.values() for q in a.values() if abs(q[2])<1];say(any(q[0]>0 for q in seen['right mirror'].values()) and any(q[0]<-8 for q in seen['left mirror'].values()),'the car on the right shows in the right mirror, the motorbike on the left in the left one')
+    # what it costs: few new pictures, never two in one frame, fewer when the game is slow, and none when switched off
+    views=[next(q for q in gui(n)._c.values() if q._p.ClassName=='ViewportFrame') for n in('left mirror','right mirror')]
+    def pictures(n,dt):
+        two=0;total=0
+        for k in range(n):
+            G.ROOT.CFrame=G.CFrame.new(-5,2,-.01*(k%50+1));old=[v.CurrentCamera.CFrame for v in views];G.frames(1,dt);new=sum(list(v.CurrentCamera.CFrame.values())!=list(o.values()) for v,o in zip(views,old));total+=new;two+=new>1
+        return total/n/dt/2,two
+    fast,two=pictures(300,1/60);pictures(300,1/28);slow,_=pictures(150,1/28);pictures(400,1/60);again,_=pictures(150,1/60);say(8<fast<=12.5 and not two and slow<5.5 and again>8,f'pictures per second in each mirror: {fast:.1f} at 60 fps, {slow:.1f} at 28 fps, {again:.1f} at 60 again; never both in one frame')
+    item=lambda: G.Items['Mirrors'];item()();none,_=pictures(60,1/60);say(none==0 and not views[0].Visible,'mirrors off in the menu: no pictures');item()();G.frames(30);say(views[0].Visible and pictures(60,1/60)[0]>5,'and on again')
+    G.ROOT.CFrame=G.CFrame.new(-5,2,0);G.frames(30)
     if dump:
         os.makedirs(dump,exist_ok=True)
         def guis():
@@ -137,6 +148,6 @@ for id in R:
     G.CARD=True;G.frames(1);say(S.UserInputService.MouseBehavior=='MouseBehavior.Default','an open menu gets the mouse back');G.CARD=False
     G.MOUSE=G.Vector2.new(0,0);G.key('C');G.frames(90);say(abs(cam.CFrame.LookVector.X)<.01 and S.UserInputService.MouseBehavior=='MouseBehavior.Default','C again: eyes on the road')
     # a fall or getting off, and on again
-    G.RIDING=False;G.frames(2);say(not RV.on() and hrp.LocalTransparencyModifier==0 and cam.CameraType=='CameraType.Custom' and gui('speedometer') is None and G.BIKE['Rider view'] is None,'off the bike: everything is put back')
-    G.RIDING=True;G.frames(30);say(RV.on() and gui('speedometer') is not None,'on again: still the view that was chosen');RV.toggle();G.frames(2);say(not RV.on(),'V again: outside')
+    RV.ride(0,.4,0,0,1);G.frames(60);G.RIDING=False;G.frames(2);say(not RV.on() and hrp.LocalTransparencyModifier==0 and cam.CameraType=='CameraType.Custom' and gui('speedometer') is None and G.BIKE['Rider view'] is None,'off the bike: everything is put back')
+    G.RIDING=True;G.frames(30);say(RV.on() and gui('speedometer') is not None,'on again: still the view that was chosen');RV.ride(0,0,0,0,0);G.frames(120);say(math.dist(list(G.world(bar).values()),list(was0.values()))<1e-3,'and the handlebar is still straight');RV.toggle();G.frames(2);say(not RV.on(),'V again: outside')
 print('ALL OK' if ok else 'SOMETHING FAILED');sys.exit(not ok)

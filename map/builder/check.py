@@ -71,7 +71,7 @@ Enum=setmetatable({},{__index=function(_,k)return setmetatable({},{__index=funct
 function signal() local s={h={}} function s:Connect(f) s.h[#s.h+1]=f return {Disconnect=function() for i,g in ipairs(s.h) do if g==f then table.remove(s.h,i) break end end end} end function s:fire(...) for _,f in ipairs(s.h) do f(...) end end return s end
 local M={};local I={};I.__index=function(o,k) if (k=="AssemblyLinearVelocity" or k=="AssemblyAngularVelocity") and o._p and o._p[k]==nil then return Vector3.new() end if k=="AssemblyMass" and o._p[k]==nil then return 20 end
  if M[k] then return M[k] end
- local s=rawget(o,"_s"); if k=="Activated" or k=="InputChanged" or k=="Seated" or k=="InputBegan" or k=="InputEnded" or k=="WindowFocusReleased" or k=="OnClientEvent" or k=="Heartbeat" or k=="PreRender" or k=="PlayerAdded" or k=="PlayerRemoving" or k=="CharacterAdded" or k=="OnServerEvent" then s[k]=s[k] or signal() return s[k] end
+ local s=rawget(o,"_s"); if k=="Activated" or k=="InputChanged" or k=="Seated" or k=="InputBegan" or k=="InputEnded" or k=="WindowFocusReleased" or k=="OnClientEvent" or k=="Heartbeat" or k=="PreRender" or k=="PreSimulation" or k=="PlayerAdded" or k=="PlayerRemoving" or k=="CharacterAdded" or k=="OnServerEvent" then s[k]=s[k] or signal() return s[k] end
  if o._p[k]~=nil then return o._p[k] end
  if k=="Position" and o._p.CFrame then return o._p.CFrame.p end
  for _,c in ipairs(o._c) do if c._p.Name==k then return c end end end

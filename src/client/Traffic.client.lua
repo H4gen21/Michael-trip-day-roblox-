@@ -11,6 +11,9 @@ local KEPT = 100
 -- Work that is spread over frames, because a lot of it in one frame shows as a hitch
 local BUILDS, DETAIL_CHANGES = 2, 2
 local LOST = 0.7 -- seconds: whoever the server does not mention any more for this long is out of sight
+-- How hard they swing into another lane at most, in m/s2, and how soon they get to it: higher is sooner
+local SWING = { Car = 4, Motorbike = 7, soon = 5 }
+local ASTRAY = 0.6 -- metres: how far the front may be from where it belongs
 local JUMP = 14 -- metres: further off than this it is put right at once, closer by it glides there
 
 local Players = game:GetService("Players")
@@ -22,6 +25,7 @@ local Vehicles = require(ReplicatedStorage:WaitForChild("Vehicles"))
 local Crash = require(ReplicatedStorage:WaitForChild("Crash"))
 local CrashParts = require(ReplicatedStorage:WaitForChild("CrashParts"))
 local CrashView = require(ReplicatedStorage:WaitForChild("CrashView"))
+local Specs = require(ReplicatedStorage:WaitForChild("VehicleSpecs"))
 local Horns = require(ReplicatedStorage:WaitForChild("Horns"))
 local Engines = require(ReplicatedStorage:WaitForChild("Engines"))
 local event = ReplicatedStorage:WaitForChild("TrafficEvent")
@@ -194,9 +198,21 @@ end
 local function begin(v, life)
 	CrashParts.mend(v)
 	v.life, v.active = life, true
-	v.crash, v.knock, v.halt, v.hitAt, v.x, v.yaw, v.lean, v.flip, v.offX, v.offZ = nil, nil, nil, nil, nil, nil, 0, 0, 0, 0
+	v.crash, v.knock, v.halt, v.hitAt, v.x, v.yaw, v.steered, v.drift, v.lean = nil, nil, nil, nil, nil, nil, nil, 0, 0
 	if v.big and v.dentsOf == life then
 		for _, this in ipairs(v.dents) do CrashParts.dent(v, table.unpack(this)) end
+	end
+end
+-- Finds the place on its road (v.s, v.side) for where its front axle is now, unless that is too far off
+local function keepPlace(v, dir)
+	if not v.steered then return end
+	local reach = v.axles / 2 * dir
+	local x, z, dx, dz = pose(v.path, v.s + reach, v.side * M)
+	local ox, oz = v.frontX - x, v.frontZ - z
+	if ox * ox + oz * oz > (JUMP * M) ^ 2 then
+		v.steered = false
+	else
+		v.s, v.side = v.s + ox * dx + oz * dz, v.side + (oz * dx - ox * dz) / M
 	end
 end
 local function onVehicle(time, id, life, dir, signal, index, s, side, speed)
@@ -206,19 +222,12 @@ local function onVehicle(time, id, life, dir, signal, index, s, side, speed)
 	if v.life ~= life or not v.active then begin(v, life) end
 	if v.crash then return end
 	if v.index ~= index then
-		local x, z = v.x, v.z
 		v.index, v.path, v.s, v.side = index, Roads.path(index), s, side
 		if not v.path then v.active = false return end
-		-- onto another road: glides over from where it was
-		if x then
-			local nx, nz = pose(v.path, s, side * M)
-			v.offX, v.offZ = x - nx, z - nz
-			if v.offX ^ 2 + v.offZ ^ 2 > (JUMP * M) ^ 2 then v.offX, v.offZ = 0, 0 end
-		end
+		if v.x then keepPlace(v, dir) end -- onto another road: goes on from where it was
 	elseif not v.x then
 		v.s, v.side = s, side
 	end
-	if v.x and v.dir ~= dir then v.flip = math.pi end -- turns round
 	v.dir, v.signal, v.toS, v.toSide, v.speed = dir, signal, s, side, speed
 end
 local function onWreck(time, id, life, x, y, z, yaw, vx, vz)
@@ -243,7 +252,10 @@ event.OnClientEvent:Connect(function(what, ...)
 			local id = first + i - 1
 			if not vehicles[id] then
 				local v = Vehicles.describe(look)
-				v.id, v.phase, v.lean, v.flip, v.offX, v.offZ = id, math.random() * 100, 0, 0, 0, 0
+				v.id, v.phase, v.lean, v.drift = id, math.random() * 100, 0, 0
+				local real = Specs.of(v.type)
+				v.axles = real.axles * M
+				v.tightest = math.tan(math.asin(math.min(real.axles / real.radius, 0.9))) / v.axles * 1.3 -- how sharp it can turn, in radians per stud; a bit more than the real one, because some openings are tight
 				v.parked = parkedAt(v)
 				vehicles[id] = v
 			end
@@ -285,6 +297,51 @@ end
 local function hush(v)
 	for _, voice in ipairs(v.speaker or {}) do voice.Playing = false end
 	v.blast = nil
+end
+
+-- Steers a vehicle like a real one: the front axle goes along the road, the back axle only ever rolls after it, so nothing
+-- slides sideways through a bend or into another lane. Sets v.x, v.z and v.yaw, and returns the height of the road, its
+-- slope and how far the vehicle turned.
+local function steer(v, dt)
+	local axles, dir, path = v.axles, v.dir, v.path
+	local reach = axles / 2
+	local cx, cz, dx, dz, y, slope = pose(path, v.s, v.side * M)
+	local s = v.s + reach * dir
+	local fx, fz, ex, ez = pose(path, s, v.side * M)
+	local beyond = s - math.clamp(s, 0, path.length) -- where the road ends
+	fx, fz = fx + ex * beyond, fz + ez * beyond
+	v.y, v.dx, v.dz = y, dx, dz
+	local turn = 0
+	if not v.steered or (fx - v.frontX) ^ 2 + (fz - v.frontZ) ^ 2 > (JUMP * M) ^ 2 then
+		v.steered, v.yaw = true, math.atan2(cx - fx, cz - fz)
+		v.x, v.z = fx + math.sin(v.yaw) * reach, fz + math.cos(v.yaw) * reach
+	else
+		local lx, lz = -math.sin(v.yaw), -math.cos(v.yaw)
+		local bx, bz = v.x - lx * reach, v.z - lz * reach -- the back axle
+		turn = (math.atan2(bx - fx, bz - fz) - v.yaw + math.pi) % (2 * math.pi) - math.pi
+		if math.abs(turn) > 1.7 then
+			-- turns round on the spot, as a motorbike does with the feet on the ground
+			turn = math.clamp(turn, -3.5 * dt, 3.5 * dt)
+			v.yaw, v.x, v.z = v.yaw + turn, cx, cz
+		else
+			-- no tighter than the wheels turn; the little extra lets one that stands in a queue still straighten out
+			local most = math.max((fx - bx) * lx + (fz - bz) * lz - axles, 0) * v.tightest + (v.kind == "Car" and 0.03 or 0.4) * dt
+			turn = math.clamp(turn, -most, most)
+			v.yaw = v.yaw + turn
+			lx, lz = -math.sin(v.yaw), -math.cos(v.yaw)
+			local roll = (fx - bx) * lx + (fz - bz) * lz - axles
+			v.x, v.z = bx + lx * (roll + reach), bz + lz * (roll + reach)
+			-- a bend that no wheels can follow: is helped back onto the road
+			local ox, oz = fx - v.x - lx * reach, fz - v.z - lz * reach
+			local off = math.sqrt(ox * ox + oz * oz)
+			if off > ASTRAY * M then
+				local share = (1 - ASTRAY * M / off) * math.min(3 * dt, 1)
+				v.x, v.z = v.x + ox * share, v.z + oz * share
+			end
+		end
+	end
+	v.frontX, v.frontZ = v.x - math.sin(v.yaw) * reach, v.z - math.cos(v.yaw) * reach
+	return y, slope, turn
 end
 
 local soundEngines = Engines.traffic()
@@ -342,34 +399,26 @@ RunService.Heartbeat:Connect(function(dt)
 				knock.left = knock.left - dt
 				v.x, v.z = v.x + knock.x * dt, v.z + knock.z * dt
 				if knock.left < 0 then
-					v.knock, v.s, v.side = nil, v.toS, v.toSide
-					local x, z = pose(v.path, v.s, v.side * M)
-					v.offX, v.offZ = v.x - x, v.z - z
+					v.knock, v.s, v.side, v.drift = nil, v.toS, v.toSide, 0
+					v.steered, v.frontX, v.frontZ = true, v.x - math.sin(v.yaw) * v.axles / 2, v.z - math.cos(v.yaw) * v.axles / 2
+					keepPlace(v, v.dir)
 				end
 				cf = CFrame.new(v.x, v.y + 0.35, v.z) * CFrame.Angles(0, v.yaw, 0)
 			else
 				local goal = v.toS + v.speed * v.dir * age
 				v.s = v.s + v.speed * v.dir * dt
-				if math.abs(goal - v.s) > JUMP * M then v.s, v.yaw = goal, nil else v.s = v.s + (goal - v.s) * math.min(dt * 6, 1) end
-				local step = (v.toSide - v.side) * math.min(dt * 8, 1)
-				v.side = v.side + step
-				local fade = math.max(1 - 5 * dt, 0)
-				v.offX, v.offZ, v.flip = v.offX * fade, v.offZ * fade, v.flip * math.max(1 - 4 * dt, 0)
-				local x, z, dx, dz, y, slope = pose(v.path, v.s, v.side * M)
-				v.x, v.y, v.z, v.dx, v.dz = x + v.offX, y, z + v.offZ, dx, dz
-				-- Points a little to the side it moves to; a motorbike also leans into turns
-				local yaw = math.atan2(-dx * v.dir, -dz * v.dir) - math.atan(math.clamp(step / math.max(dt, 0.001) * M * v.dir / math.max(v.speed, 3 * M), -0.35, 0.35)) + v.flip
-				local swing = v.yaw and (yaw - v.yaw + math.pi) % (2 * math.pi) - math.pi or 0
-				if v.yaw then
-					swing = swing * math.min(dt * 12, 1)
-					yaw = v.yaw + swing
-				end
-				v.yaw = yaw
+				if math.abs(goal - v.s) > JUMP * M then v.s, v.steered = goal, false else v.s = v.s + (goal - v.s) * math.min(dt * 6, 1) end
+				-- swings over no harder than a driver would
+				local over, swing = v.toSide - v.side, SWING[v.kind]
+				local wanted = math.min(math.abs(over) * SWING.soon, math.sqrt(1.4 * swing * math.abs(over))) * (over < 0 and -1 or 1)
+				v.drift = v.drift + math.clamp(wanted - v.drift, -swing * dt, swing * dt)
+				v.side = v.side + v.drift * dt
+				local y, slope, turned = steer(v, dt)
 				if v.kind == "Motorbike" then
-					v.lean = v.lean + (math.clamp(swing / math.max(dt, 0.001) * v.speed / (9.8 * M), -0.5, 0.5) - v.lean) * math.min(dt * 5, 1)
+					v.lean = v.lean + (math.clamp(turned / math.max(dt, 0.001) * v.speed / (9.8 * M), -0.6, 0.6) - v.lean) * math.min(dt * 5, 1)
 				end
 				local _, _, hw = pointAt(v.path, v.s)
-				cf = CFrame.new(v.x, y + (v.side < -hw - 0.2 and 0.45 or 0.35), v.z) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(math.atan(slope) * v.dir, 0, v.lean)
+				cf = CFrame.new(v.x, y + (v.side < -hw - 0.2 and 0.45 or 0.35), v.z) * CFrame.Angles(0, v.yaw, 0) * CFrame.Angles(math.atan(slope) * v.dir, 0, v.lean)
 			end
 			local away = math.sqrt((v.x - pos.X) ^ 2 + (v.z - pos.Z) ^ 2)
 			if cf and away < DRAWN and not v.big and builds > 0 and (built < KEPT or scrapOldest()) then
