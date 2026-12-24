@@ -16,6 +16,7 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local PromptService = game:GetService("ProximityPromptService")
 local Route = require(ReplicatedStorage:WaitForChild("RouteData"))
 local Bikes = require(ReplicatedStorage:WaitForChild("Bikes"))
 local Hud = require(ReplicatedStorage:WaitForChild("Hud"))
@@ -390,9 +391,15 @@ local function parkedAway()
 	local r, body = bike and bike:FindFirstChild("Root"), player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 	return r and body and (r.Position - body.Position).Magnitude or math.huge
 end
+-- The bus of another player that the player rides along in, or nil
+local function alongIn()
+	local humanoid = player.Character and player.Character:FindFirstChild("Humanoid")
+	local on = humanoid and humanoid.SeatPart
+	return on and on:IsA("Seat") and on.Parent and on.Parent:FindFirstChild("Body") and on.Parent or nil
+end
 local function mount() return bus() and 40 or 30 end -- studs: from this close you can get on
 local function backToRoad()
-	if Crash.isDown() then return end -- lying on the road: Crash brings the player back
+	if Crash.isDown() or alongIn() then return end -- lying on the road: Crash brings the player back
 	if root and root.Parent then
 		returnTo(root.Position)
 	elseif parkedAway() < mount() then
@@ -671,6 +678,7 @@ local function onCharacter(character)
 	humanoid.Seated:Connect(function(active, seatPart) onSeated(humanoid, active, seatPart) end)
 	-- Seated can fire before the bike has loaded here, with no seat; try again once the seat arrives.
 	humanoid:GetPropertyChangedSignal("SeatPart"):Connect(function()
+		PromptService.Enabled = humanoid.SeatPart == nil -- no "Get on" for who already sits in it
 		if humanoid.SeatPart then onSeated(humanoid, true, humanoid.SeatPart) end
 	end)
 	if humanoid.SeatPart then onSeated(humanoid, true, humanoid.SeatPart) end
@@ -721,6 +729,12 @@ RunService.Heartbeat:Connect(function(dt)
 		return
 	end
 	if not root or not root.Parent then
+		local host = alongIn()
+		if host then
+			local kmh = host.Body.AssemblyLinearVelocity.Magnitude / KMH
+			status.show(string.format("Passenger in the bus   %d km/h\nJump to get off", math.floor(kmh + 0.5)), nil, { "Next seat", function() event:FireServer("next seat") end })
+			return
+		end
 		-- On foot. A station or bus stop close by has the status instead.
 		local away, what = parkedAway(), bus() and "bus" or "motorbike"
 		status.show(away < 400 and string.format("Your %s is %d m away", what, math.floor(away / Route.StudsPerMetre + 0.5)) or "On foot", { filler = true },
