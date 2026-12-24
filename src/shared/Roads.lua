@@ -138,7 +138,8 @@ local function sidesOf(x, z)
 end
 local function layTurn(number)
 	local opening = Openings[number]
-	local ox, oz = paths[1].points[1].x, paths[1].points[1].z
+	local origin = Route.Origin or paths[1].points[1]
+	local ox, oz = origin.x, origin.z
 	if opening.line then
 		local points = {}
 		for i, p in ipairs(opening.line) do

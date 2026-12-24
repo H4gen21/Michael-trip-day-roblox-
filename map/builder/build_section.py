@@ -66,16 +66,17 @@ for i in range(1,len(raw)):
     run+=math.dist(raw[i][:2],raw[i-1][:2])
     if run>500: break
     if run>60 and math.dist(raw[i][:2],raw[0][:2])<25: cut=i
-raw=raw[cut:]
+raw=raw[cut:];EXACT=bool(SS[0].get('exact')) and LS==1  # the start was picked by ran: no moving it
 # a short stub before a sharp bend would send the rider straight off the road at the start: begin after it
 run=0
 for i in range(1,len(raw)-1):
     run+=math.dist(raw[i][:2],raw[i-1][:2])
     if run>40: break
     t=abs((math.atan2(raw[i+1][1]-raw[i][1],raw[i+1][0]-raw[i][0])-math.atan2(raw[i][1]-raw[i-1][1],raw[i][0]-raw[i-1][0])+math.pi)%(2*math.pi)-math.pi)
-    if t>1: raw=raw[i:];break
+    if t>1 and not EXACT: raw=raw[i:];break
+MOVED=SS[0].get('moved',0) if WHOLE else 0  # metres along the commute in this file date from before the start moved: this much further
 xs=[p[0] for p in raw];ys=[p[1] for p in raw];cx,cy=(min(xs)+max(xs))/2,(min(ys)+max(ys))/2
-if WHOLE: more=[p for k in R.get('rides',[]) if k['id'] not in APART for d in k['roads'] for p in d['points']];xs+=[p[0] for p in more];ys+=[p[1] for p in more]  # the middle of the map stays where it was
+if WHOLE: more=[p for k in R.get('rides',[]) if k['id'] not in APART for d in k['roads'] for p in d['points']];more+=[SS[0]['origin']] if MOVED else [];xs+=[p[0] for p in more];ys+=[p[1] for p in more]  # the middle of the map stays where it was
 if a.world: import world;cx,cy=world.CENTRE
 def loc(lo,la): x,y=nudge((lo-ORG[0])*K*CX,(la-ORG[1])*K);return ((x-cx)*LS,(y-cy)*LS)
 rl=LineString([((p[0]-cx)*LS,(p[1]-cy)*LS) for p in raw]);bl=LineString([((p[0]-cx)*LS,(p[1]-cy)*LS) for p in back])
@@ -83,7 +84,7 @@ rl0=rl
 def now(s):
     # the ride gets smoother and shorter below; this finds the place that lay s metres along it in the map data
     p=rl0.interpolate(s);k=s*rl.length/rl0.length;g=shapely.ops.substring(rl,max(0,k-150),min(rl.length,k+150));return max(0,k-150)+g.project(p)
-stretch=lambda u,v:shapely.ops.substring(rl,now(u),now(v))
+stretch=lambda u,v:shapely.ops.substring(rl,now(max(0,u-MOVED)),rl.length if v>=rl0.length else now(max(0,v-MOVED)))
 # shortcuts (jalan tikus) that lie fully inside this map
 cuts=[]
 for k in R.get('shortcuts',[]):
@@ -271,7 +272,7 @@ def with_width(ps,line,cut=False):
         w=min(14,max(3 if cut else 6 if q[4] else 5.5,w)) if w else SEEN.get(q[2],usual) if not q[4] else usual
         if not cut and not (lone and TR and TRZ.distance(lone)<45): w=roomy(w,q[4],RANK.index(q[3])<3)  # an underpass has fixed walls
         if not cut and q[4]: w=NARROW.get(q[2],w)
-        if lone and not cut and q[4] and RANK.index(q[3])>3 and GS.sector.contains(lone.centroid): w=gading_serpong.SECTOR_STREET
+        if lone and not cut and q[4] and RANK.index(q[3])>3 and GS.sector.contains(lone.centroid): w=gading_serpong.SECTOR_GATE if q[3]=='unclassified' else gading_serpong.SECTOR_STREET
         want=w
         if lone and not cut and not q[4]: w=max(4.5,min(w,room(lone)-.5))
         o.append((q,w,want));out_e.append(min(OUT,(want-w)/2))
@@ -612,7 +613,7 @@ def pts(g,tol): return [(x*SPM,-y*SPM) for x,y in g.simplify(tol).coords]
 # surfaces seen on street photos: pale concrete roads and red paved footpaths, in metres along the commute
 some=lambda *t:shapely.union_all([stretch(u,v).buffer(b_) for u,v,b_ in t]) if WHOLE and LS==1 else Point(0,0).buffer(0)
 PALE=some((7200,8770,45),(9470,10400,30));REDPATH=some((6010,6330,40),(9470,10400,30));
-if WHOLE and LS==1: REDPATH=shapely.union_all([REDPATH,shapely.ops.substring(rl,10480,10930).buffer(30)])  # along the sheds that sell stone
+if WHOLE and LS==1: REDPATH=shapely.union_all([REDPATH,shapely.ops.substring(rl,10480-MOVED,10930-MOVED).buffer(30)])  # along the sheds that sell stone
 shapely.prepare(PALE);shapely.prepare(REDPATH)
 tone=lambda x,z:(136,136,132) if PALE.intersects(Point(x/SPM,-z/SPM)) else (62,63,68)
 folders={'Roads':[],'Side streets':[],'Sidewalks':[],'Markings':[],'Buildings':[],'Ground':[]}
@@ -629,6 +630,7 @@ def road(w,g,main):
             t=abs((math.atan2(P[i+1][1]-z,P[i+1][0]-x)-math.atan2(z-P[i-1][1],x-P[i-1][0])+math.pi)%(2*math.pi)-math.pi)
             if t*ws<(1.2 if main else 2.5): continue
         elif not main and ALL and w>3: continue
+        elif EXACT and math.dist((x/SPM,-z/SPM),rl.coords[0])<1: continue  # the street runs on behind the start
         f.append(part('Joint',x,top/2,z,top,ws,ws,FLAT,col or tone(x,z),272,False,2))
 for r in allr: road(*r)
 if WHOLE and LS==1:  # the court of the petrol station in Gading Serpong lies a little lower than the drives through it
@@ -955,7 +957,7 @@ if BLISS and not WD: placed=[p for p in placed if not plot_.contains(Point(p[:2]
 # between houses the ground is paved or bare earth too, also far behind the road; grass stays where nothing is built
 YARDS=shapely.union_all([g.buffer(16,quad_segs=1) for g,_ in behind]+[Point(p[:2]).buffer(max(p[2:4])/2+14,quad_segs=2) for p in placed if not GS.town.contains(Point(p[:2]))],grid_size=.01).buffer(8,quad_segs=1).buffer(-8,quad_segs=1).difference(wetz) if ALL else Point(0,0).buffer(0);shapely.prepare(YARDS)
 DIRT=DIRT.union(shapely.union_all([stretch(u,v).buffer(190) for u,v in((8790,9420),(14940,16250),(18370,23750))]).intersection(YARDS)) if WHOLE and LS==1 else DIRT;shapely.prepare(DIRT);TOWN=TOWN.union(YARDS)
-if WHOLE and LS==1: TOWN=TOWN.union(shapely.ops.substring(rl,10460,10940).buffer(45,single_sided=True))  # the paved forecourt of the stone sheds, left of the road
+if WHOLE and LS==1: TOWN=TOWN.union(shapely.ops.substring(rl,10460-MOVED,10940-MOVED).buffer(45,single_sided=True))  # the paved forecourt of the stone sheds, left of the road
 shapely.prepare(TOWN)
 for t,h in zip(soil.co,soil.h):
     if WD and WD.cover(t,h): continue
@@ -1132,7 +1134,7 @@ print('speed bumps and rumble strips',{k:sum(b[-1]==k for b in BUMPS) for k in('
 print('overhead',overs,'river pieces',len(wet))
 if WHOLE and LS==1: print('garden walls',GS.fences(allr,homes,box,tarmac))
 # landmarks and petrol stations
-STREET=street.Street();STREET.origin=(cx,cy);wanted=lambda x,y:((x-cx)*LS,(y-cy)*LS)
+street.MOVED=MOVED;STREET=street.Street();STREET.origin=(cx,cy);wanted=lambda x,y:((x-cx)*LS,(y-cy)*LS)
 def footprint(x,y):  # the blocks of the real building around this spot
     g=min(((g,i) for g,i in bigs if g.distance(Point(x,y))<3),key=lambda t:(round(t[0].distance(Point(x,y))),-t[0].area),default=None)
     return g and [p for p in placed if owner.get(p[:2])==g[1]]
@@ -1145,7 +1147,7 @@ for fb in X_['footbridges']:
 landmarks.name_buildings(MARK,[(nm,g,[p for p in placed if owner.get(p[:2])==i],c) for nm,g,i,c in named])
 PARKS=json.load(open(HERE+'/data/parks.json',encoding='utf-8')) if not AREA.is_empty else {'greens':[],'masts':[]}
 for x,y,h in PARKS['masts']: landmarks.mast(MARK,*wanted(x,y),h)
-if WHOLE and LS==1: sights.build(MARK,json.load(open(HERE+'/data/power.json'))['lines'],wanted,fancy)
+if WHOLE and LS==1: sights.build(MARK,json.load(open(HERE+'/data/power.json'))['lines'],wanted,fancy,MOVED)
 for i in mosques: landmarks.mosque(MARK,[p for p in placed if owner.get(p[:2])==i])
 folders['Landmarks']=MARK.parts;keepout=MARK.keepout+([STOP['ground'].buffer(1.5)] if STOP else [])+([plot_] if BLISS else []);print('landmarks',len(MARK.parts),'parts',MARK.notes)
 for l in R.get('landmarks',[]):
@@ -1161,7 +1163,7 @@ TINTS=[('main',(0,1100),[(236,230,216),(244,242,236),(226,214,190),(238,226,200)
  ('main',(14900,18800),[(168,164,158),(150,132,112),(190,182,168),(140,140,140),(204,196,180)]),('main',(18800,23750),[(206,196,176),(178,170,158),(222,208,176),(160,152,144),(198,120,110),(190,198,196)]),('main',(25700,27240),[(206,204,198),(176,170,160),(150,150,148),(228,226,220),(206,130,70)]),
  ('cisauk',(4550,5650),[(240,226,186),(244,236,212),(236,214,160)]),('cisauk',(10880,11720),[(170,160,146),(206,196,176),(150,140,128)])]
 ride_line=lambda id_:[rl] if id_==('main' if WHOLE else a.section) else [r['rl'] for r in rides if r['id']==id_]
-tints=[(shapely.ops.substring(l,*at_).buffer(48,cap_style='flat'),c) for id_,at_,c in TINTS for l in ride_line(id_)] if LS==1 else []
+tints=[(shapely.ops.substring(l,*[max(0,v-MOVED*(id_=='main')) for v in at_]).buffer(48,cap_style='flat'),c) for id_,at_,c in TINTS for l in ride_line(id_)] if LS==1 else []
 def wall_colour(x,y): return random.choice(next((c for g,c in tints if g.contains(Point(x,y))),PAL))
 for gx,gy,l1,l2,an,h,nm in placed:
     X,Z=gx*SPM,-gy*SPM;H=h*SPM
@@ -1180,6 +1182,7 @@ WALLS=[('main',(9080,9400),1,2.6,(214,206,190),(112,58,46)),('main',(2130,2600),
 taken=STRtree([shapely.affinity.translate(shapely.affinity.rotate(shapely.box(-p[2]/2,-p[3]/2,p[2]/2,p[3]/2),p[4],origin=(0,0),use_radians=True),p[0],p[1]) for p in placed]);wall_n=0
 clear_=shapely.union_all([g.buffer(w/2+2) for w,g,_ in allr if g.distance(near_route)<30]+keepout);shapely.prepare(clear_)
 for id_,at_,sd,hi,wc,pc in WALLS if LS==1 else []:
+    if id_=='main': at_=tuple(v-MOVED for v in at_)
     for l,ps in [(l,ps) for ps,l in cuts] if id_=='cut' else [(rl,raw)] if id_==('main' if WHOLE else a.section) else [(r['rl'],r['raw']) for r in rides if r['id']==id_]:
         if isinstance(at_,str):
             c_=[p for p,q in zip(l.coords,ps) if q[2]==at_];g=LineString(c_) if len(c_)>1 else None;w=max([q[5] for q in ps if q[2]==at_],default=0)
@@ -1440,11 +1443,12 @@ def ride_points(r):
     own=f'require(script:WaitForChild("Ride_{r["id"]}"))'
     if r.get('after')!='commute': return own
     return f'(function() local all = {{}} for _, list in ipairs({{ require(script:WaitForChild("Points")), {own} }}) do for _, p in ipairs(list) do table.insert(all, p) end end return all end)(), sections = {{'+''.join(f' {{ name = {q(n)}, point = {i} }},' for n,i in starts+[(r['end'],len(P3))])+' }'
-data=f'-- {R["attribution"]}\nreturn {{\n\tStudsPerMetre = {SPM:.4f},\n\tLengthScale = {LS},\n\tName = {q(sec["start"]+" to "+sec["end"])},\n\tFinish = {q(sec["end"])},\n\tPoints = require(script:WaitForChild("Points")),\n\tLabels = require(script:WaitForChild("Labels")),\n\tShortcuts = require(script:WaitForChild("Shortcuts")),\n\tSections = {{\n'+''.join(f'\t\t{{ name = {q(n)}, point = {i} }},\n' for n,i in starts)+'\t},\n\tRides = {\n'+''.join(f'\t\t{{ name = {q(r["start"]+" to "+r["end"])}, finish = {q(r["end"])}, points = {ride_points(r)} }},\n' for r,_ in RD_)+'\t},\n\tPaths = {\n'+''.join(f'\t\trequire(script:WaitForChild("Path{i+1}")),\n' for i in range(len(paths)))+f'\t}},\n\tBumps = require(script:WaitForChild("Bumps")),\n\tStreetCell = {street.CELL},\n\tStreet = (function()\n\t\tlocal all = {{}}\n\t\tfor i = 1, {len(STREET.modules())} do\n\t\t\tfor cell, text in pairs(require(script:WaitForChild("Street" .. i))) do all[cell] = text end\n\t\tend\n\t\treturn all\n\tend)(),\n}}\n'
+data=f'-- {R["attribution"]}\nreturn {{\n\tStudsPerMetre = {SPM:.4f},\n\tLengthScale = {LS},\n\tName = {q(sec["start"]+" to "+sec["end"])},\n\tFinish = {q(sec["end"])},\n\tPoints = require(script:WaitForChild("Points")),\n\tLabels = require(script:WaitForChild("Labels")),\n\tShortcuts = require(script:WaitForChild("Shortcuts")),\n\tSections = {{\n'+''.join(f'\t\t{{ name = {q(n)}, point = {i} }},\n' for n,i in starts)+'\t},\n\tRides = {\n'+''.join(f'\t\t{{ name = {q(r["start"]+" to "+r["end"])}, finish = {q(r["end"])}, points = {ride_points(r)} }},\n' for r,_ in RD_)+'\t},\n\tPaths = {\n'+''.join(f'\t\trequire(script:WaitForChild("Path{i+1}")),\n' for i in range(len(paths)))+f'\t}},\n\tBumps = require(script:WaitForChild("Bumps")),\n'+(f'\tKmMoved = {MOVED/1000:.4f}, -- km along the commute in the scripts date from before its start moved: this much further\n\tOrigin = {{ x = {(SS[0]["origin"][0]-cx)*SPM:.2f}, z = {-(SS[0]["origin"][1]-cy)*SPM:.2f} }}, -- where UTurns counts from\n' if MOVED else '')+f'\tStreetCell = {street.CELL},\n\tStreet = (function()\n\t\tlocal all = {{}}\n\t\tfor i = 1, {len(STREET.modules())} do\n\t\t\tfor cell, text in pairs(require(script:WaitForChild("Street" .. i))) do all[cell] = text end\n\t\tend\n\t\treturn all\n\tend)(),\n}}\n'
 def script(cls,name,src,kids=''): return item(cls,st('Name',name)+st('Source',src,'ProtectedString'),kids)
 rd=lambda n:open(f'{HERE}/../../src/{n}',encoding='utf-8').read()
 P=[(x_,z_) for x_,z_,*_ in P3];d=(P[1][0]-P[0][0],P[1][1]-P[0][1]);n=math.hypot(*d)
-spawn=part('Start',P[0][0]-d[1]/n*24,.5,P[0][1]+d[0]/n*24,10,1,10,((1,0,0),(0,1,0),(0,0,1)),(66,133,244),272,True,1,'SpawnLocation',st('Neutral','true','bool')+st('Duration',0,'int'))
+off_=-13 if EXACT else 24  # studs to the right; at ran's start on the left, between the road and the house
+spawn=part('Start',P[0][0]-d[1]/n*off_,.5,P[0][1]+d[0]/n*off_,10,1,10,((1,0,0),(0,1,0),(0,0,1)),(66,133,244),272,True,1,'SpawnLocation',st('Neutral','true','bool')+st('Duration',0,'int'))
 # put everything on the land
 FLATS={'Road','Joint','Median','Divider','Island','Kerb','Bike lane','Sidewalk','Dash','Side dash','Guide','Shortcut guide','Zebra','Railing','River','River bend','Pond'};UP=.2
 top_=lambda x,y:np.maximum(high(x,y),dirt(x,y))  # never below the land where the net beside a cut differs a little

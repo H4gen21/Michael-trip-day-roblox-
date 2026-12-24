@@ -113,7 +113,7 @@ end
 
 local jams = {}
 if #(Route.Sections or NONE) > 1 then
-	for _, jam in ipairs(JAMS) do table.insert(jams, { from = jam.from * 1000 * M, to = jam.to * 1000 * M, cars = jam.cars, share = jam.share }) end
+	for _, jam in ipairs(JAMS) do table.insert(jams, { from = (jam.from - (Route.KmMoved or 0)) * 1000 * M, to = (jam.to - (Route.KmMoved or 0)) * 1000 * M, cars = jam.cars, share = jam.share }) end
 end
 local function jamAt(index, s)
 	for _, jam in ipairs(index == 1 and jams or NONE) do if s >= jam.from and s < jam.to then return jam end end
@@ -340,7 +340,7 @@ for index, path in ipairs(paths) do
 			-- they get over through the opening of the last U-turn, not through the divider
 			for _, o in ipairs(main and not two and Openings or NONE) do
 				if o.x then
-					local s, away = project(path, path.points[1].x + o.x * M, path.points[1].z + o.z * M)
+					local s, away = project(path, (Route.Origin or path.points[1]).x + o.x * M, (Route.Origin or path.points[1]).z + o.z * M)
 					if away < 12 * M and s > zone.from - 25 * M and s < stop.s - 60 * M and (not zone.open or s < zone.middle) then
 						local _, _, wide = pointAt(path, s)
 						zone.middle, zone.edge = s, wide - o.inset

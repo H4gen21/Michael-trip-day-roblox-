@@ -221,14 +221,33 @@ def road_barriers(w,runs):
             k.box('Road barrier',0,0,0,L/m-.06,.95,.4,(232,92,36),SMOOTH);k.box('Road barrier panel',0,.25,0,L/m*.72,.45,.44,(240,196,60),SMOOTH,False)
         w.keepout.append(LineString([(x0,y0),(x1,y1)]).buffer(1.5))
     return n
-def build(w,lines,wanted,railings=()):
+def sector_gate(w,a,x,y):
+    # the entrance of Sektor 1D on Jalan Kelapa Puan: a broad red beam over both lanes on pale piers with slits, the guard post on a planted
+    # island in the middle, white garden walls along the road behind it. The barriers stand open. Red and white are the colours of 2024
+    s=a.s(x,y);m,q=a.l.interpolate(s),a.l.interpolate(s+2);k=Kit(w,m.x,m.y,q.x-m.x,q.y-m.y);RED,PALE_,GREY=(188,62,34),(206,198,178),(96,98,102)
+    k.box('Gate beam',0,3.5,0,13.4,.95,2.6,RED);k.box('Gate ceiling',0,3.38,0,12.6,.12,2.4,(222,220,212),SMOOTH,False);k.box('Gate tank',0,4.45,-.2,3,1.1,1.6,GREY,CONC)
+    for i in(-1,1):
+        k.box('Gate pier',i*5.3,0,0,1.9,3.38,.6,PALE_,CONC);k.box('Gate end wall',i*6.4,0,0,.3,3.38,2,GREY,CONC)
+        for j in range(4): k.box('Gate slit',i*(4.75+j*.36),.5,0,.14,2.3,.64,(92,78,64),SMOOTH,False)
+        k.box('Barrier post',i*.9,0,1.5*i,.24,1,.3,(224,124,40));k.box('Barrier arm',i*1,1,1.5*i,.08,2.3,.1,(236,236,232),SMOOTH,False,-i*4)
+    k.box('Guard post',0,0,0,1.5,1,1.9,PALE_,CONC);k.box('Guard post window',0,1,0,1.4,1.3,1.8,(70,86,92),SMOOTH);k.box('Guard post roof',0,2.3,0,1.6,.14,2.1,WHITE);k.box('Guard post top',0,2.44,0,1.5,.94,1.6,GREY,CONC)
+    k.sign(0,1.5,1,.9,.6,'1D',(226,226,220),far=False)
+    k.box('Gate island',0,0,2.5,1.4,.2,3,(168,166,160),CONC);k.box('Gate plants',0,.2,2.5,1.1,.35,2.6,LEAF,GRASS,False)
+    for o in(1.7,2.7): k.ball('Gate plants',0,.6,o,1,LEAF,GRASS)
+    w.keepout.append(Point(m.x,m.y).buffer(9));w.view(m.x,m.y)
+    def wall(g):
+        g.box('Garden wall',0,0,-.2,8.02,2.6,.25,(224,224,220),CONC)
+        for r in(-2.7,0,2.7): g.box('Garden wall vent',r,1.7,-.2,1,.4,.3,(120,122,124),SMOOTH,False)
+    return 1+sum(long_wall(a,s-19,s-2,sd,wall,4) for sd in(-1,1))
+def build(w,lines,wanted,railings=(),moved=0):
     a=Along(w)
     if a.l.length<20000: return
     P=lambda x,y:wanted(x,y);n={}
     power_lines(w,lines,wanted);banyan(w,*P(3571,230))
     n['academy wall']=long_wall(a,a.s(*P(4090,8)),a.s(*P(4262,-12)),-1,academy);n['creeper']=graha_raya_exit(w,a,*P(7147,1900));n['stalls']=market(w,a,*P(8991,1705))
     leaf_panels(w,*P(6810,1015));n['mosque']=white_mosque(w,a,*P(16819,2960));n['classical']=classical(w,a,*P(17274,3730));n['board']=direction_board(w,a,*P(15650,2600))
-    n['suites']=suites(w,a,*P(17302,3058));n['railing']=bridge_railing(w,railings);n['sheds']=sheds(w,a,10490,10920);n['J.CO']=coffee_house(w,a,*P(13826,2412))
+    n['sector gate']=sector_gate(w,a,*P(-48.5,1061.5))
+    n['suites']=suites(w,a,*P(17302,3058));n['railing']=bridge_railing(w,railings);n['sheds']=sheds(w,a,10490-moved,10920-moved);n['J.CO']=coffee_house(w,a,*P(13826,2412))
     # the entrance into Gading Serpong from Jalan Raya Serpong: the divider runs on to the turn, and a second row stands on the island,
     # so nobody cuts across against the traffic. No opening is left for a motorbike, also not beside the pillar of the footbridge; the turn itself stays open between them
     n['barriers']=road_barriers(w,[(P(1540.1,1062.9),P(1529.6,1080.9)),(P(1549.1,1048.2),P(1547.2,1051.1)),(P(1546.5,1052.1),P(1544.8,1055.1)),(P(1518.9,1071.5),P(1509.9,1084.6))])
