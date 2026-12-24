@@ -4,8 +4,8 @@ local Route = require(game:GetService("ReplicatedStorage"):WaitForChild("RouteDa
 local Places = {
 	-- just past the junction with lights where Graha Raya ends: the first street after it
 	{ name = "Ciledug", street = "Jalan KH. Hasyim Ashari", after = 50 },
-	-- after the left turn off Jalan HOS Cokroaminoto, going down
-	{ name = "Jl. Dr. Sutomo", street = "Jalan Dokter Sutomo", after = 0 },
+	-- after the left turn off Jalan HOS Cokroaminoto, going down; the street begins with the 34 m of the turn
+	{ name = "Jl. Dr. Sutomo", street = "Jalan Dokter Sutomo", after = 35 },
 }
 
 local Module = {}

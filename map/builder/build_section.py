@@ -28,7 +28,18 @@ def nudge(x,y,by=-2.5):
     # road moves by up to 2.5 m, smoothly over the last 160 m before the junction and back to nothing just past it
     if not(12000<x<12200 and abs(y-2219)<5): return x,y
     ease=lambda t:(lambda t:t*t*(3-2*t))(min(1,max(0,t)));return x,y+by*ease((x-12005)/105)*ease((12200-x)/35)
-unpack=lambda ds:[(*nudge(p[0],p[1]),d['name'] or 'Unnamed road',d['road_class'],d['two_way']) for d in ds for p in d['points']]
+def named(ds):
+    # the short links in a junction often have no name in the map data: they get the name of the road they lead to
+    o=[d['name'] for d in ds];i=0
+    while i<len(ds):
+        k=i
+        while k<len(ds) and not ds[k]['name']: k+=1
+        if k>i:
+            before,after=ds[i-1]['name'] if i else None,ds[k]['name'] if k<len(ds) else None
+            if before==after or sum(math.dist(a,b) for d in ds[i:k] for a,b in zip(d['points'],d['points'][1:]))<120: o[i:k]=[after or before]*(k-i)
+        i=k+1
+    return [n or 'Unnamed road' for n in o]
+unpack=lambda ds:[(*nudge(p[0],p[1]),n,d['road_class'],d['two_way']) for d,n in zip(ds,named(ds)) for p in d['points']]
 def join(parts):
     # chain sections; where one ended on the wrong side of a divided road, drop the U-turns at the joint
     o=[]
@@ -631,7 +642,7 @@ def between(R=R_):
     inside=shapely.unary_union([shapely.Polygon(h) for p in getattr(tar_near,'geoms',[tar_near]) for h in p.interiors if shapely.Polygon(h).area<1200]);shapely.prepare(inside)
     g=shapely.unary_union([tar_near.buffer(R,quad_segs=2).buffer(-R-.02,quad_segs=2),inside]).difference(tarmac)
     return [q for q in getattr(g,'geoms',[g]) if q.geom_type=='Polygon' and closeby.intersects(q) and q.area>(.7 if inside.intersects(q) else 1.5 if lanes_near.intersects(q) else 5) and not q.buffer(-.15).is_empty]
-fills=[];kerbs=[];cores=[];closeby,lanes_near=(shapely.union_all([l.buffer(d_) for l in lines_+[l for _,l in cuts]]) for d_ in(25,11));shapely.prepare(closeby);shapely.prepare(lanes_near);slabs=[]
+fills=[];exact=[];kerbs=[];cores=[];closeby,lanes_near=(shapely.union_all([l.buffer(d_) for l in lines_+[l for _,l in cuts]]) for d_ in(25,11));shapely.prepare(closeby);shapely.prepare(lanes_near);slabs=[]
 homes=[shapely.affinity.translate(shapely.affinity.rotate(shapely.box(-p[2]/2,-p[3]/2,p[2]/2,p[3]/2),p[4],origin=(0,0),use_radians=True),p[0],p[1]) for p in placed];htree=STRtree(homes)
 # Grass only lies beyond the road or on an island with a kerb: whatever is between roads and too small or too narrow for an island is paved
 loose=[]
@@ -644,6 +655,9 @@ def pave(q,deep=0):
     # one slab just under the road top where it stays hidden below the roads around it, otherwise in halves, at last in triangles
     q=q.simplify(.15);m=q.minimum_rotated_rectangle
     if q.area<.7 or q.buffer(-.15).is_empty or m.geom_type!='Polygon': return
+    if not deep and lanes_near.intersects(q) and m.difference(shapely.union_all([tarmac_near(m),q.buffer(.1)])).area>.05:
+        # beside a ride the ends of slabs would show as steps in the edge of the road: triangles follow it exactly
+        n_=len(fills);fills.extend(t for h in getattr(q.buffer(.05,join_style='mitre'),'geoms',[q.buffer(.05,join_style='mitre')]) for t in shapely.constrained_delaunay_triangles(h).geoms if t.area>.03);exact.append(len(fills)-n_);return
     if m.difference(shapely.union_all([tarmac_near(m),q.buffer(.4)])).area<.5: slabs.append(m);return
     if deep<2:
         c=list(m.exterior.coords);c=c[1:]+c[1:2] if math.dist(c[0],c[1])<math.dist(c[1],c[2]) else c
@@ -744,7 +758,7 @@ for q in getattr(divider,'geoms',[divider]):
         dx_,dz_=(u-x)/L,(v-z)/L
         for sd in(1,-1):
             a_,b_=((X_0-dz_*sd*(W_[m]/2-.2)*SPM,Z_0+dx_*sd*(W_[m]/2-.2)*SPM) for X_0,Z_0,m in((x,z,i0),(u,v,k)));folders['Roads'].append(part('Kerb',(a_[0]+b_[0])/2,.21*SPM,(a_[1]+b_[1])/2,math.dist(a_,b_)+.6,.42*SPM,.6*SPM,yaw(b_[0]-a_[0],b_[1]-a_[1]),(196,196,190),816,False))
-print('loose grass: paved',len(loose),'islands with a kerb',len(cores),'left',len(left_),left_[:20],'slabs',len(slabs),'corner pieces',len(fills))
+print('loose grass: paved',len(loose),'islands with a kerb',len(cores),'left',len(left_),left_[:20],'slabs',len(slabs),'corner pieces',len(fills),'of them beside a ride',sum(exact))
 lane_=shapely.union_all([g.buffer(w/2-.5,cap_style='flat') for w,g,_ in allr]+[mfill.buffer(-.5)]+[Point(q[:2]).buffer(q[2]+RINGW(q)/2-.6).difference(Point(q[:2]).buffer(q[2]-RINGW(q)/2+.6)) for q in rings]);shapely.prepare(lane_)
 clear_=lambda L_:[k for g in L_ for h in [g.difference(lane_) if lane_.intersects(g) else g] for k in getattr(h,'geoms',[h]) if k.geom_type=='LineString' and k.length>(3 if h is not g else .5)]
 kerbs,walks=clear_(kerbs),clear_(walks)
