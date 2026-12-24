@@ -242,7 +242,7 @@ def mall_sms(k,L,h):
             m=max(2,int(H//4.2));s_=(H-1)/m
             for u in range(m): f.box('Parking gap',0,u*s_+1.3,.05,l,s_-1.3,.2,(50,48,46),SMOOTH,False);f.box('Parking wall',0,u*s_+(.2 if u else 0),.15,l+.3,1.3,.5,(232,206,146),SMOOTH,False)
             for i in range(int(l//12)+1): f.box('Parking post',(i-int(l//12)/2)*12*.97,0,.2,.6,H-1,.6,WHITE,SMOOTH,False)
-            if l>25: f.box('Stair tower',l*.3,0,.4,6,H+1.5,1.6,(206,130,76),SMOOTH,False)
+            if l>25: f.box('Stair tower',l*.3,0,.4,6,H-7.5,1.6,(206,130,76),SMOOTH,False)
             continue
         f.box('Mall ground floor',0,0,.05,l,3.4,.3,(70,72,76),SMOOTH,False);f.box('Mall glass band',0,H*.42,.05,l*.9,H*.16,.3,(74,104,128),SMOOTH,False)
         for u in(.3,.66): f.box('Mall band',0,H*u,.1,l+.3,1.1,.5,(206,196,176),SMOOTH,False)
