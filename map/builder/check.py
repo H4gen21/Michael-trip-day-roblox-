@@ -13,7 +13,7 @@ TP=[];TT=[];RD=[];thin=0
 for i in root.iter('Item'):
     if i.get('class') not in('Part','WedgePart'):continue
     nm=P(i,'Name').text
-    if nm not in('Ground','Bridge','Road'):continue
+    if nm not in('Ground','Bridge','Road') and not(nm=='Speed bump' and P(i,'CanCollide').text=='true'):continue
     cf=P(i,'CFrame');g=lambda k:float(cf.find(k).text);c=np.array([g('X'),g('Y'),g('Z')]);r=np.array([[g(f'R{a}{b}') for b in range(3)] for a in range(3)]);z=[min(float(q.text),2048)/2 for q in P(i,'size')]  # Studio cuts parts to 2048 studs
     if nm=='Road': RD.append((c,r,z));continue
     if i.get('class')=='WedgePart':  # upright side at +Z, slope faces -Z
@@ -43,7 +43,7 @@ for i in root.iter('Item'):
     up=abs(r[1][0])>.9;tall=sz[0] if up else sz[1]
     if up: q=list(Point(g('X'),g('Z')).buffer(sz[1]/2,quad_segs=4).exterior.coords)
     if nm not in('Ground','Bridge'):ax.add_patch(MP(q,color=col,lw=0))
-    if P(i,'CanCollide').text=='true' and nm not in('Ground','Start','Bridge') and g('Y')-tall/2<12+(surface(g('X'),g('Z')) or (0,))[0]:  # higher things pass over the rider
+    if P(i,'CanCollide').text=='true' and nm not in('Ground','Start','Bridge','Speed bump') and g('Y')-tall/2<12+(surface(g('X'),g('Z')) or (0,))[0]:  # higher things pass over the rider
         B.append(Polygon(q));BN.append(nm);DV+=[Polygon(q)] if nm=='Divider' else []
 print('bad parts',bad,'solid',len(B));assert not bad,'parts of a size or rotation that Studio changes';T=shapely.STRtree(B)
 src={P(i,'Name').text:P(i,'Source').text for i in root.iter('Item') if i.get('class').endswith('Script')}
@@ -113,9 +113,10 @@ import os;sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)));import m
 L.globals().SRC=L.table_from(src);L.globals().SEED=int(sys.argv[3]) if len(sys.argv)>3 else 1
 L.execute('''script={WaitForChild=function(_,k) return k end}
 require=function(m) return assert(load(assert(SRC[m],"no module"),m))() end
-local D=require("RouteData");local ready={RouteData=D};require=function(m) local n=m.Name if not ready[n] then ready[n]=assert(load(assert(SRC[n],"no module "..tostring(n)),n))() end return ready[n] end;ROUTE=D
+local D=require("RouteData");local ready={RouteData=D};require=function(m) local n=type(m)=="string" and m or m.Name if not ready[n] then ready[n]=assert(load(assert(SRC[n],"no module "..tostring(n)),n))() end return ready[n] end;ROUTE=D
 game:GetService("TextService").GetTextSize=function(_,t,size,_,room) local n=0 for l in (t.."\\n"):gmatch("(.-)\\n") do n=n+math.max(1,math.ceil(#l*7/room.X)) end return {Y=n*size} end
-for n in pairs(SRC) do if n~="RouteData" and not S.ReplicatedStorage[n] then Obj(n).Parent=S.ReplicatedStorage end end
+-- no buses here, this is the ride by motorbike; check_drive.py and check_two.py have them
+for n in pairs(SRC) do if n~="RouteData" and n~="BusData" and not S.ReplicatedStorage[n] then Obj(n).Parent=S.ReplicatedStorage end end
 assert(load(SRC.BikeServer,"server"))();assert(load(SRC.BikeClient,"client"))()
 math.randomseed(SEED)
 -- vehicles: those of the server, which every player sees; drawn: how this player's side draws them

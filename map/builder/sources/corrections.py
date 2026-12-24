@@ -48,7 +48,9 @@ R['areas']=[{'id':'joglo','name':'Joglo','outline':[[10700,2098],[10833,2178],[1
  {'id':'syahdan','name':'BINUS Syahdan','outline':[[17150,4225],[17800,4235],[17800,4400],[17735,4590],[17150,4590]]},
  # Gading Serpong, the part ran marked on a map: Sektor 1D is in every map, all of it only in the map with everything (only='world')
  {"id":"sektor1d","name":"Sektor 1D","outline":[[-190,1085],[-182,1240],[-105,1412],[52,1362],[72,1262],[142,1190],[112,1040],[-60,1016],[-162,1052]]},
- {"id":"gading","name":"Gading Serpong","only":"world","outline":[[-1581,-2526],[2842,-2526],[2842,941],[1560,941],[1300,1260],[1000,1440],[-200,1440],[-200,941],[-1581,941]]}]
+ {"id":"gading","name":"Gading Serpong","only":"world","outline":[[-1581,-2526],[2842,-2526],[2842,941],[1560,941],[1300,1260],[1000,1440],[-200,1440],[-200,941],[-1581,941]]},
+ # the block between Jalan Raya Serpong and BINUS Alam Sutera, which ran pinned: every street from the Tifico factory to Jalan Lingkar Barat
+ {"id":"alsut","name":"Alam Sutera","only":"world","outline":[[1560,941],[1300,1260],[1080,1560],[1120,1625],[1500,1755],[1615,1835],[2190,2050],[2360,2040],[2560,1850],[2800,1830],[2990,1760],[3060,1560],[3060,1040],[2960,1000],[2842,941]]}]
 # BINUS Syahdan, as ran asked: the whole commute and on past BINUS Anggrek, and from Stasiun Palmerah by Jalan Palmerah Barat II and IX. Both end inside the west gate. A ride with after='commute' holds only what follows on the commute; the builder puts the two together
 gate=(17431.2,4383.6);corner=(17169.2,4350);station=next(r for r in R['rides'] if r['id']=='palmerah')['roads'][0]['points'][0]
 corner=min(P.values(),key=lambda p:math.dist(p,corner));chain=lambda k,o:[d for s in R['sections'][::o] for d in s[k]]

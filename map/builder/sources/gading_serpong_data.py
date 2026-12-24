@@ -1,10 +1,10 @@
-"""Writes data/gading_serpong.json: the rivers, streams, lakes and rows of trees inside the Gading Serpong area, in route.json metres.
+"""Writes data/gading_serpong.json: the rivers, streams, lakes and rows of trees inside the Gading Serpong and Alam Sutera areas, in route.json metres.
 usage: gading_serpong_data.py FOLDER   (with water and land .parquet from Overture Maps, see dl.py)"""
 import sys,json,math
 import pyarrow.parquet as pq,shapely
 from shapely.geometry import LineString,Point
 from common import HERE,O,K,CX,R
-AREA=shapely.Polygon(next(a for a in R['areas'] if a['id']=='gading')['outline'])
+AREA=shapely.union_all([shapely.Polygon(a['outline']) for a in R['areas'] if a['id'] in('gading','alsut')])
 WATER=AREA.buffer(60).union(shapely.box(-250,850,2050,1950))  # the river goes on past the bridges of the commute
 def geo(f,cols):
     T=pq.read_table(f'{sys.argv[1]}/{f}.parquet',columns=cols+['geometry']);g=shapely.transform(shapely.from_wkb(T['geometry'].to_numpy(zero_copy_only=False)),lambda q:(q-O)*[K*CX,K]);m=shapely.intersects(WATER,g);return list(zip(T.filter(m).to_pylist(),g[m]))
