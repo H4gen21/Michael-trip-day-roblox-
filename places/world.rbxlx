@@ -615,6 +615,26 @@ local function hold(seconds)
 	held = seconds
 end
 
+-- Speed bumps and rumble strips (Route.Bumps, not in every map): each path gets the ones it crosses, in path.bumps as
+-- { s, kind }. Only when the path runs along that road at that height, so not from a road that crosses it or passes under it.
+for _, bump in ipairs(Route.Bumps or {}) do
+	for _, path in ipairs(paths) do
+		for i = 1, #path.points - 1 do
+			local a, b = path.points[i], path.points[i + 1]
+			local dx, dz, len = b.x - a.x, b.z - a.z, path.along[i + 1] - path.along[i]
+			if len &gt; 0 then
+				local on = ((bump.x - a.x) * dx + (bump.z - a.z) * dz) / len -- how far along this piece
+				local beside = math.abs((bump.x - a.x) * dz - (bump.z - a.z) * dx) / len
+				local parallel = math.abs(dx * bump.ux + dz * bump.uz) / len
+				if on &gt;= 0 and on &lt; len and beside &lt; bump.half and parallel &gt; 0.8 and math.abs(a.y + (b.y - a.y) * on / len - bump.y) &lt; 3 * M then
+					path.bumps = path.bumps or {}
+					table.insert(path.bumps, { s = path.along[i] + on, kind = bump.kind })
+				end
+			end
+		end
+	end
+end
+
 local Roads = { paths = paths, turns = turns, busy = busy, BUCKET = BUCKET, pointAt = pointAt, pose = pose, project = project, layTurn = layTurn, lightColor = lightColor, hold = hold }
 Roads.hasTurns = #(Route.Sections or {}) &gt; 1 -- the openings belong to the map with the whole commute
 Roads.count = #paths + 2 * #Openings -- the highest number a path can have
@@ -416372,6 +416392,7 @@ end
 -- Every frame while the player rides. root: the bike's root, going: the velocity it is meant to have.
 -- big: Crash.BUS when they drive the bus.
 -- Returns nothing in normal riding. After a light hit: { speed = drop to this, push = sideways velocity, lean = wobble }.
+local lastX, lastZ -- where the bus pointed a frame ago
 function Crash.ride(dt, root, going, big)
 	if down then return nil end
 	if root ~= lastRoot then
@@ -416384,26 +416405,43 @@ function Crash.ride(dt, root, going, big)
 			clearSpot = false
 		end
 	end
-	local speed
+	local speed, held
 	if clock &gt; safeUntil and event then
 		local pos, look = root.Position, root.CFrame.LookVector
 		local flatLook = math.max(math.sqrt(look.X * look.X + look.Z * look.Z), 0.001)
 		local lx, lz = look.X / flatLook, look.Z / flatLook
 		local reach = 18 + (big and big.long or 0)
+		-- A bus that turns swings its nose sideways, up to 3 m/s: that counts as much as its speed
+		local swing = 0
+		if big and lastX then swing = math.clamp((lastX * lz - lastZ * lx) / math.max(dt, 1 / 240), -1.5, 1.5) end
+		lastX, lastZ = lx, lz
 		for _, v in ipairs(vehicles) do
 			local close = v.active and v.x and v.yaw and math.abs(v.x - pos.X) &lt; reach and math.abs(v.z - pos.Z) &lt; reach and math.abs(pos.Y - v.y) &lt; 9
-			if close and not (v.crash and v.kind == "Motorbike") and clock - (v.hitAt or -10) &gt; (big and 0.25 or 0.8) then
+			local rested = clock - (v.hitAt or -10) &gt; (big and (going.Magnitude &gt; 20 * M / 3.6 and 0.1 or 0.25) or 0.8)
+			if close and not (v.crash and v.kind == "Motorbike") and (rested or big and not v.crash) then
 				local ox, oz = velocityOf(v)
+				local sx, sz = 0, 0
+				if swing ~= 0 then
+					local ahead = math.clamp((v.x - pos.X) * lx + (v.z - pos.Z) * lz, -big.long, big.long)
+					sx, sz = -lz * swing * ahead, lx * swing * ahead
+				end
 				local nx, nz, closing = Parts.meet(pos.X, pos.Z, lx, lz, v.x, v.z, -math.sin(v.yaw), -math.cos(v.yaw),
-					v.size.Z / 2, v.size.X / 2, going.X - ox, going.Z - oz, math.max(dt * 1.5, 1 / 40), big and big.long, big and big.wide)
+					v.size.Z / 2, v.size.X / 2, going.X + sx - ox, going.Z + sz - oz, math.max(dt * 1.5, 1 / 40), big and big.long, big and big.wide)
 				if nx and closing &gt; 0 then
-					speed = hit(v, root, going, nx, nz, closing, ox, oz, big) or speed
+					if rested then speed = hit(v, root, going + Vector3.new(sx, 0, sz), nx, nz, closing, ox, oz, big) or speed end
 					if down then return nil end
+					-- Too slow to shove it aside: the bus stops against it. Backwards it still gets away.
+					local along = going.X * lx + going.Z * lz
+					if big and not v.crash and math.abs(along) &lt; 20 * M / 3.6 then
+						speed = math.min(speed or math.huge, math.abs(along)) * math.exp(-20 * dt) * (along &lt; 0 and -1 or 1)
+						if math.abs(speed) &lt; M then speed = 0 end
+						held = along &lt; 0 and -1 or 1
+					end
 				end
 			end
 		end
 	end
-	if big then return speed and { speed = speed, push = Vector3.new(0, 0, 0), lean = 0 } or nil end
+	if big then return speed and { speed = speed, held = held, push = Vector3.new(0, 0, 0), lean = 0 } or nil end
 	if not shake then return nil end
 	shake.age = shake.age + dt
 	local left = 1 - shake.age / 1.1
@@ -418728,6 +418766,8 @@ local WEAVE = { out = { 3, 7 }, rest = { 1.5, 6 }, start = 4, stay = 2.5, tight 
 -- for you when you would be in front of them within this many seconds, the way you are moving. behind: seconds that whoever
 -- comes from behind needs to have left before they move over in front of them. room: metres they keep beside you.
 local CARE = { brakes = 2, sees = 0.9, behind = 1.6, room = 0.45 }
+-- Speed bumps: km/h over a bump, each driver their own; over rumble strips the part of the speed they like. brakes: m/s2
+local BUMP = { Car = { 10, 15 }, Motorbike = { 15, 20 }, rumble = 0.75, brakes = 1.6 }
 -- A driver honks when a motorbike slips past with less room than this (metres), this often
 local TIGHT, TIGHT_SHARE = 0.25, 0.5
 -- U-turns through the openings in the dividers (ReplicatedStorage.UTurns): the part of all vehicles that turns at each one,
@@ -419121,6 +419161,20 @@ local function cutQueue(v, zone, s)
 	v.zone = zone
 	if cutSide(v, s) then v.manner, v.lane = "cutting", nil end
 end
+-- Fastest speed for the speed bumps and rumble strips ahead, until the back wheels are over them
+local function bumpSpeed(v)
+	local fastest = math.huge
+	for _, bump in ipairs(v.path.bumps or {}) do
+		local gap = (bump.s - v.s) * v.dir
+		if gap &gt; -(v.long / 2 + 1) * M and gap &lt; 120 * M then
+			local over = bump.kind == "bump" and v.overBump or math.max(v.want * BUMP.rumble, v.overBump)
+			local left = math.max(gap - (v.long / 2 + 1.5) * M, 0) -- until the front wheels are at it
+			fastest = math.min(fastest, math.sqrt(over * over + 2 * BUMP.brakes * M * left))
+		end
+	end
+	return fastest
+end
+
 local function spawnVehicle(v, p, filling)
 	local here = p.here
 	-- A direction of a ride, or a crossing road or shortcut, close to the player
@@ -419187,6 +419241,7 @@ local function spawnVehicle(v, p, filling)
 	Crash.mend(v)
 	v.life = v.life + 1
 	v.want = between(math.random() &lt; (v.habit.fast or 0) and v.habit.fastKmh or v.habit.kmh) * KMH
+	v.overBump = between(BUMP[v.kind] or BUMP.Car) * KMH
 	v.past = math.random() &lt; v.habit.past and 1 + math.random() * 4 or 0 -- metres past the stop line where they wait
 	v.sneaks, v.signals = math.random() &lt; v.habit.sneaks, math.random() &lt; v.habit.signals
 	v.over, v.inch, v.blocked, v.through, v.lane, v.signal, v.startled = 0, 0, 0, nil, nil, 0, 0
@@ -419197,7 +419252,7 @@ local function spawnVehicle(v, p, filling)
 	v.uturn, v.turnWait, v.rested = nil, 0, math.huge
 	v.weaves, v.weave, v.weaveRest = math.random() &lt; v.habit.weaves, nil, between(WEAVE.rest)
 	if v.manner == "sidewalk" or v.manner == "lawan arah" then v.want = math.min(v.want * 0.5, 22 * KMH) elseif path.small then v.want = v.want * 0.6 end
-	v.speed, v.stuck, v.held, v.waiting, v.active = v.want * 0.7, 0, 0, false, true
+	v.speed, v.stuck, v.held, v.waiting, v.active = math.min(v.want * 0.7, bumpSpeed(v)), 0, 0, false, true
 	v.bend, v.think, v.lean, v.flip, v.yaw, v.x = math.huge, math.random() * 0.4, 0, 0, nil, nil
 	v.nextMood, v.moodEnds, v.mood = 8 + math.random() * 40, 0, 1
 end
@@ -419549,6 +419604,20 @@ local function extent(p, dx, dz)
 	local along = math.min(math.abs(p.busX * dx + p.busZ * dz), 1)
 	local crooked = math.sqrt(1 - along * along)
 	return 6.1 * along + 1.3 * crooked, 1.3 * along + 6.1 * crooked
+end
+-- How deep vehicle v would stand in the bus of player p, in metres, once it is `on` metres further along
+-- and `over` metres to the right of its road. Both boxes are
+-- turned the way they stand; below 0 is the room between them.
+local function intoBus(p, v, on, over)
+	local x = (v.x - p.pos.X) / M + v.dx * v.dir * on - v.dz * over
+	local z = (v.z - p.pos.Z) / M + v.dz * v.dir * on + v.dx * over
+	local fx, fz, long, wide = v.dx, v.dz, v.long / 2, v.width / 2
+	local along, crooked = math.abs(p.busX * fx + p.busZ * fz), math.abs(p.busX * fz - p.busZ * fx)
+	return math.min(
+		6 + long * along + wide * crooked - math.abs(x * p.busX + z * p.busZ),
+		1.25 + long * crooked + wide * along - math.abs(z * p.busX - x * p.busZ),
+		long + 6 * along + 1.25 * crooked - math.abs(x * fx + z * fz),
+		wide + 6 * crooked + 1.25 * along - math.abs(z * fx - x * fz))
 end
 local everyone = {}
 -- Where this player is now. Returns false while they have no character.
@@ -419907,6 +419976,19 @@ local function step(dt)
 			elseif level and not riding and math.abs(forward) &lt; (v.long / 2 + yourLong + 1) * M and across &lt; touch + 0.8 * M and yours &lt; 5 * M then
 				slip = (v.kind == "Car" and 20 or 32) * KMH -- squeezes past you
 			end
+			-- A bus is long and stands across the lane in a bend: nobody drives into its side. Who waits beside one that stands
+			-- still may brush past its corner after a while, or the road would stay closed.
+			if p.bus and level and v.x and math.abs(forward) &lt; 14 * M and across &lt; 10 * M then
+				local pace = v.speed / M
+				local soon = intoBus(p, v, 0.4 + pace * pace / 12, 0)
+				local stands = velocity.Magnitude &lt; 1 * M
+				if soon &gt; (stands and (v.pressed or 0) &gt; 3 and 0.35 or 0.05) and soon &gt; intoBus(p, v, 0, 0) + 0.01 then
+					limit = 0
+					v.pressed = (v.pressed or 0) + dt
+				elseif not stands or across &gt; 8 * M then
+					v.pressed = 0
+				end
+			end
 			-- Everyone else who is close: stops behind them and does not move over into them either
 			for _, q in ipairs(#watch &gt; 1 and watch or NONE) do
 				local qx, qz = q.pos.X - v.x, q.pos.Z - v.z
@@ -420114,6 +420196,7 @@ local function step(dt)
 			local width = two and hw or 2 * hw
 			local like = math.max(math.min(v.want * math.clamp(0.72 + width * 0.06, 0.8, 1.3) * mood(v, dt) * Crowds.Speed[crowd], v.bend, (v.crossing and 12 or v.manner == "cutting" and 18 or 108) * KMH), 0.1)
 			like = math.max(math.min(like, Crash.look(v, dt), slip, calm, v.weave and 42 * KMH or math.huge), 0.1) -- slows down to look at a crash
+			if path.bumps then like = math.min(like, bumpSpeed(v)) end
 			if v.uturn then like = math.min(like, math.sqrt((U_TURN.kmh * KMH) ^ 2 + 3.2 * M * math.max(v.uturn.s - v.s, 0))) elseif path.turn then like = math.min(like, U_TURN.kmh * KMH) end
 			-- Wants back in but someone is right beside: drops back until there is a gap
 			if two and not v.weave and not v.swerve and v.dir == 1 and v.manner == "normal" and v.kind == "Motorbike" and v.side &gt; -0.15 and leftmost &gt; v.side - 0.1 then like = math.min(like, 7 * KMH) end
@@ -420238,6 +420321,10 @@ local function step(dt)
 				if step &gt; 0 then step = math.clamp(v.keepRight - v.side, 0, step) else step = math.clamp(v.keepLeft - v.side, step, 0) end
 			end
 			if step &gt; 0 then step = math.clamp(yourRight - v.side, 0, step) else step = math.clamp(yourLeft - v.side, step, 0) end
+			if p.bus and level and v.x and step ~= 0 and math.abs(forward) &lt; 14 * M and across &lt; 10 * M then
+				local soon = intoBus(p, v, 0, step)
+				if soon &gt; 0 and soon &gt; intoBus(p, v, 0, 0) then step = 0 end
+			end
 			-- Back from the other side of the road, but not through a divider: rides on to where it ends
 			if v.back and step ~= 0 then
 				local ax, az, _, _, ay = pose(path, v.s, v.side * M)
@@ -421079,6 +421166,33 @@ local function groundUnder(pos, far)
 	return workspace:Raycast(pos + Vector3.new(0, 7, 0), Vector3.new(0, -60, 0), params)
 end
 
+-- Rumble strips are only drawn on the road: how far the nose dips on one right now, in radians. The bus feels less of it.
+local SHAKE = 0.022
+local strips = {}
+for _, b in ipairs(Route.Bumps or {}) do
+	if b.kind == "rumble" then
+		local key = math.floor(b.x / 64) .. "," .. math.floor(b.z / 64)
+		strips[key] = strips[key] or {}
+		table.insert(strips[key], b)
+	end
+end
+local function rumble(pos)
+	if math.abs(speed) &lt; 8 * KMH then return 0 end
+	local cx, cz = math.floor(pos.X / 64), math.floor(pos.Z / 64)
+	for ix = cx - 1, cx + 1 do
+		for iz = cz - 1, cz + 1 do
+			for _, b in ipairs(strips[ix .. "," .. iz] or {}) do
+				local dx, dz = pos.X - b.x, pos.Z - b.z
+				local along, across = dx * b.ux + dz * b.uz, dx * b.uz - dz * b.ux
+				if math.abs(along) &lt; 2 * M and math.abs(across) &lt; b.half and math.abs(pos.Y - b.y) &lt; 12 then
+					return math.sin(os.clock() * 75) * SHAKE * (driving() and 0.25 or 1)
+				end
+			end
+		end
+	end
+	return 0
+end
+
 -- Puts the bike at a spot with the player on it. parked: only brings the bike, the player stays where they are.
 local function placeAt(x, y, z, heading, parked)
 	Crash.standUp()
@@ -421631,8 +421745,9 @@ RunService.Heartbeat:Connect(function(dt)
 	-- Hitting traffic: how hard decides what happens to both.
 	local hit = Crash.ride(dt, root, look * speed, big and Crash.BUS or nil)
 	if Crash.isDown() then return end
-	if hit and hit.speed then speed = math.min(speed, hit.speed) end
+	if hit and hit.speed then speed = big and speed &lt; 0 and math.max(speed, hit.speed) or math.min(speed, hit.speed) end
 
+	local before = speed
 	-- Hitting something: lose the speed instead of pushing against the wall.
 	local actual = root.AssemblyLinearVelocity:Dot(look)
 	if speed &gt; actual + 15 then speed = math.max(actual, 0) end
@@ -421664,6 +421779,8 @@ RunService.Heartbeat:Connect(function(dt)
 		speed = math.min(speed + COASTING * dt, 0)
 	end
 
+	-- The bus stands against someone: no gas in that direction
+	if hit and hit.held == 1 then speed = math.min(speed, math.max(before, 0)) elseif hit and hit.held then speed = math.max(speed, math.min(before, 0)) end
 	if late then speed = math.min(speed, math.max(speed - 2 * (big and BUS.braking or BRAKING) * dt, 20)) end
 
 	local swing = 0 -- how fast the bus turns, in radians per second to the left
@@ -421705,7 +421822,7 @@ RunService.Heartbeat:Connect(function(dt)
 		if rise then lv.VectorVelocity = lv.VectorVelocity + Vector3.new(0, rise, 0) end
 		lv.VectorVelocity = lv.VectorVelocity + Vector3.new(look.Z, 0, -look.X) * (swing * 3.4 * M) -- its middle is ahead of the rear axle
 	end
-	ao.CFrame = CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch, 0, hit and lean + hit.lean or lean)
+	ao.CFrame = CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch + rumble(root.Position), 0, hit and lean + hit.lean or lean)
 
 	local done, side, i = locate(root.Position)
 	local left = total - done
