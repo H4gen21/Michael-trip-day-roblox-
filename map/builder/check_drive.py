@@ -120,7 +120,13 @@ for _,c in ipairs(B._c) do if c.Name:find("^Passenger") then rawset(c,"own",{Sit
 owner=nil;DOOR.Enabled=true;DOOR.Triggered:fire(ana);first=anaHum.SeatPart;RANS=owner==player
 """);say(G.first is not None and G.RANS,'ana gets on and sits on',G.first and G.first.Name,'- ran still drives');first=G.first and G.first.Name
 L.execute('S.ReplicatedStorage.BikeEvent.OnServerEvent:fire(ana,"next seat")');say(G.anaHum.SeatPart is not None and G.anaHum.SeatPart.Name!=first and G.first.Occupant is None,'next seat:',G.anaHum.SeatPart and G.anaHum.SeatPart.Name)
-L.execute(r"""anaHum.SeatPart.SeatWeld:Destroy();anaHum.SeatPart=nil;SPOTS={}
+# In Studio SeatPart is empty some frames before the weld is gone; whoever is moved in between takes the whole bus along
+L.execute("""do local weld=anaHum.SeatPart.SeatWeld;weld.Part1=anaBody;anaHum.SeatPart=nil;local stay=CFrame.new(R.Position.X,R.Position.Y,R.Position.Z);anaBody.CFrame=stay;anaBody.Position=stay.p
+ local spawn,wait,run=task.spawn,task.wait;task.spawn=function(f) run=coroutine.create(f);assert(coroutine.resume(run)) end;task.wait=function() coroutine.yield() end -- frame by frame here
+ local function frames(n) for i=1,n do if coroutine.status(run)=="suspended" then assert(coroutine.resume(run)) end end end
+ require("BusDrive").getOff(B,anaHum);frames(4);HOLDS=anaBody.CFrame==stay;weld:Destroy();frames(10);MOVED=anaBody.CFrame~=stay and coroutine.status(run)=="dead";task.spawn,task.wait=spawn,wait end""")
+say(G.HOLDS and G.MOVED,'getting off: stays put while the seat still holds on:',G.HOLDS,', at the kerb after that:',G.MOVED)
+L.execute(r"""SPOTS={}
 for i,side in ipairs({0,-1,1}) do S.ReplicatedStorage.BikeEvent.OnServerEvent:fire(player,"doors",side);anaBody.CFrame=R.CFrame;anaBody.Position=nil;require("BusDrive").getOff(B,anaHum);local q=R.CFrame:PointToObjectSpace(anaBody.CFrame.p);SPOTS[i]=(q.X<0 and "left" or "right")..string.format(" %.1f m, %.1f m ahead, %.1f m up",math.abs(q.X)*.28,-q.Z*.28,(q.Y+1.7-3)*.28) end
 S.ReplicatedStorage.BikeEvent.OnServerEvent:fire(player,"doors",0)""");w=list(G.SPOTS.values());say(w[0].startswith('left 2.2 m, 4.2') and w[1]==w[0] and w[2].startswith('right 2.1 m, -0.4'),'gets off with the doors shut, open at the kerb, open at a platform:',w)
 L.execute(r"""SLABS=.46;API.setSpeed(0);last,jolt,high=0,0,0;for i=1,600 do step(1/60,1,0);if i>30 then jolt=math.max(jolt,math.abs(VY-last));high=math.max(high,math.abs(OVER)) end last=VY end;SLABS=0;for i=1,200 do step(1/20,-1,0) if API.speed()<=0 then break end end""")
@@ -141,9 +147,9 @@ S.Players._p.LocalPlayer=keep;ana.Parent=nil;for i,c in ipairs(S.Players._c) do 
 say(G.UP is not None and abs(G.UP.X)<.1 and G.AFTER is None and G.LAST is None and G.GONE is None,'stands up in the aisle; the seat is free again, also when the bus is gone')
 # the driver's view: a tall player's eye ends up at the same spot behind the glass
 L.execute(r"""local BD=require("BusDrive");local CF=getmetatable(CFrame.new(0,0,0));CF.VectorToObjectSpace=CF.VectorToObjectSpace or function(c,v) return CFrame.Angles(0,-c.yaw,0):PointToWorldSpace(v) end;local V3=getmetatable(Vector3.new())
-hum.CameraOffset=Vector3.new();local cam=workspace.CurrentCamera;local function look() local o=hum.CameraOffset;cam.CFrame=R.CFrame*CFrame.new(2.7+o.X,6.5+o.Y,-18+o.Z);cam.Focus=cam.CFrame end
+SUBJ=hum.SeatPart;workspace.CurrentCamera.CameraSubject=SUBJ;hum.CameraOffset=Vector3.new();local cam=workspace.CurrentCamera;local function look() local o=cam.CameraSubject==hum and hum.CameraOffset or Vector3.new();cam.CFrame=R.CFrame*CFrame.new(2.7+o.X,6.5+o.Y,-18+o.Z);cam.Focus=cam.CFrame end
 BD.view(B,hum,true);for i=1,30 do look();S.RunService.PreRender:fire() end;local q=R.CFrame:PointToObjectSpace(cam.CFrame.p);EYE=string.format("%.2f %.2f %.2f",q.X*.28,(q.Y+1.7)*.28,-q.Z*.28);GLASS=nil;for _,p in ipairs(B.Looks._c) do if p.Name=="Windscreen" then GLASS=p.LocalTransparencyModifier end end
-BD.view(B,hum,false);BACK=hum.CameraOffset.Magnitude""");say(max(abs(float(a)-b) for a,b in zip(G.EYE.split(),(.45,2.19,5.5)))<.03 and G.GLASS==1 and G.BACK==0,"driver's eye, metres right, up and ahead:",G.EYE)
+BD.view(B,hum,false);BACK=hum.CameraOffset.Magnitude+(cam.CameraSubject==SUBJ and SUBJ and 0 or 1)""");say(max(abs(float(a)-b) for a,b in zip(G.EYE.split(),(.45,2.19,5.5)))<.03 and G.GLASS==1 and G.BACK==0,"driver's eye, metres right, up and ahead:",G.EYE)
 # hits, off the road and back
 L.execute('NOW=NOW+3');G.press('R');G.step(1/20,0,0);say('Drive again' in G.buttons(),'after R at the last stop:',repr(G.text()),G.buttons())
 L.execute('H=S.UserInputService;H.InputBegan:fire({KeyCode=Enum.KeyCode.H},false);n=0;for _,s in ipairs(S.SoundService._c) do if s.IsPlaying then n=n+1 end end;H.InputEnded:fire({KeyCode=Enum.KeyCode.H})');say(G.n>=3,'horn: sounds at once',G.n)
