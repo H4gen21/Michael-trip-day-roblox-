@@ -1,8 +1,8 @@
 """Tests a map with the commuter line, without Roblox: trains, doors, clearance, and whether you can walk from the street to every platform.
-usage: check_rail.py FILE [ride|fit|walk ...]   (the parts can run side by side)"""
+usage: check_rail.py FILE [ride|fit|walk|two ...]   (the parts can run side by side)"""
 import sys,math,time,heapq,collections,lxml.etree as ET,numpy as np
 import shapely,shapely.ops;from shapely.geometry import Polygon,Point,LineString;from shapely.strtree import STRtree
-f=sys.argv[1];what=set(sys.argv[2:]) or {'ride','fit','walk'};M=1/.28;ok=True
+f=sys.argv[1];what=set(sys.argv[2:]) or {'ride','fit','walk','two'};M=1/.28;ok=True
 def say(good,*a):
     global ok
     ok&=bool(good);print('OK  ' if good else 'FAIL',*a)
@@ -236,4 +236,24 @@ if 'walk' in what:
             for j in js: c=(int((P[j][1][0]-cx+W)/g),int((P[j][1][2]-cz+W)/g));got+=any(((c[0]+a,c[1]+b),round(HI[j],1)) in seen or ((c[0]+a,c[1]+b),round(HI[j]+.1,1)) in seen or ((c[0]+a,c[1]+b),round(HI[j]-.1,1)) in seen for a in range(-2,3) for b in range(-2,3))
             groups.append((got,len(js)))
         used=[q for q in groups if q[1]>3];say(sum(q[0]>=.7*q[1] for q in used)>=(2 if st.name!='Tanah Abang' else 1) and (all(q[0] for q in used) or st.name=='Tanah Abang'),st.name,'platform pieces you can walk to from the street, per platform:',groups)
+if 'two' in what:
+    # two players in one train, a third at a station: it only moves ahead when most of those aboard want it, and for all of them
+    L.execute(r'''
+reset();TOLD={};local I=getmetatable(player);local old=I.__index;I.__index=function(o,k) if k=="FireClient" then return function(_,p,...) TOLD[#TOLD+1]={p.Name,...} end end return old(o,k) end
+local function person(name) local p=Obj(name);local c=Obj(name);local b=Obj("HumanoidRootPart");b.Parent=c;Obj("Humanoid").Parent=c;p.Character=c;p.Parent=S.Players;return p,b end
+ANA,ANAS=person("ana");BUDI,BUDIS=person("budi");CICI,CICIS=person("cici");EVENT=S.ReplicatedStorage.RailEvent
+function ask(p,...) NOW=NOW+1 TICK() seat() EVENT.OnServerEvent:fire(p,...) end
+local wait,_,_,k=API.nextArrival(true,"Jurangmangu",API.clock());NOW=NOW+wait-70;K=k -- on its way to that station
+function seat() local o=API.state(K,API.clock()) for i,b in ipairs({ANAS,BUDIS}) do if not b.out then local cf=API.carFrame(o,3+i);b.CFrame=cf;b.Position=cf.Position+Vector3.new(0,RAIL.PlatformHeight,0) end end end
+function ahead() return S.ReplicatedStorage.TrainShifts:GetAttribute("k"..K) or 0 end
+function told() local o={} for _,q in ipairs(TOLD) do o[#o+1]=table.concat(q," ",1,#q) end TOLD={} table.sort(o) return table.concat(o,", ") end
+for _,s in ipairs(RAIL.Stations) do if s.name=="Jurangmangu" then CICIS.CFrame=CFrame.new(s.px,s.py+3,s.pz);CICIS.Position=Vector3.new(s.px,s.py+3,s.pz) end end''')
+    G.ask(G.ANA,'aboard',f'k{G.K}');G.ask(G.BUDI,'aboard',f'k{G.K}');G.ask(G.CICI,'aboard',f'k{G.K}')
+    say(G.ANA.GetAttribute(G.ANA,'OnTrain') and G.BUDI.GetAttribute(G.BUDI,'OnTrain') and not G.CICI.GetAttribute(G.CICI,'OnTrain'),'ana and budi are aboard; cici, who only says so, is not')
+    G.ask(G.CICI,'bring','Jurangmangu',True);say(G.ahead()==0 and G.told()=='cici taken','cici cannot bring a train that others ride in')
+    G.ask(G.ANA,'skip');a=G.ahead();q=G.told();say(a==0 and q=='ana votes 1 2, budi votes 1 2','ana wants to skip ahead, the train waits for budi:',q)
+    G.ask(G.BUDI,'skip');[G.ask(G.CICI,'nothing') for _ in range(2)];o=A.nextArrival(True,'Jurangmangu',A.clock());say(G.ahead()>20 and 0<o[0]<=10,f'budi too: {G.ahead():.0f} s ahead for everyone, at the station in {o[0]:.0f} s')
+    L.execute('ANAS.out=true;ANAS.Position=Vector3.new(0,0,0)');G.ask(G.ANA,'aboard',None);G.ask(G.ANA,'skip');b=G.ahead();G.ask(G.BUDI,'aboard',f'k{G.K}');say(not G.ANA.GetAttribute(G.ANA,'OnTrain') and G.ahead()==b,'ana gets off and has no say any more')
+    for _ in range(12): G.ask(G.CICI,'nothing')
+    say(not G.BUDI.GetAttribute(G.BUDI,'OnTrain'),'budi, who was not heard of for a while, no longer counts');G.reset()
 sys.exit(not ok)
