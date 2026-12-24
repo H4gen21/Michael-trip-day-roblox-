@@ -23,6 +23,7 @@ for nm,c,r,s,wedge in P:
     k=np.array([[a,b,d] for a in(-.5,.5) for b in(-.5,.5) for d in(-.5,.5) if not wedge or b<0 or d>0])*s@r.T+c;SH.append(shapely.convex_hull(shapely.MultiPoint(k[:,[0,2]])));LO.append(k[:,1].min());HI.append(k[:,1].max())
 import lupa.lua54 as lupa
 L=lupa.LuaRuntime();L.execute(r'''
+math.atan2=math.atan2 or math.atan;typeof=function(v) return type(v)=='table' and rawget(v,'X') and rawget(v,'Z') and 'Vector3' or type(v) end
 math.clamp=function(x,a,b) return math.max(a,math.min(b,x)) end
 local V={};V.__index=function(v,k) if k=="Magnitude" then return math.sqrt(v.X^2+v.Y^2+v.Z^2) end if k=="Unit" then return v/v.Magnitude end return V[k] end
 local function vec(x,y,z) return setmetatable({X=x or 0,Y=y or 0,Z=z or 0},V) end

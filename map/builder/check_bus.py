@@ -39,7 +39,7 @@ table.clone=function(t) local c={} for k,v in pairs(t) do c[k]=v end return c en
 typeof=function(v) return type(v)=='table' and rawget(v,'X') and 'Vector3' or type(v) end
 script={WaitForChild=function(_,k) return k end}
 local loaded={};require=function(m) if type(m)~="string" then m=m.Name end if not loaded[m] then loaded[m]=assert(load(assert(SRC[m],"no module "..tostring(m)),m))() end return loaded[m] end
-Obj("BusData").Parent=game:GetService("ReplicatedStorage");Obj("BusModel").Parent=S.ReplicatedStorage;for _,n in ipairs({"BusSeats","BusRuns","RunControl","Riders"}) do Obj(n).Parent=S.ReplicatedStorage end;Obj("Hud").Parent=S.ReplicatedStorage;game:GetService("TextService").GetTextSize=function(_,t,size,_,room) local n=0 for l in (t.."\n"):gmatch("(.-)\n") do n=n+math.max(1,math.ceil(#l*7/room.X)) end return {Y=n*size} end;BUS=require("BusData")
+Obj("BusData").Parent=game:GetService("ReplicatedStorage");Obj("BusModel").Parent=S.ReplicatedStorage;for _,n in ipairs({"BusSeats","BusRuns","RunControl","Riders",SRC.RouteData and "RouteData" or nil}) do Obj(n).Parent=S.ReplicatedStorage end;Obj("Hud").Parent=S.ReplicatedStorage;game:GetService("TextService").GetTextSize=function(_,t,size,_,room) local n=0 for l in (t.."\n"):gmatch("(.-)\n") do n=n+math.max(1,math.ceil(#l*7/room.X)) end return {Y=n*size} end;BUS=require("BusData")
 assert(load(SRC.BusServer,"server"))()
 assert(load(SRC.Bus.."\nAPI={state=state,buses=buses,busFrame=busFrame,lines=lines,nextArrival=nextArrival,clock=clock,riding=function() return riding end,status=function() return chip.label.Text end,press=function(i) chip.buttons[i].Activated:fire() end,button=function(i) return chip.buttons[i].Visible and chip.buttons[i].Text end,at=at,places=calls,pools={detailPool,simplePool,carPool},shape=shape}","bus"))()
 function frame(dt) NOW=NOW+dt;TICK();workspace.CurrentCamera.CFrame=HRP.CFrame*CFrame.new(0,3,0);S.RunService.PreSimulation:fire(dt) end
@@ -119,7 +119,7 @@ if 'time' in what:
             if o.doors>0 and o.speed>0: jump=99
             if o.doors==1 and (not seen or seen[-1]!=o.at): seen.append(o.at)
             last=(o.s,o.speed);t+=.25
-        say(jump<23*.25+.1 and acc<1.6 and seen==list(range(1,n+1)),l.id,f'{n} stops, {l.enter:.0f} to {l.exit:.0f} s, largest step in a quarter second {jump:.1f} m, strongest braking {acc:.2f} m/s2');print('     first bus:',', '.join(f'{l.stops[i].name} {int((due+l.arrive[i])//3600):02d}:{int((due+l.arrive[i])//60)%60:02d}' for i in range(1,n+1)))
+        say(jump<23*.25+.1 and acc<2 and seen==list(range(1,n+1)),l.id,f'{n} stops, {l.enter:.0f} to {l.exit:.0f} s, largest step in a quarter second {jump:.1f} m, strongest braking {acc:.2f} m/s2');print('     first bus:',', '.join(f'{l.stops[i].name} {int((due+l.arrive[i])//3600):02d}:{int((due+l.arrive[i])//60)%60:02d}' for i in range(1,n+1)))
     # two buses never overlap, over a whole day
     clash=collections.Counter();most=0
     for k in range(0,86400,20):

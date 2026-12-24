@@ -793,9 +793,9 @@ def strip(line,start,length,w,y,col,name,mat):
     if p.distance(q)>.1: folders['Markings'].append(part(name,(p.x+q.x)/2,y,(p.y+q.y)/2,p.distance(q),.04,w,yaw(q.x-p.x,q.y-p.y),col,mat,False))
 DL,DS=(16,64) if ALL else (9,26)
 def lanes(w,two): return (4 if w>=12.5 else 2) if two else 1 if w<6.5 else 2 if w<9.5 else 3 if w<13.5 else 4
-# no lines inside a junction with lights, on a crossing big road, or where a divided road runs together into one
+# no lines at the guard post of Sektor 1D, inside a junction with lights, on a crossing big road, or where a divided road runs together into one
 ends_=[Point(p) for rs in(fr0,br0) for (w0,t0,g0),(w1,t1,g1) in zip(rs,rs[1:]) if t0!=t1 for p in(g1.coords[0],)]
-bare_=shapely.union_all([q.buffer(13) for j in junc for q in j]+[p.buffer(16) for p in ends_]+[g.buffer(w/2+1.5,cap_style='flat') for w,g,_ in sideok if id(g) in bigside and g.distance(near_route)<30]);shapely.prepare(bare_)
+bare_=shapely.union_all([q.buffer(13) for j in junc for q in j]+[p.buffer(16) for p in ends_]+[Point(-48.5-cx,1061.5-cy).buffer(8)]+[g.buffer(w/2+1.5,cap_style='flat') for w,g,_ in sideok if id(g) in bigside and g.distance(near_route)<30]);shapely.prepare(bare_)
 def lane_marks(w,two,g,phase=0):
     # one unbroken line down the middle of a two-way road, dashes between lanes in one direction; phase keeps the rhythm of the dashes
     n=lanes(w,two)
