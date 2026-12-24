@@ -58,7 +58,7 @@ assert(load(SRC.BikeClient.."\nAPI={speed=function() return speed end,setSpeed=f
 math.randomseed(1)
 -- vehicles: those of the server, which every player sees
 do local s=SRC.TrafficServer:gsub("local vehicles = {}","vehicles = {}",1) assert(load(s,"traffic server"))() end;assert(load(SRC.Traffic,"traffic"))()
-workspace:SetAttribute("BusClockStart",NOW);do local f=Obj("BusShifts","Folder");f.Parent=S.ReplicatedStorage;rawset(f,"own",{GetAttributes=function() return {} end,SetAttribute=function() end,AttributeChanged=signal()}) end;require("BusSeats").serve();require("Riders").serve() -- what BusServer does first
+workspace:SetAttribute("BusClockStart",NOW);do local f=Obj("BusShifts","Folder");f.Parent=S.ReplicatedStorage;rawset(f,"own",{GetAttributes=function() return {} end,AttributeChanged=signal()}) end;require("BusSeats").serve();require("Riders").serve() -- what BusServer does first
 assert(load(SRC.Bus.."\nTOLL={held=held,lanes=lanes,at=at,cars=carPool,folder=folder}","bus"))()
 function grab() B=workspace["ran_Motor"];R=B.Root;SEAT=hum.SeatPart;assert(SEAT and SEAT.Parent==B and not R.Anchored,"not seated") R.Position=R.CFrame.p;HRP.Position=R.Position;R.AssemblyMass=20;R.AssemblyLinearVelocity=Vector3.new();if B.Body then B.Body.Position=R.Position;B.Body.CFrame=R.CFrame end;workspace.CurrentCamera.CFrame=R.CFrame end
 grab()
