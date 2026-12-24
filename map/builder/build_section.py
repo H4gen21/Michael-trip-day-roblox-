@@ -685,7 +685,7 @@ for q in unpaved(): fills+=[t for t in shapely.constrained_delaunay_triangles(q.
 left_=[(round(h.centroid.x+cx),round(h.centroid.y+cy),round(h.area,1)) for h in unpaved()]
 for m in slabs:
     if TR and TRZ.intersects(m): continue  # the underpass lies below
-    c=list(m.exterior.coords);x,y=m.centroid.coords[0];folders['Roads'].append(part('Corner',x*SPM,.045,-y*SPM,math.dist(c[0],c[1])*SPM+.5,.09,math.dist(c[1],c[2])*SPM+.5,yaw(c[1][0]-c[0][0],-(c[1][1]-c[0][1])),tone(x*SPM,-y*SPM),272,False))
+    c=list(m.exterior.coords);x,y=m.centroid.coords[0];folders['Roads'].append(part('Corner',x*SPM,.085,-y*SPM,math.dist(c[0],c[1])*SPM+.5,.09,math.dist(c[1],c[2])*SPM+.5,yaw(c[1][0]-c[0][0],-(c[1][1]-c[0][1])),tone(x*SPM,-y*SPM),272,False))
 # median: long pieces of tarmac just under the road top, right up to the divider on both sides, cut where the median bends or widens.
 # A wide one lies in two halves, so that each follows the slope of its own side.
 dry=[]
@@ -981,7 +981,7 @@ def slab(name,p,q,wide_,thick,col,mat,solid_,over=0,roll=0):  # roll: rise per m
 for t in fills:
     c=list(t.exterior.coords)[:3];h=np.maximum(high([p[0] for p in c],[p[1] for p in c]),dirt([p[0] for p in c],[p[1] for p in c]))
     if TR and TRZ.intersects(t): continue
-    for c_,r_,sz in hills.wedges(*[(p[0]*SPM,float(k)*SPM+.2+.09,-p[1]*SPM) for p,k in zip(c,h)],.5): folders['Roads'].append(part('Corner',*c_,*sz,r_,tone(c_[0],c_[2]),272,False,1,'WedgePart')+('fixed',))
+    for c_,r_,sz in hills.wedges(*[(p[0]*SPM,float(k)*SPM+.2+.13,-p[1]*SPM) for p,k in zip(c,h)],.5): folders['Roads'].append(part('Corner',*c_,*sz,r_,tone(c_[0],c_[2]),272,False,1,'WedgePart')+('fixed',))
 # parks, sports fields and open land in a neighbourhood that is built whole: a thin cover that follows the land, and trees
 GREEN={'park':((98,132,72),1280),'pitch':((104,146,84),1280),'court':((84,126,112),816),'bare':((142,112,78),1360),'campus':((158,158,154),816),'field':((112,134,76),1280),'wood':((84,112,62),1280),**gading_serpong.GREENS};plant=[];used_=LAKE
 for g_ in sorted(json.load(open(HERE+'/data/parks.json',encoding='utf-8'))['greens']+[dict(kind='verge',outline=[(x+cx,y+cy) for x,y in q.exterior.coords]) for q in verges] if not AREA.is_empty else [],key=lambda g:gading_serpong.FIRST.index(g['kind']) if g['kind'] in gading_serpong.FIRST else 9):

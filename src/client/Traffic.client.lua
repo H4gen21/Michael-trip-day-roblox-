@@ -51,6 +51,41 @@ end
 local LIT = { Red = Color3.fromRGB(255, 50, 40), Yellow = Color3.fromRGB(255, 200, 40), Green = Color3.fromRGB(60, 230, 90) }
 local DARK = Color3.fromRGB(45, 45, 45)
 local lights = {}
+-- The ground arrives only as the player comes near, and a pole before that hangs in the sky. So a light and its stop line
+-- wait until there is ground below them, but never longer than NEAR: at 100 km/h a rider needs about 110 m to stop.
+-- This is only what the player sees: the drivers go by the times in Roads.
+local NEAR, SIGHT = 150 * M, 250 * M
+local standing = {} -- each: where it stands, its folder, and whether it can be seen
+local function stand(x, y, z)
+	local group = Instance.new("Folder")
+	group.Name = "Light"
+	table.insert(standing, { at = Vector3.new(x, y, z), group = group, seen = false })
+	return group
+end
+local onGround
+local function grounded(at)
+	if not onGround then
+		local ground = workspace:FindFirstChild("Ground")
+		if not ground then return true end
+		onGround = RaycastParams.new()
+		onGround.FilterType = Enum.RaycastFilterType.Include
+		onGround.FilterDescendantsInstances = { ground }
+	end
+	return workspace:Raycast(at + Vector3.new(0, 10, 0), Vector3.new(0, -30, 0), onGround) ~= nil
+end
+local looked = 0
+local function showLights(pos)
+	if os.clock() - looked < 0.2 then return end
+	looked = os.clock()
+	for _, l in ipairs(standing) do
+		local away = math.sqrt((l.at.X - pos.X) ^ 2 + (l.at.Z - pos.Z) ^ 2)
+		local seen = away < NEAR or away < SIGHT and grounded(l.at)
+		if seen ~= l.seen then
+			l.seen = seen
+			l.group.Parent = seen and folder or nil
+		end
+	end
+end
 -- The pole stands left of the road, or where the map says (stop.at, metres to the right of the path). With stop.arm the
 -- lamps hang over the middle of the lanes. Junctions that were looked up list all their poles (stop.poles): each with its
 -- own place, metres past the stop line, and a low pole or how far its arm reaches to the right. They change together.
@@ -60,19 +95,20 @@ local function lightAt(path, stop)
 		local face = CFrame.new(x, y, z) * CFrame.Angles(0, math.atan2(-dx, -dz), 0)
 		local gray = Color3.fromRGB(70, 70, 74)
 		local head = face
+		local group = stand(x, y, z)
 		if reach then
-			block("Pole", Vector3.new(0.7, 22, 0.7), gray, folder).CFrame = face * CFrame.new(0, 11, 0)
-			block("Arm", Vector3.new(math.abs(reach) * M, 0.4, 0.4), gray, folder).CFrame = face * CFrame.new(reach * M / 2, 21.6, 0)
+			block("Pole", Vector3.new(0.7, 22, 0.7), gray, group).CFrame = face * CFrame.new(0, 11, 0)
+			block("Arm", Vector3.new(math.abs(reach) * M, 0.4, 0.4), gray, group).CFrame = face * CFrame.new(reach * M / 2, 21.6, 0)
 			head = face * CFrame.new(reach * M, 3, 0) -- 4.8 m free below the lamps
 		else
 			local high = low and 7.5 or 15
-			block("Pole", Vector3.new(0.6, high, 0.6), gray, folder).CFrame = face * CFrame.new(0, high / 2, 0)
+			block("Pole", Vector3.new(0.6, high, 0.6), gray, group).CFrame = face * CFrame.new(0, high / 2, 0)
 			if low then head = face * CFrame.new(0, -7.5, 0) end
 		end
-		block("Head", Vector3.new(2, 5.4, 1), Color3.fromRGB(25, 25, 28), folder).CFrame = head * CFrame.new(0, 17, 0)
+		block("Head", Vector3.new(2, 5.4, 1), Color3.fromRGB(25, 25, 28), group).CFrame = head * CFrame.new(0, 17, 0)
 		local lamps = {}
 		for i, name in ipairs({ "Red", "Yellow", "Green" }) do
-			local lamp = block(name, Vector3.new(1.3, 1.3, 0.3), DARK, folder)
+			local lamp = block(name, Vector3.new(1.3, 1.3, 0.3), DARK, group)
 			lamp.CFrame = head * CFrame.new(0, 20.4 - i * 1.7, 0.6)
 			lamps[name] = lamp
 		end
@@ -92,7 +128,7 @@ for _, path in ipairs(paths) do
 		lightAt(path, stop)
 		local _, _, hw, two = pointAt(path, stop.s)
 		local lx, lz, dx, dz, y, slope = pose(path, stop.s, 0)
-		block("Stop line", Vector3.new((two and hw or 2 * hw) * M, 0.05, 1.4), Color3.fromRGB(240, 240, 240), folder).CFrame =
+		block("Stop line", Vector3.new((two and hw or 2 * hw) * M, 0.05, 1.4), Color3.fromRGB(240, 240, 240), stand(lx, y, lz)).CFrame =
 			CFrame.new(lx, y + 0.37, lz) * CFrame.Angles(0, math.atan2(-dx, -dz), 0) * CFrame.Angles(math.atan(slope), 0, 0) * CFrame.new(two and -hw * M / 2 or 0, 0, 0)
 	end
 end
@@ -272,6 +308,7 @@ RunService.Heartbeat:Connect(function(dt)
 	local hrp = character and character:FindFirstChild("HumanoidRootPart")
 	if not hrp then return end
 	local pos = hrp.Position
+	showLights(pos)
 	wrecked = wrecked or workspace:FindFirstChild("Wrecks")
 
 	local count, blinking, live = 0, 0, {}

@@ -231,7 +231,7 @@ class Yard:
         s.p('Umbrella',x,y,h+2.35,(2.3,.14,2.3),u,col=s.rnd.choice([(210,50,50),(60,110,190),(240,200,70),(230,120,50)]));return True
     def tent(s,x,y,u):
         if not s.spot(x,y,u,3,2): return False
-        h=s.b.high(x,y)+.1;s.p('Market tent',x,y,h+2.2,(3.1,.1,2.4),u,roll=.16,col=s.rnd.choice([(40,90,190),(40,90,190),(230,120,40)]));s.p('Market table',x,y,h+.45,(2.8,.9,1.2),u,col=s.rnd.choice([(230,180,60),(120,170,70),(200,90,60),(160,130,100)]),solid=True);return True
+        h=s.b.high(x,y)+.1;s.p('Market tent',x,y,h+2.2,(3.1,.1,2.4),u,roll=.16,col=s.rnd.choice([(40,90,190),(40,90,190),(230,120,40)]));[s.p('Market tent post',x+u[0]*e,y+u[1]*e,h+1.1,(.08,2.2,.08),u,col=(150,154,158),mat=METAL) for e in(-1.45,1.45)];s.p('Market table',x,y,h+.45,(2.8,.9,1.2),u,col=s.rnd.choice([(230,180,60),(120,170,70),(200,90,60),(160,130,100)]),solid=True);return True
     def stop(s,x,y,u,text):
         if not s.spot(x,y,u,5.4,1.8): return False
         h=s.b.high(x,y);n=(-u[1],u[0]);s.p('Bus stop',x,y,h+2.6,(5,.15,2),u,col=(60,90,140),mat=METAL);s.p('Bus stop bench',x,y,h+.5,(4.6,.12,.5),u,col=(190,194,198),mat=METAL);s.p('Bus stop back',x+n[0]*.8,y+n[1]*.8,h+1.35,(4.6,2.3,.08),u,col=(170,196,208),mat=GLASS,clear=.5)
