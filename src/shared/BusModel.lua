@@ -12,7 +12,7 @@ local RED, AMBER, PLATE, PRIORITY = rgb(196, 34, 36), rgb(240, 146, 40), rgb(236
 local NEON = Enum.Material.Neon
 -- Sizes and positions in metres, measured from the road: x to the right, y up, z towards the back.
 -- o: solid, clear (transparency), shine (reflectance), material, round (cylinder along x), wedge, turn (a CFrame that turns the part),
--- side and slide (a door leaf), electric (its colour on the electric bus),
+-- name (instead of the one for all parts), side and slide (a door leaf), electric (its colour on the electric bus),
 -- sign (text that changes with the bus) or label (text that doesn't), with its face and ink
 local shape = {}
 local function add(w, h, l, x, y, z, color, o)
@@ -134,8 +134,8 @@ add(1.9, 0.3, 0.05, 0, F + 0.21, -5.985, DARK)
 for i = 0, 2 do add(1.84, 0.02, 0.02, 0, F + 0.12 + i * 0.09, -6.01, GRAY) end
 add(0.62, 0.2, 0.02, 0, F + 0.21, -6.02, DARK, { sign = "badge", face = "Front", ink = WHITE })
 add(2.1, 0.12, 0.12, 0, 0.36, -5.96, DARK)
-for _, x in ipairs({ -0.5, 0.45 }) do add(0.03, 0.95, 0.02, x, F + 0.85, -6.01, BLACK, { turn = CFrame.Angles(0, 0, -0.9) }) end -- wipers
-add(2.16, 1.62, 0.06, 0, F + 1.21, -5.97, WINDOW, { solid = true, clear = 0.45, shine = 0.12 })
+for _, x in ipairs({ -0.5, 0.45 }) do add(0.03, 0.95, 0.02, x, F + 0.56, -6.01, BLACK, { turn = CFrame.Angles(0, 0, -1.42) }) end -- wipers
+add(2.16, 1.62, 0.06, 0, F + 1.21, -5.97, WINDOW, { solid = true, clear = 0.45, shine = 0.12, name = "Windscreen" })
 add(2.16, 0.36, 0.08, 0, TOP - 0.18, -5.95, BLACK, SOLID)
 add(1.8, 0.28, 0.04, 0, TOP - 0.21, -5.99, BLACK, { sign = "front", face = "Front" })
 add(2.3, 0.3, 0.3, 0, TOP - 0.01, -5.84, BLUE, { round = true })
@@ -226,7 +226,7 @@ local function new(list, name)
 	local set = { parts = {}, list = list, signs = {} }
 	for i, d in ipairs(list) do
 		local p = Instance.new(d.wedge and "WedgePart" or "Part")
-		p.Name = name
+		p.Name = d.name or name
 		p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery, p.CastShadow = true, d.solid or false, false, d.solid or false, false
 		p.Size, p.Color, p.Transparency = d.size, d.color, d.clear or 0
 		p.Material, p.Reflectance = d.material or Enum.Material.SmoothPlastic, d.shine or 0
