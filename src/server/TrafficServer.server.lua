@@ -7,12 +7,15 @@ local MOTORBIKES = 40
 -- this at once everyone gets fewer, or the server could not keep up.
 local FULL_FOR = 8
 local STEP, SEND = 1 / 20, 1 / 10 -- seconds between two steps of the traffic, and between two messages to each player
--- Only here do some riders go against traffic (lawan arah), use the sidewalk or run red lights.
+-- Only here do some riders go against traffic (lawan arah) or run red lights. The sidewalk is only for the stretches that
+-- Sidewalks calls easy, all of them in Joglo.
 -- Sections of the commute by name, and whole rides whose name holds the word.
 local WILD_SECTIONS = { "Joglo", "Pos Pengumben" }
 local WILD_RIDES = { "Palmerah" }
 -- share: part of all motorbikes, the rest is Normal. patience: how long they follow someone slow before going round.
--- gap: following time. runsRed, wrongWay, sidewalk, sneaks and cuts only count in the areas above.
+-- throttle: the part of what their vehicle really can (VehicleSpecs) that they use to speed up. pickup: how strongly they react
+-- to whoever is in front, in m/s2. gap: following time. runsRed, wrongWay, sneaks and cuts only count in the areas above.
+-- sidewalk: part that takes the sidewalk past a queue, on the easy stretches.
 -- fast: part of them that goes at the speeds in fastKmh. past: part that waits past the stop line at a red light, anywhere.
 -- sneaks: part that then inches on and goes through the red when nothing comes. cuts: part that goes to the other side
 -- of the road to get past the queue at a light (2.5 times as many while it is red); one car can still pass there. signals: part that uses turn signals.
@@ -20,11 +23,11 @@ local WILD_RIDES = { "Palmerah" }
 -- weaves: part that, on any road without a divider, dips into the oncoming lane to pass a slow queue, ducks back in and
 -- does it again a bit later.
 local RIDERS = {
-	Normal = { kmh = { 28, 46 }, pickup = 2.2, gap = 1.4, patience = 4, runsRed = 0.02, wrongWay = 0, sidewalk = 0, past = 0.45, sneaks = 0.12, cuts = 0.15, signals = 0.8, weaves = 0.06 },
-	Ojol = { share = 0.27, kmh = { 32, 54 }, pickup = 2.6, gap = 1.2, patience = 0.7, runsRed = 0.04, wrongWay = 0, sidewalk = 0, past = 0.6, sneaks = 0.25, cuts = 0.3, signals = 0.7, weaves = 0.4, squeeze = 0.1 },
-	Reckless = { share = 0.18, kmh = { 52, 75 }, fast = 0.45, fastKmh = { 80, 105 }, pickup = 3.8, gap = 0.9, patience = 0.2, runsRed = 0.4, wrongWay = 0.05, sidewalk = 0.12, past = 0.95, sneaks = 0.9, cuts = 0.6, signals = 0.05, weaves = 0.9, squeeze = 0.05 },
+	Normal = { kmh = { 28, 46 }, throttle = 0.55, pickup = 2.2, gap = 1.4, patience = 4, runsRed = 0.02, wrongWay = 0, sidewalk = 0.08, past = 0.45, sneaks = 0.12, cuts = 0.15, signals = 0.8, weaves = 0.06 },
+	Ojol = { share = 0.27, kmh = { 32, 54 }, throttle = 0.65, pickup = 2.6, gap = 1.2, patience = 0.7, runsRed = 0.04, wrongWay = 0, sidewalk = 0.3, past = 0.6, sneaks = 0.25, cuts = 0.3, signals = 0.7, weaves = 0.4, squeeze = 0.1 },
+	Reckless = { share = 0.18, kmh = { 52, 75 }, fast = 0.45, fastKmh = { 80, 105 }, throttle = 0.9, pickup = 3.8, gap = 0.9, patience = 0.2, runsRed = 0.4, wrongWay = 0.05, sidewalk = 0.5, past = 0.95, sneaks = 0.9, cuts = 0.6, signals = 0.05, weaves = 0.9, squeeze = 0.05 },
 }
-local DRIVER = { kmh = { 26, 46 }, pickup = 1.6, gap = 1.6, patience = 5, runsRed = 0, past = 0, sneaks = 0, cuts = 0, signals = 0.95, weaves = 0 }
+local DRIVER = { kmh = { 26, 46 }, throttle = 0.55, pickup = 1.6, gap = 1.6, patience = 5, runsRed = 0, past = 0, sneaks = 0, cuts = 0, signals = 0.95, weaves = 0 }
 -- While you are in the queue there, its green stays on for up to this many seconds more, until you are across
 local GREEN_MORE, GREEN_FROM = 22, 110 -- and how far back the queue counts, in metres
 local LAST_U_TURN = 185 -- metres before the light of the big crossing: from here riders use the other side
@@ -57,6 +60,10 @@ local U_TURN = { share = 0.16, kmh = 13, again = 400, free = 3.4, pushy = 1.4, w
 -- Stretches of the commute, there, with many more cars: from and to in km, and how many cars there are for this only.
 -- share: part of them at each U-turn there, so the road stays full up to the light.
 local JAMS = { { from = 3.52, to = 4.05, cars = 26, share = 0.04 } } -- Raya Serpong, from the U-turn to the light at Jalan Gading Utara
+-- Bends: how hard they let themselves be pulled sideways, in m/s2 (lower is slower through the bend), how hard they brake
+-- before it, and how far ahead they look (m)
+local BENDS = { Car = 2.2, Motorbike = 2.8, Reckless = 4.2, brakes = 1.6, sees = 70 }
+local WALK, WALK_KMH = 1.1, 22 -- on the sidewalk: metres past the edge of the road, and how fast they go there at most
 local ONE_CAR = 2.8 -- metres they leave free for the cars that come the other way
 -- Nobody drives onto a crossing that is still full: metres behind the line that count, at the big crossing and elsewhere,
 -- and how many slow cars there are too many (a motorbike counts for 0.4 and squeezes on for longer)
@@ -78,11 +85,13 @@ local Route = require(ReplicatedStorage:WaitForChild("RouteData"))
 local Roads = require(ReplicatedStorage:WaitForChild("Roads"))
 local Vehicles = require(ReplicatedStorage:WaitForChild("Vehicles"))
 local Crash = require(ReplicatedStorage:WaitForChild("CrashServer"))
+local Specs = require(ReplicatedStorage:WaitForChild("VehicleSpecs"))
+local Sidewalks = require(ReplicatedStorage:WaitForChild("Sidewalks"))
 local Horns = require(ReplicatedStorage:WaitForChild("Horns"))
 local Openings = require(ReplicatedStorage:WaitForChild("UTurns"))
 local Crowds = require(ReplicatedStorage:WaitForChild("Crowds")) -- how crowded each stretch is
 local paths, turns, busy, BUCKET = Roads.paths, Roads.turns, Roads.busy, Roads.BUCKET
-local pointAt, pose, project, lightColor = Roads.pointAt, Roads.pose, Roads.project, Roads.lightColor
+local pointAt, pose, bendAt, project, lightColor = Roads.pointAt, Roads.pose, Roads.bendAt, Roads.project, Roads.lightColor
 local M = Route.StudsPerMetre
 local KMH = M / 3.6
 local BRAKE = 7 * M
@@ -172,6 +181,15 @@ local function markWild()
 	end
 end
 markWild()
+-- Where the sidewalk on the left is one that people really ride on
+for _, path in ipairs(paths) do
+	for i, p in ipairs(path.points) do
+		if p.wild and path.ride and path.along[i + 1] then
+			local x, z, _, _, y = pose(path, (path.along[i] + path.along[i + 1]) / 2, -(p.hw + WALK) * M)
+			p.walk = Sidewalks.at(x, z, y, 1.2 * M) == "easy"
+		end
+	end
+end
 -- How crowded it is, for each point of the traffic paths. The first path is the commute, there; the second the way back.
 for index, path in ipairs(paths) do
 	for i, p in ipairs(path.points) do
@@ -458,7 +476,7 @@ local function roadFor(v, hw, two, keep)
 end
 local function sideFor(v, hw, two, place)
 	place = place or v.place
-	if v.manner == "sidewalk" then return -(hw + 1.1) end
+	if v.manner == "sidewalk" then return -(hw + WALK) end
 	-- Keeps to the kerb on the wrong side of the road; only those who ride the right way take the sidewalk, on their left
 	if v.manner == "lawan arah" then return -(hw - 0.4) end
 	if v.manner == "cutting" then
@@ -526,7 +544,7 @@ local function spawnVehicle(v, p, filling)
 		s = me.s + (math.random() < 0.65 and gap or -gap)
 	end
 	if s < 0 or s > path.length or noTraffic(path, s, true) or jam and (s < jam.from or s > jam.to) then return end
-	local _, _, hw, two, _, wild, crowd, _, keep = pointAt(path, s)
+	local _, _, hw, two, _, wild, crowd, _, keep, walk = pointAt(path, s)
 	hw, two = roadFor(v, hw, two, keep)
 	local share = Crowds.Share[crowd] * p.part
 	if not jam and v.rank > share then return end
@@ -538,11 +556,12 @@ local function spawnVehicle(v, p, filling)
 			if q ~= p and (q.pos.X - x) ^ 2 + (q.pos.Z - z) ^ 2 < (filling and 40 or NEAR - 50) ^ 2 then return end
 		end
 	end
+	v.walker = v.kind == "Motorbike" and math.random() < v.habit.sidewalk -- takes the sidewalk where that is easy
 	if v.kind == "Motorbike" and wild and not path.cross and not path.small then
 		local m = math.random()
 		local wrong = v.habit.wrongWay * Crowds.WrongWay[crowd] -- they stay away from crowded roads
 		if m < wrong then v.manner, v.dir = "lawan arah", -1
-		elseif m < wrong + v.habit.sidewalk then v.manner = "sidewalk" end
+		elseif v.walker and walk then v.manner = "sidewalk" end
 	end
 	-- Motorbikes mostly keep to the kerb, the reckless ones to the middle
 	v.place = math.random()
@@ -566,6 +585,7 @@ local function spawnVehicle(v, p, filling)
 	Crash.mend(v)
 	v.life = v.life + 1
 	v.want = between(math.random() < (v.habit.fast or 0) and v.habit.fastKmh or v.habit.kmh) * KMH
+	v.want = math.min(v.want, Specs.of(v.type).top * 0.97 * KMH) -- nobody goes faster than their vehicle can
 	v.overBump, v.overTall = between(BUMP[v.kind] or BUMP.Car) * KMH, between(BUMP.tall) * KMH
 	v.past = math.random() < v.habit.past and 1 + math.random() * 4 or 0 -- metres past the stop line where they wait
 	v.sneaks, v.signals = math.random() < v.habit.sneaks, math.random() < v.habit.signals
@@ -576,9 +596,9 @@ local function spawnVehicle(v, p, filling)
 	v.keepLeft, v.keepRight = -math.huge, math.huge
 	v.uturn, v.turnWait, v.rested = nil, 0, math.huge
 	v.weaves, v.weave, v.weaveRest = math.random() < v.habit.weaves, nil, between(WEAVE.rest)
-	if v.manner == "sidewalk" or v.manner == "lawan arah" then v.want = math.min(v.want * 0.5, 22 * KMH) elseif path.small then v.want = v.want * 0.6 end
-	v.speed, v.stuck, v.held, v.waiting, v.active = math.min(v.want * 0.7, bumpSpeed(v)), 0, 0, false, true
-	v.bend, v.think, v.lean, v.flip, v.yaw, v.x = math.huge, math.random() * 0.4, 0, 0, nil, nil
+	if v.manner == "lawan arah" then v.want = math.min(v.want * 0.5, 22 * KMH) elseif path.small then v.want = v.want * 0.6 end
+	v.speed, v.stuck, v.held, v.waiting, v.active = math.min(v.want * 0.7, bumpSpeed(v), v.manner == "sidewalk" and WALK_KMH * KMH or math.huge), 0, 0, false, true
+	v.bendPath, v.think, v.lean, v.flip, v.yaw, v.x = nil, math.random() * 0.4, 0, 0, nil, nil
 	v.nextMood, v.moodEnds, v.mood = 8 + math.random() * 40, 0, 1
 end
 
@@ -825,16 +845,34 @@ local function ontoSomebody(v, x, z, dx, dz)
 	return false
 end
 
--- Fastest comfortable speed for the bend ahead
-local function bendSpeed(v, dx, dz)
-	local look = math.max(v.speed * 1.1, 6 * M)
-	local _, _, x2, z2 = pose(v.path, math.clamp(v.s + look * v.dir, 0, v.path.length), 0)
-	local turn = math.acos(math.clamp(dx * x2 + dz * z2, -1, 1))
+-- Looks at the bends ahead and remembers the one that asks for the lowest speed now: v.bend, where it is, and the
+-- square of the speed for it. bendSpeed is then how fast v may go here to get down to that in time.
+local function lookAhead(v)
+	local path, s, dir, side = v.path, v.s, v.dir, v.side
+	local pull = (BENDS[v.rider or v.kind] or BENDS.Motorbike) * M
+	local _, _, dx, dz = pose(path, s, 0)
+	local _, _, x3, z3 = pose(path, s + 28 * M * dir, 0)
 	-- Signals before a sharp turn
-	local _, _, x3, z3 = pose(v.path, math.clamp(v.s + 28 * M * v.dir, 0, v.path.length), 0)
-	v.turning = v.signals and dx * x3 + dz * z3 < 0.75 and (dx * z3 - dz * x3 > 0 and 1 or -1) * v.dir or 0
-	if turn < 0.12 then return math.huge end
-	return math.max(math.sqrt((v.rider == "Reckless" and 4.5 or 2.6) * M * look / turn), 9 * KMH)
+	v.turning = v.signals and dx * x3 + dz * z3 < 0.75 and (dx * z3 - dz * x3 > 0 and 1 or -1) * dir or 0
+	v.bendPath, v.bend, v.bendLimit = path, s, math.huge
+	local lowest = math.huge
+	for ahead = -4 * M, math.min(v.speed * v.speed / (2 * BENDS.brakes * M) + 8 * M, BENDS.sees * M), 2 * M do
+		local on, at = path, s + ahead * dir
+		if path.into and at > path.last and dir == 1 then on, at = paths[path.into], path.intoAt + at - path.last end
+		local bend = bendAt(on, at)
+		if math.abs(bend) > 0.002 then
+			-- the lane on the inside of the bend is tighter
+			local radius = math.max(1 / math.abs(bend) - (bend > 0 and side or -side) * M, 4 * M)
+			local limit = pull * radius
+			local now = limit + 2 * BENDS.brakes * M * math.max(ahead, 0) -- 4 m back: the tail is still in the bend
+			if now < lowest then lowest, v.bend, v.bendLimit = now, at, limit end
+			if on ~= path and now == lowest then v.bend = s + ahead * dir end
+		end
+	end
+end
+local function bendSpeed(v)
+	if v.bendPath ~= v.path then lookAhead(v) end
+	return math.sqrt(v.bendLimit + 2 * BENDS.brakes * M * math.max((v.bend - v.s) * v.dir - v.speed * 0.7, 0)) -- a bit early, because they ease into braking
 end
 
 -- Honking: pressed by a driver who is about to hit something in front, unless they honked a moment ago. The server
@@ -1423,7 +1461,7 @@ local function step(dt)
 				if v.annoyed > (facing and 0.1 or v.kind == "Car" and ROUND.car or ROUND.bike) then
 					if forward < 18 * M then honk(v, away, p, true) end
 					-- a motorbike may also use the edge of the sidewalk on its left, where people ride like that
-					local edge = v.kind == "Motorbike" and v.dir == 1 and select(6, pointAt(path, v.s)) and 1.1 or 0.5
+					local edge = v.kind == "Motorbike" and v.dir == 1 and select(10, pointAt(path, v.s)) and 1.1 or 0.5
 					local most
 					for way = -1, 1, 2 do
 						for _, gap in ipairs({ 0.45, 0.15 }) do
@@ -1519,7 +1557,7 @@ local function step(dt)
 			v.think = v.think - dt
 			if v.think < 0 then
 				v.think = 0.3 + math.random() * 0.2
-				v.bend = bendSpeed(v, v.dx, v.dz)
+				lookAhead(v)
 				if (v.weaves or v.weave or eager) and not v.uturn then
 					weave(v, hw, two, others, eager)
 					if v.weave then v.think = 0.15 end
@@ -1547,8 +1585,8 @@ local function step(dt)
 			-- Speed: heads for the speed this driver likes here and now, and keeps a following distance that grows
 			-- with speed (the "intelligent driver model")
 			local width = two and hw or 2 * hw
-			local like = math.max(math.min(v.want * math.clamp(0.72 + width * 0.06, 0.8, 1.3) * mood(v, dt) * Crowds.Speed[crowd], v.bend, (v.crossing and 12 or v.manner == "cutting" and 18 or 108) * KMH), 0.1)
-			like = math.max(math.min(like, Crash.look(v, dt), slip, calm, v.weave and 42 * KMH or math.huge), 0.1) -- slows down to look at a crash
+			local like = math.max(math.min(v.want * math.clamp(0.72 + width * 0.06, 0.8, 1.3) * mood(v, dt) * Crowds.Speed[crowd], bendSpeed(v), (v.crossing and 12 or v.manner == "cutting" and 18 or 108) * KMH), 0.1)
+			like = math.max(math.min(like, Crash.look(v, dt), slip, calm, v.weave and 42 * KMH or v.manner == "sidewalk" and WALK_KMH * KMH or math.huge), 0.1) -- slows down to look at a crash
 			local bumpy = (path.bumps or path.into) and bumpSpeed(v) or math.huge
 			like = math.min(like, bumpy)
 			if v.uturn then like = math.min(like, math.sqrt((U_TURN.kmh * KMH) ^ 2 + 3.2 * M * math.max(v.uturn.s - v.s, 0))) elseif path.turn then like = math.min(like, U_TURN.kmh * KMH) end
@@ -1556,9 +1594,13 @@ local function step(dt)
 			if two and not v.weave and not v.swerve and v.dir == 1 and v.manner == "normal" and v.kind == "Motorbike" and v.side > -0.15 and leftmost > v.side - 0.1 then like = math.min(like, 7 * KMH) end
 			local pickup, brake = habit.pickup * M, 3 * M
 			if v.speed > bumpy + 1.5 * M then brake = 5 * M end -- came onto this road with a bump right ahead
-			if p.nearBusy and v.speed < 7 * M then pickup = pickup * 1.6 end -- nobody dawdles at a green that short
+			-- what this model can really do at this speed, as far as this driver opens the throttle
+			local power = Specs.pull(v.type, v.speed / KMH) * M
+			local gain = power * habit.throttle
+			-- nobody dawdles at a green that short
+			if p.nearBusy and v.speed < 7 * M then pickup, gain = pickup * 1.6, math.min(gain * 1.6, power) end
 			local change
-			if v.speed > like then change = -math.min((v.speed - like) * 1.5, brake) else change = pickup * (1 - (v.speed / like) ^ 4) end
+			if v.speed > like then change = -math.min((v.speed - like) * 1.5, brake) else change = gain * (1 - (v.speed / like) ^ 4) end
 			if free < 80 * M then
 				local distance = 0.6 * M + math.max(v.speed * habit.gap + v.speed * (v.speed - ahead) / (2 * math.sqrt(pickup * CARE.brakes * M)), 0)
 				change = change - pickup * (distance / math.max(free, 0.3)) ^ 2
@@ -1633,19 +1675,21 @@ local function step(dt)
 			v.stuck = (v.speed < 1 and not waiting and v.mood > 0) and v.stuck + dt or 0
 
 			-- Sideways, no faster than a real vehicle could
-			local _, _, nextHw, nextTwo, _, wildAhead, _, _, nextKeep = pointAt(path, v.s + 15 * M * v.dir)
+			local _, _, nextHw, nextTwo, _, wildAhead, _, _, nextKeep, walkAhead = pointAt(path, v.s + 15 * M * v.dir)
 			nextHw, nextTwo = roadFor(v, nextHw, nextTwo, nextKeep)
 			if v.manner == "lawan arah" and not wildAhead then
 				v.manner, v.dir, v.flip, v.place, v.home = "normal", 1, math.pi, 0, 0 -- turns round where the calm part begins
-			elseif v.manner == "sidewalk" and not wildAhead then
+			elseif v.manner == "sidewalk" and not walkAhead then
 				v.manner, v.place, v.home = "normal", 0, 0
+			elseif v.walker and walkAhead and v.held > 1 and v.manner == "normal" and v.dir == 1 and not v.uturn and not v.weave and select(10, pointAt(path, v.s)) then
+				v.manner = "sidewalk" -- up the kerb, past the queue
 			end
 			if merging and v.path == path and path.into then hw, nextHw = merging, merging end
 			v.goal = v.around or v.swerve or v.weave and v.weaveTo or sideFor(v, nextHw, nextTwo)
 			if toTurn and not v.around and not v.swerve then v.goal = toTurn end
 			local to = (v.weave and v.weaveTo or toTurn or sideFor(v, hw, two)) - v.side
 			if v.swerve then -- not further than the road is wide here
-				local edge = v.kind == "Motorbike" and v.dir == 1 and wildAhead and 1.1 or 0.5
+				local edge = v.kind == "Motorbike" and v.dir == 1 and walkAhead and 1.1 or 0.5
 				to = math.clamp(v.swerve, v.width / 2 - math.min(hw, nextHw) - edge, math.max((two or nextTwo) and v.kind == "Car" and -v.width / 2 or math.min(hw, nextHw) - v.width / 2 + (two and nextTwo and 0.4 or -0.2), v.width / 2 - math.min(hw, nextHw))) - v.side
 			end
 			if dodge and v.manner == "normal" then to = math.clamp(dodge, -(hw - v.width / 2), two and -v.width / 2 or hw - v.width / 2) - v.side end
@@ -1658,7 +1702,7 @@ local function step(dt)
 			if v.crossing then most = 3.2
 			elseif v.swerve or dodge or v.around or v.weave or two and v.side > 0 then
 				quick = 5
-				if v.kind == "Car" then most = math.clamp(pace * 0.45, 1, 2.6) else most = math.clamp(pace * 0.5, 1.5, 3.4) end
+				if v.kind == "Car" then most = math.clamp(pace * 0.4, 0.8, 2.4) else most = math.clamp(pace * 0.5, 1.5, 3.4) end
 			elseif v.kind == "Car" then most = math.min(pace * 0.2, 1.2)
 			elseif v.manner == "cutting" then most = math.min(pace * 0.6, 4)
 			else most = math.min(0.35 + pace * 0.25, v.rider == "Reckless" and 2.6 or 1.6) end
@@ -1666,7 +1710,8 @@ local function step(dt)
 			local meant = math.abs(step)
 			if math.abs(v.side) <= hw - v.width / 2 + 0.1 then v.back = false end
 			if v.manner == "normal" and not v.back and not v.swerve and not v.around and math.abs(v.side) > hw - v.width / 2 + 0.1 then
-				step = math.clamp(to * math.min(dt * 2.5, 1), -4 * dt, 4 * dt) -- the road got narrower
+				local quickest = v.kind == "Car" and math.clamp(pace * 0.4, 0.3, 4) or 4
+				step = math.clamp(to * math.min(dt * 2.5, 1), -quickest * dt, quickest * dt) -- the road got narrower
 			elseif step > 0 then
 				step = math.clamp(rightmost - v.side, 0, step)
 			else
