@@ -397,7 +397,7 @@ local function makeMirror(folder, this, side)
 	view.Size, view.BorderSizePixel = UDim2.new(1, 0, 1, 0), 0
 	view.BackgroundColor3, view.Ambient, view.LightColor = Color3.fromRGB(176, 204, 230), Color3.fromRGB(150, 152, 158), Color3.fromRGB(255, 250, 240)
 	view.LightDirection = Vector3.new(0.4, -1, 0.3)
-	Hud.round(view, this.round and screen.wide / 2 or math.floor(screen.high * 0.28))
+	if this.round then Hud.round(view, screen.wide / 2) end -- the picture fills the glass to its edges
 	local camera = Instance.new("Camera")
 	camera.FieldOfView = MIRROR.field
 	camera.Parent = view
