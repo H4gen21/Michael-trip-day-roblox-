@@ -412798,6 +412798,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ROOT = 1.7 -- studs from the road to the middle of the root part
 local FRONT, REAR = 2.6, 3.4 -- metres from the middle to the axles
+local FARTHEST = 12 -- studs: how far the driver's view may be moved from the head of the player
 local SOFT = 6 -- how fast it takes up an edge in the road: higher is harder
 local BusDrive = {}
 local function data() return require(ReplicatedStorage:WaitForChild("BusData")) end
@@ -412838,11 +412839,25 @@ function BusDrive.outside(model, humanoid, body)
 	local up = humanoid.HipHeight + body.Size.Y / 2 + 0.3 - ROOT
 	return level * (platform and CFrame.new(2.1 * M, up + bus.Floor * M, 0.4 * M) or CFrame.new(-2.2 * M, up, -4.2 * M))
 end
+-- SeatPart is empty a few frames before the weld to the seat is gone. Moving the player in between moves the whole bus.
+local function welded(model, body)
+	for _, seat in ipairs(model:GetChildren()) do
+		local hold = seat:FindFirstChild("SeatWeld")
+		if hold and (hold.Part1 == body or hold.Part0 == body) then return true end
+	end
+	return false
+end
 -- Puts the player there. Done on their own side and for some frames: the box of the bus pushes whoever is inside it out
 -- on any side, and a position from the server would lose against that.
 function BusDrive.getOff(model, humanoid)
 	task.spawn(function()
 		local spot
+		local body = humanoid.Parent and humanoid.Parent:FindFirstChild("HumanoidRootPart")
+		local since = os.clock()
+		while body and welded(model, body) do
+			if os.clock() - since &gt; 2 then return end
+			task.wait()
+		end
 		for _ = 1, 6 do
 			local root, body = model.Parent and model:FindFirstChild("Root"), humanoid.Parent and humanoid.Parent:FindFirstChild("HumanoidRootPart")
 			-- not when they changed seats, got another vehicle or were taken elsewhere
@@ -412871,20 +412886,30 @@ function BusDrive.view(model, humanoid, on)
 		for _, part in ipairs(hidden) do part.LocalTransparencyModifier = how end
 	end
 	glass(1)
+	-- In a VehicleSeat the camera follows the seat, and then CameraOffset does nothing
+	workspace.CurrentCamera.CameraSubject = humanoid
 	local link = RunService.PreRender:Connect(function()
 		local camera, body = workspace.CurrentCamera, humanoid.Parent and humanoid.Parent:FindFirstChild("HumanoidRootPart")
 		if not body or not model.Parent or humanoid.SeatPart == nil then
 			running()
 			return
 		end
-		if (camera.CFrame.Position - camera.Focus.Position).Magnitude &gt; 2 then return end -- zoomed out
+		if camera.CameraSubject ~= humanoid then camera.CameraSubject = humanoid end
+		if (camera.CFrame.Position - camera.Focus.Position).Magnitude &gt; 2 then -- zoomed out
+			humanoid.CameraOffset = Vector3.new(0, 0, 0)
+			return
+		end
 		local off = (model.Root.CFrame * CFrame.new(0, -ROOT, 0) * eye).Position - camera.CFrame.Position
-		if off.Magnitude &gt; 0.05 and off.Magnitude &lt; 40 then humanoid.CameraOffset = humanoid.CameraOffset + body.CFrame:VectorToObjectSpace(off) * 0.4 end
+		if off.Magnitude &gt; 0.05 and off.Magnitude &lt; 40 then
+			local offset = humanoid.CameraOffset + body.CFrame:VectorToObjectSpace(off) * 0.4
+			humanoid.CameraOffset = offset.Magnitude &gt; FARTHEST and offset.Unit * FARTHEST or offset
+		end
 	end)
 	running = function()
 		running = nil
 		link:Disconnect()
 		humanoid.CameraOffset = Vector3.new(0, 0, 0)
+		if humanoid.SeatPart then workspace.CurrentCamera.CameraSubject = humanoid.SeatPart end -- outside: the whole bus again
 		glass(0)
 	end
 end
@@ -420435,6 +420460,12 @@ local function step(dt)
 					local ahead_ = (ox * v.dx + oz * v.dz) * v.dir
 					if ahead_ &gt; -(v.long + o.long) / 2 * M and ahead_ &lt; 30 * M and math.abs(o.y - v.y) &lt; 3 * M then
 						local side = (oz * v.dx - ox * v.dz) / M -- of o, seen from v; positive is right
+						-- Along the road, not straight ahead: in a bend that can be someone who waits beside it
+						local there = v.s + ahead_ * v.dir
+						if ahead_ &gt; 5 * M and there &gt; 0 and there &lt; path.length then
+							local mx, mz, mdx, mdz = pose(path, there, 0)
+							side = ((o.z - mz) * mdx - (o.x - mx) * mdz) / M - v.side
+						end
 						local along = math.abs(o.dx * v.dx + o.dz * v.dz)
 						local room = (v.width + o.width * along + o.long * (1 - along)) / 2 + 0.15
 						if math.abs(side) &lt; room + 0.4 then
@@ -420448,7 +420479,7 @@ local function step(dt)
 							local gap = ahead_ - (v.long + o.long * along) / 2 * M - 0.6 * M
 							if gap &lt; free then free, ahead, waiting = gap, 0, false end
 							if gap &lt; v.speed * 1.2 + 2 * M then danger = true end
-							if v.speed &lt; 1 * M then v.blocked = v.blocked + dt end
+							if v.speed &lt; 1 * M and gap &lt; 4 * M then v.blocked = v.blocked + dt end
 							if v.blocked &gt; 2.5 then o.pushed = true end -- they get out of the way
 						end
 					end
@@ -420563,7 +420594,10 @@ local function step(dt)
 				for _, stop in ipairs(path.stops) do
 					local line = stop.s - v.s - v.long / 2 * M
 					local gap = line + (v.past + v.over) * M
-					if v.pushed and line &lt; 0 and gap &gt; -1 then v.through, v.pushed = stop, false end
+					if v.pushed and line &lt; 0 and gap &gt; -1 then
+						v.pushed = false
+						if stop.wild then v.through = stop end -- elsewhere nobody runs a red, not even to make way
+					end
 					if gap &gt; -1 and line &lt; 300 and v.through ~= stop and not (v.runsRed and stop.wild) then
 						local green = lightColor(stop, clock) == "Green"
 						local full = (stop.inside or 0) &gt;= (v.kind == "Car" and FULL or 2 * FULL) and line &gt; -1 * M
@@ -421008,6 +421042,9 @@ local function go(player, name)
 	local character = player.Character
 	local humanoid = character and character:FindFirstChild("Humanoid")
 	if not station or not humanoid or humanoid.Health &lt;= 0 then return end
+	-- Off the seat at once: moving a player who still sits in the bus somebody drives would move that bus too
+	local hold = humanoid.SeatPart and humanoid.SeatPart:FindFirstChild("SeatWeld")
+	if hold then hold:Destroy() end
 	humanoid.Sit = false
 	local spot = Vector3.new(station.px, station.py + 3, station.pz)
 	pcall(function() player:RequestStreamAroundAsync(spot, 5) end)
@@ -421052,6 +421089,9 @@ local function go(player, index)
 	local character = player.Character
 	local humanoid = character and character:FindFirstChild("Humanoid")
 	if not humanoid or humanoid.Health &lt;= 0 then return end
+	-- Off the seat at once: moving a player who still sits in the bus somebody drives would move that bus too
+	local hold = humanoid.SeatPart and humanoid.SeatPart:FindFirstChild("SeatWeld")
+	if hold then hold:Destroy() end
 	humanoid.Sit = false
 	local spot = Vector3.new(place.x, place.y + 3, place.z)
 	pcall(function() player:RequestStreamAroundAsync(spot, 5) end)
