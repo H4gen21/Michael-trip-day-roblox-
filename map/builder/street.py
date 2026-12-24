@@ -38,9 +38,10 @@ def colours(name,kind,rnd):
 rgb=lambda c:'%02x%02x%02x'%c
 def turn(dx,dy): return math.atan2(-dx,dy)  # yaw that makes a part look along (dx,dy) on the map; Z runs south
 class Street:
-    def __init__(s): s.c={};s.n={};s.tiled=set();s.finished=set()  # tiled: campus blocks with a tiled roof; finished: landmarks whose walls landmarks.py drew
+    def __init__(s): s.c={};s.n={};s.land=None;s.tiled=set();s.finished=set()  # tiled: campus blocks with a tiled roof; finished: landmarks whose walls landmarks.py drew
     def put(s,far,code,x,y,h,*rest,text=None):
         # x and y in metres on the map, h in metres above sea level
+        if s.land and code in'TPCVW' and not s.land(x,y): return  # past the edge of the ground
         X,Z=x*SPM,-y*SPM;k=(math.floor(X/CELL),math.floor(Z/CELL));f=lambda v:v if isinstance(v,str) else (f'{v:.2f}'.rstrip('0').rstrip('.') or '0')
         t=' '.join([code,f(round(X,1)),f(round(h*SPM,2)),f(round(Z,1)),*map(f,rest)])
         if text: t+=' |'+text.replace('\n',' ').replace(']]','')
@@ -117,7 +118,7 @@ def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid
                         if free(x,y,.5) and not open_.intersects(Point(x,y).buffer(2)) and not clash(x,y,2): stand(x,y);S.put(False,'F',x,y,H(x,y),turn(-ux,-uy),rnd.randint(1,3));last['flag']=0
                     if st['stall'] and last['stall']>=st['stall']*rnd.uniform(.7,1.3):
                         x,y=at(3.3)
-                        if free(x,y,1) and not clash(x,y,3) and not hidden(x,y,'T'): stand(x,y);S.put(False,'G',x,y,H(x,y),face,rnd.randint(1,99));last['stall']=0
+                        if free(x,y,1) and not paved.intersects(Point(x,y).buffer(1)) and not clash(x,y,3) and not hidden(x,y,'T'): stand(x,y);S.put(False,'G',x,y,H(x,y),face,rnd.randint(1,99));last['stall']=0
     for p,room_ in plant:  # trees in parks and on open land, one for every so many square metres
         if p.is_empty: continue
         u0,v0,u1,v1=p.bounds;shapely.prepare(p)
@@ -181,17 +182,20 @@ def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid
         if (x,y) in dressed: mine=[q for q in mine if q[1]!='public' and not any(t in q[0].lower() for t in('mall','living world','hospital','summarecon',"mcdonald",'tentrem'))]
         if keepout.contains(Point(x,y)): continue
         big=area>800 or (x,y) in dressed;hall=area>5000 and h<30 or (x,y) in dressed and not dressed[(x,y)][2]  # malls and halls have few windows
-        kind='m' if hall else 'o' if h>=13 else 'm' if big else 's' if (mine or (gap<12 and near<45 and rnd.random()<(st or LOOK['main'][0])['shop'])) and w>2.5 else 'h'
+        kind='m' if hall else 'o' if h>=13 else 'm' if big else 's' if (mine or (gap<12 and near<45 and h>=4 and rnd.random()<(st or LOOK['main'][0])['shop'])) and w>2.5 else 'h'
         if (x,y) in S.tiled: kind='h';mine=[]
+        flag=0
+        if near<60:  # 2: a road runs so close to the front that a porch or an awning would hang over it
+            deep=1.8 if kind in'sh' else 2.7;f0,f1=d/2,d/2+deep;front=shapely.Polygon([(x+fx*a-fy*c,y+fy*a+fx*c) for a,c in((f0,-w/2),(f1,-w/2),(f1,w/2),(f0,w/2))]);flag=2 if any(allr[k][1].distance(front)<allr[k][0]/2+.2 for k in lt.query(front.buffer(9))) else 1
         row=row and kind=='m' and near<70;n=round(w/18) if row else 1  # each part of a row gets its own front
         if row: kind='s'
-        for c in range(n) if row else (): o=(c+.5)/n*w-w/2;S.put(True,'B',x-fy*o,y+fx*o,H(x,y),turn(fx,fy),w/n,d,h,kind,rnd.randint(1,999),1 if near<60 else 0)
-        if not row: S.put(True,'B',x,y,H(x,y),turn(fx,fy),w,d,h,kind,rnd.randint(1,999),1 if near<60 else 0,*([rgb(dressed[(x,y)][2])] if dressed.get((x,y),(0,0,None))[2] else ['-'] if (x,y) in S.finished else []))
+        for c in range(n) if row else (): o=(c+.5)/n*w-w/2;S.put(True,'B',x-fy*o,y+fx*o,H(x,y),turn(fx,fy),w/n,d,h,kind,rnd.randint(1,999),flag)
+        if not row: S.put(True,'B',x,y,H(x,y),turn(fx,fy),w,d,h,kind,rnd.randint(1,999),flag,*([rgb(dressed[(x,y)][2])] if dressed.get((x,y),(0,0,None))[2] else ['-'] if (x,y) in S.finished else []))
         # signs, side by side on the front
-        room=max(1,int(w//4.5));mine=sorted({n:k for n,k in mine if n!=nm}.items(),key=lambda q:q[1]=='public')[:min(room,max(6,2*n))];top=3.35 if kind!='m' else min(h-1.2,6)
+        room=max(1,int(w//4.5));mine=sorted({n:k for n,k in mine if n!=nm}.items(),key=lambda q:q[1]=='public')[:min(room,max(6,2*n))];top=3.35 if kind!='m' else max(2.2,min(h-2.4,6));out=.22 if kind!='m' else .4
         if gap>40 or near>80: continue
         for c,(n_,k_) in enumerate(mine):
-            ww=min(w/len(mine)-.3,8);o=(c+.5)/len(mine)*w-w/2;b,tc=colours(n_,k_,rnd);sx,sy=x+fx*(d/2+.22)-fy*o,y+fy*(d/2+.22)+fx*o
+            ww=min(w/len(mine)-.3,8);o=(c+.5)/len(mine)*w-w/2;b,tc=colours(n_,k_,rnd);sx,sy=x+fx*(d/2+out)-fy*o,y+fy*(d/2+out)+fx*o
             if ww>1.2: S.put(False,'S',sx,sy,H(x,y)+top+.5,turn(fx,fy),ww,1.05,rgb(b),rgb(tc),text=n_)
         if nm and (h>=13 or big and not row) and (x,y) not in dressed: S.put(True,'S',x+fx*(d/2+.3),y+fy*(d/2+.3),H(x,y)+max(h-2.4,4.5),turn(fx,fy),min(w*.8,26),min(3.2,max(1.6,h/10)),'none','ffffff',text=nm)
     return S

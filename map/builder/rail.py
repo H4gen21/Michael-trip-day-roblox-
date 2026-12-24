@@ -221,6 +221,11 @@ class Builder:
             z=l.intersection(s.land.tri[i])
             if z.geom_type=='LineString' and not z.is_empty: t|={l.project(Point(z.coords[k])) for k in(0,-1)}
         t=sorted(t);t=np.array([v for i,v in enumerate(t) if i==0 or v-t[i-1]>.3 or v==t[-1]]);p=[l.interpolate(v) for v in t];h=np.array([s.high(q.x,q.y) for q in p]);return [(p[i].x,p[i].y,float(h[i])) for i in hills.simplify(t,h,tol)]
+    def lean(s,p,q,wide):
+        """Rise of the land per metre to the left, across the middle of a piece from p to q."""
+        L=math.dist(p[:2],q[:2])
+        if L<.05: return 0
+        n=(-(q[1]-p[1])/L,(q[0]-p[0])/L);x,y=(p[0]+q[0])/2,(p[1]+q[1])/2;w=wide*.45;v=(s.high(x+n[0]*w,y+n[1]*w)-s.high(x-n[0]*w,y-n[1]*w))/2/w;return max(-.12,min(.12,v))
     def lay(s,f,name,a,b,wide,thick,up,**k):
         # extend: metres added at each end for the bend there, a number or (start, end). Pieces of one straight only just overlap, so a change of slope leaves no edge
         ex=k.pop('extend',0);ex=ex if isinstance(ex,tuple) else (ex/2,ex/2);P=s.drape(a,b);L=math.dist(a,b)
@@ -228,6 +233,7 @@ class Builder:
         u=((b[0]-a[0])/L,(b[1]-a[1])/L)
         for i,(p,q) in enumerate(zip(P,P[1:])):
             e,o=ex[0] if i==0 else .04,ex[1] if i==len(P)-2 else .04;l=math.dist(p[:2],q[:2]) or 1;g=(q[2]-p[2])/l
+            if name=='Road' and wide>=2.8: k['roll']=math.atan(s.lean(p,q,wide))  # a road leans with the land, so that the land does not stick out on one side
             s.beam(f,name,(p[0]-u[0]*e,p[1]-u[1]*e,p[2]-g*e+up-thick/2),(q[0]+u[0]*o,q[1]+u[1]*o,q[2]+g*o+up-thick/2),wide,thick,**k)
     # ---- parts
     def item(s,cls,props,kids=''):
@@ -484,8 +490,10 @@ class Builder:
             if 0<i<n-2:
                 if not gapd(a) and not hole(a-.3,a+.3): s.part(f,'Canopy column',*E(a,back),z+PLAT+1.75,(.28,3.5,.28),s.E.at(a)[2],col=look.get('post',look['accent']),mat=METAL,solid=True)
             if not gapd(m):
-                if i%2==0 and not hole(m-2,m+2): s.box(f,'Bench',m-2,m+2,back-.25,back+.25,PLAT+.38,PLAT+.5,col=look['accent'],mat=METAL,solid=True);pass
-                if i%4==1 and not hole(m-5,m+5): s.sign(f,st['name'].upper(),m,back,PLAT+2.55,3.2,.6);s.box(f,'Lamp',m-5,m+5,tm-.1,tm+.1,PLAT+3.1,PLAT+3.2,col=(255,250,232),mat=NEON)
+                if i%2==0 and not hole(m-2,m+2): s.box(f,'Bench',m-2,m+2,back-.25,back+.25,PLAT+.38,PLAT+.5,col=look['accent'],mat=METAL,solid=True);s.box(f,'Bench leg',m-1.6,m+1.6,back-.06,back+.06,PLAT,PLAT+.38,col=(80,82,86),mat=METAL)
+                if i%4==1 and not hole(m-5,m+5):
+                    s.sign(f,st['name'].upper(),m,back,PLAT+2.55,3.2,.6);up=0 if look['canopy']=='flat' else .45;s.box(f,'Lamp',m-5,m+5,tm-.1,tm+.1,PLAT+3.24+up,PLAT+3.36+up,col=(255,250,232),mat=NEON)
+                    for k in(-1.3,1.3): s.box(f,'Sign rod',m+k-.03,m+k+.03,back-.03,back+.03,PLAT+2.8,PLAT+3.37+up,col=(120,124,128),mat=METAL)
     def gateline(s,f,d,t0,t1,h,along=False):
         # ticket gates in a row, 1.1 m apart. along=True puts the row along the tracks
         k=t0+.4
@@ -626,6 +634,7 @@ class Builder:
         O=json.load(open(HERE+'/../route.json',encoding='utf-8'))['origin_lonlat'];rnd=random.Random(5)
         s.built=[];s.fronts=[];s.block=block=shapely.union_all([s.allrun.buffer(1.5,quad_segs=2),*s.taken,*[h.buffer(1) for h in s.halls]]);shapely.prepare(block);fly=shapely.union_all(s.flyspans) if s.flyspans else Point(0,0);shapely.prepare(fly)
         road=[(LineString(r['points']),(r['width'] or WAY[r['kind']])/2) for r in s.R['roads'] if not r['bridge'] and not r['tunnel']];tar=shapely.union_all([l.buffer(min(w,5)*.8,quad_segs=2) for l,w in road]);shapely.prepare(tar)
+        s.nogo=STRtree([LineString(r['points']).buffer(s.width(r)/2+.4,quad_segs=2) for r in s.R['roads'] if not r['bridge'] and not r['tunnel']]+(parts_of(s.avoid,'Polygon') if s.avoid is not None else []))
         big={st['name']:Point(st['at']) for st in s.R['stations']};WALL=[(222,214,200),(205,196,180),(236,230,218),(190,198,200),(214,184,160),(200,210,190),(226,206,170),(188,176,164)];ROOF=[(150,78,56),(134,70,54),(164,92,66),(112,104,100),(128,84,66)]
         s.count=0;C=[];big_={n:s.E.line.project(p) for n,p in big.items()};big_.setdefault('Kebayoran',9e9)
         for b in pq.read_table(HERE+'/data/rail_buildings.parquet').to_pylist():
@@ -651,6 +660,8 @@ class Builder:
                 continue
             wall,roof=rnd.choice(WALL),rnd.choice(ROOF);s.count+=1
             for z in blocks(q) if hub or area>300 else [q.minimum_rotated_rectangle]:
+                z=trim(z,s.nogo)
+                if z is None: continue
                 r=list(z.exterior.coords);l1,l2=math.dist(r[0],r[1]),math.dist(r[1],r[2]);m=z.centroid
                 if min(l1,l2)<2 or z.intersects(s.allrun): continue
                 u=((r[1][0]-r[0][0])/l1,(r[1][1]-r[0][1])/l1);s.built.append(z);low=min(s.high(*p) for p in r[:4])-.4;s.fronts.append((z,H,base)) if hub and area<500 else None;s.part('Rail buildings',nm or 'Building',m.x,m.y,(low+base+H)/2,(l1,base+H-low,l2),u,col=wall,mat=CONCRETE,solid=True)
@@ -662,7 +673,7 @@ class Builder:
         # the wall that keeps people off the line, except at stations, crossings and bridges
         stop=[(a-15,b+15) for a,b in s.platspan]+[(c[5]-c[3]/2-7,c[5]+c[3]/2+7) for c in s.cross]
         for b in s.R['bridges']: p=[s.E.line.project(Point(b[k])) for k in(0,-1)];stop.append((min(p)-3,max(p)+3))
-        bl=shapely.union_all([LineString(r['points']).buffer((r['width'] or 4)/2+.3,quad_segs=2) for r in s.R['roads'] if not r['bridge']]+s.flyspans+[LineString(c).buffer(2.5,quad_segs=2) for c in s.R['sidings']]);shapely.prepare(bl);d=30
+        bl=shapely.union_all([LineString(r['points']).buffer(s.width(r)/2+.4,quad_segs=2) for r in s.R['roads'] if not r['bridge']]+s.flyspans+[LineString(c).buffer(2.5,quad_segs=2) for c in s.R['sidings']]);shapely.prepare(bl);d=30
         while d<s.E.length-60:
             sp=s.E.side(d,s.W.line) or 4;sp2=s.E.side(min(d+50,s.E.length),s.W.line) or 4;k=50
             for lo,hi in((-5.2,-5.2),(max(sp,0)+5.2,max(sp2,0)+5.2)):
@@ -717,6 +728,19 @@ def blocks(m,depth=0):
     m1=((c[0][0]+c[1][0])/2,(c[0][1]+c[1][1])/2);m2=((c[2][0]+c[3][0])/2,(c[2][1]+c[3][1])/2);o=[]
     for h in shapely.ops.split(m,shapely.affinity.scale(LineString([m1,m2]),1.2,1.2)).geoms: o+=blocks(h,depth+1)
     return o
+def trim(z,roads,least=2.5):
+    """A box without the strip on one side that stands in a road; None when too little is left. roads: an STRtree of areas."""
+    for _ in range(4):
+        near=roads.geometries[roads.query(z,predicate='intersects')]
+        if not len(near): return z
+        x=z.intersection(shapely.union_all(near))
+        if x.area<.05: return z
+        c=list(z.exterior.coords);o=c[0];L,W=math.dist(c[0],c[1]),math.dist(c[1],c[2]);u=((c[1][0]-o[0])/L,(c[1][1]-o[1])/L);v=((c[2][0]-c[1][0])/W,(c[2][1]-c[1][1])/W)
+        q=shapely.get_coordinates(x)-o;a,b=q@u,q@v;gap=.1
+        a0,a1,b0,b1=max([(0,a.min()-gap,0,W),(a.max()+gap,L,0,W),(0,L,0,b.min()-gap),(0,L,b.max()+gap,W)],key=lambda t:max(0,t[1]-t[0])*max(0,t[3]-t[2]))
+        if min(a1-a0,b1-b0)<least: return None
+        z=Polygon([(o[0]+u[0]*i+v[0]*j,o[1]+u[1]*i+v[1]*j) for i,j in((a0,b0),(a1,b0),(a1,b1),(a0,b1))])
+    return None
 def script(b,cls,name,src,kids=''): return b.item(cls,f'<string name="Name">{name}</string><ProtectedString name="Source">{escape(src)}</ProtectedString>',kids)
 def pack(b):
     """Folders for Workspace, and the RailData module, as file text."""
