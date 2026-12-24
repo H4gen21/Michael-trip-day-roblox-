@@ -183,6 +183,7 @@ import time;T0=time.time()
 # speed bumps by path, and how fast everyone goes over them
 BP=defaultdict(list);over_bump=defaultdict(list)
 for i,s_,k in [tuple(q.values()) for q in L.execute('local o={} for i,p in ipairs(require({Name="Roads"}).paths) do for _,b in ipairs(p.bumps or {}) do o[#o+1]={i,b.s,b.kind} end end return o').values()]: BP[i].append((s_,k))
+RIDE_B=[(b.x,b.z,b.kind) for b in (G.ROUTE.Bumps.values() if G.ROUTE.Bumps else ())];mine={}  # the rider over each bump: fastest before it, slowest on it, the most the nose goes up
 while t<1500 and time.time()-T0<240:
     # rides 1.9 m left of the middle and only brakes for what is in front
     s=rl.project(Point(x,z));a=rl.interpolate(s+8+v*.35);b0=rl.interpolate(s+12+v*.35);h=math.hypot(b0.x-a.x,b0.y-a.y) or 1
@@ -200,7 +201,11 @@ while t<1500 and time.time()-T0<240:
     if v<2 and th<=0:th=0;waited+=STEP
     vx,vz,yaw=G.step(STEP,th,st);v=math.hypot(vx,vz);nx,nz=x+vx*STEP,z+vz*STEP
     if len(T.query(Point(nx,nz).buffer(1.1),predicate='intersects')):hits+=1;where.append((BN[T.query(Point(nx,nz).buffer(1.1),predicate='intersects')[0]],round(rl.project(Point(nx,nz))*.28/1000,2),round(rl.distance(Point(nx,nz))*.28,1)))
-    x,z=nx,nz;G.moved(x,z,vx,vz,yaw);ys.append(G.R.Position.Y-1.7);track.append((x,z));t+=STEP;n+=1
+    x,z=nx,nz;G.moved(x,z,vx,vz,yaw);ys.append(G.R.Position.Y-1.7)
+    for bx,bz,bk in RIDE_B:
+        d=math.hypot(bx-x,bz-z)
+        if d<40: q=mine.setdefault((bk,round(bx),round(bz)),[0,1e9]);q[0]=max(q[0],v);q[1]=min(q[1],v) if d<9 else q[1]
+    track.append((x,z));t+=STEP;n+=1
     cars=[tuple(c.values()) for c in G.snap().values()]
     touch+=any(math.hypot(c[3]-x,c[4]-z)<2.5 for c in cars)
     for c in cars:
@@ -228,6 +233,7 @@ while t<1500 and time.time()-T0<240:
                 if p[8]==q[8] and p[7]==q[7] and abs(p[9]-q[9])<.6 and abs(p[6]-q[6])<(13 if 'Car' in(p[1],q[1]) else 6):over+=1
     if 'reached' in G.status() or rl.project(Point(x,z))>TO:break
 if waited>300 or any(c[10]>60 for c in cars): print('jam near the rider (kind, manner, m ahead, m right, dir, path, side, stuck s):',sorted([(c[1],c[2],round(((c[3]-x)*lx+(c[4]-z)*lz)*.28,1),round(((c[4]-z)*lx-(c[3]-x)*lz)*.28,1),c[7],c[8],round(c[9],1),round(c[10])) for c in cars],key=lambda c:abs(c[2]))[:4])
+if mine: print('the rider at bumps, km/h (kind, fastest near it, slowest on it):',[(k[0],round(a*.28*3.6),round(b*.28*3.6)) for k,(a,b) in mine.items() if b<1e8])
 if BP: print('speed bumps on',len(BP),'paths; km/h over them:',{q:(len(w),round(sum(w)/len(w)),round(max(w))) for q,w in over_bump.items()})
 assert all(max(w)<(18 if q[1]=='Car' else 24) for q,w in over_bump.items() if q[0]=='bump'),'too fast over a speed bump'
 reachedkm=rl.project(Point(x,z))*.28/1000

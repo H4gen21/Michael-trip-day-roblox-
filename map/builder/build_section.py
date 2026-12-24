@@ -1113,10 +1113,11 @@ for c_ in X_.get('crossings',[])+ZEBRA:  # zebra crossings: white bars side by s
 # speed bumps and rumble strips where the map data has them. A bump is a low ramp up, a flat top and a ramp down: the shape that is ridden over
 # lies on the land and cannot be seen, the one that is seen lies on the road. Rumble strips are only drawn, BikeClient shakes the bike on them.
 BUMPS=[]
-for x_,y_,kind_ in json.load(open(HERE+'/data/bumps.json')) if LS==1 else []:
+onew_={id(l) for w,two,l in fr_+br_ if not two};painted=0
+for x_,y_,kind_,*_ in json.load(open(HERE+'/data/bumps.json')) if LS==1 else []:
     p=Point(mv((x_,y_)));w,l=min(((w,l) for w,l,_ in allr),key=lambda t:t[1].distance(p))
     if l.distance(p)>6 or l.length<4: continue
-    k_=min(max(l.project(p),1),l.length-1);m0,m1=l.interpolate(k_-1),l.interpolate(k_+1);ux,uy=(m1.x-m0.x)/2,(m1.y-m0.y)/2;mx_,my_=(m0.x+m1.x)/2,(m0.y+m1.y)/2
+    k_=min(max(l.project(p),1),l.length-1);m0,m1=l.interpolate(k_-1),l.interpolate(k_+1);L_=m0.distance(m1);ux,uy=(m1.x-m0.x)/L_,(m1.y-m0.y)/L_;mx_,my_=(m0.x+m1.x)/2,(m0.y+m1.y)/2
     if any(math.dist((mx_,my_),b[:2])<6 and b[-1]==kind_ for b in BUMPS): continue
     BUMPS.append((mx_,my_,ux,uy,w/2,kind_))
     if kind_=='rumble':
@@ -1124,13 +1125,26 @@ for x_,y_,kind_ in json.load(open(HERE+'/data/bumps.json')) if LS==1 else []:
             o_=(j_-1.5)*.8;box('Markings','Zebra',(mx_+ux*o_-uy*(w/2-.3),my_+uy*o_+ux*(w/2-.3)),(mx_+ux*o_+uy*(w/2-.3),my_+uy*o_-ux*(w/2-.3)),.3,.05,.02,(232,214,130),272,False)
         continue
     for seen in(False,True):
-        for (d0,h0),(d1,h1) in(((-1.05,0),(-.4,.08)),((-.4,.08),(.4,.08)),((.4,.08),(1.05,0))):
+        # the tall ones of Graha Raya, where ran says everyone nearly stops, and the usual kind
+        E_,T_,H_=(1.3,.4,.15) if kind_=='tall' else (1.05,.4,.08)
+        for (d0,h0),(d1,h1) in(((-E_,0),(-T_,H_)),((-T_,H_),(T_,H_)),((T_,H_),(E_,0))):
             ends=[]
             for d,h in((d0,h0),(d1,h1)):
                 q_=(mx_+ux*d,my_+uy*d);ends.append(np.array([q_[0]*SPM,(float(high(*q_)[0])+h)*SPM+(.34 if seen else 0),-q_[1]*SPM]))
             A_=ends[1]-ends[0];n_=np.linalg.norm(A_);A_=A_/n_;S_=np.array([uy,0,ux]);N_=np.cross(S_,A_);c_=(ends[0]+ends[1])/2-N_*.15
-            folders['Markings' if seen else 'Ground'].append(part('Speed bump',*c_,n_+.03,.3,w*SPM,np.array([A_,N_,S_]).T,(150,150,152),816,not seen,1,'Part','' if seen else st('Transparency',1,'float'))+('fixed',))
-print('speed bumps and rumble strips',{k:sum(b[-1]==k for b in BUMPS) for k in('bump','rumble')})
+            folders['Markings' if seen else 'Ground'].append(part('Speed bump',*c_,n_+.03,.3,w*SPM,np.array([A_,N_,S_]).T,(84,84,88),816,not seen,1,'Part','' if seen else st('Transparency',1,'float'))+('fixed',))
+            if seen and h0!=h1:  # white stripes on both slopes, for whoever comes from there
+                n_s=min(7,max(3,int(w/1.3)));wide_=w/n_s*.5
+                for j_ in range(n_s):
+                    c2=c_+N_*.17+S_*((j_-(n_s-1)/2)*w/n_s*SPM);folders['Markings'].append(part('Bump stripe',*c2,n_-.1,.05,wide_*SPM,np.array([A_,N_,S_]).T,(244,244,240),272,False)+('fixed',))
+    if w>=6.5:  # wider roads are ridden faster: white bars across the lane well before it
+        for way in((1,) if id(l) in onew_ else (1,-1)):
+            for d in(20,30,40,50):
+                at_=k_-way*d
+                if not 2<at_<l.length-2: continue
+                q0,q1=l.interpolate(at_-1),l.interpolate(at_+1);vx,vy=(q1.x-q0.x)/2*way,(q1.y-q0.y)/2*way;qx,qy=(q0.x+q1.x)/2,(q0.y+q1.y)/2;r_=-(w/2-.4) if id(l) in onew_ else .3;painted+=1
+                box('Markings','Zebra',(qx-vy*r_,qy+vx*r_),(qx-vy*(w/2-.4),qy+vx*(w/2-.4)),.4,.045,.012,(240,240,236),272,False)
+print('speed bumps and rumble strips',{k:sum(b[-1]==k for b in BUMPS) for k in('bump','tall','rumble')},'bars before them',painted)
 print('overhead',overs,'river pieces',len(wet))
 if WHOLE and LS==1: print('garden walls',GS.fences(allr,homes,box,tarmac))
 # landmarks and petrol stations

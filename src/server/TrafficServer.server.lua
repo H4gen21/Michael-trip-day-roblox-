@@ -47,7 +47,7 @@ local WEAVE = { out = { 3, 7 }, rest = { 1.5, 6 }, start = 4, stay = 2.5, tight 
 -- comes from behind needs to have left before they move over in front of them. room: metres they keep beside you.
 local CARE = { brakes = 2, sees = 0.9, behind = 1.6, room = 0.45 }
 -- Speed bumps: km/h over a bump, each driver their own; over rumble strips the part of the speed they like. brakes: m/s2
-local BUMP = { Car = { 10, 15 }, Motorbike = { 15, 20 }, rumble = 0.75, brakes = 1.6 }
+local BUMP = { Car = { 10, 15 }, Motorbike = { 15, 20 }, tall = { 4, 7 }, rumble = 0.75, brakes = 1.6 }
 -- A driver honks when a motorbike slips past with less room than this (metres), this often
 local TIGHT, TIGHT_SHARE = 0.25, 0.5
 -- U-turns through the openings in the dividers (ReplicatedStorage.UTurns): the part of all vehicles that turns at each one,
@@ -487,7 +487,7 @@ local function bumpSpeed(v)
 	for _, bump in ipairs(v.path.bumps or {}) do
 		local gap = (bump.s - v.s) * v.dir
 		if gap > -(v.long / 2 + 1) * M and gap < 120 * M then
-			local over = bump.kind == "bump" and v.overBump or math.max(v.want * BUMP.rumble, v.overBump)
+			local over = bump.kind == "tall" and v.overTall or bump.kind == "bump" and v.overBump or math.max(v.want * BUMP.rumble, v.overBump)
 			local left = math.max(gap - (v.long / 2 + 1.5) * M, 0) -- until the front wheels are at it
 			fastest = math.min(fastest, math.sqrt(over * over + 2 * BUMP.brakes * M * left))
 		end
@@ -561,7 +561,7 @@ local function spawnVehicle(v, p, filling)
 	Crash.mend(v)
 	v.life = v.life + 1
 	v.want = between(math.random() < (v.habit.fast or 0) and v.habit.fastKmh or v.habit.kmh) * KMH
-	v.overBump = between(BUMP[v.kind] or BUMP.Car) * KMH
+	v.overBump, v.overTall = between(BUMP[v.kind] or BUMP.Car) * KMH, between(BUMP.tall) * KMH
 	v.past = math.random() < v.habit.past and 1 + math.random() * 4 or 0 -- metres past the stop line where they wait
 	v.sneaks, v.signals = math.random() < v.habit.sneaks, math.random() < v.habit.signals
 	v.over, v.inch, v.blocked, v.through, v.lane, v.signal, v.startled = 0, 0, 0, nil, nil, 0, 0

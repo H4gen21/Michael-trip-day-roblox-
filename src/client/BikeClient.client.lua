@@ -274,29 +274,49 @@ end
 
 -- Rumble strips are only drawn on the road: how far the nose dips on one right now, in radians. The bus feels less of it.
 local SHAKE = 0.022
+-- Speed bumps make you slow down. Faster than easy (km/h) over one costs a jolt and keep: this part of what you had too much.
+local OVER = { bump = { easy = 22, keep = 0.4 }, tall = { easy = 8, keep = 0.15 } }
+local JOLT = 0.2 -- radians the nose is thrown up at most
+local jolt, joltedBy = 0, nil
 local strips = {}
 for _, b in ipairs(Route.Bumps or {}) do
-	if b.kind == "rumble" then
-		local key = math.floor(b.x / 64) .. "," .. math.floor(b.z / 64)
-		strips[key] = strips[key] or {}
-		table.insert(strips[key], b)
-	end
+	local key = math.floor(b.x / 64) .. "," .. math.floor(b.z / 64)
+	strips[key] = strips[key] or {}
+	table.insert(strips[key], b)
 end
-local function rumble(pos)
-	if math.abs(speed) < 8 * KMH then return 0 end
+-- The bump or strip under this spot, reach metres to both sides of its middle
+local function bumpUnder(pos, reach, rumbling)
 	local cx, cz = math.floor(pos.X / 64), math.floor(pos.Z / 64)
 	for ix = cx - 1, cx + 1 do
 		for iz = cz - 1, cz + 1 do
 			for _, b in ipairs(strips[ix .. "," .. iz] or {}) do
 				local dx, dz = pos.X - b.x, pos.Z - b.z
 				local along, across = dx * b.ux + dz * b.uz, dx * b.uz - dz * b.ux
-				if math.abs(along) < 2 * M and math.abs(across) < b.half and math.abs(pos.Y - b.y) < 12 then
-					return math.sin(os.clock() * 75) * SHAKE * (driving() and 0.25 or 1)
-				end
+				if (b.kind == "rumble") == rumbling and math.abs(along) < reach * M and math.abs(across) < b.half + 1 and math.abs(pos.Y - b.y) < 12 then return b end
 			end
 		end
 	end
-	return 0
+	return nil
+end
+local function rumble(pos)
+	if math.abs(speed) < 8 * KMH or not bumpUnder(pos, 2, true) then return 0 end
+	return math.sin(os.clock() * 75) * SHAKE * (driving() and 0.25 or 1)
+end
+-- Too fast over a speed bump: most of the extra speed is gone at once, and the nose is thrown up
+local function overBump(pos, dt)
+	jolt = jolt * math.max(1 - 5 * dt, 0)
+	local b = bumpUnder(pos, 3, false)
+	local over = b and OVER[b.kind]
+	if not over then
+		joltedBy = nil
+		return
+	end
+	local easy, now = over.easy * KMH, math.abs(speed)
+	if now > easy and joltedBy ~= b then
+		jolt = math.min((now - easy) / (60 * KMH), 1) * JOLT * (driving() and 0.2 or 1)
+		speed = (easy + (now - easy) * over.keep) * (speed < 0 and -1 or 1)
+	end
+	joltedBy = b
 end
 
 -- Puts the bike at a spot with the player on it. parked: only brings the bike, the player stays where they are.
@@ -891,6 +911,8 @@ RunService.Heartbeat:Connect(function(dt)
 	if hit and hit.held == 1 then speed = math.min(speed, math.max(before, 0)) elseif hit and hit.held then speed = math.max(speed, math.min(before, 0)) end
 	if late then speed = math.min(speed, math.max(speed - 2 * (big and BUS.braking or BRAKING) * dt, 20)) end
 
+	overBump(root.Position, dt)
+
 	local swing = 0 -- how fast the bus turns, in radians per second to the left
 	if big then
 		-- The front wheels turn it round its rear axle, at speed no tighter than the tyres hold
@@ -930,7 +952,7 @@ RunService.Heartbeat:Connect(function(dt)
 		if rise then lv.VectorVelocity = lv.VectorVelocity + Vector3.new(0, rise, 0) end
 		lv.VectorVelocity = lv.VectorVelocity + Vector3.new(look.Z, 0, -look.X) * (swing * 3.4 * M) -- its middle is ahead of the rear axle
 	end
-	ao.CFrame = CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch + rumble(root.Position), 0, hit and lean + hit.lean or lean)
+	ao.CFrame = CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch + jolt + rumble(root.Position), 0, hit and lean + hit.lean or lean)
 
 	local done, side, i = locate(root.Position)
 	local left = total - done

@@ -2,7 +2,7 @@
 side of the road at a spot along the ride; shapes and colours were looked at on street photos and are drawn from memory of them."""
 import math,shapely
 from shapely.geometry import LineString,Point
-from landmarks import Kit,SMOOTH,CONC,BRICK,GRASS,METAL,FLAT,WHITE,CREAM,DARK,mosque
+from landmarks import Kit,SMOOTH,CONC,BRICK,GRASS,METAL,FLAT,WHITE,CREAM,DARK,mosque,triangle
 STONE,STEEL,LEAF=(150,148,142),(150,154,158),(58,92,44)
 class Along:
     """Places beside the commute: s metres along it, on the left (-1) or the right (1), as near as the road and its sidewalk allow."""
@@ -221,6 +221,22 @@ def road_barriers(w,runs):
             k.box('Road barrier',0,0,0,L/m-.06,.95,.4,(232,92,36),SMOOTH);k.box('Road barrier panel',0,.25,0,L/m*.72,.45,.44,(240,196,60),SMOOTH,False)
         w.keepout.append(LineString([(x0,y0),(x1,y1)]).buffer(1.5))
     return n
+def start_house(w,x,y):
+    # the house at the start of the commute, as ran described it: grey, two floors, a slanted roof. No number or name on it
+    b=next(((g,p) for g,p in w.boxes if g.contains(Point(x,y))),None)
+    if not b: return
+    s0=w.rides[0].interpolate(0);k,L,_=w.front([b],(s0.x,s0.y));D=b[1][2]*b[1][3]/L;w.gone.append(id(b[1]));w.keepout.append(b[0].buffer(.5))
+    WALL,TRIM,ROOF_,PANE=(150,152,154),(92,94,98),(70,72,78),(44,58,70);H=6.2;up=2.2
+    k.box('House',0,-.5,-D/2,L,H+.5,D,WALL,CONC);triangle(k,'House gable',0,H,-D/2,L,up,D,WALL,True)
+    k.box('House roof',0,H+up/2+.02,-D/2,math.hypot(L,up)+.9,.2,D+1,ROOF_,SMOOTH,True,math.degrees(math.atan2(up,L)))
+    k.box('House ledge',0,3,.35,L,.18,.9,TRIM,SMOOTH,False);k.box('House door',L*.3,0,.03,1,2.2,.1,(84,62,48),SMOOTH,False)
+    for r_,u,wide,high_ in((-L*.18,.9,3,1.4),(-L*.24,4,2.2,1.5),(L*.24,4,2.2,1.5)):
+        k.box('House window frame',r_,u-.08,.02,wide+.16,high_+.16,.08,TRIM,SMOOTH,False);k.box('House window',r_,u,.05,wide,high_,.08,PANE,SMOOTH,False)
+    for i in(-1,1):  # the sides: only where nothing is built against them
+        c=Point(k.at(i*(L/2+.6),-D/2))
+        if any(g.contains(c) for g,p in w.boxes if p is not b[1]): continue
+        for u in(.9,4): k.box('House window',i*(L/2+.02),u,-D*.4,.08,1.4,2,PANE,SMOOTH,False)
+    return round(L,1),round(D,1)
 def sector_gate(w,a,x,y):
     # the entrance of Sektor 1D on Jalan Kelapa Puan: a broad red beam over both lanes on pale piers with slits, the guard post on a planted
     # island in the middle, white garden walls along the road behind it. The barriers stand open. Red and white are the colours of 2024
@@ -247,6 +263,7 @@ def build(w,lines,wanted,railings=(),moved=0):
     n['academy wall']=long_wall(a,a.s(*P(4090,8)),a.s(*P(4262,-12)),-1,academy);n['creeper']=graha_raya_exit(w,a,*P(7147,1900));n['stalls']=market(w,a,*P(8991,1705))
     leaf_panels(w,*P(6810,1015));n['mosque']=white_mosque(w,a,*P(16819,2960));n['classical']=classical(w,a,*P(17274,3730));n['board']=direction_board(w,a,*P(15650,2600))
     n['sector gate']=sector_gate(w,a,*P(-48.5,1061.5))
+    n['start house']=start_house(w,*P(-16,1088))
     n['suites']=suites(w,a,*P(17302,3058));n['railing']=bridge_railing(w,railings);n['sheds']=sheds(w,a,10490-moved,10920-moved);n['J.CO']=coffee_house(w,a,*P(13826,2412))
     # the entrance into Gading Serpong from Jalan Raya Serpong: the divider runs on to the turn, and a second row stands on the island,
     # so nobody cuts across against the traffic. No opening is left for a motorbike, also not beside the pillar of the footbridge; the turn itself stays open between them
