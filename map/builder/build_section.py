@@ -781,11 +781,17 @@ for g in kerbs:
     for (x,z),(u,v) in zip(Q,Q[1:]):
         L=math.dist((x,z),(u,v))
         if L>1 and not TRZ.intersects(Point((x+u)/2/SPM,-(z+v)/2/SPM)): folders['Roads'].append(part('Kerb',(x+u)/2,.3,(z+v)/2,L+.8,.6,.9,yaw(u-x,v-z),(196,196,190),816,False))
+# sidewalks that are easy to ride on: Jalan Joglo Raya where the queues are, see Sidewalks.lua. Old km, a guess from how busy it is
+EASY=shapely.union_all([stretch(u,v).buffer(22) for u,v in((19800,20200),(20600,20930),(23250,23700))]) if WHOLE and LS==1 else Point(0,0).buffer(0);shapely.prepare(EASY);easy_len=0
+WALKS=[]  # x z x z in studs, easy
 for g in walks:
     P=pts(g,.2)
     for (x,z),(u,v) in zip(P,P[1:]):
         L=math.dist((x,z),(u,v))
-        if L>.1: folders['Sidewalks'].append(part('Sidewalk',(x+u)/2,.125,(z+v)/2,L+.6,.25,SW*SPM,yaw(u-x,v-z),(158,92,78) if REDPATH.intersects(Point((x+u)/2/SPM,-(z+v)/2/SPM)) else (172,168,160),816,False))
+        if L<=.1: continue
+        m_=Point((x+u)/2/SPM,-(z+v)/2/SPM);ez=EASY.contains(m_);easy_len+=L/SPM*ez;WALKS.append((x,z,u,v,ez))
+        folders['Sidewalks'].append(part('Sidewalk',(x+u)/2,.125,(z+v)/2,L+.6,.25,SW*SPM,yaw(u-x,v-z),(128,124,116) if ez else (158,92,78) if REDPATH.intersects(m_) else (172,168,160),816,False))
+print('sidewalks',len(WALKS),'pieces, easy to ride on',round(easy_len),'m')
 # dashed centre line plus a blue guide line on the left, where Indonesia rides
 P=pts(rl,.25);RP=LineString(P)
 def strip(line,start,length,w,y,col,name,mat):
@@ -1476,6 +1482,8 @@ mods={'Points':'return {\n'+''.join(f'\t{{ x = {x:.2f}, y = {y:.2f}, z = {z:.2f}
 for r,p3 in RD_: mods['Ride_'+r['id']]='return {\n'+''.join(f'\t{{ x = {x:.1f}, y = {y:.2f}, z = {z:.1f}, name = {q(n)} }},\n' for x,z,y,n in p3)+'}\n'
 for i,p in enumerate(paths): mods[f'Path{i+1}']='return '+path_src(*p)+'\n'
 # speed bumps and rumble strips: the middle, the way across (ux, uz along the road) and half the width, in studs
+hw_=high([(a+c)/2/SPM for a,b,c,d,_ in WALKS],[-(b+d)/2/SPM for a,b,c,d,_ in WALKS]) if WALKS else []
+mods['Walks']='return [[\n'+''.join(f'{a:.0f} {b:.0f} {c:.0f} {d:.0f} {float(h_)*SPM:.0f}{" e" if e else ""}\n' for (a,b,c,d,e),h_ in zip(WALKS,hw_))+']]\n'
 mods['Bumps']='return {\n'+''.join(f'\t{{ x = {x*SPM:.1f}, y = {float(high(x,y)[0])*SPM:.2f}, z = {-y*SPM:.1f}, ux = {ux:.3f}, uz = {-uy:.3f}, half = {h*SPM:.1f}, kind = {q(k)} }},\n' for x,y,ux,uy,h,k in BUMPS)+'}\n'
 mods.update(STREET.modules())
 assert max(map(len,mods.values()))<190000,{k:len(v) for k,v in mods.items()}
@@ -1484,7 +1492,7 @@ def ride_points(r):
     own=f'require(script:WaitForChild("Ride_{r["id"]}"))'
     if r.get('after')!='commute': return own
     return f'(function() local all = {{}} for _, list in ipairs({{ require(script:WaitForChild("Points")), {own} }}) do for _, p in ipairs(list) do table.insert(all, p) end end return all end)(), sections = {{'+''.join(f' {{ name = {q(n)}, point = {i} }},' for n,i in starts+[(r['end'],len(P3))])+' }'
-data=f'-- {R["attribution"]}\nreturn {{\n\tStudsPerMetre = {SPM:.4f},\n\tLengthScale = {LS},\n\tName = {q(sec["start"]+" to "+sec["end"])},\n\tFinish = {q(sec["end"])},\n\tPoints = require(script:WaitForChild("Points")),\n\tLabels = require(script:WaitForChild("Labels")),\n\tShortcuts = require(script:WaitForChild("Shortcuts")),\n\tSections = {{\n'+''.join(f'\t\t{{ name = {q(n)}, point = {i} }},\n' for n,i in starts)+'\t},\n\tRides = {\n'+''.join(f'\t\t{{ name = {q(r["start"]+" to "+r["end"])}, finish = {q(r["end"])}, points = {ride_points(r)} }},\n' for r,_ in RD_)+'\t},\n\tPaths = {\n'+''.join(f'\t\trequire(script:WaitForChild("Path{i+1}")),\n' for i in range(len(paths)))+f'\t}},\n\tBumps = require(script:WaitForChild("Bumps")),\n'+(f'\tKmMoved = {MOVED/1000:.4f}, -- km along the commute in the scripts date from before its start moved: this much further\n\tOrigin = {{ x = {(SS[0]["origin"][0]-cx)*SPM:.2f}, z = {-(SS[0]["origin"][1]-cy)*SPM:.2f} }}, -- where UTurns counts from\n' if MOVED else '')+f'\tStreetCell = {street.CELL},\n\tStreet = (function()\n\t\tlocal all = {{}}\n\t\tfor i = 1, {len(STREET.modules())} do\n\t\t\tfor cell, text in pairs(require(script:WaitForChild("Street" .. i))) do all[cell] = text end\n\t\tend\n\t\treturn all\n\tend)(),\n}}\n'
+data=f'-- {R["attribution"]}\nreturn {{\n\tStudsPerMetre = {SPM:.4f},\n\tLengthScale = {LS},\n\tName = {q(sec["start"]+" to "+sec["end"])},\n\tFinish = {q(sec["end"])},\n\tPoints = require(script:WaitForChild("Points")),\n\tLabels = require(script:WaitForChild("Labels")),\n\tShortcuts = require(script:WaitForChild("Shortcuts")),\n\tSections = {{\n'+''.join(f'\t\t{{ name = {q(n)}, point = {i} }},\n' for n,i in starts)+'\t},\n\tRides = {\n'+''.join(f'\t\t{{ name = {q(r["start"]+" to "+r["end"])}, finish = {q(r["end"])}, points = {ride_points(r)} }},\n' for r,_ in RD_)+'\t},\n\tPaths = {\n'+''.join(f'\t\trequire(script:WaitForChild("Path{i+1}")),\n' for i in range(len(paths)))+f'\t}},\n\tBumps = require(script:WaitForChild("Bumps")),\n\tSidewalks = require(script:WaitForChild("Walks")),\n'+(f'\tKmMoved = {MOVED/1000:.4f}, -- km along the commute in the scripts date from before its start moved: this much further\n\tOrigin = {{ x = {(SS[0]["origin"][0]-cx)*SPM:.2f}, z = {-(SS[0]["origin"][1]-cy)*SPM:.2f} }}, -- where UTurns counts from\n' if MOVED else '')+f'\tStreetCell = {street.CELL},\n\tStreet = (function()\n\t\tlocal all = {{}}\n\t\tfor i = 1, {len(STREET.modules())} do\n\t\t\tfor cell, text in pairs(require(script:WaitForChild("Street" .. i))) do all[cell] = text end\n\t\tend\n\t\treturn all\n\tend)(),\n}}\n'
 def script(cls,name,src,kids=''): return item(cls,st('Name',name)+st('Source',src,'ProtectedString'),kids)
 rd=lambda n:open(f'{HERE}/../../src/{n}',encoding='utf-8').read()
 P=[(x_,z_) for x_,z_,*_ in P3];d=(P[1][0]-P[0][0],P[1][1]-P[0][1]);n=math.hypot(*d)

@@ -4,7 +4,7 @@
 local BLINKERS = 12 -- turn signals that can be seen at the same time
 local MOST_HORNS = 8 -- sounding at the same time
 local DRAWN = 620 -- studs: closer than this they are drawn
-local DETAIL = 200 -- studs: closer than this a vehicle has all its parts, further away only the big ones
+local DETAIL = 150 -- studs: closer than this a vehicle has all its parts, further away only the big ones
 local SOLID = 90 -- studs: only this close can the player bump into a vehicle
 -- Vehicles whose parts are kept. The parts of one that is out of sight are made again when it is back.
 local KEPT = 100
@@ -346,14 +346,21 @@ RunService.Heartbeat:Connect(function(dt)
 				if detailed ~= v.detailed then
 					if changes > 0 then changes = changes - 1 else detailed = v.detailed end
 				end
-				for i, p in ipairs(v.big) do move(p, cf * v.bigAt[i]) end
-				if detailed then
-					for i, p in ipairs(v.small) do move(p, cf * v.smallAt[i]) end
-				elseif v.detailed then
-					park(v, v.small)
-				end
 				local solid = away < SOLID
-				if solid then move(v.solid, cf * v.solidAt) elseif v.solidOut then move(v.solid, v.parked) end
+				-- A vehicle that stands in a queue does not have to be put there again every frame
+				local was = v.putAt
+				local still = was and v.shown and detailed == v.detailed and solid == v.solidOut and not v.crash and v.hurt == was.hurt and v.headTurn == was.head
+					and math.abs(v.x - was.x) + math.abs(v.y - was.y) + math.abs(v.z - was.z) < 0.004 and math.abs(v.yaw - was.yaw) + math.abs((v.lean or 0) - was.lean) < 0.001
+				if not still then
+					v.putAt = { x = v.x, y = v.y, z = v.z, yaw = v.yaw, lean = v.lean or 0, hurt = v.hurt, head = v.headTurn }
+					for i, p in ipairs(v.big) do move(p, cf * v.bigAt[i]) end
+					if detailed then
+						for i, p in ipairs(v.small) do move(p, cf * v.smallAt[i]) end
+					elseif v.detailed then
+						park(v, v.small)
+					end
+				end
+				if solid and not still then move(v.solid, cf * v.solidAt) elseif not solid and v.solidOut then move(v.solid, v.parked) end
 				v.detailed, v.shown, v.solidOut = detailed, true, solid
 				if not v.crash and v.signal ~= 0 and away < 160 and blinking < BLINKERS and (clock + v.phase) % 0.7 < 0.4 then
 					blinking = blinking + 1
