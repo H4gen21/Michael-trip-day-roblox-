@@ -471,6 +471,7 @@ def flats(tone,trim,crane=False):
     """A tower of flats: upright strips between the windows, stacks of balconies, a parking podium and a raised roof edge. crane: still being built."""
     def look(k,L,h):
         for f,l,H in sides(k.W,k,300,8):
+            if H<30: f.box('Flats podium gap',0,3.4,.1,l*.94,1.8,.4,(58,60,64),SMOOTH,False);continue  # a low block at the foot of the towers
             n=max(2,round(l/6.5));s_=l/n;m=int((H-16)//7)
             for i in range(n+1): f.box('Flats strip',i*s_-l/2,13,.05,.9,H-13,.7,trim,SMOOTH,False)
             if not crane:
