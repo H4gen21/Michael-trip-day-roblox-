@@ -1549,11 +1549,13 @@ local function step(dt)
 			local width = two and hw or 2 * hw
 			local like = math.max(math.min(v.want * math.clamp(0.72 + width * 0.06, 0.8, 1.3) * mood(v, dt) * Crowds.Speed[crowd], v.bend, (v.crossing and 12 or v.manner == "cutting" and 18 or 108) * KMH), 0.1)
 			like = math.max(math.min(like, Crash.look(v, dt), slip, calm, v.weave and 42 * KMH or math.huge), 0.1) -- slows down to look at a crash
-			if path.bumps or path.into then like = math.min(like, bumpSpeed(v)) end
+			local bumpy = (path.bumps or path.into) and bumpSpeed(v) or math.huge
+			like = math.min(like, bumpy)
 			if v.uturn then like = math.min(like, math.sqrt((U_TURN.kmh * KMH) ^ 2 + 3.2 * M * math.max(v.uturn.s - v.s, 0))) elseif path.turn then like = math.min(like, U_TURN.kmh * KMH) end
 			-- Wants back in but someone is right beside: drops back until there is a gap
 			if two and not v.weave and not v.swerve and v.dir == 1 and v.manner == "normal" and v.kind == "Motorbike" and v.side > -0.15 and leftmost > v.side - 0.1 then like = math.min(like, 7 * KMH) end
 			local pickup, brake = habit.pickup * M, 3 * M
+			if v.speed > bumpy + 1.5 * M then brake = 5 * M end -- came onto this road with a bump right ahead
 			if p.nearBusy and v.speed < 7 * M then pickup = pickup * 1.6 end -- nobody dawdles at a green that short
 			local change
 			if v.speed > like then change = -math.min((v.speed - like) * 1.5, brake) else change = pickup * (1 - (v.speed / like) ^ 4) end

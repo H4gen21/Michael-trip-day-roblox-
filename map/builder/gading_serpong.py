@@ -6,7 +6,7 @@ Data: data/gading_serpong.json, made by sources/gading_serpong_data.py. Position
 import json,math,os,random
 import numpy as np,shapely
 from shapely.geometry import LineString,Point,Polygon
-from landmarks import Kit,SMOOTH,CONC,BRICK,METAL,GRASS,WHITE,GLASS
+from landmarks import Kit,SMOOTH,CONC,BRICK,METAL,GRASS,WHITE,GLASS,triangle
 HERE=os.path.dirname(os.path.abspath(__file__));NONE=Point(0,0).buffer(0)
 SECTOR_GATE=8       # at the entrance of Sektor 1D: a lane on each side of the guard post
 SECTOR_STREET=5     # metres: a street in a housing sector, wall to wall for two cars passing slowly
@@ -186,4 +186,7 @@ def hall(w,k):
         r=(i-(n-1)/2)*s
         for u in(5.2,9): f.box('Hall window',r,u,.6,s*.5,2.4,.12,PANE,SMOOTH,False);f.disc('Hall arch',r,u+2.4,.58,s*.5,.1,PANE)
         f.box('Hall shop window',r,.3,.6,s*.78,3.4,.12,(52,58,66),SMOOTH,False)
-    f.box('Hall board',-W*.2,4.95,1.15,W*.46,2.6,.12,(24,24,26),SMOOTH,False);f.sign(-W*.2,6.25,1.27,W*.42,1.5,HALL,(236,214,160));w.view(*f.at(0,1))
+    # a triangular gable over the middle with the name under it, a flat white roof over the ground floor
+    for e in(-1,1): triangle(f,'Hall gable',e*W*.14,H+1.3,.45,W*.28,2.6,.9,STONE,e<0)
+    f.box('Hall porch roof',0,3.7,2.2,W+.6,.35,3.4,WHITE,CONC,False)
+    f.box('Hall board',0,H-1.7,1.1,W*.44,1.9,.12,(24,24,26),SMOOTH,False);f.sign(0,H-.75,1.22,W*.4,1.3,HALL,(236,214,160));w.view(*f.at(0,1))
