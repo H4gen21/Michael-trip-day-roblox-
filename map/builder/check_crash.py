@@ -95,11 +95,11 @@ function run(kind,typ,theirs,mine,angle,aim,turned)
   if not Crash.isDown() then bx,bz=bx+lx*sp/60,bz+lz*sp/60;r.CFrame=CFrame.new(bx,2,bz)*CFrame.Angles(0,yaw,0)
    local q=ride(1/60,r,Vector3.new(lx,0,lz)*sp)
    if q then if q.speed then sp=math.min(sp,q.speed);out.after=sp/KMH;hit=hit or f end out.lean=math.max(out.lean or 0,math.abs(math.deg(q.lean))) assert(q.push.Magnitude<=14.01) end end
-  if Crash.isDown() and not out.thrown then out.thrown=true;for _,m in ipairs(player.Character:GetDescendants()) do if m.ClassName=="AnimationConstraint" then assert(m.Enabled==(m.Name=="Waist"),"limbs hang loose") end end hit=f;h.SeatPart=nil end
+  if Crash.isDown() and not out.thrown then out.thrown=true;hit=f;h.SeatPart=nil end
   if v.crash and not out.wreck then local b=v.crash.body;out.wreck=true;out.v=b.AssemblyLinearVelocity.Magnitude/KMH;out.spin=b.AssemblyAngularVelocity.Y;out.made=alive-before
    out.loose=0 for _,l in ipairs({v.big,v.small}) do for _,p in ipairs(l) do if not p.gone and not p.Anchored and not p.Massless then out.loose=out.loose+1 end end end end
   beat(1/60)
-  if out.thrown and not out.flight and hr.AssemblyLinearVelocity.Magnitude>1 then out.flight=hr.AssemblyLinearVelocity end
+  if out.thrown and not out.flight and hr.AssemblyLinearVelocity.Magnitude>1 then out.flight=hr.AssemblyLinearVelocity;for _,m in ipairs(player.Character:GetDescendants()) do if m.ClassName=="AnimationConstraint" then assert(m.Enabled==(m.Name=="Waist"),"limbs hang loose") end end end
  end
  out.dented=v.seen.hurt~=nil;out.halt=v.halt~=nil;out.honks=honks;out.hit=hit~=nil
  -- the wreck clears, the player is up again, and everything is as it was
