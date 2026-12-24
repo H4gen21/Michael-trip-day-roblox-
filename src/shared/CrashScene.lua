@@ -77,6 +77,24 @@ local function facing(who, s, side)
 	who.wantYaw = math.atan2(-(x2 - x), -(z2 - z))
 end
 
+-- Would a step to (s, side) end inside a vehicle that moves, or that stands where they want to go? They do walk past
+-- vehicles that wait, which stay put as long as somebody is that close. Not when they already stand against it.
+local function intoVehicle(who, s, side)
+	local x, y, z = road(s, side)
+	local x0, _, z0 = road(who.s, who.side)
+	local x1, _, z1 = road(who.toS, who.toSide)
+	local function depth(v, px, pz)
+		local rx, rz = px - v.x, pz - v.z
+		return math.min((v.long / 2 + 0.3) * M - math.abs(rx * v.dx + rz * v.dz), (v.width / 2 + 0.3) * M - math.abs(rz * v.dx - rx * v.dz))
+	end
+	for _, v in ipairs(vehicles) do
+		if v.active and v.x and not v.crash and math.abs(v.x - x) < 30 and math.abs(v.z - z) < 30 and math.abs(v.y - y) < 9 then
+			local deep = depth(v, x, z)
+			if deep > 0 and deep > depth(v, x0, z0) and (v.speed > 0.5 * M or depth(v, x1, z1) > 0) then return true end
+		end
+	end
+	return false
+end
 -- Would somebody who drives be at (s, side) within a moment? Then whoever wants to walk there lets them pass first.
 local function driverComes(s, side)
 	local x, y, z = road(s, side)
@@ -104,6 +122,8 @@ local function stepPerson(who, dt)
 			who.lets = who.lets or 5 -- seconds of patience, so that nobody waits forever
 			if who.lets > 0 and driverComes(who.s + ds / left * math.min(left, 0.6) * M, who.side + dside / left * math.min(left, 0.6)) then
 				who.lets = who.lets - dt
+			elseif intoVehicle(who, s, side) then -- never walks into anyone who drives, however long it takes
+				walking = false
 			else
 				who.s, who.side = s, side
 				walking = true
@@ -565,7 +585,8 @@ function Scene.send(players, by)
 end
 
 -- How traffic sees it ------------------------------------------------------------------
--- Calls see(v, x, z, width, long, dx, dz) for everything of the scene that stands on the road; v is the wrecked vehicle
+local VERGE = 2 -- metres beside the road where motorbikes come as well, on the sidewalk or to get past
+-- Calls see(v, x, z, width, long, dx, dz, walks) for everything of the scene that stands on the road; v is the wrecked vehicle
 local function inTheWay(see)
 	local v = now.wreck.v
 	for _, load in ipairs(now.loads or {}) do
@@ -581,9 +602,9 @@ local function inTheWay(see)
 	end
 	for _, who in ipairs(now.people) do
 		local _, _, hw = pointAt(now.path, math.clamp(who.s, 0, now.path.length))
-		if who.side > -hw and not who.gone then
+		if who.side > -hw - VERGE and not who.gone then
 			local x, _, z = road(who.s, who.side)
-			see(v, x, z, 0.6, 0.6)
+			see(v, x, z, 0.6, 0.6, nil, nil, who.toS ~= nil)
 		end
 	end
 	local a = now.ambulance

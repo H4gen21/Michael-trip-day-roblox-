@@ -435,7 +435,7 @@ local FAST = 6 * M -- what goes faster than this is still in the middle of the c
 local LOW = 1.6 * M -- what is still in the air above this does not count yet
 local function listObstacles()
 	local count, flown = 0, 0
-	local function put(x, y, z, dx, dz, width, long, what, speed)
+	local function put(x, y, z, dx, dz, width, long, what, speed, walks)
 		local list, number = Crash.obstacles, nil
 		if speed and speed.Magnitude > FAST then
 			flown = flown + 1
@@ -447,6 +447,7 @@ local function listObstacles()
 		local o = list[number] or {}
 		list[number] = o
 		o.x, o.y, o.z, o.dx, o.dz, o.width, o.long, o.what, o.wreck = x, y, z, dx, dz, width, long, what, what == "wreck"
+		o.walks = walks
 	end
 	for _, wreck in ipairs(wrecks) do
 		local ground = wreck.v.y
@@ -466,7 +467,7 @@ local function listObstacles()
 			end
 		end
 	end
-	Scene.inTheWay(function(v, x, z, width, long, dx, dz) put(x, v.y, z, dx or v.dx, dz or v.dz, width, long, dx and "ambulance" or "person") end)
+	Scene.inTheWay(function(v, x, z, width, long, dx, dz, walks) put(x, v.y, z, dx or v.dx, dz or v.dz, width, long, dx and "ambulance" or "person", nil, walks) end)
 	for _, p in ipairs(watch) do -- players who lie on the road
 		if clock < (p.downUntil or 0) then put(p.pos.X, p.pos.Y - 0.5 * M, p.pos.Z, 1, 0, 1.4, 1.4, "player", p.velocity) end
 	end

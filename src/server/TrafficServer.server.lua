@@ -801,6 +801,25 @@ local function wayRound(v, hw, two, others)
 	return best, first, math.min(move, best and math.abs(best - v.side) or 0)
 end
 
+-- Would it ride into somebody on foot, or push past them, by going from where it is to (x, z)? Not when they stand
+-- behind its middle already: then it may drive clear of them; who walks there is gone in a moment. The last check of every step, whatever it had in mind.
+local function ontoSomebody(v, x, z, dx, dz)
+	for _, o in ipairs(hurdles) do
+		if o.what == "person" and math.abs(o.x - x) + math.abs(o.z - z) < 8 * M and math.abs(o.y - v.y) < 4 * M then
+			local function from(px, pz, ax, az)
+				local mx, mz = (o.x - px) / M, (o.z - pz) / M
+				return (mx * ax + mz * az) * v.dir, math.abs(mz * ax - mx * az)
+			end
+			local ahead, aside = from(x, z, dx, dz)
+			if math.abs(ahead) < (v.long + o.long) / 2 and aside < (v.width + o.width) / 2 then
+				local wasAhead, wasAside = from(v.x, v.z, v.dx, v.dz)
+				if o.walks or wasAhead > 0 and ahead < wasAhead or aside < wasAside - 0.001 then return true end
+			end
+		end
+	end
+	return false
+end
+
 -- Fastest comfortable speed for the bend ahead
 local function bendSpeed(v, dx, dz)
 	local look = math.max(v.speed * 1.1, 6 * M)
@@ -1550,7 +1569,7 @@ local function step(dt)
 			v.speed = math.min(v.speed, math.sqrt(2 * BRAKE * 1.4 * math.max(free, 0)) + ahead)
 			if free < math.huge then v.speed = math.min(v.speed, math.max(free, 0) / dt) end
 			if limit then v.speed = math.min(v.speed, math.sqrt(2 * BRAKE * 1.4 * math.max(limit, 0)) + (v.around and 0 or math.max(yours, 0)), math.max(limit, 0) / dt) end
-			local before = v.s
+			local before, sideBefore, pathBefore = v.s, v.side, path
 			v.s = v.s + v.speed * v.dir * dt
 			-- Changes over to or from a crossing road
 			if v.manner == "normal" and v.dir == 1 then
@@ -1687,6 +1706,13 @@ local function step(dt)
 				retire(v)
 			else
 				local x, z, dx, dz, y, slope = pose(path, v.s, v.side * M)
+				if hurdles[1] and v.x and ontoSomebody(v, x, z, dx, dz) then
+					v.speed, step = 0, 0
+					if path == pathBefore then
+						v.s, v.side = before, sideBefore
+						x, z, dx, dz, y, slope = pose(path, v.s, v.side * M)
+					end
+				end
 				v.x, v.y, v.z, v.dx, v.dz = x, y, z, dx, dz
 				-- Points a little to the side it moves to
 				v.flip = v.flip * math.max(1 - 4 * dt, 0)
