@@ -4,6 +4,8 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Bus = require(ReplicatedStorage:WaitForChild("BusData"))
 
+-- Before the clock, because the players' sides start when they see the clock: whether there is a map with bumps to look for
+workspace:SetAttribute("BusBumps", ReplicatedStorage:FindFirstChild("RouteData") ~= nil)
 workspace:SetAttribute("BusClockStart", workspace:GetServerTimeNow())
 require(ReplicatedStorage:WaitForChild("BusSeats")).serve() -- the seats in the buses
 require(ReplicatedStorage:WaitForChild("Riders")).serve() -- where riders stand, for the other players
