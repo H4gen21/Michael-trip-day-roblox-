@@ -108,7 +108,7 @@ local function onShortcut(pos, away)
 end
 
 -- The name of the street under the bike when it has left the route: the streets come with the street detail, cell by cell
-local streetCell, streets, streetName, namedAt = nil, {}, nil, 0
+local streetCell, streets, streetName, namedAt, onRideAt = nil, {}, nil, 0, 0
 local function streetsAround(pos)
 	local cells, size = Route.Street, Route.StreetCell
 	if not cells then return streets end
@@ -127,8 +127,11 @@ local function streetsAround(pos)
 	return streets
 end
 -- own, side: the name of the ride's road here, and how far off its middle the bike is. On a wide road that is still the same
--- road, so an alley beside it does not take over, and a link without a name counts only well away from the ride
+-- road, so an alley beside it does not take over, and a link without a name counts only well away from the ride. A wide bend or
+-- a cut corner is short: the name changes only after 2 s away from the ride
 local function sideStreet(pos, own, side)
+	if side <= 15 * Route.StudsPerMetre then onRideAt = os.clock() end
+	if os.clock() - onRideAt < 2 then return own end
 	if os.clock() - namedAt < 0.4 then return streetName end
 	namedAt = os.clock()
 	streetsAround(pos)
@@ -140,7 +143,7 @@ local function sideStreet(pos, own, side)
 		if s.name == own and d - s.half < 2 * Route.StudsPerMetre then
 			streetName = own
 			break
-		elseif d - s.half < best and not (unnamed and side < 25 * Route.StudsPerMetre) then
+		elseif d - s.half < best and not (unnamed and side < 60 * Route.StudsPerMetre) then
 			best, streetName = d - s.half, s.name
 		end
 	end
@@ -974,7 +977,7 @@ RunService.Heartbeat:Connect(function(dt)
 	local t = finishedIn or (startedAt and os.clock() - startedAt) or 0
 	local clock = string.format("%d:%02d", math.floor(t / 60), math.floor(t % 60))
 	local line, li = onShortcut(root.Position, side)
-	local road = line and line[li].name or side > 15 * Route.StudsPerMetre and sideStreet(root.Position, points[i].name, side) or points[i].name
+	local road = line and line[li].name or sideStreet(root.Position, points[i].name, side) or points[i].name
 	local following = nextSection()
 	skip.set(following and "Skip to " .. following.name or "Skip ahead", #sections > 1)
 	if finishedIn and side > 100 then
