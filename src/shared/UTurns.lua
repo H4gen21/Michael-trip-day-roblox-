@@ -131,7 +131,6 @@ return {
 	{ x = 17653.2, z = -2350.3, gap = 8, shift = 0.4, inset = 1.3 },
 	{ x = 17583.6, z = -2357.3, gap = 9, shift = 1.3, inset = 1.3 },
 	{ x = 17567.6, z = -2358.9, gap = 10, shift = 1.7, inset = 1.2 },
-	{ x = 1250.7, z = -242.8, gap = 8, shift = 1.7, inset = 1.6 },
 	-- Raya Serpong at Jalan Gading Utara, behind the light: to the right into Gading Serpong
 	{ share = 0.4, line = { { 1632.7, 253.9 }, { 1634.2, 260.5 }, { 1632.2, 266.9 }, { 1626.2, 271.4 }, { 1616.2, 275.0 } } },
 	-- Raya Serpong, at the light before the Alam Sutera roundabout: the lane to the right, back towards Gading Serpong
