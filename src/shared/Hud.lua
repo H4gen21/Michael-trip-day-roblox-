@@ -60,14 +60,22 @@ local function arrange()
 	local alone, busy
 	for _, chip in ipairs(chips) do
 		if chip.text and chip.alone then alone = alone or chip end
-		if chip.text and not chip.filler then busy = true end
+		if chip.text and not chip.filler and not chip.below then busy = true end
 	end
 	for _, chip in ipairs(chips) do
 		chip.box.Visible = chip.text ~= nil and (alone == nil or alone == chip) and not (chip.filler and busy)
 	end
 end
+-- Whether another status than the ones that only fill up is on the screen
+function Hud.busy()
+	for _, chip in ipairs(chips) do
+		if chip.text and not chip.filler and not chip.below then return true end
+	end
+	return false
+end
 -- A status with up to two buttons under it: chip.show(text, options, { name, action }, { name, action }).
--- No text hides it. options.alone hides the others meanwhile, options.filler shows it only when there is no other.
+-- No text hides it. options.alone hides the others meanwhile, options.filler shows it only when there is no other,
+-- options.below shows it with the others, without hiding a filler.
 function Hud.status(name, order, width)
 	local chip = { buttons = {} }
 	local box = Instance.new("Frame")
@@ -107,7 +115,9 @@ function Hud.status(name, order, width)
 		local list = { ... }
 		local alone, filler = options ~= nil and options.alone == true, options ~= nil and options.filler == true
 		local changed = (chip.text ~= nil) ~= (text ~= nil) or chip.alone ~= alone or chip.filler ~= filler
-		chip.text, chip.alone, chip.filler = text, alone, filler
+		local below = options ~= nil and options.below == true
+		changed = changed or (chip.below == true) ~= below
+		chip.text, chip.alone, chip.filler, chip.below = text, alone, filler, below
 		local before, rowBefore = label.Text, row.Visible
 		label.Text = text or ""
 		for i, b in ipairs(chip.buttons) do

@@ -335,6 +335,8 @@ event.OnServerEvent:Connect(function(player, what, x, y, z, yaw)
 		end
 	elseif what == "doors" then
 		if model and model.Parent and (x == 1 or x == -1 or x == 0) then moveDoors(model, x) end
+	elseif what == "signal" then
+		if x == -1 or x == 0 or x == 1 then player:SetAttribute("Signal", x) end
 	elseif what == "horn" then
 		if type(x) == "boolean" and x ~= (honking[player] or false) then
 			honking[player] = x

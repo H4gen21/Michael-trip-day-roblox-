@@ -25,6 +25,7 @@ local HeldHorn = require(ReplicatedStorage:WaitForChild("HeldHorn"))
 local Engines = require(ReplicatedStorage:WaitForChild("Engines"))
 local Places = require(ReplicatedStorage:WaitForChild("Places"))
 local RoadMap = require(ReplicatedStorage:WaitForChild("RoadMap"))
+local TurnSignals = require(ReplicatedStorage:WaitForChild("TurnSignals"))
 local event = ReplicatedStorage:WaitForChild("BikeEvent")
 local player = Players.LocalPlayer
 
@@ -137,7 +138,7 @@ local function sideStreet(pos)
 	return streetName
 end
 
-local status = Hud.status("Bike", 1, 210)
+local status = Hud.status("Bike", 9, 210) -- under that of a station or a bus stop
 
 -- The card to pick a motorbike or the bus: shown at the start, and later from the menu or with B
 local picker = Instance.new("Frame")
@@ -757,8 +758,14 @@ RunService.Heartbeat:Connect(function(dt)
 			if started and ground and body.Position.Y - ground.Position.Y < 12 then safe = ground.Position end
 		end
 		local away, what = parkedAway(), bus() and "bus" or "motorbike"
-		status.show(away < 400 and string.format("Your %s is %d m away", what, math.floor(away / Route.StudsPerMetre + 0.5)) or "On foot", { filler = true },
-			{ (away < mount() and "Get on" or "Get my " .. what) .. Hud.key("R"), backToRoad })
+		local parked = away < 400 and string.format("Your %s is parked %d m away", what, math.floor(away / Route.StudsPerMetre + 0.5))
+		local action = (away < mount() and "Get on" or "Get my " .. what) .. Hud.key("R")
+		if Hud.busy() and not UserInputService.TouchEnabled then
+			-- a station or a bus stop has its own status and buttons: only a line under it
+			status.show(parked and parked .. "\n" .. action or action, { below = true })
+		else
+			status.show(parked or "On foot", { below = true }, { action, backToRoad })
+		end
 		return
 	end
 	if root.Anchored then
@@ -906,6 +913,8 @@ RoadMap.start(function()
 	local r = bike and bike:FindFirstChild("Root")
 	return ride, sections, { body.Position.X, body.Position.Z, root and yaw or yawOf(body.CFrame) }, r and { r.Position.X, r.Position.Z }
 end)
+
+TurnSignals.start(function() return root ~= nil and root.Parent ~= nil and not Crash.isDown() end, function(side) event:FireServer("signal", side) end)
 
 -- Floating street and place names
 for _, s in ipairs(Route.Labels) do

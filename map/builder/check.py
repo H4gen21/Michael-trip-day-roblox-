@@ -115,7 +115,7 @@ L.execute('''script={WaitForChild=function(_,k) return k end}
 require=function(m) return assert(load(assert(SRC[m],"no module"),m))() end
 local D=require("RouteData");local ready={RouteData=D};require=function(m) local n=m.Name if not ready[n] then ready[n]=assert(load(assert(SRC[n],"no module "..tostring(n)),n))() end return ready[n] end;ROUTE=D
 game:GetService("TextService").GetTextSize=function(_,t,size,_,room) local n=0 for l in (t.."\\n"):gmatch("(.-)\\n") do n=n+math.max(1,math.ceil(#l*7/room.X)) end return {Y=n*size} end
-for _,n in ipairs({"Hud","Bikes","VehicleModels","Horns","HeldHorn","Places","RoadMap","Engines","UTurns","Crowds","Crash","CrashScene","Credits","BusModel","BusSeats"}) do Obj(n).Parent=S.ReplicatedStorage or game:GetService("ReplicatedStorage") end
+for _,n in ipairs({"Hud","Bikes","VehicleModels","Horns","HeldHorn","Places","RoadMap","TurnSignals","Engines","UTurns","Crowds","Crash","CrashScene","Credits","BusModel","BusSeats"}) do Obj(n).Parent=S.ReplicatedStorage or game:GetService("ReplicatedStorage") end
 assert(load(SRC.BikeServer,"server"))();assert(load(SRC.BikeClient,"client"))()
 math.randomseed(SEED)
 do local src=SRC.Traffic:gsub("local vehicles = {}","vehicles = {}",1) assert(load(src,"traffic"))() end
@@ -256,6 +256,13 @@ function shot(large) local gui=player.PlayerGui;local o={} for _,f in ipairs((la
 q=list(G.ROUTE.Points.values());spot=q[len(q)*2//3]
 for walk in(False,True):
     x_,z_=G.reborn(spot.x,spot.y,spot.z,walk);d_=math.dist((x_,z_),(spot.x,spot.z));print('a new body',"after walking" if walk else 'after riding','comes back',round(d_*.28),'m from the last one');assert d_<150
+L.execute('''BLINKS="";local E,Q={KeyCode=Enum.KeyCode.E},{KeyCode=Enum.KeyCode.Q};local gui=player.PlayerGui.TurnSignals
+local function lamps() local n,sum=0,0 for _,p in ipairs(B.Looks._c) do for _,g in ipairs(p._c) do if g.Name=="Turn signal" then n=n+1;sum=sum+R.CFrame:PointToObjectSpace(p.Position).X;ON=g.Enabled end end end return n,sum end
+for _,k in ipairs({{Q,-1,"Left"},{E,1,"Right"}}) do S.UserInputService.InputBegan:fire(k[1],false);step(0.1,0,0);local n,sum=lamps();assert(player:GetAttribute("Signal")==k[2] and n>=2 and sum*k[2]>0 and ON and gui[k[3]].Visible,"no turn signal")
+ step(0.4,0,0);lamps();assert(not ON,"does not blink");BLINKS=BLINKS..k[3].." "..n.." lamps " end
+S.UserInputService.InputBegan:fire(E,false);step(0.1,0,0);assert(player:GetAttribute("Signal")==0 and lamps()==0 and not gui.Right.Visible,"stays on")
+S.UserInputService.InputBegan:fire(Q,false);hum.Seated:fire(false,nil);S.RunService.Heartbeat:fire(0.1);assert(player:GetAttribute("Signal")==0,"stays on after getting off")
+S.UserInputService.InputBegan:fire(E,false);assert(player:GetAttribute("Signal")==0,"signals on foot");SEAT:Sit(hum);step(1/60,0,0)''');print('turn signals:',G.BLINKS)
 print('skip places:',[(o[1],o[2],round(al[o[2]-1]*.28)) for o in G.skips().values()])
 if ride==1:
     sizes=[tuple(o.values()) for o in G.mapped().values()];print('map (width, height, lines, screen):',sizes);assert all(o[2]>0 and o[0]<o[3] and o[1]<o[4] for o in sizes)
