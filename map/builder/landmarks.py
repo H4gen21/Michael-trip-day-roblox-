@@ -87,11 +87,11 @@ class World:
                 if best is None or q>best[0]: best=(q,m,n,l,p[5],(p[0],p[1]))
         if not best: return None
         k=Kit(w,*best[1],*best[2]);k.base=best[5];return k,best[3],best[4]
-    def spot(w,x,y,r,blocks=(),room=0):  # the nearest place where something of this size stands clear of the roads, and this far from these buildings
+    def spot(w,x,y,r,blocks=(),room=0,eyes=()):  # the nearest place where something of this size stands clear of the roads, this far from these buildings and in sight of one of these points
         for d in range(0,30):
             for a in range(0,360,20):
                 p=Point(x+d*math.cos(math.radians(a)),y+d*math.sin(math.radians(a)))
-                if not w.paved.intersects(p.buffer(r)) and all(g.distance(p)>room for g in blocks): return p.x,p.y
+                if not w.paved.intersects(p.buffer(r)) and all(g.distance(p)>room for g in blocks) and (not eyes or any(not any(g.intersects(LineString([e,p])) for g in blocks) for e in eyes)): return p.x,p.y
         return x,y
 def clock_tower(w,x,y):
     v=w.road(x,y);k=Kit(w,x,y,v.x-x,v.y-y);RED,TRIM=(134,58,44),(226,214,192);B=9.4
@@ -162,7 +162,8 @@ def station(w,x,y,brand,name,roof=None):
     w.keepout.append(Polygon([k.at(a,b) for a,b in((-L/2-4,-D/2-5),(L/2+4,-D/2-5),(L/2+4,D/2+5),(-L/2-4,D/2+5))]))
     totem(w,*k.at(L/2+2.5,D/2+3),n,brand,name)
 def totem(w,x,y,n,brand,name):
-    x,y=w.spot(x,y,1,[g for g,p in w.boxes if id(p) not in w.gone and g.distance(Point(x,y))<32],2.6);col,col2,text,fuels=BRANDS[brand];v=w.road(x,y);d=l=None
+    o=min(w.rides,key=lambda q:q.distance(Point(x,y)));m=o.project(Point(x,y));eyes=[(q.x,q.y) for q in(o.interpolate(max(m-b,0)) for b in(30,45))]
+    x,y=w.spot(x,y,1,[g for g,p in w.boxes if id(p) not in w.gone and g.distance(Point(x,y))<70],2,eyes);col,col2,text,fuels=BRANDS[brand];v=w.road(x,y);d=l=None
     # across the road, so riders read it as they come
     r=min(w.rides,key=lambda q:q.distance(Point(x,y)));s=r.project(Point(x,y));a,b=r.interpolate(max(s-5,0)),r.interpolate(s+5);k=Kit(w,x,y,a.x-b.x,a.y-b.y)
     k.box('Price board',0,-.3,0,3.4,8.4,.6,col);k.box('Price board band',0,5.2,0,3.46,.35,.66,col2,SMOOTH,False);k.box('Price board panel',0,1.1,0,3,3.9,.68,(24,30,52) if brand!='shell' else WHITE,SMOOTH,False)
