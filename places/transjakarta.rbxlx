@@ -2623,6 +2623,14 @@ local function welded(model, body)
 	end
 	return false
 end
+-- The camera at that spot: behind the player, looking along the bus and a little towards it, so it never stands inside.
+-- The camera of Roblox goes on from the direction it finds.
+local function lookAlong(model, spot)
+	local camera = workspace.CurrentCamera
+	local away = math.clamp((camera.CFrame.Position - camera.Focus.Position).Magnitude, 0.5, 16)
+	local side = model.Root.CFrame:PointToObjectSpace(spot.Position).X &lt; 0 and -1 or 1
+	camera.CFrame = spot * CFrame.new(0, 1.5, 0) * CFrame.Angles(0, math.rad(15) * side, 0) * CFrame.Angles(math.rad(-12), 0, 0) * CFrame.new(0, 0, away)
+end
 -- Puts the player there. Done on their own side and for some frames: the box of the bus pushes whoever is inside it out
 -- on any side, and a position from the server would lose against that.
 function BusDrive.getOff(model, humanoid)
@@ -2640,6 +2648,7 @@ function BusDrive.getOff(model, humanoid)
 			if not root or not body or humanoid.SeatPart or humanoid.Health &lt;= 0 or (body.Position - root.Position).Magnitude &gt; 45 then return end
 			spot = spot or BusDrive.outside(model, humanoid, body)
 			body.CFrame = spot
+			lookAlong(model, spot)
 			body.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
 			task.wait()
 		end
