@@ -23793,11 +23793,12 @@ local Engines = {}
 -- rpm: the revs you hear in the clip at normal speed. gain: makes all clips equally loud. from and to: the part that
 -- repeats, in seconds (left out: the whole clip). fade: a clip whose ends do not fit fades over into itself this long.
 -- tone: how many dB louder the low, middle and high part is; a phone cannot play the 30 to 60 Hz of a car, so cars lean on
--- what is above that. All measured in Studio.
+-- what is above that. even: for a clip that swells: its volume follows its own loudness (PlaybackLoudness), so that it
+-- sounds as if it were this loud all the time. All measured in Studio.
 local PHONE = { -3, 6, 4 }
 local CLIPS = {
 	ScooterIdle = {
-		{ id = 136200967719021, rpm = 2200, gain = 0.5, from = 0, to = 2.28, fade = 0.6 }, -- moped_idle: gets louder towards its end
+		{ id = 136200967719021, rpm = 2200, gain = 0.5, from = 0, to = 2.28, fade = 0.6, even = 140 }, -- moped_idle: swells from about 100 to 270
 	},
 	Scooter = {
 		{ id = 92379146137061, rpm = 12300, gain = 0.32 }, -- moped_high: fires at 103 Hz
@@ -23917,28 +23918,40 @@ end
 local function newVoice(clip, parent)
 	local voice, first = {}, newSound(clip, parent)
 	local second = clip.fade and newSound(clip, parent)
+	local heard = {} -- how loud each of the two is by itself, smoothed over the beats of the engine
+	local function evened(sound, dt)
+		if not clip.even then return 1 end
+		local now = heard[sound] or clip.even
+		-- just started: nothing to hear yet
+		if sound.PlaybackLoudness &gt; 5 then now = now + (sound.PlaybackLoudness - now) * math.min(dt * 7, 1) end
+		heard[sound] = now
+		return math.clamp(clip.even / now, 0.35, 1.5)
+	end
 	function voice.stop()
 		if first.IsPlaying then first:Stop() end
 		if second and second.IsPlaying then second:Stop() end
 	end
-	function voice.set(volume, revs, pitch)
+	function voice.set(dt, volume, revs, pitch)
 		volume = volume * clip.gain
 		if volume &lt; 0.002 then return voice.stop() end
 		local speed = math.clamp(revs / clip.rpm * pitch, 0.3, 2.5)
-		first.Volume, first.PlaybackSpeed = volume, speed
+		first.PlaybackSpeed = speed
 		if not first.IsPlaying then
 			first.TimePosition = clip.from or 0
 			first:Play()
+			heard[first] = nil
 		end
+		first.Volume = volume * evened(first, dt)
 		local over = second and first.TimePosition - (clip.to - clip.fade) or -1
 		if over &lt; 0 then return end
 		if not second.IsPlaying then
 			second.TimePosition = clip.from
 			second:Play()
+			heard[second] = nil
 		end
 		local part = math.clamp(over / clip.fade, 0, 1) * math.pi / 2
-		first.Volume = volume * math.cos(part)
-		second.Volume, second.PlaybackSpeed = volume * math.sin(part), speed
+		first.Volume = first.Volume * math.cos(part)
+		second.Volume, second.PlaybackSpeed = volume * evened(second, dt) * math.sin(part), speed
 		if part &gt;= math.pi / 2 - 0.05 then
 			first:Stop()
 			first, second = second, first
@@ -23951,14 +23964,14 @@ end
 function Engines.new(parent)
 	local engine, sounds = {}, {}
 	local revs, load, gear, level = 0, 0, 1, 0
-	local function play(name, volume, pitch)
+	local function play(dt, name, volume, pitch)
 		local clip = ready[name]
 		if not clip then return end
 		if not sounds[name] then
 			if volume &lt;= 0 then return end
 			sounds[name] = newVoice(clip, parent)
 		end
-		sounds[name].set(volume, revs, pitch)
+		sounds[name].set(dt, volume, revs, pitch)
 	end
 	-- on: false lets it die away
 	function engine.run(dt, id, kmh, throttle, on, volume, pitch)
@@ -23975,10 +23988,10 @@ function Engines.new(parent)
 		-- The idle clip makes way for the other one as the revs rise
 		local rest = math.clamp(2 - revs / kind.idle, 0, 1)
 		if not ready[kind.idleClip] then rest = 0 elseif not ready[kind.clip] then rest = 1 end
-		play(kind.idleClip, loud * 0.6 * math.sqrt(rest), pitch)
+		play(dt, kind.idleClip, loud * 0.6 * math.sqrt(rest), pitch)
 		-- Louder with the throttle open and at high revs
 		local strength = 0.4 + 0.35 * load + 0.25 * math.clamp(math.abs(kmh) / 80, 0, 1)
-		play(kind.clip, loud * strength * math.sqrt(1 - rest), pitch)
+		play(dt, kind.clip, loud * strength * math.sqrt(1 - rest), pitch)
 		engine.revs = revs
 	end
 	-- For another vehicle: starts afresh
@@ -24608,8 +24621,8 @@ local Route = require(game:GetService("ReplicatedStorage"):WaitForChild("RouteDa
 local Places = {
 	-- just past the junction with lights where Graha Raya ends: the first street after it
 	{ name = "Ciledug", street = "Jalan KH. Hasyim Ashari", after = 50 },
-	-- after the left turn off Jalan HOS Cokroaminoto, going down
-	{ name = "Jl. Dr. Sutomo", street = "Jalan Dokter Sutomo", after = 0 },
+	-- after the left turn off Jalan HOS Cokroaminoto, going down; the street begins with the 34 m of the turn
+	{ name = "Jl. Dr. Sutomo", street = "Jalan Dokter Sutomo", after = 35 },
 }
 
 local Module = {}
@@ -29371,9 +29384,10 @@ end
 local inside = false
 local before -- the zoom limits as they were
 local viewRun
+local busView = false -- the camera was set for the bus, and has to come back after it
 -- The limits are narrow only for a moment: that moves the camera, and after it the player zooms as they like
 local function setView(fromSeat)
-	inside = fromSeat
+	inside, busView = fromSeat, driving()
 	local humanoid = player.Character and player.Character:FindFirstChild("Humanoid")
 	if humanoid then BusDrive.view(root and root.Parent, humanoid, inside and driving()) end
 	before = before or { player.CameraMinZoomDistance, player.CameraMaxZoomDistance }
@@ -29384,7 +29398,8 @@ local function setView(fromSeat)
 		player.CameraMaxZoomDistance = before[1]
 		return
 	end
-	if driving() then player.CameraMinZoomDistance = 58 else player.CameraMaxZoomDistance = 16 end -- the whole bus, or back to the motorbike
+	-- The whole bus, or the usual distance on foot and on the motorbike
+	if driving() then player.CameraMinZoomDistance = 58 else player.CameraMinZoomDistance, player.CameraMaxZoomDistance = 12, 16 end
 	task.delay(0.4, function()
 		if viewRun == mine then player.CameraMinZoomDistance, player.CameraMaxZoomDistance = before[1], before[2] end
 	end)
@@ -29526,7 +29541,7 @@ local function onSeated(humanoid, active, seatPart)
 			BusDrive.balls(r.Parent, false)
 		end
 		viewItem.set(bus() and "Driver's view" .. Hud.key("V") or "Driver's view", driving())
-		if driving() or before then setView(false) end
+		if driving() or busView then setView(false) end
 		while r.Parent and r.Anchored do
 			if groundUnder(r.Position) then event:FireServer("ground ready") end
 			task.wait(0.25)
@@ -29539,8 +29554,8 @@ local function onSeated(humanoid, active, seatPart)
 			BusDrive.balls(root.Parent, true)
 		end
 		viewItem.set("Driver's view", false)
-		if before then setView(false) end
 		seat, root, lv, ao = nil, nil, nil, nil
+		if busView then setView(false) end -- after root is empty: on foot now
 	end
 end
 local function onCharacter(character)
