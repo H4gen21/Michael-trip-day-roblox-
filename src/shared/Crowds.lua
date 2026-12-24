@@ -3,7 +3,7 @@
 -- A typical weekday around 7:00, rated by eye in our own coarse words after looking at Google's typical traffic. That
 -- shows how fast a road flows, not how many are on it, so quiet is a guess. Kms are good to 0.2 to 0.3.
 -- By midday nearly everything is normal; around 17:30 the way back is the slow one.
-return {
+local Crowds = {
 	Commute = {
 		{ from = 0, to = 1.1, there = 1, back = 1 }, -- Kelapa Kopyor 2, Kelapa Puan
 		{ from = 1.1, to = 1.4, there = 2, back = 2 }, -- Boulevard Gading Serpong
@@ -32,3 +32,9 @@ return {
 	Speed = { 1.05, 1, 0.85, 0.6 },
 	WrongWay = { 1, 0.7, 0.3, 0.1 },
 }
+-- The start of the commute has moved since the kms were noted. RouteData says by how much, so they can stay as they are.
+local moved = require(game:GetService("ReplicatedStorage"):WaitForChild("RouteData")).KmMoved or 0
+for _, stretch in ipairs(Crowds.Commute) do
+	stretch.from, stretch.to = stretch.from - moved, stretch.to - moved
+end
+return Crowds

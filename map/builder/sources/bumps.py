@@ -20,6 +20,7 @@ def group(job):
     raise err
 jobs=[(p,i) for p in files for i in range(pq.ParquetFile(f.open_input_file(p)).num_row_groups)]
 with ThreadPoolExecutor(3) as pool: found=[((x-O[0])*K*CX,(y-O[1])*K,KINDS[k]) for l in pool.map(group,jobs) for x,y,k in l if k in KINDS]
+SEEN=[(-46,1068,'bump')]  # painted bars across the road behind the gate of Sektor 1D, seen on Street View
 near=shapely.union_all([shapely.union_all(lines()).buffer(6)]+areas());shapely.prepare(near)
-o=sorted([round(x,1),round(y,1),k] for x,y,k in found if near.contains(shapely.Point(x,y)))
+o=sorted([round(x,1),round(y,1),k] for x,y,k in found+SEEN if near.contains(shapely.Point(x,y)))
 json.dump(o,open(HERE+'/../data/bumps.json','w',newline='\n'),separators=(',',':'));print(collections.Counter(k for *_,k in o))

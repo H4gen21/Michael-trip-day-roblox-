@@ -8,6 +8,7 @@ import numpy as np,shapely
 from shapely.geometry import LineString,Point,Polygon
 from landmarks import Kit,SMOOTH,CONC,BRICK,METAL,GRASS,WHITE,GLASS
 HERE=os.path.dirname(os.path.abspath(__file__));NONE=Point(0,0).buffer(0)
+SECTOR_GATE=8       # at the entrance of Sektor 1D: a lane on each side of the guard post
 SECTOR_STREET=5     # metres: a street in a housing sector, wall to wall for two cars passing slowly
 SECTOR_HOUSE=3.8    # metres: the highest wall of a house in Sektor 1D, before its roof
 GREENS={'golf':((96,136,66),1280),'fairway':((112,158,72),1280),'putting':((132,180,88),1280),'sand':((222,206,160),1360),'verge':((88,122,66),1280)}

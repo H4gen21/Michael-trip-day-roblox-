@@ -2,6 +2,7 @@
 usage: corrections.py   (needs /tmp/data/segment.parquet; afterwards run heights.py, slim.py, extras.py and widths.py for the new roads)"""
 import json,math
 import networkx as nx
+from shapely.geometry import LineString,Point
 from roadnet import roadnet
 from common import R,ROUTE,O,K,CX
 big,pos=roadnet();ox,oy=O[0]*K*CX,O[1]*K;P={k:(pos[k][0]-ox,pos[k][1]-oy) for k in big}
@@ -35,9 +36,22 @@ replace('roads',[(6120.7,1214.2),(6819,1029),(7180,1931)],1)
 def start(kind,at,stops,first):
     r=R['sections'][0][kind];k=[k for k,d in enumerate(r) if math.dist(d['points'][-1 if first else 0],at)<4]
     r[:]=path(stops)+r[k[0]+1:] if first else r[:k[-1]]+path(stops)
-start('roads',(643.2,969.3),[(-102,1337),(34,1289),(-53,1050),(643.2,969.3)],True)
-start('oncoming',(680.3,998),[(680.3,998),(581.7,798.3),(-148.4,1084.7),(-102,1337)],False)
-R['sections'][0]['start']='Sektor 1D Gading Serpong'
+start('roads',(643.2,969.3),[(114,1102),(-32,1106),(-53,1050),(643.2,969.3)],True)
+start('oncoming',(680.3,998),[(680.3,998),(581.7,798.3),(-148.4,1084.7),(-53,1050),(-32,1106),(114,1102)],False)
+S1=R['sections'][0];S1['start']='Sektor 1D Gading Serpong'
+# ran, 2026-12-24: it starts on Jalan Kelapa Kopyor 6, in front of the first house east of Kopyor 2, 20 m before the corner
+# 'gate' is the stretch of Kopyor 2 at the entrance of the sector, wide enough for the guard post in the middle: a kind of road of its own, so its width stays apart
+HOUSE=(-15,1094);GATE=1079  # the front of the house; how far north the wide stretch at the gate runs
+for kind,o in(('roads',1),('oncoming',-1)):
+    r=S1[kind][::o];d=r[0];assert d['name']=='Jalan Kelapa Kopyor 6' and r[1]['name']=='Jalan Kelapa Kopyor 2',(d['name'],r[1]['name'])
+    p=d['points'][::o];l=LineString(p);s=l.project(Point(HOUSE));q=l.interpolate(s);d['points']=([[round(q.x,2),round(q.y,2)]]+[c for c in p if l.project(Point(c))>s])[::o]
+    d=r[1];p=d['points'][::o];i=next(i for i,c in enumerate(p) if c[1]<GATE);a,b=p[i-1:i+1];t=(a[1]-GATE)/(a[1]-b[1]);m=[round(a[0]+(b[0]-a[0])*t,2),GATE]
+    r[1:2]=[dict(d,points=(p[:i]+[m])[::o]),dict(d,road_class='unclassified',points=([m]+p[i:])[::o])];S1[kind]=r[::o]
+S1['exact']=True
+# metres along the commute in the builder and the scripts were noted when it still began on Jalan Kelapa Kopyor 2, this much earlier
+at_=(643.2,969.3);upto=lambda ds:sum(math.dist(*q) for d in ds[:1+next(k for k,d in enumerate(ds) if math.dist(d['points'][-1],at_)<4)] for q in zip(d['points'],d['points'][1:]))
+S1['moved']=round(upto(path([(-102,1337),(34,1289),(-53,1050),at_]))-upto(S1['roads']),1);S1['origin']=[-102.22,1337.45]
+print('start',S1['roads'][0]['points'][0],'moved',S1['moved'])
 # Basoka shortcut: by the streets, not through the alley at the end of Jalan Basoka Raya. ran named the road and the right turn into it; the streets after it are a guess
 S=R['shortcuts'][0];q=S['roads'];i=next(k for k,d in enumerate(q) if math.dist(d['points'][0],(11238,1753))<4);j=next(k for k,d in enumerate(q) if math.dist(d['points'][0],(12006,1886))<4)
 S['roads']=q[:i]+path([(11238,1753),(11234,1816),(11528,1842),(12006,1886)])+q[j:];S['length_m']=round(sum(math.dist(*q) for d in S['roads'] for q in zip(d['points'],d['points'][1:])))

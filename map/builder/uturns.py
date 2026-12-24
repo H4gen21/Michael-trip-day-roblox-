@@ -44,7 +44,7 @@ for k,v in mods.items():
     if 'ride = true' not in head: continue
     pts=[(float(a),-float(b),float(h),t=='true') for a,b,h,t in re.findall(r'x = ([-\d.]+), y = [-\d.]+, z = ([-\d.]+), hw = ([\d.]+), two = (\w+)',v)]
     paths[int(q[1])]=dict(line=LineString([p[:2] for p in pts]),pts=pts,stops=[float(x) for x in re.findall(r's = ([\d.]+)',head)],cum=np.r_[0,np.cumsum([math.dist(a[:2],b[:2]) for a,b in zip(pts,pts[1:])])])
-X0,Y0=paths[1]['pts'][0][:2]
+o_=re.search(r'Origin = \{ x = ([-\d.]+), z = ([-\d.]+) \}',mods['ReplicatedStorage/RouteData']);X0,Y0=(float(o_[1]),-float(o_[2])) if o_ else paths[1]['pts'][0][:2]
 at=lambda A,s:A['pts'][min(max(np.searchsorted(A['cum'],s,side='right')-1,0),len(A['pts'])-1)]
 def frame(A,s,d=9):
     L=A['line'];p,a,b=(L.interpolate(min(max(t,0),L.length)) for t in(s,s-d,s+d));n=math.dist((a.x,a.y),(b.x,b.y)) or 1
