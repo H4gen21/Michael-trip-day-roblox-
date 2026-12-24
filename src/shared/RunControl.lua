@@ -5,6 +5,8 @@ local SKIP = 10 -- "Skip to" leaves this many seconds until the next stop
 local FORGOTTEN = 7 -- seconds without a word from a rider's side until they no longer count as aboard
 local GRACE = 5 -- seconds after a move in which riders may still be where they were
 local LOAD = 3 -- the most seconds to wait until the ground at the new place has loaded for the riders
+local SIGHT = 450 -- metres: an empty one that has to make way does not vanish while a player is this close
+local LINGER = 40 -- but this many seconds at most
 local GONE = 5e7 -- a shift so large that the run is over
 
 local Players = game:GetService("Players")
@@ -18,6 +20,7 @@ function RunControl.new(runs, attribute, event)
 	local votes = {} -- by run: { about, by = { [player] = true } }
 	local moved, busy = {}, {} -- by run: when it last moved, and whether it is about to
 	local asked = {}
+	local leaving = {} -- by run: when it was told to make way, and it is still in sight
 
 	local function riders(name)
 		local list = {}
@@ -46,6 +49,18 @@ function RunControl.new(runs, attribute, event)
 	local function shift(name, more)
 		folder:SetAttribute(name, (runs.shifts[name] or folder:GetAttribute(name) or 0) + more)
 		moved[name] = os.clock()
+	end
+
+	-- Whether a player is near enough to see it
+	local function seen(name)
+		local o = runs.state(name, runs.clock())
+		if not o then return false end
+		local spot = runs.at(o.line.track, o.s)
+		for _, player in ipairs(Players:GetPlayers()) do
+			local body = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+			if body and (body.Position - spot).Magnitude < SIGHT * runs.metre then return true end
+		end
+		return false
 	end
 
 	-- A player's side says every few seconds in which run they are, or nil when they are out
@@ -102,7 +117,7 @@ function RunControl.new(runs, attribute, event)
 			local now = runs.clock()
 			local left, still = runs.skip(name, now, SKIP)
 			if not left or still ~= about or left <= 0 then return end
-			local room, gone = runs.room(name, left, now, taken, true)
+			local room, gone = runs.room(name, left, now, taken)
 			for _, other in ipairs(gone) do shift(other, GONE) end
 			if room > 0 then shift(name, room) end
 			if room < left - 1 then
@@ -111,17 +126,26 @@ function RunControl.new(runs, attribute, event)
 		end)
 	end
 
-	-- Lets a run stand at a stop soon. wait: seconds until it would come by itself. Gives how much sooner it comes.
+	-- Lets a run stand at a stop soon. wait: seconds until it would come by itself. Empty ones ahead make way. Gives how much
+	-- sooner it comes, and tells the player when that is less than they may expect.
 	function control.bring(player, name, wait, soonest)
 		if aboard[player] or tooSoon(player) or taken(name) then
 			if taken(name) then event:FireClient(player, "taken") end
 			return 0
 		end
 		local more = wait - math.max(soonest or 0, BRING)
-		if more <= 0 then return 0 end
-		more = runs.room(name, more, runs.clock(), taken, false)
-		if more > 0 then shift(name, more) end
-		return more
+		if more <= 0 then
+			event:FireClient(player, "soon")
+			return 0
+		end
+		local room, gone = runs.room(name, more, runs.clock(), taken)
+		for _, other in ipairs(gone) do
+			if seen(other) then leaving[other] = leaving[other] or os.clock() else shift(other, GONE) end
+		end
+		leaving[name] = nil
+		if room > 0 then shift(name, room) end
+		if room < more - 1 then event:FireClient(player, "behind") end
+		return room
 	end
 
 	Players.PlayerRemoving:Connect(function(player)
@@ -134,10 +158,17 @@ function RunControl.new(runs, attribute, event)
 			for player, a in pairs(table.clone(aboard)) do
 				if os.clock() - a.seen > FORGOTTEN then off(player) end
 			end
-			-- what is over by the timetable as well needs no shift any more
+			for name, since in pairs(table.clone(leaving)) do
+				if taken(name) then leaving[name] = nil -- someone got on just in time
+				elseif os.clock() - since > LINGER or not seen(name) then
+					leaving[name] = nil
+					shift(name, GONE)
+				end
+			end
+			-- what is over by the timetable as well needs no shift any more, and what is done early runs again at its own time
 			local now = runs.clock()
-			for name in pairs(table.clone(runs.shifts)) do
-				if runs.over(name, now) and not taken(name) then
+			for name in pairs(folder:GetAttributes()) do
+				if name:sub(1, 7) ~= "Riders_" and (runs.over(name, now) or runs.again(name, now)) and not taken(name) then
 					folder:SetAttribute(name, nil)
 					moved[name], votes[name] = nil, nil
 				end

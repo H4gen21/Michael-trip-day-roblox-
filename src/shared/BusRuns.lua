@@ -1,7 +1,8 @@
 -- The Transjakarta buses' timetable: where every bus is at any moment. The server and the players' sides both use it with
 -- the same clock, so everyone sees the same buses in the same places without anything being sent.
 local TERMINAL_WAIT = 60 -- seconds a bus stands at Flavor Bliss with open doors, before it leaves and after it arrives
-local GAP = 75 -- seconds that must stay between two buses of a line when one is moved ahead of its timetable
+local GAP = 75 -- seconds that must stay behind a bus with players when another of its line is moved ahead of its timetable
+local CLOSE = 30 -- the same behind an empty one; closer than this and the empty one leaves the timetable
 local APART = 14 -- metres between a bus that is called and a bus of another line at the same stop
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -196,6 +197,11 @@ function Runs.over(name, now)
 	local line, due = named(name)
 	return not line or now - due > line.exit
 end
+-- Whether a bus that was moved ahead is done, or made way, before its time on the timetable: then it can run at that time
+function Runs.again(name, now)
+	local line, due = named(name)
+	return line and now + ahead(line, due) - due > line.exit and now - due < line.enter - 60
+end
 -- Whether someone at this position can be in the bus. Their side is a little behind or ahead, so it is not exact.
 function Runs.inside(name, now, position)
 	local o = Runs.state(name, now)
@@ -215,27 +221,37 @@ function Runs.skip(name, now, before)
 	local later = state(line, o.due, now + math.max(more, 0))
 	return more, "stop" .. o.next, at(line.track, later and later.s or o.s)
 end
--- How many of `more` seconds a bus can move ahead without coming too close to the one in front. taken(name): whether
--- players ride in a bus; others are taken off the timetable if `clear` is set. Gives their names as well.
-function Runs.room(name, more, now, taken, clear)
+-- How many of `more` seconds a bus can move ahead without coming too close to one with players in front. taken(name):
+-- whether players ride in a bus. Gives the names of the empty ones that are in the way as well.
+function Runs.room(name, more, now, taken)
 	local line, due = named(name)
 	local gone = {}
 	local mine = due - ahead(line, due)
 	local close = {}
+	local stands = 0 -- the longest stop it still has to make: the one in front stands there just as long
+	for i in ipairs(line.stops) do
+		if mine + line.leave[i] > now then stands = math.max(stands, line.leave[i] - line.arrive[i]) end
+	end
 	for _, o in ipairs(buses(now)) do
 		local theirs = o.due - ahead(line, o.due)
-		if o.line == line and o.due ~= due and theirs <= mine and mine - theirs - GAP < more then table.insert(close, { name = nameOf(line, o.due), left = mine - theirs - GAP }) end
+		local left = mine - theirs - stands
+		if o.line == line and o.due ~= due and theirs <= mine and left - GAP < more then table.insert(close, { name = nameOf(line, o.due), left = left }) end
 	end
 	for _, c in ipairs(close) do
-		if not clear or taken(c.name) then more = math.min(more, math.max(c.left, 0)) end
+		if taken(c.name) then more = math.min(more, math.max(c.left - GAP, 0)) end
 	end
 	for _, c in ipairs(close) do
-		if clear and c.left < more and not taken(c.name) then table.insert(gone, c.name) end
+		if c.left - CLOSE < more and not taken(c.name) then table.insert(gone, c.name) end
 	end
 	return more, gone
 end
--- How many seconds from now a bus can first stand at stop i of its line without another line's bus in the same spot
+-- How many seconds from now a bus can first stand at stop i of its line without another line's bus in the same spot, and
+-- not right behind the one of its own line that just left
 function Runs.free(line, i, now, soonest)
+	for _, o in ipairs(buses(now)) do
+		local passed = o.due - ahead(line, o.due)
+		if o.line == line and passed + line.arrive[i] <= now then soonest = math.max(soonest, passed + line.leave[i] + CLOSE - now) end
+	end
 	local spot = at(line.track, line.stops[i].s)
 	for wait = soonest, soonest + 80, 5 do
 		local free = true
@@ -249,6 +265,7 @@ function Runs.free(line, i, now, soonest)
 	return soonest + 80
 end
 
+Runs.metre = M
 Runs.clock, Runs.at, Runs.newTrack, Runs.lines = clock, at, newTrack, lines
 Runs.where, Runs.buses, Runs.busFrame, Runs.nextArrival = state, buses, busFrame, nextArrival
 return Runs

@@ -214,6 +214,7 @@ local function say(text) note, noteUntil = text, os.clock() + 5 end
 event.OnClientEvent:Connect(function(what, wanted, needed)
 	if what == "votes" then say(string.format("%d of %d riders needed want this", wanted, needed))
 	elseif what == "behind" then say("Another bus with passengers is just ahead")
+	elseif what == "soon" then say("The next bus is almost here")
 	elseif what == "taken" then say("There are players in that bus, so it keeps to its time") end
 end)
 local function skip()

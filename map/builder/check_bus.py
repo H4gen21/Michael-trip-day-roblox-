@@ -1,9 +1,9 @@
 """Tests a map with the Transjakarta buses, without Roblox: clearance, stops, timetable, and a trip to Stasiun Palmerah and back.
-usage: check_bus.py FILE [fit|ground|time|ride ...]   (the parts can run side by side)"""
+usage: check_bus.py FILE [fit|ground|time|bring|ride ...]   (the parts can run side by side)"""
 import sys,os,re,math,collections,lxml.etree as ET,numpy as np
 import shapely,shapely.ops;from shapely.geometry import Polygon,Point,LineString,box;from shapely.strtree import STRtree
 import lupa.lua54 as lupa
-f=sys.argv[1];what=set(sys.argv[2:]) or {'fit','ground','time','ride'};M=1/.28;ok=True
+f=sys.argv[1];what=set(sys.argv[2:]) or {'fit','ground','time','bring','ride'};M=1/.28;ok=True
 def say(good,*a):
     global ok
     ok&=bool(good);print('OK  ' if good else 'FAIL',*a,flush=True)
@@ -129,6 +129,21 @@ if 'time' in what:
                 if np.linalg.norm(c[a][1]-c[b][1])<12*M: clash[c[a][0],c[b][0],tuple((c[a][1]/M//50*50).astype(int))]+=1
     say(sum(clash.values())<30,'at most',most,'buses out at once; moments in a day when two overlap:',sum(clash.values()),dict(clash.most_common(4)))
     say(not len(A.buses(86400+3*3600)),'no buses at 03:00')
+if 'bring' in what:
+    # calls to one stop after another, as fast as a player can: each one has to work, and buses of a line never end up inside each other
+    import random;rnd=random.Random(4);L.execute(r'''TOLD={};local I=getmetatable(player);local old=I.__index;I.__index=function(o,k) if k=="FireClient" then return function(_,p,...) TOLD[#TOLD+1]=table.concat({...}," ") end end return old(o,k) end
+function call(line,i) TOLD={};local p=BUS.Places[line.stops[i].place];HRP.CFrame=CFrame.new(p.x,p.y+3,p.z);S.ReplicatedStorage.BusEvent.OnServerEvent:fire(player,"bring",line.id,i) end''')
+    def apart(): o=[(q.line.id,q.s/M) for q in A.buses(A.clock()).values()];return min((abs(a[1]-b[1]) for i,a in enumerate(o) for b in o[:i] if a[0]==b[0]),default=1e9)
+    waits=[];said=collections.Counter();near=1e9;n0=len(A.buses(A.clock()))
+    for n in range(200):
+        l=lines[rnd.randrange(4)] if n>=80 else lines[n//20];i=rnd.randint(1,len(l.stops)-1) if n>=80 else 2
+        w0=A.nextArrival(l,i,A.clock())[0]
+        if w0 is None: continue
+        G.call(l,i);w=A.nextArrival(l,i,A.clock())[0];said.update(G.TOLD.values())
+        if w0>15: waits.append((round(w),l.id,i,round(w0)))
+        for _ in range(rnd.choice([1,8,30,45])): G.NOW+=2;G.TICK();near=min(near,apart())
+    say(max(waits)[0]<=130,len(waits),'calls, the bus is there after',round(sum(w[0] for w in waits)/len(waits)),'s on average; the longest:',sorted(waits)[-3:],'messages:',dict(said),'buses out:',n0,'then',len(A.buses(A.clock())))
+    say(near>12,f'the closest two buses of a line came to each other: {near:.0f} m')
 if 'ride' in what:
     place=lambda line,name:next(z.place for z in A.lines[line].stops.values() if z.name==name)
     def go(line,name): G.NOW+=3;G.S.ReplicatedStorage.BusEvent.OnServerEvent.fire(G.S.ReplicatedStorage.BusEvent.OnServerEvent,G.player,'go',place(line,name));[G.frame(1/30) for _ in range(12)]
