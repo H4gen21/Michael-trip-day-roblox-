@@ -46,13 +46,14 @@ local got={RouteData={StudsPerMetre=1/0.28},Roads={pose=function(_,s,side) retur
 L.execute('NOW=0\n'+mock_net.LUA)
 L.execute(r'''
 -- waiting threads go on when the clock gets there
-now=0;local asleep={};task={spawn=function(f,...) local c=coroutine.create(f) local ok,t=coroutine.resume(c,...) assert(ok,t) if coroutine.status(c)~="dead" then asleep[#asleep+1]={c,now+(t or 0)} end end,wait=function(t) coroutine.yield(t or 0.01) end}
+now=0;skids=0;local asleep={};task={spawn=function(f,...) local c=coroutine.create(f) local ok,t=coroutine.resume(c,...) assert(ok,t) if coroutine.status(c)~="dead" then asleep[#asleep+1]={c,now+(t or 0)} end end,wait=function(t) coroutine.yield(t or 0.01) end}
 Crash=require({Name="Crash"});Server=require({Name="CrashServer"});Scene=require({Name="CrashScene"});View=require({Name="CrashView"});Parts=require({Name="CrashParts"});Vehicles=require({Name="Vehicles"});Models=require({Name="VehicleModels"});KMH=1/0.28/3.6;MET=1/0.28
 folder=Obj("Traffic","Folder",workspace)
 -- The two sides. all: the vehicles as the server has them, each with v.seen, the same one as the player sees it. The messages
 -- between them arrive at once here; check.py runs them with the real traffic.
 local all,screen,ME,ROOT={},{},{player=player,pos=Vector3.new(0,0,1e5),velocity=Vector3.new(),width=.8,long=2},nil
-local function tell(x,z,far,except,what,...) if except~=player then Crash.hear(what,...) end end
+local function tell(x,z,far,except,what,...) if except~=player then Crash.hear(what,...) end
+ if what=="skid" then skids=skids+1;local plays=false for _,c in ipairs(workspace:GetChildren()) do local s=c.Name=="Impact" and c:FindFirstChild("skid");if s and (s.played or 0)>0 then plays=true end end assert(plays,"a skid that nobody hears") end end
 local wire={FireServer=function(_,what,...) if ROOT then ME.pos=ROOT.CFrame.p end if what=="hit" then Server.hit(ME,...) elseif what=="clear" then Server.makeRoom(ME) else error(what) end end}
 local down={FireClient=function(_,p,data,what) assert(p==player and what=="scene" and data.size<=984) View.hear(data) end}
 function show_all() for i,v in ipairs(all) do local c=v.seen;screen[i]=c;c.active,c.life,c.x,c.y,c.z,c.yaw,c.dx,c.dz,c.dir,c.speed=v.active,v.life,v.x,v.y,v.z,v.yaw,v.dx,v.dz,v.dir,v.speed
@@ -118,6 +119,7 @@ def show(name,*a,want=None):
     if o['flight']: assert o['flight'].Magnitude*.28*3.6<130
     if want is not None: assert res==want,(name,res,want)
 if PART!='swerves':
+    before=L.globals().skids
     for k,typ in(('Motorbike','Vario125'),('Car','Xenia')):
         soft='stays on, bumped' if k=='Motorbike' else 'stays on, dent'
         for mine,want in((3,'nothing'),(15,soft),(35,'stays on, wreck'),(50,'thrown off, wreck'),(75,'thrown off, wreck'),(100,'thrown off, wreck')): show(f'{typ} standing still, at {mine}',k,typ,0,mine,0,.3,want=want)
@@ -128,6 +130,7 @@ if PART!='swerves':
     show('Xenia at 50 drives into a standing bike','Car','Xenia',50,0,90,0,want='stays on, dent')
     show('Riding past a standing car, 0.4 m away, at 100','Car','Xenia',0,100,0,3.0+1.1+1.4,want='nothing')
     show('Brushing along a car at 86, 4 degrees','Car','Xenia',0,86,4,4.6)
+    print('tyres heard:',L.globals().skids-before,'times: only for vehicles that lose control or brake too late')
 # Pushed sideways by a swerve, many times: how often do they lose control, where do they go, and who crashes into them?
 # Two lanes at the same speed and one oncoming; the drivers brake as Traffic lets them, and the wrecks slide with friction.
 L.execute(r"""
@@ -142,7 +145,7 @@ function swerve(typ,kmh,push,way,times)
     o.side=lane*3.2;o.x=o.side*MET;o.z=(lane==1 and -i*22-10 or i*(kmh*.28)+4+math.random()*5)*MET;o.lane0=o.side;all[#all+1]=o end end
   for _,o in ipairs(all) do o.dz=-1;o.dx=0;o.dir=(o.yaw>1) and -1 or 1;pose(o) end;traffic(all,function() heard=heard+1 end)
   local r=bike(way*-7,0,0);for _=1,130 do ride(1/60,r,Vector3.new()) beat(1/60) end
-  local bx=-way*7;Server.pileups=0;local sp=kmh*KMH;local most,slid=0,nil;local x0
+  local bx=-way*7;Server.pileups=0;local before=skids;local sp=kmh*KMH;local most,slid=0,nil;local x0
   for f=1,60*4+20*14 do local dt=f<=240 and 1/60 or 1/20
    if f<60 and not Crash.isDown() then bx=bx+way*push*KMH*dt;r.CFrame=CFrame.new(v.x+bx,2,v.z);if not v.crash then ride(dt,r,Vector3.new(way*push*KMH,0,-sp)) end end
    for _,o in ipairs(all) do if o.active and not o.crash then
@@ -155,6 +158,7 @@ function swerve(typ,kmh,push,way,times)
    most=math.max(most,#Server.wrecks);if v.crash and v.crash.slipped then slid=v.crash.slipped;x0=v.x end
   end
   assert(most<=4,"too many wrecks")
+  if skids>before then n.skids=(n.skids or 0)+1 end;assert(not slid or skids>before,"loses control without a skid")
   if slid then n.slips=n.slips+1;if slid=="across" then n.across=n.across+1;n.far=n.far+x0/MET else n.near=n.near+x0/MET end
    if Server.pileups>0 then n.piles=n.piles+1 end;n.hits=(n.hits or 0)+Server.pileups;n.pileMax=math.max(n.pileMax,Server.pileups);n.wrecks=math.max(n.wrecks,most);n.honks=n.honks+heard elseif most==0 then assert(Server.pileups==0,"a crash out of nothing") end
   away();for _=1,2200 do if #Server.wrecks==0 then break end beat(1/10) end;assert(#Server.wrecks==0,"a wreck stays")
@@ -166,7 +170,7 @@ swerve=L.globals().swerve
 for typ,kmh,push,way,low,high in(('Xenia',12,20,1,0,0),('Xenia',50,6,1,1,20),('Xenia',50,20,1,6,30),('Xenia',70,22,1,6,30),('Xenia',70,22,-1,6,30),('Vario125',60,20,1,8,34)):
     if PART=='hits' or len(sys.argv)>2 and sys.argv[2]!=f'{typ}{kmh}': continue
     o=swerve(typ,kmh,push,way,40);k=max(o['slips'],1);a=max(o['across'],1)
-    print(f"{typ} at {kmh}, pushed {'right' if way>0 else 'left'} at {push}: loses control {o['slips']}, {o['across']} across the road (to {o['far']/a:+.1f} m), {o['slips']-o['across']} to the roadside ({o['near']/max(o['slips']-o['across'],1):+.1f} m); others crash into it {o['piles']}, {(o['hits'] or 0)/k:.1f} hits on average, at most {o['pileMax']}, and {o['wrecks']} wrecks; {o['honks']/k:.0f} honks each")
+    print(f"{typ} at {kmh}, pushed {'right' if way>0 else 'left'} at {push}: loses control {o['slips']}, {o['across']} across the road (to {o['far']/a:+.1f} m), {o['slips']-o['across']} to the roadside ({o['near']/max(o['slips']-o['across'],1):+.1f} m); others crash into it {o['piles']}, {(o['hits'] or 0)/k:.1f} hits on average, at most {o['pileMax']}, and {o['wrecks']} wrecks; {o['honks']/k:.0f} honks each; tyres heard in {o['skids'] or 0} of 40")
     assert low<=o['slips']<=high,'more or fewer than meant'
 # The scene after a serious crash, on a straight road 7 m wide with cars standing in the way of the ambulance
 L.execute(r"""
