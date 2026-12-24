@@ -414273,7 +414273,7 @@ local IMPATIENT = 6 -- how long the ambulance waits behind someone before it squ
 local LONGEST = 200 -- the scene never lasts longer than this
 local LEAVE = 320 -- studs: when every player is this far away the scene ends
 local APART, MOST = 150, 3 -- metres between two scenes, and how many there can be at once
-local SEEN = 600 -- studs: from this close the players' sides are told about it
+local SEEN = 750 -- studs: from this close the players' sides are told about it, the same as for the vehicles (TrafficServer)
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Route = require(ReplicatedStorage:WaitForChild("RouteData"))
@@ -421660,9 +421660,10 @@ end
 local inside = false
 local before -- the zoom limits as they were
 local viewRun
+local busView = false -- the camera was set for the bus, and has to come back after it
 -- The limits are narrow only for a moment: that moves the camera, and after it the player zooms as they like
 local function setView(fromSeat)
-	inside = fromSeat
+	inside, busView = fromSeat, driving()
 	local humanoid = player.Character and player.Character:FindFirstChild("Humanoid")
 	if humanoid then BusDrive.view(root and root.Parent, humanoid, inside and driving()) end
 	before = before or { player.CameraMinZoomDistance, player.CameraMaxZoomDistance }
@@ -421673,7 +421674,8 @@ local function setView(fromSeat)
 		player.CameraMaxZoomDistance = before[1]
 		return
 	end
-	if driving() then player.CameraMinZoomDistance = 58 else player.CameraMaxZoomDistance = 16 end -- the whole bus, or back to the motorbike
+	-- The whole bus, or the usual distance on foot and on the motorbike
+	if driving() then player.CameraMinZoomDistance = 58 else player.CameraMinZoomDistance, player.CameraMaxZoomDistance = 12, 16 end
 	task.delay(0.4, function()
 		if viewRun == mine then player.CameraMinZoomDistance, player.CameraMaxZoomDistance = before[1], before[2] end
 	end)
@@ -421815,7 +421817,7 @@ local function onSeated(humanoid, active, seatPart)
 			BusDrive.balls(r.Parent, false)
 		end
 		viewItem.set(bus() and "Driver's view" .. Hud.key("V") or "Driver's view", driving())
-		if driving() or before then setView(false) end
+		if driving() or busView then setView(false) end
 		while r.Parent and r.Anchored do
 			if groundUnder(r.Position) then event:FireServer("ground ready") end
 			task.wait(0.25)
@@ -421828,8 +421830,8 @@ local function onSeated(humanoid, active, seatPart)
 			BusDrive.balls(root.Parent, true)
 		end
 		viewItem.set("Driver's view", false)
-		if before then setView(false) end
 		seat, root, lv, ao = nil, nil, nil, nil
+		if busView then setView(false) end -- after root is empty: on foot now
 	end
 end
 local function onCharacter(character)
