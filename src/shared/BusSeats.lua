@@ -64,7 +64,7 @@ end
 -- Client: sitting down in the buses of the timetable. Returns a table with
 -- hold(bus, frame): call it every frame, with the name and the place of the bus the player is in, or with nothing.
 --   Returns where the HumanoidRootPart belongs while the player sits, and once more when they stand up. Otherwise nil.
--- show(buses): the places of all buses that are drawn, by name, so that the other players sit on their seats too
+-- show(buses): all buses that are drawn, by name, each with its place in `frame`, so that the other players sit on their seats too
 function BusSeats.client()
 	local player = Players.LocalPlayer
 	local event = ReplicatedStorage:WaitForChild("BusSeatEvent")
@@ -151,7 +151,7 @@ function BusSeats.client()
 	RunService.PreRender:Connect(function()
 		for _, other in ipairs(Players:GetPlayers()) do
 			local bus, seat = parse(other ~= player and other:GetAttribute("BusSeat"))
-			local frame = bus and shown[bus]
+			local frame = bus and shown[bus] and shown[bus].frame
 			local body = frame and SEATS[seat] and other.Character and other.Character:FindFirstChild("HumanoidRootPart")
 			if body then body.CFrame = above(frame * SEATS[seat], body) end
 		end

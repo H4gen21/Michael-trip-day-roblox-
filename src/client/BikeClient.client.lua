@@ -126,7 +126,9 @@ local function streetsAround(pos)
 	end
 	return streets
 end
-local function sideStreet(pos)
+-- own, side: the name of the ride's road here, and how far off its middle the bike is. On a wide road that is still the same
+-- road, so an alley beside it does not take over, and a link without a name counts only well away from the ride
+local function sideStreet(pos, own, side)
 	if os.clock() - namedAt < 0.4 then return streetName end
 	namedAt = os.clock()
 	streetsAround(pos)
@@ -134,7 +136,13 @@ local function sideStreet(pos)
 	streetName = nil
 	for _, s in ipairs(streets) do
 		local _, d = closest(s, pos)
-		if d - s.half < best then best, streetName = d - s.half, s.name end
+		local unnamed = s.name == "Small street" or s.name == "Unnamed road"
+		if s.name == own and d - s.half < 2 * Route.StudsPerMetre then
+			streetName = own
+			break
+		elseif d - s.half < best and not (unnamed and side < 25 * Route.StudsPerMetre) then
+			best, streetName = d - s.half, s.name
+		end
 	end
 	return streetName
 end
@@ -966,7 +974,7 @@ RunService.Heartbeat:Connect(function(dt)
 	local t = finishedIn or (startedAt and os.clock() - startedAt) or 0
 	local clock = string.format("%d:%02d", math.floor(t / 60), math.floor(t % 60))
 	local line, li = onShortcut(root.Position, side)
-	local road = line and line[li].name or side > 6 * Route.StudsPerMetre and sideStreet(root.Position) or points[i].name
+	local road = line and line[li].name or side > 15 * Route.StudsPerMetre and sideStreet(root.Position, points[i].name, side) or points[i].name
 	local following = nextSection()
 	skip.set(following and "Skip to " .. following.name or "Skip ahead", #sections > 1)
 	if finishedIn and side > 100 then

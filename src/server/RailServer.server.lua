@@ -7,6 +7,7 @@ local Rail = require(ReplicatedStorage:WaitForChild("RailData"))
 -- Everyone's trains follow this clock: seconds since midnight are the server time minus this number.
 workspace:SetAttribute("ClockBase", workspace:GetServerTimeNow() - Rail.ClockStart)
 
+require(ReplicatedStorage:WaitForChild("Riders")).serve() -- where riders stand, for the other players
 local event = Instance.new("RemoteEvent")
 event.Name = "RailEvent"
 event.Parent = ReplicatedStorage
