@@ -416,6 +416,20 @@ function draw.N(cf, a, text)
 end
 
 local YAW = { T = false, P = false, C = false, U = 4 } -- where the direction is, if it is not the first number
+-- the plain rows behind the first one, where nothing stands before them: windows all round, a door, a line at every floor
+local function nearRow(cf, a)
+	local w, d, h, seed = tonumber(a[1]), tonumber(a[2]), tonumber(a[3]), tonumber(a[4])
+	local floors = math.clamp(math.floor(h / 3.4 + 0.3), 1, 3)
+	local tall = h / floors
+	for k = 0, floors - 1 do
+		for e = -1, 1, 2 do
+			part("Block", off(cf, e * w * 0.24, k * tall + 1.7, 0), math.min(w * 0.26, 3), 1.1, d + 0.12, GLASS)
+			part("Block", off(cf, 0, k * tall + 1.7, e * d * 0.24), w + 0.12, 1.1, math.min(d * 0.24, 2.4), GLASS)
+		end
+		if k > 0 then part("Block", off(cf, 0, k * tall, 0), w + 0.3, 0.2, d + 0.3, LEDGE, CONCRETE) end
+	end
+	part("Block", off(cf, 0, 1.05, 0), 0.95, 2.1, d + 0.14, seed % 2 == 0 and rgb(104, 68, 44) or SHUTTER)
+end
 local function show(line, close)
 	local text = line:match("|(.*)$")
 	local words = {}
@@ -427,7 +441,7 @@ local function show(line, close)
 	local yaw = YAW[code]
 	if yaw == nil then yaw = 1 end
 	if yaw then cf = cf * CFrame.Angles(0, tonumber(table.remove(a, yaw)), 0) end
-	if close then near(cf, a) elseif draw[code] then draw[code](cf, a, text) end
+	if close then (code == "V" and nearRow or near)(cf, a) elseif draw[code] then draw[code](cf, a, text) end
 end
 
 local shown, waiting = {}, {} -- "cell/level" to its parts; what still has to be drawn
@@ -500,7 +514,7 @@ RunService.Heartbeat:Connect(function()
 			if not cell.close then
 				if stop > list.at then show(cell.text:sub(list.at, stop - 1)) end
 				left = left - 1
-			elseif cell.text:sub(list.at, list.at + 1) == "B " then
+			elseif cell.text:find("^[BV] ", list.at) then
 				show(cell.text:sub(list.at, stop - 1), true)
 				left = left - 3
 			end
