@@ -1159,6 +1159,12 @@ local function step(dt)
 					local ahead_ = (ox * v.dx + oz * v.dz) * v.dir
 					if ahead_ > -(v.long + o.long) / 2 * M and ahead_ < 30 * M and math.abs(o.y - v.y) < 3 * M then
 						local side = (oz * v.dx - ox * v.dz) / M -- of o, seen from v; positive is right
+						-- Along the road, not straight ahead: in a bend that can be someone who waits beside it
+						local there = v.s + ahead_ * v.dir
+						if ahead_ > 5 * M and there > 0 and there < path.length then
+							local mx, mz, mdx, mdz = pose(path, there, 0)
+							side = ((o.z - mz) * mdx - (o.x - mx) * mdz) / M - v.side
+						end
 						local along = math.abs(o.dx * v.dx + o.dz * v.dz)
 						local room = (v.width + o.width * along + o.long * (1 - along)) / 2 + 0.15
 						if math.abs(side) < room + 0.4 then
@@ -1172,7 +1178,7 @@ local function step(dt)
 							local gap = ahead_ - (v.long + o.long * along) / 2 * M - 0.6 * M
 							if gap < free then free, ahead, waiting = gap, 0, false end
 							if gap < v.speed * 1.2 + 2 * M then danger = true end
-							if v.speed < 1 * M then v.blocked = v.blocked + dt end
+							if v.speed < 1 * M and gap < 4 * M then v.blocked = v.blocked + dt end
 							if v.blocked > 2.5 then o.pushed = true end -- they get out of the way
 						end
 					end
@@ -1287,7 +1293,10 @@ local function step(dt)
 				for _, stop in ipairs(path.stops) do
 					local line = stop.s - v.s - v.long / 2 * M
 					local gap = line + (v.past + v.over) * M
-					if v.pushed and line < 0 and gap > -1 then v.through, v.pushed = stop, false end
+					if v.pushed and line < 0 and gap > -1 then
+						v.pushed = false
+						if stop.wild then v.through = stop end -- elsewhere nobody runs a red, not even to make way
+					end
 					if gap > -1 and line < 300 and v.through ~= stop and not (v.runsRed and stop.wild) then
 						local green = lightColor(stop, clock) == "Green"
 						local full = (stop.inside or 0) >= (v.kind == "Car" and FULL or 2 * FULL) and line > -1 * M

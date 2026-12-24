@@ -230,6 +230,6 @@ def build(w,lines,wanted,railings=()):
     leaf_panels(w,*P(6810,1015));n['mosque']=white_mosque(w,a,*P(16819,2960));n['classical']=classical(w,a,*P(17274,3730));n['board']=direction_board(w,a,*P(15650,2600))
     n['suites']=suites(w,a,*P(17302,3058));n['railing']=bridge_railing(w,railings);n['sheds']=sheds(w,a,10490,10920);n['J.CO']=coffee_house(w,a,*P(13826,2412))
     # the entrance into Gading Serpong from Jalan Raya Serpong: the divider runs on to the turn, and a second row stands on the island,
-    # so nobody cuts across against the traffic; the turn itself stays open between them
-    n['barriers']=road_barriers(w,[(P(1539.2,1064.6),P(1534.9,1071.8)),(P(1518.9,1071.5),P(1509.9,1084.6))])
+    # so nobody cuts across against the traffic. No opening is left for a motorbike, also not beside the pillar of the footbridge; the turn itself stays open between them
+    n['barriers']=road_barriers(w,[(P(1540.1,1062.9),P(1529.6,1080.9)),(P(1549.1,1048.2),P(1547.2,1051.1)),(P(1546.5,1052.1),P(1544.8,1055.1)),(P(1518.9,1071.5),P(1509.9,1084.6))])
     print('sights',n)
