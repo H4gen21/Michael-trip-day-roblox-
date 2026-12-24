@@ -32,7 +32,7 @@ def to_kerb(tar,p,u,far=9):
     return sorted(o)[2]
 class Bus(rail.Builder):
     def __init__(s,cx,cy):
-        s.cx,s.cy=cx,cy;s.prefix='L';s.span=None;s.n=0;s.f={};s.labels=[];s.avoid=None;s.solid=[];s.gates=[];s.halls=[]
+        s.cx,s.cy=cx,cy;s.prefix='L';s.span=None;s.n=0;s.f={};s.labels=[];s.avoid=None;s.solid=[];s.gates=[];s.halls=[];s.stairwells=[]
         s.R=s.around_palmerah();s.P={k:rail.Path(v) for k,v in s.R['paths'].items()};s.E,s.W=s.P['east5'],s.P['west5'];s.stations();s.profile();s.shape_land()
         s.B=json.load(open(HERE+'/data/bus.json',encoding='utf-8'));s.hub=Point(s.R['stations'][0]['at']).buffer(415);shapely.prepare(s.hub)
         s.loop();s.network();s.join_land();s.lifts();s.courses()
