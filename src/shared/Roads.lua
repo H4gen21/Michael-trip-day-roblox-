@@ -36,22 +36,74 @@ local function pointAt(path, s)
 	local a, b = path.points[lo], path.points[lo + 1]
 	local len = path.along[lo + 1] - path.along[lo]
 	local t = len > 0 and (s - path.along[lo]) / len or 0
-	return a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, a.hw, a.two, a.y + (b.y - a.y) * t, a.wild, a.crowd, a.eager, a.keep
+	return a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, a.hw, a.two, a.y + (b.y - a.y) * t, a.wild, a.crowd, a.eager, a.keep, a.walk
 end
 
--- Position beside the path, with the direction smoothed so vehicles do not snap round bends
--- Returns x, z, the direction (dx, dz), the height of the road and its slope
-local function pose(path, s, side)
-	local x, z, _, _, y = pointAt(path, s)
-	local x1, z1, _, _, y1 = pointAt(path, s - 5)
-	local x2, z2, _, _, y2 = pointAt(path, s + 5)
-	local slope = (y2 - y1) / 10
-	x1, z1 = pointAt(path, s - 9)
-	x2, z2 = pointAt(path, s + 9)
+-- The line that vehicles follow: the path with its corners rounded, worked out once a metre when somebody first gets there.
+-- A corner is spread over ROUND metres to both sides, as long as that cuts no more than CUT metres (or CUT_SHARE of half
+-- the road) off it. bend: how fast the direction changes, in radians per stud; positive to the right.
+local ROUND, CUT, CUT_SHARE = 5, 1.6, 0.3
+local function spotOn(path, k)
+	local s = math.min(k * M, path.length)
+	local x, z, hw, _, y = pointAt(path, s)
+	local wide = math.clamp(math.min(s, path.length - s), 1 * M, (path.turn and 1.5 or ROUND) * M)
+	local most = math.min(CUT, hw * CUT_SHARE) * M
+	local mx, mz, x1, z1, x2, z2
+	local function spread()
+		mx, mz = 0, 0
+		for i = -4, 4 do
+			local px, pz = pointAt(path, s + wide * i / 4)
+			local share = math.abs(i) == 4 and 1 / 16 or 1 / 8
+			mx, mz = mx + px * share, mz + pz * share
+			if i == -4 then x1, z1 = px, pz elseif i == 4 then x2, z2 = px, pz end
+		end
+		return math.sqrt((mx - x) ^ 2 + (mz - z) ^ 2)
+	end
+	local off = spread()
+	if off > most then
+		wide = math.max(wide * most / off, 1 * M)
+		spread()
+	end
+	if s < 1 * M or s > path.length - 1 * M then mx, mz = x, z end -- starts and ends where the path does
 	local dx, dz = x2 - x1, z2 - z1
 	local n = math.max(math.sqrt(dx * dx + dz * dz), 0.001)
+	local _, _, _, _, y1 = pointAt(path, s - 5)
+	local _, _, _, _, y2 = pointAt(path, s + 5)
+	return { mx, mz, dx / n, dz / n, y, (y2 - y1) / 10 }
+end
+local function spotsAt(path, s)
+	local fine = path.fine
+	if not fine then
+		fine = {}
+		path.fine = fine
+	end
+	s = math.clamp(s, 0, path.length) / M
+	local k = math.floor(s)
+	local a, b = fine[k], fine[k + 1]
+	if not a then
+		a = spotOn(path, k)
+		fine[k] = a
+	end
+	if not b then
+		b = spotOn(path, k + 1)
+		fine[k + 1] = b
+	end
+	local rest = path.length / M - k
+	return a, b, rest < 1 and math.min((s - k) / math.max(rest, 0.001), 1) or s - k
+end
+
+-- Position beside the path. Returns x, z, the direction (dx, dz), the height of the road and its slope
+local function pose(path, s, side)
+	local a, b, t = spotsAt(path, s)
+	local dx, dz = a[3] + (b[3] - a[3]) * t, a[4] + (b[4] - a[4]) * t
+	local n = math.max(math.sqrt(dx * dx + dz * dz), 0.001)
 	dx, dz = dx / n, dz / n
-	return x - dz * side, z + dx * side, dx, dz, y, slope
+	return a[1] + (b[1] - a[1]) * t - dz * side, a[2] + (b[2] - a[2]) * t + dx * side, dx, dz, a[5] + (b[5] - a[5]) * t, a[6] + (b[6] - a[6]) * t
+end
+-- How sharp the bend is here, in radians per stud; positive to the right
+local function bendAt(path, s)
+	local a, b = spotsAt(path, s)
+	return math.asin(math.clamp(a[3] * b[4] - a[4] * b[3], -1, 1)) / M
 end
 
 -- Closest spot on a path: distance along it, distance from it, segment. from and to limit the search.
@@ -297,7 +349,7 @@ for _, bump in ipairs(Route.Bumps or {}) do
 	end
 end
 
-local Roads = { paths = paths, turns = turns, busy = busy, BUCKET = BUCKET, pointAt = pointAt, pose = pose, project = project, layTurn = layTurn, lightColor = lightColor, hold = hold }
+local Roads = { paths = paths, turns = turns, busy = busy, BUCKET = BUCKET, pointAt = pointAt, pose = pose, bendAt = bendAt, project = project, layTurn = layTurn, lightColor = lightColor, hold = hold }
 Roads.hasTurns = #(Route.Sections or {}) > 1 -- the openings belong to the map with the whole commute
 Roads.count = #paths + 2 * #Openings -- the highest number a path can have
 -- The path with this number, or nil. Lays the U-turn first if that has not been done.
