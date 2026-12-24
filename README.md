@@ -6,8 +6,8 @@ A Roblox game about riding a motorbike from Gading Serpong to BINUS Anggrek befo
 
 | Path | What it is |
 | --- | --- |
-| `src/server/` | Script that gives each player a motorbike |
-| `src/client/` | Bike controls and on-screen display (`BikeClient`), traffic and traffic lights (`Traffic`), commuter trains (`Trains`), Transjakarta buses (`Bus`), small things of the merged map near the player (`Scenery`) |
+| `src/server/` | Motorbikes and driven buses (`BikeServer`), the traffic and its crashes (`TrafficServer`), and the shared timetables of trains and buses (`RailServer`, `BusServer`) |
+| `src/client/` | Bike controls and on-screen display (`BikeClient`), what the traffic (`Traffic`), the commuter trains (`Trains`) and the Transjakarta buses (`Bus`) look and sound like, small things of the merged map near the player (`Scenery`) |
 | `src/shared/` | Used by the other scripts: the strip at the top of the screen and its menu (`Hud`), the motorbikes to pick from (`Bikes`), what vehicles look like (`VehicleModels`, and `BusModel` for the bus), the seats of the bus (`BusSeats`) |
 | `places/` | Ready-made maps to open in Roblox Studio |
 | `map/route.json` | The whole route, in five sections |
@@ -74,15 +74,15 @@ The scripts in `map/builder/sources/` made the route and data files. They are ke
 
 ## Traffic
 
-The looks of all vehicles and riders are plain data in `src/shared/VehicleModels.lua`; how they behave is in `src/client/Traffic.client.lua`, with the numbers to tune at the top. There are three kinds of motorbike riders: normal, ojol (green jacket) and reckless (no helmet, fast, squeezes between lanes). Riding against traffic, on the sidewalk or through red lights only happens in the sections named in `WILD_SECTIONS` (Joglo, Pos Pengumben) and on the rides in `WILD_RIDES` (Palmerah). If the PC is slow, lower `CARS` and `MOTORBIKES` first. Jalan Raya Serpong gets extra cars, set in `JAMS`. Vehicles make U-turns through the openings listed in `src/shared/UTurns.lua`; how many of them is `U_TURN.share`.
+The looks of all vehicles and riders are plain data in `src/shared/VehicleModels.lua`; how they behave is in `src/server/TrafficServer.server.lua`, with the numbers to tune at the top. The server drives them, so all players share the same traffic, and `src/client/Traffic.client.lua` draws it. When players are far apart each gets a set of vehicles around them; `CARS` and `MOTORBIKES` are for one set. There are three kinds of motorbike riders: normal, ojol (green jacket) and reckless (no helmet, fast, squeezes between lanes). Riding against traffic, on the sidewalk or through red lights only happens in the sections named in `WILD_SECTIONS` (Joglo, Pos Pengumben) and on the rides in `WILD_RIDES` (Palmerah). If the PC is slow, lower `CARS` and `MOTORBIKES` first. Jalan Raya Serpong gets extra cars, set in `JAMS`. Vehicles make U-turns through the openings listed in `src/shared/UTurns.lua`; how many of them is `U_TURN.share`.
 
 Engines (`src/shared/Engines.lua`) follow the speed and the throttle: your own bike, and the few closest vehicles in traffic. The clips, their loudness and how many sound at once are at the top.
 
-On Jalan Dokter Sutomo (`EAGER`) motorbikes ride on the other side as long as nobody comes the other way. Cars never cross the middle line. Outside Joglo and Pos Pengumben drivers honk much less (`WARN_KEPT`, `HONKS_KEPT`).
+Drivers keep a distance that depends on their speed, brake early, and look behind them and for oncoming traffic before they change lanes, overtake or ride against traffic (`CARE`, and the gaps in `RIDERS`). On Jalan Dokter Sutomo (`EAGER`) motorbikes ride on the other side as long as nobody comes the other way. Cars never cross the middle line. Outside Joglo and Pos Pengumben drivers honk much less (`WARN_KEPT`, `HONKS_KEPT`).
 
 Drivers honk when something right in front nearly makes them crash: you, someone cutting in, or a rider coming the wrong way. At the big crossing of Jalan Raya Pos Pengumben and Jalan Panjang (`HONK_SECTION` and `HONK_LIGHT`), everyone waiting honks as soon as it turns green, and the crossing road honks at you if you run the red. Crossing roads that share part of their length with the ride are added by `BUSY` in `build_section.py`. Every vehicle has its own horn in `src/shared/Horns.lua`; these are Creator Store sounds tuned to the real pitch. `map/sounds/horns.py` makes sounds to measure in `map/sounds/horns/`; they need an upload to Roblox before they can be used (`IDS`). There each side has its own green in turn, riders use the other side of the road from the last U-turn on (`LAST_U_TURN`), and they leave one car's width free (`ONE_CAR`). While you are in the queue there, its green stays on longer (`GREEN_MORE`), so you usually get across on one green.
 
-Crashes are in `src/shared/Crash.lua`, with the numbers to tune at the top; the people and the ambulance are in `src/shared/CrashScene.lua`. The crash sounds are recordings from the Creator Store, listed in `KINDS`. `map/sounds/crashes.py` writes a file with calculated ones, `map/sounds/crashes.wav`, to use instead: upload it and put its id in `SOUNDS`. `check_crash.py` tests the outcomes without a map.
+What a crash does to the vehicles is worked out on the server, in `src/shared/CrashServer.lua`, with the numbers to tune at the top: `SLIP`, `STARTLED`, `LATE` and `DREAMS` are the chances that a driver loses control or notices a crash too late. The people and the ambulance are in `src/shared/CrashScene.lua`. Your own fall and the sounds are in `src/shared/Crash.lua`. The sounds are recordings from the Creator Store, listed in `KINDS`. `map/sounds/crashes.py` writes a file with calculated ones, `map/sounds/crashes.wav`, to use instead: upload it and put its id in `SOUNDS`. `check_crash.py` tests the outcomes without a map. `check_two.py places/full-route.rbxlx` puts two players in one world, with late and lost messages, and checks that both see the same traffic and the same crash.
 
 At red lights many riders wait past the line. In the areas above some then inch on and go through the red when nothing comes. Drivers signal before they turn or change lane, brake and honk when you push in, and go round you when you block the way. The shares per kind of rider are in `RIDERS`. How crowded each stretch is, by km and direction, is one table in `src/shared/Crowds.lua`; its numbers are for a typical weekday around 7:00.
 
@@ -94,7 +94,7 @@ Players do not see the real names of companies, schools and shops. `map/builder/
 
 ## Everything in one map
 
-`places/world.rbxlx` holds all motorbike rides, the commuter line and the Transjakarta buses at the same time, at real length. You start on the motorbike. **Go to a train station** and **Go to a bus stop** in the menu take you to the trains and the buses, and the trains and buses share one clock.
+`places/world.rbxlx` holds all motorbike rides, the commuter line and the Transjakarta buses at the same time, at real length. You start on the motorbike. **Go to a train station** and **Go to a bus stop** in the menu take you to the trains and the buses, and the trains and buses share one clock. All players see the same trains and buses. **Bring** calls the next one that nobody rides in, for everyone. **Skip to** moves the one you are in with everybody aboard, once more than half of them have pressed it (`src/shared/RunControl.lua`).
 
 Other players can ride along in a bus that a player drives: walk up to a door while it stands still and press E ("Get on"). "Next seat" changes seats, jumping gets you off beside the bus. The seats are in `BusModel` and `BusSeats`.
 
