@@ -24,7 +24,7 @@ commute=[near(*p) for p in((578,786),(802,1456),(1411,1042),(1240,1468),(1669,81
 bp=min((tuple(p) for q in R['sections'][:1] for d in q['oncoming'] for p in d['points']),key=lambda p:math.dist(p,(3400,190)));back=min((k for k in P if big.in_degree(k)),key=lambda k:math.dist(P[k],bp))
 S=[('cisauk','Summarecon Mall Serpong','Stasiun Cisauk',[mall,station],'the last street, north of the tracks, is a guess'),('palmerah','Stasiun Palmerah','BINUS Anggrek',[palmerah,binus],''),
  ('alsut','Summarecon Mall Serpong','BINUS Alam Sutera',[mall,*commute,kino,alsut],'past the clock tower and up Jalan Jalur Sutera, as ran asked'),
- ('alsut2','Summarecon Mall Serpong','BINUS Alam Sutera by the small road',[mall,alsut],'by Jalan Kyai Maja; ran asked for a second way with a U-turn into a small road, this one is a guess')]
+ ('alsut2','Summarecon Mall Serpong','BINUS Alam Sutera by the small road',[mall,alsut],'by Jalan Kyai Maja all the way, as ran showed on a map')]
 R['rides']=[dict(id=i,start=a,end=b,roads=ride(v),oncoming=ride([v[-1],back if i=='alsut' else v[0]]),**({'note':n} if n else {})) for i,a,b,v,n in S]
 json.dump(R,open(ROUTE,'w',encoding='utf-8',newline='\n'),ensure_ascii=False,separators=(',',':'))
 for r in R['rides']: print(r['id'],[(round(sum(math.dist(*q) for d in r[k] for q in zip(d['points'],d['points'][1:]))),len(r[k]),r[k][0]['points'][0],r[k][-1]['points'][-1]) for k in('roads','oncoming')],[d['name'] for d in r['roads']])
