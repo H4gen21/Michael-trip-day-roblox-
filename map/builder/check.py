@@ -95,7 +95,7 @@ function M:GetPlayerFromCharacter(c) return player end
 function M:FindFirstChildOfClass(n) for _,c in ipairs(self._c) do if c._p.ClassName==n then return c end end end
 function M:FireAllClients(...) self.OnClientEvent:fire(...) end
 function M:PreloadAsync(list,f) if f then for _,o in ipairs(list) do f(o.SoundId,"AssetFetchStatus.Success") end end end
-function M:Play() self._p.IsPlaying=true end
+function M:Play() self._p.IsPlaying=true;self._p.PlaybackLoudness=self._p.PlaybackLoudness or 0 end
 function M:Stop() self._p.IsPlaying=false end
 function M:Destroy() local p=self.Parent; if p then for i,c in ipairs(p._c) do if c==self then table.remove(p._c,i) break end end end self._p.Parent=nil end
 function M:FireServer(...) self.OnServerEvent:fire(player,...) end
