@@ -22,6 +22,8 @@ local Hud = require(ReplicatedStorage:WaitForChild("Hud"))
 local Crash = require(ReplicatedStorage:WaitForChild("Crash"))
 local HeldHorn = require(ReplicatedStorage:WaitForChild("HeldHorn"))
 local Engines = require(ReplicatedStorage:WaitForChild("Engines"))
+local Places = require(ReplicatedStorage:WaitForChild("Places"))
+local RoadMap = require(ReplicatedStorage:WaitForChild("RoadMap"))
 local event = ReplicatedStorage:WaitForChild("BikeEvent")
 local player = Players.LocalPlayer
 
@@ -39,7 +41,7 @@ local lastSegment = 1
 local function useRide(new)
 	ride = new
 	points, along, lastSegment = ride.points, { 0 }, 1
-	sections = ride.sections or {}
+	sections = ride.line and ride.sections or Places.sections(points, ride.sections or {})
 	for i = 2, #points do
 		local a, b = points[i - 1], points[i]
 		along[i] = along[i - 1] + math.sqrt((b.x - a.x) ^ 2 + (b.z - a.z) ^ 2)
@@ -224,6 +226,7 @@ local seat, root, lv, ao
 local speed, yaw, lean, pitch = 0, 0, 0, 0
 local startedAt, finishedIn
 local skipped = false
+local started = false -- whether this body has been on the road yet
 local rescuedAt = -10
 local wheels = 0 -- how far the front wheels of the bus are turned, in degrees, positive to the right
 local doorSide, doorsShut = 0, 0 -- the doors of the bus that are open: 1 right, -1 left, 0 none; and from when they are shut again
@@ -343,7 +346,8 @@ local function nearestRoad(pos, facing)
 	local side = math.min(half / 2, 7)
 	return best, bx + dz * side, by, bz - dx * side, math.atan2(-dx, -dz)
 end
-local safe -- the last spot with ground under the bike
+local FETCH = 40 * M -- on foot with no road this close, the bike comes right beside the player
+local safe -- the last spot with ground under the bike, or under the player on foot
 -- parked: bring the bike to the player, instead of the player to the road
 local function returnTo(pos, parked)
 	local _, away, i, x, z, y = locate(pos)
@@ -360,6 +364,7 @@ local function returnTo(pos, parked)
 	end
 	-- Away from the ride, also after its end: the road right here, never a jump to the ride
 	local near, rx, ry, rz, heading = nearestRoad(pos, facing)
+	if near and parked and near > FETCH then near = nil end
 	if not near then
 		-- No road here: at the player's feet, or on the last ground that was under the bike
 		local ground = not parked and groundUnder(pos, true)
@@ -666,14 +671,21 @@ local function onSeated(humanoid, active, seatPart)
 end
 local function onCharacter(character)
 	local humanoid = character:WaitForChild("Humanoid")
-	startedAt, finishedIn, skipped, lastSegment = nil, nil, false, 1
 	seat, root, lv, ao = nil, nil, nil, nil
+	if ride.line or not started then startedAt, finishedIn, skipped, lastSegment = nil, nil, false, 1 end
 	humanoid.Seated:Connect(function(active, seatPart) onSeated(humanoid, active, seatPart) end)
 	-- Seated can fire before the bike has loaded here, with no seat; try again once the seat arrives.
 	humanoid:GetPropertyChangedSignal("SeatPart"):Connect(function()
 		if humanoid.SeatPart then onSeated(humanoid, true, humanoid.SeatPart) end
 	end)
 	if humanoid.SeatPart then onSeated(humanoid, true, humanoid.SeatPart) end
+	-- A new body after a reset or a fall: on where the last one was, not back at the start of the ride
+	local spot = started and safe
+	started = false -- the start of the map, where the new body stands for a moment, is not a spot to remember
+	if not spot then return end
+	character:WaitForChild("HumanoidRootPart")
+	task.wait(0.7) -- the server has made the bus a motorbike again by then
+	if player.Character == character then returnTo(spot + Vector3.new(0, 3, 0)) end
 end
 player.CharacterAdded:Connect(onCharacter)
 if player.Character then task.spawn(onCharacter, player.Character) end
@@ -711,6 +723,7 @@ local function showLine(done, side, stuck)
 end
 
 local runEngine = Engines.own()
+local lookedAt = 0 -- when the ground under a player on foot was last looked for
 RunService.Heartbeat:Connect(function(dt)
 	-- The engine runs while you sit on the bike and dies when you fall
 	local on = root ~= nil and root.Parent ~= nil and not Crash.isDown()
@@ -722,6 +735,13 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 	if not root or not root.Parent then
 		-- On foot. A station or bus stop close by has the status instead.
+		local walker = player.Character and player.Character:FindFirstChild("Humanoid")
+		local body = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		if body and walker and walker.Health > 0 and not walker.SeatPart and os.clock() - lookedAt > 0.5 then
+			lookedAt = os.clock()
+			local ground = groundUnder(body.Position, true)
+			if started and ground and body.Position.Y - ground.Position.Y < 12 then safe = ground.Position end
+		end
 		local away, what = parkedAway(), bus() and "bus" or "motorbike"
 		status.show(away < 400 and string.format("Your %s is %d m away", what, math.floor(away / Route.StudsPerMetre + 0.5)) or "On foot", { filler = true },
 			{ (away < mount() and "Get on" or "Get my " .. what) .. Hud.key("R"), backToRoad })
@@ -738,7 +758,7 @@ RunService.Heartbeat:Connect(function(dt)
 		root.Parent:PivotTo(CFrame.new(p.X, ground.Position.Y + 2.4, p.Z) * CFrame.Angles(0, yaw, 0))
 		root.AssemblyLinearVelocity = Vector3.new(v.X, 0, v.Z)
 	end
-	if ground then safe = ground.Position end
+	if ground then safe, started = ground.Position, true end
 	-- Fallen through or off the map: back onto the road at the same spot, with the ride still running.
 	if not ground and os.clock() - rescuedAt > 2 then
 		if safe and root.Position.Y < safe.Y - 45 then
@@ -862,6 +882,15 @@ RunService.Heartbeat:Connect(function(dt)
 			nil, stuckFor > 1.5 and { "Back to road" .. Hud.key("R"), backToRoad }
 			or big and (doorSide ~= 0 or math.abs(speed) <= 0.6 * M) and { (doorSide ~= 0 and "Close doors" or "Open doors") .. Hud.key("F"), useDoors } or nil)
 	end
+end)
+
+-- The map: where the player is, and the bike if that stands somewhere else
+RoadMap.start(function()
+	local body = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	if not body then return ride, sections end
+	local bike = not root and workspace:FindFirstChild(player.Name .. "_Motor")
+	local r = bike and bike:FindFirstChild("Root")
+	return ride, sections, { body.Position.X, body.Position.Z, root and yaw or yawOf(body.CFrame) }, r and { r.Position.X, r.Position.Z }
 end)
 
 -- Floating street and place names

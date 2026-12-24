@@ -148,6 +148,8 @@ screen.Name, screen.Size, screen.BackgroundTransparency = "Screen", UDim2.new(1,
 screen.Parent = Hud.gui("ScreenSize")
 -- A phone, where Roblox's touch buttons are smaller than on a tablet
 function Hud.small() return math.min(screen.AbsoluteSize.X, screen.AbsoluteSize.Y) <= 500 end
+-- The width and height of the usable screen, in pixels
+function Hud.size() return screen.AbsoluteSize.X, screen.AbsoluteSize.Y end
 -- Runs now and whenever the screen changes size
 function Hud.onScreen(action)
 	screen:GetPropertyChangedSignal("AbsoluteSize"):Connect(action)

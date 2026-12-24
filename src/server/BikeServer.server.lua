@@ -210,8 +210,14 @@ local function onCharacter(player, character)
 	local humanoid = character:WaitForChild("Humanoid", 10)
 	local hrp = character:WaitForChild("HumanoidRootPart", 10)
 	if not humanoid or not hrp then return end
-	task.wait(0.5)
 	if Bikes.bus(player:GetAttribute("Bike")) then player:SetAttribute("Bike", Bikes.Default) end -- a new start is by motorbike
+	task.wait(0.5)
+	-- After a reset or a fall the player's side asks for the bike where the player was; at the start if it does not ask
+	local before = newest[player]
+	if before then
+		task.wait(8)
+		if newest[player] ~= before then return end
+	end
 	if player.Character == character then giveBike(player, startCFrame(player.UserId % 4)) end
 end
 
