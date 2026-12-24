@@ -865,6 +865,20 @@ local function extent(p, dx, dz)
 	local crooked = math.sqrt(1 - along * along)
 	return 6.1 * along + 1.3 * crooked, 1.3 * along + 6.1 * crooked
 end
+-- How deep vehicle v would stand in the bus of player p, in metres, once it is `on` metres further along
+-- and `over` metres to the right of its road. Both boxes are
+-- turned the way they stand; below 0 is the room between them.
+local function intoBus(p, v, on, over)
+	local x = (v.x - p.pos.X) / M + v.dx * v.dir * on - v.dz * over
+	local z = (v.z - p.pos.Z) / M + v.dz * v.dir * on + v.dx * over
+	local fx, fz, long, wide = v.dx, v.dz, v.long / 2, v.width / 2
+	local along, crooked = math.abs(p.busX * fx + p.busZ * fz), math.abs(p.busX * fz - p.busZ * fx)
+	return math.min(
+		6 + long * along + wide * crooked - math.abs(x * p.busX + z * p.busZ),
+		1.25 + long * crooked + wide * along - math.abs(z * p.busX - x * p.busZ),
+		long + 6 * along + 1.25 * crooked - math.abs(x * fx + z * fz),
+		wide + 6 * crooked + 1.25 * along - math.abs(z * fx - x * fz))
+end
 local everyone = {}
 -- Where this player is now. Returns false while they have no character.
 local function find(p)
@@ -1222,6 +1236,19 @@ local function step(dt)
 			elseif level and not riding and math.abs(forward) < (v.long / 2 + yourLong + 1) * M and across < touch + 0.8 * M and yours < 5 * M then
 				slip = (v.kind == "Car" and 20 or 32) * KMH -- squeezes past you
 			end
+			-- A bus is long and stands across the lane in a bend: nobody drives into its side. Who waits beside one that stands
+			-- still may brush past its corner after a while, or the road would stay closed.
+			if p.bus and level and v.x and math.abs(forward) < 14 * M and across < 10 * M then
+				local pace = v.speed / M
+				local soon = intoBus(p, v, 0.4 + pace * pace / 12, 0)
+				local stands = velocity.Magnitude < 1 * M
+				if soon > (stands and (v.pressed or 0) > 3 and 0.35 or 0.05) and soon > intoBus(p, v, 0, 0) + 0.01 then
+					limit = 0
+					v.pressed = (v.pressed or 0) + dt
+				elseif not stands or across > 8 * M then
+					v.pressed = 0
+				end
+			end
 			-- Everyone else who is close: stops behind them and does not move over into them either
 			for _, q in ipairs(#watch > 1 and watch or NONE) do
 				local qx, qz = q.pos.X - v.x, q.pos.Z - v.z
@@ -1553,6 +1580,10 @@ local function step(dt)
 				if step > 0 then step = math.clamp(v.keepRight - v.side, 0, step) else step = math.clamp(v.keepLeft - v.side, step, 0) end
 			end
 			if step > 0 then step = math.clamp(yourRight - v.side, 0, step) else step = math.clamp(yourLeft - v.side, step, 0) end
+			if p.bus and level and v.x and step ~= 0 and math.abs(forward) < 14 * M and across < 10 * M then
+				local soon = intoBus(p, v, 0, step)
+				if soon > 0 and soon > intoBus(p, v, 0, 0) then step = 0 end
+			end
 			-- Back from the other side of the road, but not through a divider: rides on to where it ends
 			if v.back and step ~= 0 then
 				local ax, az, _, _, ay = pose(path, v.s, v.side * M)

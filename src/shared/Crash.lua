@@ -248,6 +248,7 @@ end
 -- Every frame while the player rides. root: the bike's root, going: the velocity it is meant to have.
 -- big: Crash.BUS when they drive the bus.
 -- Returns nothing in normal riding. After a light hit: { speed = drop to this, push = sideways velocity, lean = wobble }.
+local lastX, lastZ -- where the bus pointed a frame ago
 function Crash.ride(dt, root, going, big)
 	if down then return nil end
 	if root ~= lastRoot then
@@ -260,26 +261,43 @@ function Crash.ride(dt, root, going, big)
 			clearSpot = false
 		end
 	end
-	local speed
+	local speed, held
 	if clock > safeUntil and event then
 		local pos, look = root.Position, root.CFrame.LookVector
 		local flatLook = math.max(math.sqrt(look.X * look.X + look.Z * look.Z), 0.001)
 		local lx, lz = look.X / flatLook, look.Z / flatLook
 		local reach = 18 + (big and big.long or 0)
+		-- A bus that turns swings its nose sideways, up to 3 m/s: that counts as much as its speed
+		local swing = 0
+		if big and lastX then swing = math.clamp((lastX * lz - lastZ * lx) / math.max(dt, 1 / 240), -1.5, 1.5) end
+		lastX, lastZ = lx, lz
 		for _, v in ipairs(vehicles) do
 			local close = v.active and v.x and v.yaw and math.abs(v.x - pos.X) < reach and math.abs(v.z - pos.Z) < reach and math.abs(pos.Y - v.y) < 9
-			if close and not (v.crash and v.kind == "Motorbike") and clock - (v.hitAt or -10) > (big and 0.25 or 0.8) then
+			local rested = clock - (v.hitAt or -10) > (big and (going.Magnitude > 20 * M / 3.6 and 0.1 or 0.25) or 0.8)
+			if close and not (v.crash and v.kind == "Motorbike") and (rested or big and not v.crash) then
 				local ox, oz = velocityOf(v)
+				local sx, sz = 0, 0
+				if swing ~= 0 then
+					local ahead = math.clamp((v.x - pos.X) * lx + (v.z - pos.Z) * lz, -big.long, big.long)
+					sx, sz = -lz * swing * ahead, lx * swing * ahead
+				end
 				local nx, nz, closing = Parts.meet(pos.X, pos.Z, lx, lz, v.x, v.z, -math.sin(v.yaw), -math.cos(v.yaw),
-					v.size.Z / 2, v.size.X / 2, going.X - ox, going.Z - oz, math.max(dt * 1.5, 1 / 40), big and big.long, big and big.wide)
+					v.size.Z / 2, v.size.X / 2, going.X + sx - ox, going.Z + sz - oz, math.max(dt * 1.5, 1 / 40), big and big.long, big and big.wide)
 				if nx and closing > 0 then
-					speed = hit(v, root, going, nx, nz, closing, ox, oz, big) or speed
+					if rested then speed = hit(v, root, going + Vector3.new(sx, 0, sz), nx, nz, closing, ox, oz, big) or speed end
 					if down then return nil end
+					-- Too slow to shove it aside: the bus stops against it. Backwards it still gets away.
+					local along = going.X * lx + going.Z * lz
+					if big and not v.crash and math.abs(along) < 20 * M / 3.6 then
+						speed = math.min(speed or math.huge, math.abs(along)) * math.exp(-20 * dt) * (along < 0 and -1 or 1)
+						if math.abs(speed) < M then speed = 0 end
+						held = along < 0 and -1 or 1
+					end
 				end
 			end
 		end
 	end
-	if big then return speed and { speed = speed, push = Vector3.new(0, 0, 0), lean = 0 } or nil end
+	if big then return speed and { speed = speed, held = held, push = Vector3.new(0, 0, 0), lean = 0 } or nil end
 	if not shake then return nil end
 	shake.age = shake.age + dt
 	local left = 1 - shake.age / 1.1

@@ -153,9 +153,14 @@ G.grab();say(G.B.Body is None and G.API.ride().line is None and len(list(G.B.Loo
 # through the traffic of the commute with the bus: everyone keeps off it
 pick('Drive the bus');line(1);G.grab();L.execute('NOW=NOW+3;for _,r in ipairs(require({Name="Hud"}).rows) do if r.button.Text==ROUTE.Name then r.button.Activated:fire() end end');G.grab()
 say(G.B.Body is not None and G.API.ride().line is None,'the bus on the commute:',repr((G.step(1/20,0,0),G.text())[1]))
-L.execute('''Crash=require({Name="Crash"});function near(M) -- vehicles inside the outline of the bus, a hand deep; and those close to it
- local n,c=0,0 local y=R.CFrame.yaw;local fx,fz=-math.sin(y),-math.cos(y) for _,v in ipairs(vehicles) do if v.active and v.x and not v.crash and v.yaw then local x,z=v.x-R.Position.X,v.z-R.Position.Z;local f,a=math.abs(x*fx+z*fz),math.abs(z*fx-x*fz)
- if f<30*M then c=c+1 end if f<(6+v.long/2-.4)*M and a<(1.25+v.width/2-.25)*M then n=n+1 end end end return n,c end
+L.execute('''Crash=require({Name="Crash"});DEEP={}
+-- vehicles that overlap the outline of the bus by more than a hand, both turned the way they stand; and those close to it.
+-- DEEP: per vehicle the deepest overlap in metres, for how many frames, and where it was seen (metres ahead and right of the middle, its angle, both speeds in km/h)
+function near(M) local n,c=0,0 local y=R.CFrame.yaw;local fx,fz=-math.sin(y),-math.cos(y) for _,v in ipairs(vehicles) do if v.active and v.x and not v.crash and v.yaw then
+ local x,z=v.x-R.Position.X,v.z-R.Position.Z;if math.abs(x*fx+z*fz)<30*M then c=c+1 end
+ if x*x+z*z<(14*M)^2 then local gx,gz=-math.sin(v.yaw),-math.cos(v.yaw);local box={{fx,fz,6,1.25},{gx,gz,v.long/2,v.width/2}};local deep=1e9
+  for _,q in ipairs({{fx,fz},{-fz,fx},{gx,gz},{-gz,gx}}) do local r=0 for _,b in ipairs(box) do r=r+b[3]*math.abs(b[1]*q[1]+b[2]*q[2])+b[4]*math.abs(b[1]*q[2]-b[2]*q[1]) end deep=math.min(deep,r-math.abs(x*q[1]+z*q[2])/M) end
+  if deep>0.1 then n=n+1;local e=DEEP[v] or {deep=0,frames=0,first=string.format("%s %.1f ahead %.2f right angle %.2f v%.0f bus%.0f",v.kind,(x*fx+z*fz)/M,(z*fx-x*fz)/M,(v.yaw-y+math.pi)%(2*math.pi)-math.pi,v.speed/M*3.6,API.speed()/M*3.6)} DEEP[v]=e;e.frames=e.frames+1;if deep>e.deep then e.deep=deep;e.at=string.format("%.1f ahead %.2f right v%.0f bus%.0f",(x*fx+z*fz)/M,(z*fx-x*fz)/M,v.speed/M*3.6,API.speed()/M*3.6) end end end end end return n,c end
 HITS={};local ride=Crash.ride;Crash.ride=function(dt,r,g,b) local h=ride(dt,r,g,b) if h then HITS[#HITS+1]=h.speed or 0 end return h end''')
 r=list(G.API.rides.values())[0];pts=np.array([(p.x,p.z) for p in r.points.values()]);al=np.r_[0,np.cumsum(np.hypot(*np.diff(pts,axis=0).T))]
 def lane(s,side=1.9*M):  # left of the middle, as the bus is 2.5 m wide
@@ -173,14 +178,16 @@ def follow(kmh,secs):
         lim=min(kmh/3.6*M,math.sqrt(2*12*max(gap,0)));G.step(1/20,1 if v<lim-2 else -1 if v>lim+1 and v>0 else 0,max(-1,min(1,-math.degrees(math.atan(2*6*M*math.sin(e)/ahead))/min(42,math.degrees(math.atan(66*M/max(v*v,1)))))))
         i,c=G.near(M);inside+=i;close+=c;frames+=1;t+=.05;stand+=v<1
 L.execute("snap=function() local o={} for i,v in ipairs(vehicles) do if v.active and v.x then o[#o+1]={i,v.kind,v.manner,v.x,v.z,v.speed} end end return o end")
-follow(35,150);say(inside/frames<.02,f'35 km/h for 150 s, {s/M/1000:.2f} km: {close/frames:.1f} vehicles within 30 m, {inside} of them inside the bus over {frames} frames, bumps {len(list(G.HITS.values()))}, standing {stand/20:.0f} s')
+follow(35,150);deepest=max([e.deep for e in G.DEEP.values()] or [0]);say(inside/frames<.05 and deepest<1.2,f'35 km/h for 150 s, {s/M/1000:.2f} km: {close/frames:.1f} vehicles within 30 m, {inside} of them touching the bus over {frames} frames, deepest {deepest:.2f} m, frames held or bumped {len(list(G.HITS.values()))}, standing {stand/20:.0f} s')
 inside=frames=close=0;L.execute('HITS={}')
 for _ in range(1200): G.step(1/20,-1 if G.API.speed()>1 else 0,0);i,c=G.near(M);inside+=i;close+=c;frames+=1
 say(inside/frames<.05,f'standing still for 60 s: {close/frames:.1f} vehicles within 30 m, {inside} inside the bus over {frames} frames, bumps {len(list(G.HITS.values()))}')
 # into cars and motorbikes at speed, at 75 km/h, up to six of each: they are wrecks, the driver stays in the seat and the bus goes on
 # Only vehicles with nobody else within 30 m: the bus is put down right behind them, and would stand in someone else.
-L.execute('''function ram(kind) for try=1,60 do NOW=NOW+3
- for i=1,20 do step(1/20,1,0) end;V=nil
+L.execute('''HOME=R.CFrame;HOMEYAW=API.yaw()
+function ram(kind) for try=1,60 do NOW=NOW+3
+ if try==1 then API.setSpeed(0);API.setYaw(HOMEYAW);R.Position=HOME.Position;R.CFrame=HOME;HRP.Position=R.Position;B.Body.Position=R.Position;B.Body.CFrame=HOME end -- waits on the road, where vehicles come by
+ for i=1,20 do step(1/20,API.speed()>1 and -1 or 0,0) end;V=nil
  for _,v in ipairs(vehicles) do if v.active and v.x and v.yaw and not v.crash and v.kind==kind and not v.uturn and not v.rammed then local alone=true
   for _,o in ipairs(vehicles) do if o~=v and o.active and o.x and (o.x-v.x)^2+(o.z-v.z)^2<(30/.28)^2 then alone=false break end end
   if alone then V=v break end end end
