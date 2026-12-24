@@ -83052,6 +83052,18 @@ panel.ScrollBarThickness, panel.ZIndex, panel.Visible = 6, 5, false
 Hud.round(panel)
 stacked(panel, 2)
 panel.Parent = gui
+-- Over the lower edge of a menu that is longer than the screen has room for, until its end is reached. A tap scrolls on.
+local more = Hud.text("TextButton", gui, UDim2.new(0, MENU_WIDTH, 0, 20), 12)
+more.Name, more.Text = "More", "▼  More"
+more.AnchorPoint, more.BackgroundColor3, more.BackgroundTransparency = Vector2.new(1, 1), ACCENT, 0.1
+more.ZIndex, more.Visible = 7, false
+local tall, high = 0, 0 -- the height of all lines, and of the part that shows
+local function showMore() more.Visible = panel.Visible and panel.CanvasPosition.Y + high &lt; tall - 8 end
+panel:GetPropertyChangedSignal("CanvasPosition"):Connect(showMore)
+more.Activated:Connect(function()
+	panel.CanvasPosition = Vector2.new(0, math.min(panel.CanvasPosition.Y + high - ROW, tall - high))
+	showMore()
+end)
 
 -- Covers the whole usable screen, only to know its size
 local screen = Instance.new("Frame")
@@ -83074,7 +83086,10 @@ Hud.rows = rows
 local function draw()
 	button.Text = panel.Visible and "Close" or "Menu"
 	stack.Visible = not panel.Visible -- the open menu takes the place of the status
-	if not panel.Visible then return end
+	if not panel.Visible then
+		more.Visible = false
+		return
+	end
 	local count = 0
 	for _, r in ipairs(rows) do
 		r.button.Visible = r.page == page and r.shown
@@ -83092,8 +83107,14 @@ local function draw()
 			bottom = bottom - (Hud.small() and 88 or 208)
 		end
 	end
-	panel.Size = UDim2.new(0, MENU_WIDTH, 0, math.min(count * (ROW + 2), math.max(bottom - top, 120)))
+	local step, room = ROW + 2, math.max(bottom - top, 120)
+	tall = count * step
+	-- Lines that do not all fit end in a half one, so that it shows that there are more
+	high = tall &lt;= room and tall or (math.floor(room / step - 0.5) + 0.5) * step
+	panel.Size = UDim2.new(0, MENU_WIDTH, 0, high)
 	panel.CanvasPosition = Vector2.new(0, 0)
+	more.Position = UDim2.new(1, -8, 0, 52 + high)
+	showMore()
 end
 function Hud.closeMenu()
 	panel.Visible, page = false, nil
