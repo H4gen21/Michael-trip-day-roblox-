@@ -1430,7 +1430,8 @@ for r in rides:
     for x_,z_,nme in c:
         if nme not in(l,'Unnamed road') and not any(t==nme and math.dist((x_,z_),(a_,b_))<250 for a_,_,b_,t,_ in labels): labels.append((x_,14,z_,nme,True))
         l=nme
-    x_,z_=c[-1][:2];r['id']!='palmerah' and labels.append((x_,29,z_,r['end']+' (finish)',True))
+    # rides that end at the same place share one finish label
+    x_,z_=c[-1][:2];r['id']!='palmerah' and not any(t.endswith(' (finish)') and r['end'].startswith(t[:-9]) and math.dist((x_,z_),(a_,b_))<400 for a_,_,b_,t,_ in labels) and labels.append((x_,29,z_,r['end']+' (finish)',True))
 # the names of the streets in a neighbourhood that is built whole, once each
 longest={}
 for s in SEG if not AREA.is_empty else []:
