@@ -502,7 +502,7 @@ for l in lines_ if med else []:  # room to turn round, also where the divider st
 if WHOLE and LS==1: shut=stretch(25205,25330).buffer(12);holes=[h.difference(shut) for h in holes]  # after the last U-turn before the lights at Jalan Panjang the kerb runs on
 if med: holes+=[l.buffer(2.2) for l in lines_]  # nothing stands in a rider's lane where the two directions squeeze together
 if WHOLE and LS==1: holes.append(stretch(22080,22480).buffer(8))  # Jalan Joglo Raya has no divider here
-if WHOLE and LS==1: holes.append(Point(16337-cx,2647-cy).buffer(16))  # the junction with Jalan Panjang: no divider on its east side
+if WHOLE and LS==1: holes+=[Point(16337-cx,2647-cy).buffer(16),Point(16300-cx,2640-cy).buffer(21)]  # the junction with Jalan Panjang: no divider on its east side, and on the west side it ends before the zebra
 holes=shapely.unary_union(holes) if holes else Point(0,0).buffer(0)
 # over a wide river the two directions have a bridge each when they lie well apart, with the water showing between them
 rz=[LineString([mv(p[:2]),mv(p[2:4])]).buffer(p[4]/2+11,quad_segs=3) for rv in X_['rivers'] for p in rv['pieces'] if p[4]>=16 and near_route.distance(Point(mv(p[:2])))<120]
@@ -747,6 +747,8 @@ print('loose grass: paved',len(loose),'islands with a kerb',len(cores),'left',le
 lane_=shapely.union_all([g.buffer(w/2-.5,cap_style='flat') for w,g,_ in allr]+[mfill.buffer(-.5)]+[Point(q[:2]).buffer(q[2]+RINGW(q)/2-.6).difference(Point(q[:2]).buffer(q[2]-RINGW(q)/2+.6)) for q in rings]);shapely.prepare(lane_)
 clear_=lambda L_:[k for g in L_ for h in [g.difference(lane_) if lane_.intersects(g) else g] for k in getattr(h,'geoms',[h]) if k.geom_type=='LineString' and k.length>(3 if h is not g else .5)]
 kerbs,walks=clear_(kerbs),clear_(walks)
+if WHOLE and LS==1:  # Jalan Pos Pengumben at Jalan Panjang: no loose strips of sidewalk inside the crossing
+    strips=shapely.union_all([Point(16303-cx,2650-cy).buffer(6.5),Point(16324-cx,2635.5-cy).buffer(8)]);walks=[q for g in walks for q in getattr(g.difference(strips),'geoms',[g.difference(strips)]) if q.length>1.5]
 if WHOLE and LS==1: kerbs=[k for g in kerbs for h in [g.difference(GS.court)] for k in getattr(h,'geoms',[h]) if k.geom_type=='LineString' and k.length>.5]
 kerbs=[k for g in kerbs for h in [g.difference(shapely.union_all(DISC))] for k in getattr(h,'geoms',[h]) if k.geom_type=='LineString' and k.length>1] if DISC else kerbs
 for q in rings:  # the island in a roundabout: its grass and kerb lie over the ends of the roads that join the ring
@@ -1083,7 +1085,8 @@ for ov in X_['overpasses']:
         p=l.interpolate(k*30)
         if not clear.intersects(p.buffer(1.4)): folders['Overhead'].append(part('Toll road pillar',p.x*SPM,3.45*SPM,-p.y*SPM,6.9*SPM,2.2*SPM,2.2*SPM,FLAT,(158,158,154),816,True,2))
 AT=None
-for c_ in X_.get('crossings',[]):  # zebra crossings: white bars side by side across each carriageway
+ZEBRA=[(2950,-376),(2952,-388.7),(2615,-484)] if WHOLE and LS==1 else []  # at the two lights for people on foot on Jalan Alam Sutera Boulevard; the map data has the lights but not the stripes
+for c_ in X_.get('crossings',[])+ZEBRA:  # zebra crossings: white bars side by side across each carriageway
     p=Point(mv(c_))
     for w,two,l in fr_+[t for t in br_ if not t[1]]:
         if l.distance(p)>2 or l.length<8: continue
@@ -1199,12 +1202,15 @@ def lamp(line,s):
 FORK=Point(16545-cx,2663.5-cy) if WHOLE and LS==1 else None
 # Junctions whose lights were looked up: riding direction there, middle of the stop line, and the poles as (x, y, metres the arm
 # reaches over the road, or 'low' for the small pole at the kerb, or None for a plain pole). All lights of one direction change together.
-PLACED=[((1,.1),(16278,2641),[(16286.5,2647.2,'low'),(16334,2653.4,4.5)]),  # Jalan Pos Pengumben at Jalan Panjang: from Joglo
- ((-1,-.1),(16347,2646),[(16343.6,2640,'low'),(16290,2629.2,4.5)]),  # from Kebayoran Lama
+PLACED=[((-.6,.8),(1536.5,1058.5),[(1541,1061.7,None)]),  # Jalan MH Thamrin at Jalan Gading Utara, the way back: on the end of the divider
+ ((-.5,.85),(2417,-612),[(2408.8,-617.3,7)]),  # the clock tower, from Raya Serpong northbound: left kerb
+ ((0,-1),(8598.5,1651),[(8604.3,1649.5,None)]),  # above the underpass at Ciledug, southbound: held before the crossing, not on the deck
+ ((1,.1),(16278,2641),[(16286.5,2647.2,'low'),(16334,2653.4,4.5)]),  # Jalan Pos Pengumben at Jalan Panjang: from Joglo
+ ((-1,-.1),(16347,2646),[(16343.6,2640,'low'),(16334,2653.4,'low'),(16290,2629.2,4.5)]),  # from Kebayoran Lama
  ((.72,-.69),(16298,2666.5),[(16305,2667.8,'low'),(16340.8,2637.6,5)]),  # Jalan Panjang from Kebon Jeruk
  ((-.77,.64),(16327,2622),[(16316.6,2626.6,'low'),(16282,2652.6,5)]),  # the arterial road from Permata Hijau
- ((1,0),(12166,2219.6),[(12170.3,2224.3,4.5),(12168.6,2224.3,'low'),(12191,2219.1,None)]),  # Jalan Joglo Raya at Jalan Haji Muchtar
- ((-1,0),(12194,2213.5),[(12192.6,2208.4,4.5),(12191,2219.1,None)]),
+ ((1,0),(12166,2219.6),[(12170.3,2224.3,4.5),(12168.6,2224.3,'low'),(12190.5,2218,None)]),  # Jalan Joglo Raya at Jalan Haji Muchtar
+ ((-1,0),(12194,2213.5),[(12192.6,2208.4,4.5),(12190.5,2218,None)]),
  ((.1,1),(12175.6,2205),[(12172.2,2208,3.5)])]
 def looked_up(line,s):
     p,q=line.interpolate(s-3),line.interpolate(s+3)
