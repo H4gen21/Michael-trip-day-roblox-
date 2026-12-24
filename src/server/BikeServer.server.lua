@@ -8,6 +8,7 @@ local PhysicsService = game:GetService("PhysicsService")
 PhysicsService:RegisterCollisionGroup("Bike")
 PhysicsService:RegisterCollisionGroup("Wreckage")
 PhysicsService:CollisionGroupSetCollidable("Bike", "Wreckage", false)
+local BusSeats = require(ReplicatedStorage:WaitForChild("BusSeats"))
 local GROUND = CFrame.new(0, -1.7, 0) -- the ground, from the middle of the bike's root
 local bikes = {}
 
@@ -61,6 +62,90 @@ local function moveDoors(model, side)
 		end
 	end)
 end
+
+-- Passengers ------------------------------------------------------------------------------------------
+local M = Route.StudsPerMetre
+local changing = {} -- who is on the way to another seat or vehicle, and must not be put beside the bus
+local cabins = {} -- the passenger seats and the door prompts of every bus: { seats, prompts }
+-- Off whatever they sit on, at once: moving a player who is still on a seat would move the whole bus
+local function leaveSeat(humanoid)
+	local seat = humanoid.SeatPart
+	if not seat then return end
+	local mine = {}
+	changing[humanoid] = mine
+	local hold = seat:FindFirstChild("SeatWeld")
+	if hold then hold:Destroy() end
+	humanoid.Sit = false
+	task.delay(1, function() if changing[humanoid] == mine then changing[humanoid] = nil end end)
+end
+-- Getting off the bus: beside its front door, not inside the box it bumps into things with
+local function putBeside(model, humanoid)
+	local root = model.Parent and model:FindFirstChild("Root")
+	if root and humanoid.Health > 0 and humanoid.Parent and not humanoid.SeatPart and not changing[humanoid] then
+		humanoid.Parent:PivotTo(root.CFrame * CFrame.new(-2.6 * M, 2, -4.2 * M))
+	end
+end
+local function sitDown(model, seat, humanoid)
+	leaveSeat(humanoid)
+	for _ = 1, 10 do
+		if not model.Parent or humanoid.Health <= 0 or seat.Occupant then break end
+		seat:Sit(humanoid)
+		task.wait(0.1)
+	end
+	changing[humanoid] = nil
+	putBeside(model, humanoid) -- only if it did not work
+end
+local function addCabin(model, owner)
+	local root = model.Root
+	root.RootPriority = 100 -- whoever sits in it, the bus stays the driver's to move
+	local cabin = { seats = BusSeats.fit(model, weld, GROUND), prompts = {} }
+	for _, seat in ipairs(cabin.seats) do
+		local last
+		seat:GetPropertyChangedSignal("Occupant"):Connect(function()
+			local left = last
+			last = seat.Occupant
+			if left and not last then putBeside(model, left) end
+			local driver = model:FindFirstChild("Seat") and model.Seat.Occupant
+			local who = driver and Players:GetPlayerFromCharacter(driver.Parent)
+			if who and not root.Anchored then root:SetNetworkOwner(who) end
+		end)
+	end
+	for _, at in ipairs({ Vector3.new(-1.25, 1.3, -4.2), Vector3.new(1.25, 1.6, 0.4), Vector3.new(1.25, 1.6, 4.6) }) do
+		local door = Instance.new("Part")
+		door.Name, door.Size, door.Transparency = "Door", Vector3.new(0.2, 0.2, 0.2), 1
+		door.CanCollide, door.CanQuery, door.CanTouch, door.Massless = false, false, false, true
+		weld(root, door, GROUND * CFrame.new(at * M))
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.ActionText, prompt.ObjectText = "Get on", owner.DisplayName .. "'s bus"
+		prompt.RequiresLineOfSight, prompt.MaxActivationDistance = false, 12
+		prompt.Triggered:Connect(function(player)
+			local humanoid = player.Character and player.Character:FindFirstChild("Humanoid")
+			if not humanoid or humanoid.Health <= 0 or humanoid.SeatPart or not prompt.Enabled then return end
+			local seat = player == owner and not model.Seat.Occupant and model.Seat or BusSeats.free(cabin.seats, 0)
+			if seat then sitDown(model, seat, humanoid) end
+		end)
+		prompt.Parent = door
+		door.Parent = model
+		table.insert(cabin.prompts, prompt)
+	end
+	cabins[model] = cabin
+end
+-- Passengers can only get on while the bus stands still
+task.spawn(function()
+	while task.wait(0.3) do
+		for model, cabin in pairs(cabins) do
+			local root = model.Parent and model:FindFirstChild("Root")
+			if root then
+				local still = not root.Anchored and root.AssemblyLinearVelocity.Magnitude < 1.5 * M
+				for _, prompt in ipairs(cabin.prompts) do
+					if prompt.Enabled ~= still then prompt.Enabled = still end
+				end
+			else
+				cabins[model] = nil
+			end
+		end
+	end
+end)
 
 -- Puts the looks of a bike on it. Works while someone rides it: what drives the bike stays as it is.
 local function dress(model, id)
@@ -120,6 +205,7 @@ local function buildBike(player, cf)
 	seat.Parent = model
 	if bus then
 		dressBus(model, bus)
+		addCabin(model, player)
 		seat.Hold.C0 = GROUND * Bikes.seat(player:GetAttribute("Bike"))
 	else
 		dress(model, player:GetAttribute("Bike") or Bikes.Default)
@@ -149,12 +235,9 @@ local function buildBike(player, cf)
 	local driver
 	seat:GetPropertyChangedSignal("Occupant"):Connect(function()
 		if bus then
-			-- Getting off the bus: beside its front door, not inside the box it bumps into things with
 			local left = driver
 			driver = seat.Occupant
-			if left and not driver and left.Health > 0 and model.Parent and left.Parent then
-				left.Parent:PivotTo(root.CFrame * CFrame.new(-2.6 * Route.StudsPerMetre, 2, -4.2 * Route.StudsPerMetre))
-			end
+			if left and not driver then putBeside(model, left) end
 		end
 		local rider = seat.Occupant and Players:GetPlayerFromCharacter(seat.Occupant.Parent)
 		if rider then
@@ -198,6 +281,7 @@ local function giveBike(player, cf, parked)
 	local model, seat = buildBike(player, cf)
 	bikes[player] = model
 	if parked then return end
+	leaveSeat(humanoid) -- a passenger in the bus of someone else
 	character:PivotTo(seat.CFrame * CFrame.new(0, 3, 0))
 	for _ = 1, 20 do
 		task.wait(0.1)
@@ -266,7 +350,17 @@ event.OnServerEvent:Connect(function(player, what, x, y, z, yaw)
 		local humanoid = player.Character and player.Character:FindFirstChild("Humanoid")
 		local body = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 		local seat = model and model.Parent and model:FindFirstChild("Seat")
-		if humanoid and body and seat and not seat.Occupant and (seat.Position - body.Position).Magnitude < (model:FindFirstChild("Body") and 70 or 40) then seat:Sit(humanoid) end
+		if humanoid and body and seat and not seat.Occupant and (seat.Position - body.Position).Magnitude < (model:FindFirstChild("Body") and 70 or 40) then
+			leaveSeat(humanoid)
+			seat:Sit(humanoid)
+		end
+	elseif what == "next seat" then
+		-- a passenger goes to the next free seat
+		local humanoid = player.Character and player.Character:FindFirstChild("Humanoid")
+		local now = humanoid and humanoid.SeatPart
+		local cabin = now and not changing[humanoid] and cabins[now.Parent]
+		local seat = cabin and table.find(cabin.seats, now) and BusSeats.free(cabin.seats, table.find(cabin.seats, now))
+		if seat then sitDown(now.Parent, seat, humanoid) end
 	elseif what == "new bike" or what == "park bike" then
 		for _, n in ipairs({ x or false, y or false, z or false, yaw or false }) do
 			if type(n) ~= "number" or n ~= n or math.abs(n) > 100000 then return end

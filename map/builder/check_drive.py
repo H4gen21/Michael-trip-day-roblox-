@@ -26,12 +26,12 @@ L.execute(r'''
 table.clone=function(t) local c={} for k,v in pairs(t) do c[k]=v end return c end;table.clear=function(t) for k in pairs(t) do t[k]=nil end end
 script={WaitForChild=function(_,k) return k end}
 local ready={};require=function(m) local n=type(m)=="string" and m or m.Name if not ready[n] then ready[n]=assert(load(assert(SRC[n],"no module "..tostring(n)),n))() end return ready[n] end
-local I=getmetatable(player);local old=I.__index;I.__index=function(o,k) if k=="PreSimulation" then o._s[k]=o._s[k] or signal() return o._s[k] end if k=="GetServerTimeNow" then return function() return NOW end end return old(o,k) end
+local I=getmetatable(player);local old=I.__index;I.__index=function(o,k) if k=="PreSimulation" or k=="PreRender" or k=="Triggered" then o._s[k]=o._s[k] or signal() return o._s[k] end if k=="GetServerTimeNow" then return function() return NOW end end return old(o,k) end
 typeof=function(v) return type(v)=="table" and rawget(v,"X") and "Vector3" or type(v) end
 for n in pairs(SRC) do if n~="RouteData" and n~="Bus" and n~="Hud" and n~="Scenery" then Obj(n).Parent=game:GetService("ReplicatedStorage") end end;Obj("Hud").Parent=S.ReplicatedStorage
 do local new=CFrame.new;CFrame.new=function(x,y,z) if type(x)=="table" then return new(x.X,x.Y,x.Z) end return new(x or 0,y or 0,z or 0) end end
 game:GetService("TextService").GetTextSize=function(_,t,size,_,room) return {Y=size*2} end
-player.CameraMinZoomDistance,player.CameraMaxZoomDistance=0.5,128
+player.DisplayName="ran";player.CameraMinZoomDistance,player.CameraMaxZoomDistance=0.5,128
 LATER={};task.delay=function(t,f) LATER[#LATER+1]={NOW+t,f} end
 ROUTE=require("RouteData");BUS=require("BusData")''')
 road=np.array([(p.x,p.y,p.z) for r in [G.ROUTE.Points,*[q.points for q in G.ROUTE.Rides.values()]] for p in r.values()]+[tuple(v[k:k+3]) for l in G.BUS.Lines.values() for v in [list(l.track.values())] for k in range(0,len(v),6)])
@@ -102,6 +102,32 @@ for n,r in enumerate(list(G.API.busRides.values()),1):
     if n==1:
         for q in x[:2]+x[-1:]: print('     ',q)
     say(len(list(G.API.served.values()))==d['of'],'doors opened at every stop')
+# passengers: ana gets on the bus that ran drives, changes seats and gets off; and sits down in a bus of the timetable
+L.execute(r"""
+ana=Obj("ana","Player",{UserId=6,DisplayName="ana"});do local c=Obj("ana","Model");anaHum=Obj("Humanoid","Humanoid",{Health=100,HipHeight=2});anaHum.Parent=c;anaBody=Obj("HumanoidRootPart","Part",{Size=Vector3.new(2,2,1)});anaBody.Parent=c;c.PrimaryPart=anaBody;ana.Character=c;anaChar=c end
+local I=getmetatable(player);local old=I.__index;I.__index=function(o,k) local own=rawget(o,"own");if own and own[k]~=nil then return own[k] end return old(o,k) end -- methods of one object
+rawset(S.Players,"own",{GetPlayerFromCharacter=function(_,c) return c==anaChar and ana or player end});table.find=table.find or function(t,v) for i,x in ipairs(t) do if x==v then return i end end end
+local function sit(seat,h) if h.SeatPart then return end local w=Obj("SeatWeld","Weld");w.Parent=seat;h.SeatPart=seat;h.Sit=true;seat.Occupant=h
+ rawset(w,"own",{Destroy=function() seat._p.Occupant=nil;h._p.SeatPart=nil;for i,c in ipairs(seat._c) do if c==w then table.remove(seat._c,i) end end;seat:GetPropertyChangedSignal("Occupant"):fire() end});seat:GetPropertyChangedSignal("Occupant"):fire() end
+for _,c in ipairs(B._c) do if c.Name:find("^Passenger") then rawset(c,"own",{Sit=function(...) sit(...) end}) elseif c.Name=="Door" then DOOR=DOOR or c.ProximityPrompt end end
+owner=nil;DOOR.Enabled=true;DOOR.Triggered:fire(ana);first=anaHum.SeatPart;RANS=owner==player
+""");say(G.first is not None and G.RANS,'ana gets on and sits on',G.first and G.first.Name,'- ran still drives');first=G.first and G.first.Name
+L.execute('S.ReplicatedStorage.BikeEvent.OnServerEvent:fire(ana,"next seat")');say(G.anaHum.SeatPart is not None and G.anaHum.SeatPart.Name!=first and G.first.Occupant is None,'next seat:',G.anaHum.SeatPart and G.anaHum.SeatPart.Name)
+L.execute('NOW=NOW+2;for i=#LATER,1,-1 do table.remove(LATER,i)[2]() end;anaBody.Position=nil;anaHum.SeatPart.SeatWeld:Destroy()')
+d=math.dist((G.anaBody.Position.X,G.anaBody.Position.Z),P())/M;say(4<d<6,f'ana gets off beside the bus, {d:.1f} m from its middle')
+L.execute(r"""
+if not S.ReplicatedStorage:FindFirstChild("BusSeatEvent") then require("BusSeats").serve() end;local keep,char=S.Players._p.LocalPlayer,anaChar;S.Players._p.LocalPlayer=ana;ana.Parent=S.Players
+local seats=require("BusSeats").client();local at,shown=CFrame.new(100,5,100),0
+local ev=S.ReplicatedStorage.BusSeatEvent;local fs=ev.FireServer;rawset(ev,"own",{FireServer=function(self,...) self.OnServerEvent:fire(ana,...) end})
+local place=require("BusModel").Seats[4];anaBody.CFrame=at*place*CFrame.new(0,2,0);anaBody.Position=anaBody.CFrame.p;anaHum.Sit=false
+R1=seats.hold("s61e/1",at);local prompt=workspace["Bus seat"].ProximityPrompt;E1=prompt.Enabled
+prompt.Triggered:fire(ana);SEATED=ana:GetAttribute("BusSeat");local far=CFrame.new(300,5,40)*CFrame.Angles(0,1,0);local s=seats.hold("s61e/1",far);MISS=s and (s.p-(far*place).p).Magnitude;E2=prompt.Enabled
+ev.OnServerEvent:fire(player,"s61e/1",4);STOLEN=player:GetAttribute("BusSeat")
+NOW=NOW+1;S2=seats.hold("s61e/1",far)~=nil;rawset(anaHum,"own",{Sit=false});local up=seats.hold("s61e/1",far);rawset(anaHum,"own",nil);UP=up and far:PointToObjectSpace(up.p);AFTER=ana:GetAttribute("BusSeat");LAST=seats.hold("s61e/1",far)
+prompt.Triggered:fire(ana);seats.hold("s61e/1",far);seats.hold(nil,nil);GONE=ana:GetAttribute("BusSeat")
+S.Players._p.LocalPlayer=keep;ana.Parent=nil;for i,c in ipairs(S.Players._c) do if c==ana then table.remove(S.Players._c,i) end end
+""");say(G.R1 is None and G.E1 and G.SEATED=='s61e/1#4','timetable bus: "Sit down" gives seat',G.SEATED);say(G.MISS is not None and G.MISS<2 and not G.E2 and G.S2 and G.STOLEN is None,'stays on it while the bus drives and turns, nobody else gets it')
+say(G.UP is not None and abs(G.UP.X)<.1 and G.AFTER is None and G.LAST is None and G.GONE is None,'stands up in the aisle; the seat is free again, also when the bus is gone')
 # hits, off the road and back
 L.execute('NOW=NOW+3');G.press('R');G.step(1/20,0,0);say('Drive again' in G.buttons(),'after R at the last stop:',repr(G.text()),G.buttons())
 L.execute('H=S.UserInputService;H.InputBegan:fire({KeyCode=Enum.KeyCode.H},false);n=0;for _,s in ipairs(S.SoundService._c) do if s.IsPlaying then n=n+1 end end;H.InputEnded:fire({KeyCode=Enum.KeyCode.H})');say(G.n>=3,'horn: sounds at once',G.n)
