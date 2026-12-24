@@ -23,6 +23,7 @@ local RoadMap = require(ReplicatedStorage:WaitForChild("RoadMap"))
 local TurnSignals = require(ReplicatedStorage:WaitForChild("TurnSignals"))
 local Sidewalks = require(ReplicatedStorage:WaitForChild("Sidewalks"))
 local RiderView = require(ReplicatedStorage:WaitForChild("RiderView"))
+local RiderPose = require(ReplicatedStorage:WaitForChild("RiderPose"))
 local VehicleSpecs = require(ReplicatedStorage:WaitForChild("VehicleSpecs"))
 local Riding = require(ReplicatedStorage:WaitForChild("Riding"))
 local event = ReplicatedStorage:WaitForChild("BikeEvent")
@@ -598,6 +599,7 @@ local function switchView()
 end
 local viewItem = Hud.item(6, "", switchView)
 viewItem.set("Driver's view", false)
+RiderPose.start() -- hands on the grips and feet on the floorboard, for every player
 RiderView.start(function() return root and root.Parent and not driving() and not Crash.isDown() and root or nil end, function() return picker.Visible or Hud.open() end)
 UserInputService.InputBegan:Connect(function(input, typing)
 	if typing then return end
