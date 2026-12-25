@@ -444,6 +444,20 @@ if under:  # streets beside an underpass stop at its walls, only the covered par
     keepg+=[g for _,g,_ in sideok];sideok=o
 BLISS=WHOLE and LS==1  # The Flavor Bliss has a builder of its own, which also draws its lanes and car park
 if BLISS: import flavor_bliss;own_,plot_=translate(flavor_bliss.SITE,-cx,-cy),translate(flavor_bliss.AREA,-cx,-cy);sideok=[r for r in sideok if not own_.contains(r[1])]
+def off_court(area):  # lanes of a car park or a petrol station end where a court of our own begins
+    o=[]
+    for w,g,m_ in sideok:
+        if w>3.6 or not g.intersects(area): o.append((w,g,m_));continue
+        h=g.difference(area)
+        for q in getattr(h,'geoms',[h]):
+            if q.geom_type=='LineString' and q.length>6:
+                o.append((w,q,m_));keepg.append(q)  # keepg: the ids in the sets below stay valid only while the line lives
+                for S_ in(bigside,oneway,cutroads):
+                    if id(g) in S_: S_.add(id(q))
+        keepg.append(g)
+    return o
+if BLISS: sideok=off_court(own_)
+if BLISS and GS.D: sideok=off_court(GS.site())
 allr=roads+sideok
 # sidewalks on the outer (left) side of each direction, open where a street joins
 SW=1.6;tar=shapely.unary_union([g.buffer(w/2) for w,g,_ in allr]).buffer(SW/2-.15).union(TRZ);walks=[]
