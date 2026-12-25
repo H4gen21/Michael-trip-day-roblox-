@@ -38,10 +38,11 @@ def colours(name,kind,rnd):
 rgb=lambda c:'%02x%02x%02x'%c
 def turn(dx,dy): return math.atan2(-dx,dy)  # yaw that makes a part look along (dx,dy) on the map; Z runs south
 class Street:
-    def __init__(s): s.c={};s.n={};s.land=None;s.tiled=set();s.finished=set()  # tiled: campus blocks with a tiled roof; finished: landmarks whose walls landmarks.py drew
+    def __init__(s): s.c={};s.n={};s.land=s.bank=None;s.tiled=set();s.finished=set()  # tiled: campus blocks with a tiled roof; finished: landmarks whose walls landmarks.py drew
     def put(s,far,code,x,y,h,*rest,text=None):
         # x and y in metres on the map, h in metres above sea level
         if s.land and code in'TPCVW' and not s.land(x,y): return  # past the edge of the ground
+        if s.bank and code in'TPCG' and s.bank(x,y,h): return
         X,Z=x*SPM,-y*SPM;k=(math.floor(X/CELL),math.floor(Z/CELL));f=lambda v:v if isinstance(v,str) else (f'{v:.2f}'.rstrip('0').rstrip('.') or '0')
         t=' '.join([code,f(round(X,1)),f(round(h*SPM,2)),f(round(Z,1)),*map(f,rest)])
         if text: t+=' |'+text.replace('\n',' ').replace(']]','')

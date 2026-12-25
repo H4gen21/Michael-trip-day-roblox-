@@ -25,7 +25,7 @@ def boxes(b,q):
 def dims(z): m,u,L,_=face(z,0);W=face(z,1)[2];return z.centroid,u,L,W
 def slab(b,name,z,h0,h1,grow=0,**k):
     c,u,L,W=dims(z);b.part('Rail buildings',name,c.x,c.y,(h0+h1)/2,(L+2*grow,h1-h0,W+2*grow),u,**{'mat':CONCRETE,**k})
-def foot(b,z): return min(b.high(*p) for p in list(z.exterior.coords)[:4])-.4
+def foot(b,z): return b.foot(list(z.exterior.coords)[:4])
 def words(b,z,text,h,high,back,col=(255,255,255),sides=2,wide=None):
     # a name board on the longest faces
     for i in sorted(range(4),key=lambda i:-face(z,i)[2])[:sides]:
@@ -222,7 +222,7 @@ class Yard:
         return k
     def van(s,x,y,u,col,roads=False,tall=1.9,length=4.1,name='Angkot'):
         if not s.spot(x,y,u,length+.4,2,roads): return False
-        h=s.b.high(x,y)+.12;s.p(name,x,y,h+.75,(length,.9,1.65),u,col=col,solid=True);s.p(name,x-u[0]*.25,y-u[1]*.25,h+1.45,(length-.8,.55,1.55),u,col=(44,52,60),mat=GLASS);s.p(name,x-u[0]*.25,y-u[1]*.25,h+tall-.1,(length-.7,.16,1.6),u,col=col)
+        h=s.b.high(x,y)+(.12 if s.b.streets_().intersects(Point(x,y)) else 0);s.p(name,x,y,h+.75,(length,.9,1.65),u,col=col,solid=True);s.p(name,x-u[0]*.25,y-u[1]*.25,h+1.45,(length-.8,.55,1.55),u,col=(44,52,60),mat=GLASS);s.p(name,x-u[0]*.25,y-u[1]*.25,h+tall-.1,(length-.7,.16,1.6),u,col=col)
         for e in(-1,1): s.p('Wheels',x+u[0]*e*length*.31,y+u[1]*e*length*.31,h+.3,(.6,.6,1.7),u,col=(28,28,30))
         return True
     def cart(s,x,y,u,col=None):
