@@ -267,5 +267,6 @@ def build(w,lines,wanted,railings=(),moved=0):
     n['suites']=suites(w,a,*P(17302,3058));n['railing']=bridge_railing(w,railings);n['sheds']=sheds(w,a,10490-moved,10920-moved);n['J.CO']=coffee_house(w,a,*P(13826,2412))
     # the entrance into Gading Serpong from Jalan Raya Serpong: the divider runs on to the turn, and a second row stands on the island,
     # so nobody cuts across against the traffic. No opening is left for a motorbike, also not beside the pillar of the footbridge; the turn itself stays open between them
-    n['barriers']=road_barriers(w,[(P(1540.1,1062.9),P(1529.6,1080.9)),(P(1549.1,1048.2),P(1547.2,1051.1)),(P(1546.5,1052.1),P(1544.8,1055.1)),(P(1518.9,1071.5),P(1509.9,1084.6))])
+    n['barriers']=road_barriers(w,[(P(1540.1,1062.9),P(1529.6,1080.9)),(P(1549.1,1048.2),P(1547.2,1051.1)),(P(1546.5,1052.1),P(1544.8,1055.1)),(P(1518.9,1071.5),P(1509.9,1084.6))]+[  # ran drew four more on the feedback map (2026-12-25), found from studs X,Z: x/SPM+8535, -z/SPM-2046
+        (P(1435.9,1221.0),P(1440.9,1214.0)),(P(1522.1,1090.3),P(1531.1,1071.0)),(P(1537.5,1077.4),P(1539.2,1059.5)),(P(1508.1,1110.2),P(1514.0,1102.3))])
     print('sights',n)
