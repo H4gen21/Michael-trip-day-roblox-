@@ -363,7 +363,15 @@ event.OnServerEvent:Connect(function(player, what, x, y, z, yaw)
 	end
 end)
 
+-- Who may use the fly mode for testing (G): anyone testing in Studio, and in the live game only the account that owns it
+local function isDev(player)
+	local ok, dev = pcall(function()
+		return game:GetService("RunService"):IsStudio() or game.CreatorType == Enum.CreatorType.User and player.UserId == game.CreatorId
+	end)
+	return ok and dev == true
+end
 local function onPlayer(player)
+	player:SetAttribute("Dev", isDev(player))
 	player.CharacterAdded:Connect(function(character) onCharacter(player, character) end)
 	if player.Character then onCharacter(player, player.Character) end
 end

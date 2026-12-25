@@ -812,6 +812,51 @@ local function showLine(done, side, stuck)
 	status.show(text .. "\n" .. stops, nil, doors or stuck, doors and stuck)
 end
 
+-- Fly mode for testing, G: only where the server says this player may (BikeServer). W A S D where the camera looks, Space up,
+-- Left Ctrl down, Shift faster. Turning it off puts you down on whatever is below.
+local flying -- where the flyer is now, or nil
+local function flown() -- what moves: the motorbike while sitting on it, else the character. Not the bus
+	local walker = player.Character and player.Character:FindFirstChild("Humanoid")
+	if walker and seat and walker.SeatPart == seat and root and root.Parent and not driving() then return root.Parent, root end
+	local body = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	if walker and body and not walker.SeatPart then return player.Character, body end
+end
+UserInputService.InputBegan:Connect(function(input, typing)
+	if typing or input.KeyCode ~= Enum.KeyCode.G or not player:GetAttribute("Dev") then return end
+	local model, part = flown()
+	if not model or part.Anchored or Crash.isDown() then return end
+	if not flying then
+		flying = part.Position + Vector3.new(0, 10, 0)
+		return
+	end
+	local ignore = RaycastParams.new()
+	ignore.FilterType, ignore.FilterDescendantsInstances = Enum.RaycastFilterType.Exclude, { model, player.Character }
+	local below = workspace:Raycast(flying, Vector3.new(0, -4000, 0), ignore)
+	if below then model:PivotTo(part.CFrame.Rotation + below.Position + Vector3.new(0, 3, 0)) end
+	part.AssemblyLinearVelocity, speed, flying = Vector3.new(0, 0, 0), 0, nil
+	safe = below and below.Position or safe
+end)
+local function fly(dt)
+	local model, part = flown()
+	if not model or Crash.isDown() then
+		flying = nil
+		return false
+	end
+	local look = workspace.CurrentCamera.CFrame.LookVector
+	local forward = Vector3.new(look.X, 0, look.Z).Unit
+	local right = Vector3.new(-forward.Z, 0, forward.X)
+	local function held(key) return UserInputService:IsKeyDown(Enum.KeyCode[key]) and 1 or 0 end
+	local way = forward * (held("W") - held("S")) + right * (held("D") - held("A")) + Vector3.new(0, held("Space") - held("LeftControl"), 0)
+	flying = flying + way * ((held("LeftShift") == 1 and 600 or 150) * M / 3.6 * dt)
+	yaw = math.atan2(-forward.X, -forward.Z)
+	model:PivotTo(CFrame.new(flying.X, flying.Y, flying.Z) * CFrame.Angles(0, yaw, 0))
+	part.AssemblyLinearVelocity, speed = Vector3.new(0, 0, 0), 0
+	if lv then lv.VectorVelocity = Vector3.new(0, 0, 0) end
+	if ao then ao.CFrame = CFrame.Angles(0, yaw, 0) end
+	status.show("Fly mode (G to land)")
+	return true
+end
+
 local runEngine = Engines.own()
 local lookedAt = 0 -- when the ground under a player on foot was last looked for
 RunService.Heartbeat:Connect(function(dt)
@@ -819,6 +864,7 @@ RunService.Heartbeat:Connect(function(dt)
 	local on = root ~= nil and root.Parent ~= nil and not Crash.isDown()
 	runEngine(dt, Bikes.engine(currentBike()), on and speed / KMH or 0, on and not root.Anchored and math.max(seat.ThrottleFloat, 0) or 0, on, player:GetAttribute("Horn"))
 	if hornButton then hornButton.Visible = root ~= nil and root.Parent ~= nil end
+	if flying and fly(dt) then return end
 	if Crash.isDown() then
 		status.show(string.format("You crashed at %d km/h", math.floor(Crash.lastHit + 0.5)))
 		return
