@@ -1,4 +1,4 @@
-# Map on the screen and new skip places
+# Map on the screen, turn signals and new skip places
 
 - **Date:** 2026-12-24
 - **Commit:** `430fd4f` (also `2617572`)
@@ -7,8 +7,9 @@
 ## What changed
 
 - Added a map on the screen and more places to skip to.
+- Added turn signals for motorbikes and the driven bus: Q left, E right.
 - After a reset the player comes back where they were.
 
 ## What it affects
 
-`RoadMap.lua`, `Places.lua`
+`RoadMap.lua`, `TurnSignals.lua`, `Places.lua`

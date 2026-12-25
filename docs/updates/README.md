@@ -38,7 +38,7 @@ One short file per change to the game, newest first. Dates are in Jakarta time (
 | 2026-12-24 | [Barriers at Gading Utara and the Graha Raya light](2026-12-24-gading-utara-barriers.md) | done |
 | 2026-12-24 | [Traffic, crashes, buses and trains on the server](2026-12-24-server-side-world.md) | done |
 | 2026-12-24 | [Traffic lights moved off the lanes](2026-12-24-traffic-light-spots.md) | done |
-| 2026-12-24 | [Map on the screen and new skip places](2026-12-24-on-screen-map.md) | done |
+| 2026-12-24 | [Map on the screen, turn signals and new skip places](2026-12-24-on-screen-map.md) | done |
 | 2026-12-24 | [Start on the station platform](2026-12-24-station-platforms.md) | done |
 | 2026-12-24 | [All of Gading Serpong](2026-12-24-gading-serpong.md) | done |
 | 2026-12-24 | [Call the motorbike to you](2026-12-24-bring-the-motorbike.md) | done |

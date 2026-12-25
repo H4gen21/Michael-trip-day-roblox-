@@ -1,0 +1,66 @@
+# Patch notes
+
+**New version:** main `86cf222`, 25 December 2026.
+**Compared with:** main `4b3de19`, the version uploaded to Roblox on 23 December 2026 at 21:43 WIB.
+
+**Why that version:** it has no first-person view, no bus you can drive, no turn signals for the player and no smaller avatar. On 24 December at 10:28 WIB, Roblox still showed the evening of 23 December as the game's last update. Nobody has checked since, so a later upload would make this list too long.
+
+Items marked **(not verified)** passed simulated tests at most, or have no Studio test on record. The newest map as a whole has not been tested in Studio by Claude either.
+
+## Driving
+
+- First-person view: V switches to the rider's eyes, with hands, a working speedometer and mirrors. C turns free look on or off.
+- The mirrors no longer show missing chunks of road. **(not verified)**
+- You can drive the Transjakarta bus on four lines, with doors, horn and a driver's view.
+- Other players can sit in the bus you drive. **(not verified)**
+- The Scoopy and Vario have more detailed models.
+- Every avatar is now 1.6 m tall, so it no longer hides the motorbike.
+- Turn signals: Q left, E right, on the motorbikes and the bus, with buttons on phones. **(not verified)**
+- Realistic acceleration: 0 to 60 km/h takes about 7.6 s on the Scoopy and 5.9 s on the Vario. It took under 4 s on both before.
+- The motorbikes lean, turn and brake more like the real ones.
+- Stronger brakes and a calmer lean in slow turns. **(not verified)**
+- Riders hold the handlebar and keep their feet on the floorboard.
+- Sidewalks are hard to get onto and slow to ride on, except on three stretches in Joglo. **(not verified)**
+- A map on the screen: tap it or press N to make it bigger. **(not verified)**
+- New skip places: Ciledug starts after the Graha Raya junction, and Jl. Dr. Sutomo is new. **(not verified)**
+
+## Map
+
+- All of Gading Serpong, with lakes, the golf course and the small streets of Sektor 1D.
+- All streets and buildings between Jalan Raya Serpong and BINUS Alam Sutera, and a second ride there along Jalan Kyai Maja.
+- The commute starts on Jalan Kelapa Kopyor VI and goes through the gate of Sektor 1D.
+- More detailed roads: speed bumps with white marks, rumble strips, smoother junction corners and street names on short links.
+- Working lights at Joglo Raya, Pos Pengumben, Gading Utara and the end of Graha Raya. Misplaced lights moved off the lanes.
+- Orange barriers at Gading Utara stop riders from going against traffic.
+- Malls, campuses, hospitals, towers and shop fronts look closer to the real ones.
+- More than thirty other buildings got their real looks. **(not verified)**
+- The road beside the Ciledug underpass has two lanes, a striped kerb and a wall with a railing. **(not verified)**
+- Other brands and small shops have changed names too, after Pertamuani and Burger.
+
+## NPCs
+
+- Traffic, crashes, buses and trains run on the server, so every player sees the same ones.
+- NPCs keep more distance and brake earlier. In simulation they caused about 85% fewer crashes. **(not verified)**
+- NPCs use the U-turns.
+- NPCs follow bends without sliding sideways, and speed up like the real vehicles. **(not verified)**
+- NPCs slow down for speed bumps.
+- Vehicles near a crash hit and shove each other instead of passing through. **(not verified)**
+- Outside Joglo, Pos Pengumben and Palmerah, nobody runs a red light to make way. **(not verified)**
+- No NPC traffic in Sektor 1D.
+
+## Bug fixes
+
+- R brings the motorbike to you instead of moving you far away.
+- After a reset you come back where you were, not at the start. **(not verified)**
+- You start on the platform where the train to Tanah Abang stops. Station stairs have an opening and ceilings are solid.
+- Removed the small divider inside the Pos Pengumben and Jalan Panjang junction.
+- "Bring" always brings a train or bus, or says why not. **(not verified)**
+- Other riders are shown in the right place inside a train or bus.
+- Four rounds of map fixes: less flicker, and fewer floating props and objects in the road. **(not verified)**
+
+## Not in this version
+
+- **Extra durability:** not found in the update files or the code. The speeds at which you fall (42 km/h) and wreck a vehicle (60 km/h) are the same as before.
+- **Timed run with a late limit, and free roam:** planned, not built.
+
+Details of each change are in [updates](updates/README.md).
