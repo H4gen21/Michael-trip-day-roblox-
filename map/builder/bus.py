@@ -368,6 +368,7 @@ class Bus(rail.Builder):
                 if g.intersection(hit).area>.3*area: continue
                 g=max(parts_of(g.difference(hit),'Polygon')+[z for m in parts_of(g.difference(hit),'MultiPolygon') for z in m.geoms],key=lambda z:z.area,default=None)
                 if g is None or g.area<35: continue
+            if any(g.minimum_rotated_rectangle.intersection(z.minimum_rotated_rectangle).area>.2*min(g.area,z.area) for z in s.built2 if z.distance(g)<.5): g=g.buffer(-.15,join_style='mitre')  # a tower on its own lower floors: walls in one plane would flicker
             s.done2+=1;s.built2.append(g);col=rnd.choice(WALL);big=area>700
             word=sum(1 for _ in (nm or ''))>0
             if nm and any(w in nm for w in('IKEA','Decathlon')): ok=A.low(s,g,max(H,12),base,nm,wall=(0,82,156),roof=(0,70,140),bands=False);back,ink=(0,82,156),(255,218,40) if 'IKEA' in nm else (255,255,255)

@@ -691,7 +691,7 @@ class Builder:
                 if q is None: continue
             if q.intersection(tar).area>.45*area or q.intersects(fly) and area<2000: continue
             c=q.centroid;H=b['height'] or (b['num_floors'] or 0)*3.5 or b.get('measured_height') or rnd.choice([4,4,4,7,7,8] if area<400 else [8,10,12]);base=s.high(c.x,c.y)
-            if any(q.intersection(z).area>.3*min(q.area,z.area) for z in s.built if z.intersects(q)): q=q.buffer(-.15,join_style='mitre')  # a tower on its own lower floors: walls in one plane would flicker
+            if any((x:=q.minimum_rotated_rectangle.intersection(z.minimum_rotated_rectangle).area)>.2*min(q.area,z.area) for z in s.built if z.distance(q)<.5): q=q.buffer(-.15,join_style='mitre')  # a tower on its own lower floors: walls in one plane would flicker
             if hub and rail_areas.landmark(s,b,q,H,base,nm,sn):
                 s.count+=1;s.built.append(q)
                 if nm: s.labels.append((c.x,c.y,base+H+4,nm))

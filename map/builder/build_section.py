@@ -1003,11 +1003,11 @@ for g_ in sorted(json.load(open(HERE+'/data/parks.json',encoding='utf-8'))['gree
     if g_['kind'] in(n_:={'park':110,'field':420,'wood':60,**gading_serpong.TREES}): plant.append((p_,n_[g_['kind']]))
 def profile(x0,y0,x1,y1,hf,gap=4,tol=.03):
     L=math.dist((x0,y0),(x1,y1));n=max(1,math.ceil(L/gap));t=np.linspace(0,1,n+1);h=hf(x0+(x1-x0)*t,y0+(y1-y0)*t);return [(float(t[k]),float(h[k])) for k in hills.simplify(t*L,h,tol)]
-def profile2(x0,y0,x1,y1,hf,side,gap=4,tol=.03,lean=.05):
+def profile2(x0,y0,x1,y1,hf,side,gap=4,tol=.03,lean=.04):
     # for wide roads: a bend also where the land starts to fall another way across the road, or grass comes through on one side
     L=math.dist((x0,y0),(x1,y1))
     if L<gap: return profile(x0,y0,x1,y1,hf)
-    n=max(1,math.ceil(L/gap));t=np.linspace(0,1,n+1);x,y=x0+(x1-x0)*t,y0+(y1-y0)*t;nx,ny=-(y1-y0)/L*side,(x1-x0)/L*side;h=hf(x,y);k=sorted({*hills.simplify(t*L,h,tol),*hills.simplify(t*L,(hf(x+nx,y+ny)-hf(x-nx,y-ny))/2,lean)});return [(float(t[i]),float(h[i])) for i in k]
+    n=max(1,math.ceil(L/gap));t=np.linspace(0,1,n+1);x,y=x0+(x1-x0)*t,y0+(y1-y0)*t;nx,ny=-(y1-y0)/L*side,(x1-x0)/L*side;h=hf(x,y);a,b=hf(x+nx,y+ny),hf(x-nx,y-ny);k=sorted({*hills.simplify(t*L,h,tol),*hills.simplify(t*L,(a-b)/2,lean),*hills.simplify(t*L,(a+b)/2-h,lean)});return [(float(t[i]),float(h[i])) for i in k]
 # bridge decks: solid road over a river bed or over an underpass
 CON=(120,120,118);decked=0
 over_=shapely.union_all([wetz.buffer(18)]);shapely.prepare(over_);deep_=wetz.buffer(14);shapely.prepare(deep_)
