@@ -659,6 +659,55 @@ def name_buildings(w,named):
         wall,glass,ink=next(((a,b,c) for t,a,b,c in STYLES if re.search(r'(?:^|\b)(?:%s)'%t,name,re.I)),(PALE,None,NAVY))
         text=re.split(r' - | \(',re.sub(r'(\w)\s*-\s+(?=\w{2,3}\b)',r'\1 ',name))[-1 if name.startswith('Yayasan') else 0].strip(' )');c=g.representative_point();dress(w,c.x,c.y,name,wall,glass,WHITE if sum(ink)<560 else ink,size=max(26,min(60,g.area**.5*.35)),back=ink if sum(ink)<560 else wall,text=text.upper() if len(text)<4 else text,blocks=blocks);n+=1
     print('buildings with large names',n)
+def curtain(glass,post,every,foot=4,lines=0,line=WHITE,blind=True,more=None):
+    """A front of glass over a shop floor, with upright posts and level lines. blind: the walls at the sides stay plain. more(k,L,h): extra parts."""
+    def look(k,L,h):
+        for f,l,H in sides(k.W,k,150,4):
+            if blind and f.n[0]*k.n[0]+f.n[1]*k.n[1]<.9: continue
+            n=max(1,round(l/every));f.box('Front glass',0,foot,.05,l-.5,H-foot-.4,.2,glass,SMOOTH,False);f.box('Front shop',0,.1,.05,l*.94,foot-1,.24,(52,60,66),SMOOTH,False);f.box('Front ledge',0,foot-.8,.15,l+.2,.8,.9,line,SMOOTH,False)
+            for i in range(n+1): f.box('Front post',(i/n-.5)*(l-.5),foot,.05,.4,H-foot+.15,.7,post,SMOOTH,False)
+            for i in range(1,lines+1): f.box('Front line',0,foot+i*(H-foot)/(lines+1),.1,l-.4,.35,.44,line,SMOOTH,False)
+        if more: more(k,L,h)
+    return look
+def windmill(k,L,h):  # the small white mill on the roof of the bakery
+    k.pillar('Mill',L*.28,h,-3,2.6,2.4,WHITE,CONC,False);k.pillar('Mill cap',L*.28,h+2.6,-3,.7,1.7,(150,60,50),SMOOTH,False)
+    for q in(45,-45): k.box('Mill sail',L*.28,h+.2,-1.65,.35,4.4,.12,(226,222,214),SMOOTH,False,q)
+def house_row(k,L,h):
+    # five narrow shophouses of four floors, each in a colour of its own, with pale window frames and one front of white louvres
+    C=((70,72,76),(84,132,176),(232,232,228),(150,122,98),(96,98,102));n=max(3,round(L/8));s=L/n
+    for i in range(n):
+        r=(i+.5)*s-L/2;k.box('Row front',r,3.4,.05,s-.3,h-3.2+(i*3%5)*.25,.3,C[i%5],SMOOTH,False);k.box('Row shop',r,.1,.05,s*.86,2.8,.24,(54,60,66),SMOOTH,False);k.box('Row ledge',r,2.95,.4,s-.2,.45,1.3,(58,56,54),SMOOTH,False)
+        if i%5==1:
+            for u in range(int((h-6)//.8)): k.box('Row louvre',r,5+u*.8,.25,s*.6,.35,.3,WHITE,SMOOTH,False)
+            continue
+        for u in range(1,max(2,int(h//3.5))): k.box('Row frame',r,u*3.5+.8,.2,s*.66,1.9,.24,WHITE if i%5!=2 else (70,74,80),SMOOTH,False);k.box('Row window',r,u*3.5+1,.25,s*.6,1.5,.24,(76,96,108),SMOOTH,False)
+def frame_row(k,L,h):
+    # grey shophouses with long windows, inside a frame of orange-red at the end
+    for f,l,H in sides(k.W,k,150,4):
+        for u in range(1,max(2,int(H//3.6))): f.box('Row window',0,u*3.6+.9,.05,l*.86,1.7,.24,(66,82,92),SMOOTH,False)
+        f.box('Row shop',0,.1,.05,l*.9,2.9,.24,(54,60,66),SMOOTH,False)
+        if f.n[0]*k.n[0]+f.n[1]*k.n[1]>.9:
+            for e in(-1,1): f.box('Row frame',e*(l/2-.35),3.3,.3,.8,H-3,.9,(206,88,52),SMOOTH,False)
+            f.box('Row frame',0,H-.6,.3,l+.1,.9,.9,(206,88,52),SMOOTH,False);f.box('Row frame',0,3.2,.3,l+.1,.6,.9,(206,88,52),SMOOTH,False)
+def bank_row(k,L,h):
+    # two bank branches beside each other, a high blue one with a yellow stripe and a white one with an orange corner; then a white house with louvres
+    a,b=L*.3,L*.3;r=-L/2+a/2;k.box('Bank front',r,3.2,.2,a,h-1.6,.8,(36,84,156),SMOOTH,False);k.box('Bank stripe',r+a/2-1,3.2,.65,.6,h-1.6,.2,(240,186,50),SMOOTH,False);r+=(a+b)/2;k.box('Bank front',r,h-4,.2,b-.3,4.4,.8,WHITE,SMOOTH,False);k.box('Bank corner',r+b*.32,h-1.6,.65,b*.3,2,.2,(232,112,44),SMOOTH,False);k.box('Bank glass',r,3.4,.05,b*.9,h-7.8,.24,(52,64,76),SMOOTH,False)
+    k.box('Bank shop',-L*.2,.1,.05,L*.57,2.9,.24,(60,76,90),SMOOTH,False);c=L*.4;r=L/2-c/2;k.box('Row shop',r,.1,.05,c*.9,2.8,.24,(70,72,74),SMOOTH,False)
+    for i in range(4):
+        for u in range(1,max(2,int(h//3.4))): k.box('Row louvre',r+(i-1.5)*c/4,u*3.4+.8,.05,c*.17,1.7,.24,(150,156,158) if (i+u)%2 else (76,92,104),SMOOTH,False)
+def crown_house(k,L,h):  # one grey shophouse: a dark sloping crown, a band of brick above the shop
+    k.box('Row shop',0,.1,.05,L*.9,2.8,.24,(54,58,62),SMOOTH,False);k.box('Brick band',0,3.4,.2,L+.1,2.4,.6,(150,84,62),BRICK,False);k.box('Row window',0,h*.55,.05,L*.7,1.8,.24,(84,112,138),SMOOTH,False);k.box('Row crown',0,h-2.6,.35,L+.3,3,.9,(74,76,80),SMOOTH,False)
+def blue_panels(k,L,h):
+    # blue panels with tall windows in red frames
+    for f,l,H in sides(k.W,k,150,6):
+        n=max(1,round(l/6));s=l/n;f.box('Row shop',0,.1,.05,l*.9,2.9,.24,(60,64,68),SMOOTH,False)
+        for i in range(n): r=(i-(n-1)/2)*s;f.box('Red frame',r,4.4,.05,s*.62,H-6.2,.3,(196,44,44),SMOOTH,False);f.box('Blue window',r,4.8,.1,s*.62-.8,H-7,.34,(86,140,190),SMOOTH,False)
+def red_top(k,L,h):
+    # white with dark windows between upright strips, red blocks along the roof edge
+    for f,l,H in sides(k.W,k,150,5):
+        n=max(2,round(l/3.4));f.box('Front glass',0,4,.05,l-.6,H-7,.2,(74,90,102),SMOOTH,False)
+        for i in range(n+1): f.box('Front post',(i/n-.5)*(l-.5),0,.05,.7,H-3,.7,WHITE,SMOOTH,False)
+        for i in range(n): f.box('Red block',(i-(n-1)/2)*l/n,H-2.4,.1,l/n*.62,1.5,.5,(204,48,44),SMOOTH,False)
 BUILDINGS=[('SUMMARECON MALL SERPONG',99,-71,WHITE,None,WHITE,mall_sms,dict(back=(206,66,34))),('Mall @ Alam Sutera',2882,1987,(200,158,84),None,WHITE,mall_alsut,dict(text=False)),('BINUS UNIVERSITY',2406,1796,(168,174,180),(84,104,122),WHITE,binus_alsut,dict(text=False)),
  ('BINUS UNIVERSITY',17137,4286,(104,108,114),(62,68,76),WHITE,binus_anggrek,dict(back=(226,92,34),size=25,drop=7.9)),('BINUS UNIVERSITY',17044,4238,(122,126,130),None,WHITE,anggrek_slab,dict(back=ORANGE,size=25,drop=7.4)),('RS EMC ALAM SUTERA',2626,-555,WHITE,None,TEAL_,hospital,dict(text='emc healthcare')),
  ('LIVING WORLD',2890,-508,(222,222,218),None,(24,92,168),living_world,dict(text=False)),('BETHSAIDA HOSPITAL',-547,-1644,(226,232,238),(36,104,176),(255,255,255),None),('CBD CILEDUG',8947,1798,(222,196,150),None,(200,30,36),cbd_ciledug,dict(text=False)),
@@ -673,7 +722,17 @@ BUILDINGS=[('SUMMARECON MALL SERPONG',99,-71,WHITE,None,WHITE,mall_sms,dict(back
  ('Flats Raya Serpong',2417,-253,(196,190,176),(74,74,72),WHITE,flats((196,190,176),(208,202,188),True),dict(text=False)),('Flats Raya Serpong B',2444,-257,(214,222,232),(84,108,140),WHITE,flats((226,230,236),WHITE),dict(text=False)),
  ('TOTO',1348,1201,(228,230,230),None,WHITE,factory_office,dict(back=(74,92,112),size=16)),('MERCURE',2705,-507,(234,236,236),(92,112,126),WHITE,aqua_hotel,dict(back=(96,40,110),size=22)),('Pink building',3272,-273,(206,136,126),(92,100,112),WHITE,slab_strips((190,116,108),9),dict(text=False)),
  ('PULAU SENTOSA',3545,685,(112,116,120),None,WHITE,seafood_market,dict(back=(196,34,40),size=20)),('SUPER INDO',4338,-156,(238,238,234),None,WHITE,supermarket,dict(back=(206,28,36),size=22)),
- ('Shophouses Joglo, two floors',12282,2245,(222,226,232),None,WHITE,manor_row,dict(text=False)),('Shophouses Joglo, three floors',13248,2440,WHITE,None,WHITE,arched_row,dict(text=False))]
+ ('Shophouses Joglo, two floors',12282,2245,(222,226,232),None,WHITE,manor_row,dict(text=False)),('Shophouses Joglo, three floors',13248,2440,WHITE,None,WHITE,arched_row,dict(text=False)),
+ ('Bakery, km 26.1',16916,2981,(92,94,98),None,WHITE,curtain((112,148,146),(132,50,56),4.4,4.4,2,(150,152,152),True,windmill),dict(text=False)),
+ ('Green glass, km 25.1',16162,2647,(196,198,192),None,WHITE,curtain((92,134,132),(214,218,216),3.2,4.2,4,(70,92,92)),dict(text=False)),
+ ('Blue glass, km 23.6',14628,2531,(74,84,96),None,WHITE,curtain((58,84,112),(150,164,176),1.9,4,0,(196,198,198),False),dict(text=False)),
+ ('Orange frame, km 23.65',14675,2526,(168,170,172),None,WHITE,frame_row,dict(text=False)),
+ ('Shophouses Pos Pengumben',15807,2633,(196,196,192),None,WHITE,house_row,dict(text=False)),
+ ('Bank tower Ciledug',9372,1611,(226,226,206),None,WHITE,curtain((70,146,120),(196,220,210),4.5,4.2,4,(222,232,226),False),dict(text=False)),
+ ('Banks, km 23.35',14388,2479,(226,226,222),None,WHITE,bank_row,dict(text=False)),
+ ('House with a crown',15931,2640,(158,160,162),None,WHITE,crown_house,dict(text=False)),
+ ('Blue panels, km 25.9',16655,2971,(70,112,164),None,WHITE,blue_panels,dict(text=False)),
+ ('Red top, km 5.4',2252,-104,(224,226,226),None,WHITE,red_top,dict(text=False))]
 ALSO={'SUMMARECON MALL SERPONG':(((14,55),mall_sms),((330,0),mall_sms_entrance))}  # more spots from which the name must be readable: here the car park side at the start of the ride, and the front on the boulevard
 # footbridges as the street photos show them: position, billboard, side panels, handrail. Billboards carry no real advert.
 BRIDGES=[(1438,1218,(214,212,206),(120,120,116),(150,152,154)),(1547,1051,(236,138,178),(60,130,130),(44,58,96)),(1680,771,(238,240,242),(226,228,230),(44,58,96)),(2006,348,(244,244,242),(96,160,72),(44,58,96)),
