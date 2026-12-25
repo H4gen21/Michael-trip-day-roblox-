@@ -691,7 +691,7 @@ def frame_row(k,L,h):
             f.box('Row frame',0,H-.6,.3,l+.1,.9,.9,(206,88,52),SMOOTH,False);f.box('Row frame',0,3.2,.3,l+.1,.6,.9,(206,88,52),SMOOTH,False)
 def bank_row(k,L,h):
     # two bank branches beside each other, a high blue one with a yellow stripe and a white one with an orange corner; then a white house with louvres
-    a,b=L*.3,L*.3;r=-L/2+a/2;k.box('Bank front',r+.1,3.2,.05,a-.2,h-1.6,.5,(36,84,156),SMOOTH,False);k.box('Bank stripe',r+a/2-1,3.2,.25,.6,h-1.6,.2,(240,186,50),SMOOTH,False);r+=(a+b)/2;k.box('Bank front',r,h-4,.05,b-.3,4.4,.5,WHITE,SMOOTH,False);k.box('Bank corner',r+b*.32,h-1.6,.25,b*.3,2,.2,(232,112,44),SMOOTH,False);k.box('Bank glass',r,3.4,.05,b*.9,h-7.8,.24,(52,64,76),SMOOTH,False)
+    a,b=L*.3,L*.3;r=-L/2+a/2;k.box('Bank front',r+.1,3.2,.05,a-.2,h-1.6,.5,(36,84,156),SMOOTH,False);k.box('Bank stripe',r+a/2-1,3.2,.25,.6,h-1.6,.2,(240,186,50),SMOOTH,False);r+=(a+b)/2;k.box('Bank front',r,h-4,.05,b-.3,4.4,.5,WHITE,SMOOTH,False);k.box('Bank corner',r+b*.32,h-1.65,.25,b*.3,2,.2,(232,112,44),SMOOTH,False);k.box('Bank glass',r,3.4,.05,b*.9,h-7.8,.24,(52,64,76),SMOOTH,False)
     k.box('Bank shop',-L*.2,.1,.05,L*.57,2.9,.24,(60,76,90),SMOOTH,False);c=L*.4;r=L/2-c/2;k.box('Row shop',r,.1,.05,c*.9,2.8,.24,(70,72,74),SMOOTH,False)
     for i in range(4):
         for u in range(1,max(2,int(h//3.4))): k.box('Row louvre',r+(i-1.5)*c/4,u*3.4+.8,.05,c*.17,1.7,.24,(150,156,158) if (i+u)%2 else (76,92,104),SMOOTH,False)
