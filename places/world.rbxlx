@@ -441075,7 +441075,22 @@ local TIGHT, TIGHT_SHARE = 0.25, 0.5
 local U_TURN = { share = 0.16, kmh = 13, again = 400, free = 3.4, pushy = 1.4, wait = 5 }
 -- Stretches of the commute, there, with many more cars: from and to in km, and how many cars there are for this only.
 -- share: part of them at each U-turn there, so the road stays full up to the light.
-local JAMS = { { from = 3.52, to = 4.05, cars = 26, share = 0.04 } } -- Raya Serpong, from the U-turn to the light at Jalan Gading Utara
+-- Stretches that ran marked on the feedback map as much more crowded than the rest (2026-12-25). Kms are as on the game screen, along the
+-- commute towards BINUS. cars and bikes: how many times as many as on a normal road (1 = no change). share: the part of the vehicles that
+-- turns round at each U-turn there, where it should differ from U_TURN.share. Every extra vehicle is one more in each player's set, that
+-- is only used on its stretch, so a big number costs memory: lower it if a PC struggles near these roads.
+local JAMS = {
+	{ from = 1.1, to = 1.85, cars = 5, bikes = 5 }, -- Jalan Boulevard Gading Serpong and Jalan Gading Serpong
+	{ from = 3.2, to = 3.8, cars = 5, bikes = 5, share = 0.04 }, -- Raya Serpong, from the U-turn to the light at Jalan Gading Utara
+	{ from = 5.2, to = 5.6, cars = 5, bikes = 5 }, -- Raya Serpong before Bundaran Alam Sutera
+	{ from = 5.6, to = 5.75, cars = 2, bikes = 5 }, -- the roundabout itself
+	{ from = 16.4, to = 18.8, cars = 1.5, bikes = 3 }, -- Cokroaminoto, Dr. Sutomo, start of Joglo Raya
+	{ from = 18.8, to = 20.7, cars = 2, bikes = 5 }, -- Joglo Raya
+	{ from = 20.7, to = 21.2, cars = 1.5, bikes = 3 },
+}
+local BUSY_SHARE = 0.7 -- the normal share of CARS and MOTORBIKES that is out on a normal road (Crowds.Share, level 2): what the multiples count from
+-- Angkots that wait for passengers (ngetem): when one passes such a spot, it stops for a while. Kms as on the game screen.
+local NGETEM = { at = { 5.45, 16.62, 16.7, 17.0 }, seconds = { 20, 45 }, share = 1 }
 -- Bends: how hard they let themselves be pulled sideways, in m/s2 (lower is slower through the bend), how hard they brake
 -- before it, and how far ahead they look (m)
 local BENDS = { Car = 2.2, Motorbike = 2.8, Reckless = 4.2, brakes = 1.6, sees = 70 }
@@ -441138,8 +441153,15 @@ end
 
 local jams = {}
 if #(Route.Sections or NONE) &gt; 1 then
-	for _, jam in ipairs(JAMS) do table.insert(jams, { from = (jam.from - (Route.KmMoved or 0)) * 1000 * M, to = (jam.to - (Route.KmMoved or 0)) * 1000 * M, cars = jam.cars, share = jam.share }) end
+	for _, jam in ipairs(JAMS) do
+		table.insert(jams, {
+			from = jam.from * 1000 * M, to = jam.to * 1000 * M, share = jam.share,
+			Car = math.floor((jam.cars - 1) * CARS * BUSY_SHARE + 0.5), Motorbike = math.floor((jam.bikes - 1) * MOTORBIKES * BUSY_SHARE + 0.5),
+		})
+	end
 end
+local extraCars, extraBikes = 0, 0 -- how many extra of each every set holds: the most any stretch needs
+for _, jam in ipairs(jams) do extraCars, extraBikes = math.max(extraCars, jam.Car), math.max(extraBikes, jam.Motorbike) end
 local function jamAt(index, s)
 	for _, jam in ipairs(index == 1 and jams or NONE) do if s &gt;= jam.from and s &lt; jam.to then return jam end end
 end
@@ -441430,10 +441452,14 @@ local function takeSet(p)
 	end
 	local set = { owner = p }
 	for _ = 1, CARS do newVehicle(set, "Car") end
-	for _ = 1, jams[1] and jams[1].cars or 0 do newVehicle(set, "Car", nil, true) end -- only for the stretches of JAMS; the same cars serve all of them
-	local ojol = math.floor(MOTORBIKES * RIDERS.Ojol.share + 0.5)
-	local reckless = math.floor(MOTORBIKES * RIDERS.Reckless.share + 0.5)
-	for i = 1, MOTORBIKES do newVehicle(set, "Motorbike", i &lt;= ojol and "Ojol" or i &lt;= ojol + reckless and "Reckless" or "Normal") end
+	for _ = 1, extraCars do newVehicle(set, "Car", nil, true) end -- only for the stretches of JAMS; the same vehicles serve all of them
+	local function riders(count, extra)
+		local ojol = math.floor(count * RIDERS.Ojol.share + 0.5)
+		local reckless = math.floor(count * RIDERS.Reckless.share + 0.5)
+		for i = 1, count do newVehicle(set, "Motorbike", i &lt;= ojol and "Ojol" or i &lt;= ojol + reckless and "Reckless" or "Normal", extra) end
+	end
+	riders(MOTORBIKES)
+	riders(extraBikes, true)
 	table.insert(sets, set)
 	for player in pairs(ready) do event:FireClient(player, "fleet", fleet(set)) end
 	return set
@@ -441541,7 +441567,8 @@ local function spawnVehicle(v, p, filling)
 	for i, path in ipairs(paths) do
 		if not path.fed and here[i].away &lt; (path.ride and 300 or path.busy and 1400 or 700) and (v.kind == "Motorbike" or not path.small) then table.insert(path.ride and main or close, i) end
 	end
-	local jam = v.kind == "Car" and p.nearJam or nil
+	local jam = p.nearJam
+	if jam and jam[v.kind] == 0 then jam = nil end -- a stretch with no extra of this kind does not change where they appear
 	local from = #main &gt; 0 and (#close == 0 or math.random() &lt; (p.nearBusy and 0.7 or 0.85)) and main or close
 	if #from == 0 then return end
 	local index = from[math.random(#from)]
@@ -441565,7 +441592,7 @@ local function spawnVehicle(v, p, filling)
 	local share = Crowds.Share[crowd] * p.part
 	if not jam and v.rank &gt; share then return end
 	-- What came out for other players counts here as well, so a group does not bring a crowd each
-	if p.others[v.kind] &gt; 0 and p.own[v.kind] + p.others[v.kind] &gt;= (v.kind == "Car" and CARS or MOTORBIKES) * share + (jam and jam.cars or 0) then return end
+	if p.others[v.kind] &gt; 0 and p.own[v.kind] + p.others[v.kind] &gt;= (v.kind == "Car" and CARS or MOTORBIKES) * share + (jam and jam[v.kind] or 0) then return end
 	if #watch &gt; 1 and not path.cross then -- not out of thin air in front of someone else
 		local x, z = pointAt(path, s)
 		for _, q in ipairs(watch) do
@@ -441616,13 +441643,36 @@ local function spawnVehicle(v, p, filling)
 	v.speed, v.stuck, v.held, v.waiting, v.active = math.min(v.want * 0.7, bumpSpeed(v), v.manner == "sidewalk" and WALK_KMH * KMH or math.huge), 0, 0, false, true
 	v.bendPath, v.think, v.lean, v.flip, v.yaw, v.x = nil, math.random() * 0.4, 0, 0, nil, nil
 	v.nextMood, v.moodEnds, v.mood = 8 + math.random() * 40, 0, 1
+	v.parked, v.seen = nil, nil
 end
 
 -- How a driver feels like driving right now, as a factor on the speed they like. Nobody holds one speed: it drifts
 -- slowly, and now and then someone eases off for a few seconds (looking for an address, a phone), an angkot stops
 -- for passengers, or a reckless rider opens the throttle.
+local function ngetem(v, dt) -- an angkot that waits for passengers
+	if v.type ~= "Angkot" or v.index ~= 1 or v.dir ~= 1 or not v.s then return false end
+	if v.parked then
+		v.parked = v.parked - dt
+		if v.parked &gt; 0 then return true end
+		v.parked = nil
+		return false
+	end
+	for i, km in ipairs(NGETEM.at) do
+		local at = km * 1000 * M
+		if not (v.seen and v.seen[i]) and v.s &gt; at - 3 * M and v.s &lt; at + 8 * M then
+			v.seen = v.seen or {}
+			v.seen[i] = true
+			if math.random() &lt; NGETEM.share then
+				v.parked = between(NGETEM.seconds)
+				return true
+			end
+		end
+	end
+	return false
+end
 local function mood(v, dt)
 	v.phase = v.phase + dt
+	if ngetem(v, dt) then return 0 end
 	v.nextMood = v.nextMood - dt
 	if v.nextMood &lt; 0 then
 		v.nextMood = 25 + math.random() * 45
@@ -442084,8 +442134,10 @@ local function locate(p)
 		if me.side then put(onRoad, i, me) end
 	end
 	p.nearJam = nil
+	local nearest = FAR
 	for _, jam in ipairs(here[1].away &lt; 300 and jams or NONE) do
-		if here[1].s &gt; jam.from - FAR and here[1].s &lt; jam.to + FAR then p.nearJam = jam end
+		local off = math.max(jam.from - here[1].s, here[1].s - jam.to, 0) -- the stretch closest to the player, not the last in the list
+		if off &lt; nearest then p.nearJam, nearest = jam, off end
 	end
 	p.nearBusy = busy and (pos.X - busy.x) ^ 2 + (pos.Z - busy.z) ^ 2 &lt; (400 * M) ^ 2
 end
