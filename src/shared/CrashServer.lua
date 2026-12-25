@@ -20,6 +20,10 @@ local DEBRIS = 0.3 -- metres: traffic goes round loose parts longer than this
 local DREAMS = 0.25 -- the chance that the next driver further back is not paying attention and crashes into it too
 local BRAKES = 7 -- how hard they brake then, m/s2
 local WRITTEN_OFF = 40 -- from here a car that another car crashes into is a wreck too; softer is a dent
+-- Vehicles around a crash are solid for each other: whoever is hit is shoved aside and can hit the next one
+local AROUND = 45 -- metres round a wreck, or round someone who was just hit
+local GRIP = 7 -- how fast someone who is shoved aside comes to a stop, m/s2
+local APART = 3 -- how fast two that are inside each other are pushed apart, m/s
 local ANGRY = 25 -- how long everyone in the jam keeps honking after a crash
 local ANGRY_REST = { 0.5, 1.6 } -- time between two honks from the jam
 local FRICTION = 0.11 -- Roblox gravity is 5.6 times the real one, so real tyre grip would stop a wreck on the spot
@@ -66,7 +70,8 @@ local function velocityOf(v)
 		local now = v.crash.body.AssemblyLinearVelocity
 		return now.X, now.Z
 	end
-	return v.dx * v.dir * v.speed, v.dz * v.dir * v.speed
+	local ahead, aside = v.speed * v.dir, v.shoved or 0
+	return v.dx * ahead - v.dz * aside, v.dz * ahead + v.dx * aside
 end
 
 -- What the players hear and see of it: their own sides make the sounds. except: the player who heard it already.
@@ -84,7 +89,7 @@ end
 local function rock(v, lean) tell(v.x, v.z, HEARD, nil, "rock", v.id, lean) end
 
 -- For its next life
-function Crash.mend(v) v.halt, v.looked, v.dents, v.scare = nil, nil, nil, nil end
+function Crash.mend(v) v.halt, v.looked, v.dents, v.scare, v.shoved, v.touched, v.noLeft, v.noRight = nil, nil, nil, nil, nil, nil, nil, nil end
 
 -- Whether there are as many wrecks here as there may be
 local function crowded(v)
@@ -491,6 +496,8 @@ local function struck(v, x, z, nx, nz, push, force)
 	elseif force < (v.kind == "Car" and WRITTEN_OFF or FALL) or crowded(v) then
 		v.speed = math.max(v.speed + (shove.X * v.dx + shove.Z * v.dz) * v.dir, 0)
 		v.halt = between(HALT[1], HALT[2])
+		shove = shove.Z * v.dx - shove.X * v.dz
+		if math.abs(shove) > 0.3 * M then v.shoved = (v.shoved or 0) + shove end
 		if v.kind == "Motorbike" then rock(v, (cx > 0 and 1 or -1) * 0.4) end
 	else
 		local ox, oz = velocityOf(v)
@@ -499,15 +506,8 @@ local function struck(v, x, z, nx, nz, push, force)
 	v.late = nil
 	honk(v)
 end
-local function clash(a, b, soon)
-	if clock - math.max(a.crash and -10 or a.clashed or -10, b.crash and -10 or b.clashed or -10) < 0.8 then return end
-	if math.abs(a.x - b.x) > 14 * M or math.abs(a.z - b.z) > 14 * M or math.abs(a.y - b.y) > 9 then return end
-	local ax, az = velocityOf(a)
-	local bx, bz = velocityOf(b)
-	local one, two = a.size, b.size
-	local nx, nz, closing = meet(a.x, a.z, -math.sin(a.yaw), -math.cos(a.yaw), b.x, b.z, -math.sin(b.yaw), -math.cos(b.yaw),
-		two.Z / 2, two.X / 2, ax - bx, az - bz, soon, one.Z / 2, one.X / 2)
-	if not nx or closing < TOUCH * KMH then return end
+-- a hits b: (nx, nz) is the way from a to b, closing the speed between them that way
+local function collide(a, b, nx, nz, closing)
 	a.clashed, b.clashed = clock, clock
 	local ma, mb = massOf(a), massOf(b)
 	local push, force = (1 + BOUNCE) * closing * ma * mb / (ma + mb), closing / KMH
@@ -517,6 +517,16 @@ local function clash(a, b, soon)
 	local x, z = b.x, b.z
 	struck(b, a.x, a.z, nx, nz, push, force)
 	struck(a, x, z, -nx, -nz, push, force)
+end
+local function clash(a, b, soon)
+	if clock - math.max(a.crash and -10 or a.clashed or -10, b.crash and -10 or b.clashed or -10) < 0.8 then return end
+	if math.abs(a.x - b.x) > 14 * M or math.abs(a.z - b.z) > 14 * M or math.abs(a.y - b.y) > 9 then return end
+	local ax, az = velocityOf(a)
+	local bx, bz = velocityOf(b)
+	local one, two = a.size, b.size
+	local nx, nz, closing = meet(a.x, a.z, -math.sin(a.yaw), -math.cos(a.yaw), b.x, b.z, -math.sin(b.yaw), -math.cos(b.yaw),
+		two.Z / 2, two.X / 2, ax - bx, az - bz, soon, one.Z / 2, one.X / 2)
+	if nx and closing > TOUCH * KMH then collide(a, b, nx, nz, closing) end
 end
 
 -- How far v is from o in studs, if it is about to drive into it
@@ -687,6 +697,106 @@ function Crash.step(dt, now, players)
 		if v.crash then lay(wreck) end
 	end
 end
+-- After the traffic has moved: around a crash nobody goes through anybody. Those that touch at speed hit each other, and
+-- all that are inside each other are pushed apart, the lighter one the furthest. onto(v, x, z, dx, dz): whether v would
+-- stand on somebody there.
+local close = {}
+local function outline(v) -- half its length and width; a motorbike that lies on the road is wider
+	return v.size.Z / 2, v.crash and v.kind == "Motorbike" and math.max(v.size.X / 2, 0.4 * M) or v.size.X / 2
+end
+-- Moves v over the road by (x, z) studs. Returns how much of it was left over at the edge of the road, or at the middle
+-- line for a car.
+local function push(v, x, z, onto)
+	local along, aside = x * v.dx + z * v.dz, (z * v.dx - x * v.dz) / M
+	local _, _, hw, two, _, _, _, _, keep = Roads.pointAt(v.path, v.s)
+	local low, high = v.width / 2 - hw - 0.8, (two or keep) and v.kind == "Car" and -v.width / 2 or hw - v.width / 2 + 0.3
+	local side = math.clamp(v.side + aside, math.min(low, v.side), math.max(high, v.side))
+	local s = math.clamp(v.s + along, 0, v.path.length)
+	local nowX, nowZ, dx, dz, y = Roads.pose(v.path, s, side * M)
+	if onto and onto(v, nowX, nowZ, dx, dz) then return x, z end
+	local left = (v.side + aside - side) * M
+	v.s, v.side = s, side
+	v.x, v.y, v.z, v.dx, v.dz = nowX, y, nowZ, dx, dz
+	return -left * dz, left * dx
+end
+-- Its body slides now, so the players must not draw it as steering there itself
+local function slides(v)
+	if clock - (v.touched or -10) > 0.4 then
+		v.touched = clock
+		tell(v.x, v.z, 1200, nil, "shove", v.id, v.life % 256)
+	end
+end
+local function separate(a, b, dt, onto)
+	if math.abs(a.x - b.x) + math.abs(a.z - b.z) > 9 * M or math.abs(a.y - b.y) > 9 then return end
+	local long, wide = outline(a)
+	local otherLong, otherWide = outline(b)
+	local deep, nx, nz = Parts.inside(a.x, a.z, -math.sin(a.yaw), -math.cos(a.yaw), long, wide, b.x, b.z, -math.sin(b.yaw), -math.cos(b.yaw), otherLong, otherWide)
+	if not deep then return end
+	local ax, az = velocityOf(a)
+	local bx, bz = velocityOf(b)
+	local closing = (ax - bx) * nx + (az - bz) * nz
+	if closing > TOUCH * KMH and clock - math.max(a.clashed or -10, b.clashed or -10) > 0.5 then collide(a, b, nx, nz, closing) end
+	deep = deep - 0.05 * M
+	if deep <= 0 then return end
+	local ma, mb = massOf(a), massOf(b)
+	local move = math.min(deep, APART * M * dt)
+	-- a wreck is moved by the game's own physics, so that one gets the speed to come free
+	local function away(v, x, z, share)
+		if not v.crash then
+			-- does not drive on into it either
+			local ahead = (x * v.dx + z * v.dz) * v.dir
+			if ahead < -0.5 then v.speed = math.min(v.speed, 0.5 * M) end
+			if move * share > 0.02 then slides(v) end
+			-- nor steer into it again right away: see noLeft and noRight in TrafficServer
+			local aside = z * v.dx - x * v.dz
+			if aside > 0.5 then v.noLeft = clock + 0.5 elseif aside < -0.5 then v.noRight = clock + 0.5 end
+			return push(v, x * move * share, z * move * share, onto)
+		end
+		local body = v.crash.body
+		local now = body.AssemblyLinearVelocity
+		local more = math.min(deep * 4, APART * M) * share - (now.X * x + now.Z * z)
+		if more > 0 then body.AssemblyLinearVelocity = now + flat(x * more, z * more) end
+		return 0, 0
+	end
+	local leftX, leftZ = away(a, -nx, -nz, mb / (ma + mb))
+	local overX, overZ = away(b, nx, nz, ma / (ma + mb))
+	-- what one could not move because of the edge of the road, the other one does
+	if not b.crash and leftX * leftX + leftZ * leftZ > 0.0001 then push(b, -leftX, -leftZ, onto) end
+	if not a.crash and overX * overX + overZ * overZ > 0.0001 then push(a, -overX, -overZ, onto) end
+end
+function Crash.keepApart(dt, onto)
+	local count = 0
+	for _, v in ipairs(vehicles) do
+		if v.active and v.x and v.yaw and not v.crash then
+			local shoved = v.shoved
+			if shoved then
+				slides(v)
+				local leftX, leftZ = push(v, -v.dz * shoved * dt, v.dx * shoved * dt, onto)
+				local slower = math.abs(shoved) - GRIP * M * dt
+				v.shoved = slower > 0 and math.abs(leftX) + math.abs(leftZ) < 0.001 and (shoved > 0 and slower or -slower) or nil
+			end
+			local near = v.shoved or clock - (v.clashed or -10) < 3
+			for _, wreck in ipairs(wrecks) do
+				near = near or math.abs(v.x - wreck.v.x) + math.abs(v.z - wreck.v.z) < AROUND * M
+			end
+			if near then
+				count = count + 1
+				close[count] = v
+			end
+		end
+	end
+	for i = #close, count + 1, -1 do close[i] = nil end
+	for i = 1, count do
+		local v = close[i]
+		for _, wreck in ipairs(wrecks) do
+			if not v.crash and wreck.age < STAYS then separate(wreck.v, v, dt, onto) end
+		end
+		for j = i + 1, count do
+			if not v.crash and not close[j].crash then separate(v, close[j], dt, onto) end
+		end
+	end
+end
+
 -- What the players see of the people and the ambulance, on the unreliable event `by`
 function Crash.send(players, by) Scene.send(players, by) end
 

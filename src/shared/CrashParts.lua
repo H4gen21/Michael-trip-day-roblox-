@@ -149,6 +149,23 @@ local function meet(x, z, lx, lz, ox, oz, ex, ez, halfLong, halfWide, vx, vz, so
 	return nx, nz, closing
 end
 Parts.meet = meet
+-- How deep two flat boxes are inside each other in studs, and the shortest way out: the direction from the first to the
+-- second. Nothing when they are clear of each other. Same boxes as in meet.
+function Parts.inside(x, z, lx, lz, halfLong, halfWide, ox, oz, ex, ez, otherLong, otherWide)
+	local rx, rz = ox - x, oz - z
+	local deep, nx, nz = math.huge, nil, nil
+	for i = 1, 4 do
+		local ax, az
+		if i == 1 then ax, az = lx, lz elseif i == 2 then ax, az = -lz, lx elseif i == 3 then ax, az = ex, ez else ax, az = -ez, ex end
+		local apart = rx * ax + rz * az
+		if apart < 0 then ax, az, apart = -ax, -az, -apart end
+		local over = halfLong * math.abs(lx * ax + lz * az) + halfWide * math.abs(-lz * ax + lx * az)
+			+ otherLong * math.abs(ex * ax + ez * az) + otherWide * math.abs(-ez * ax + ex * az) - apart
+		if over <= 0 then return nil end
+		if over < deep then deep, nx, nz = over, ax, az end
+	end
+	return deep, nx, nz
+end
 
 -- The spot on the outline of v closest to (x, z): first as v sees it (to the right, to the back), then from its middle in
 -- the directions of the map

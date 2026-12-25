@@ -394,10 +394,16 @@ RunService.Heartbeat:Connect(function(dt)
 				if not wreck.seen and wrecked and wrecked:FindFirstChild("Wreck_" .. v.id) then wreck.seen = true end
 				-- until the real wreck has loaded
 				if not wreck.seen then cf = CFrame.new(v.x, v.y + 0.35, v.z) * CFrame.Angles(0, v.yaw, 0) end
-			elseif v.knock then -- hit by the player: slides away until the server says what became of it
+			elseif v.knock then -- hit by the player, or by another vehicle: slides away until the server says what became of it
 				local knock = v.knock
 				knock.left = knock.left - dt
-				v.x, v.z = v.x + knock.x * dt, v.z + knock.z * dt
+				if knock.follow then -- shoved by another vehicle
+					local x, z, dx, dz, y = pose(v.path, v.toS + v.speed * v.dir * age, v.toSide * M)
+					local share = math.min(dt * 10, 1)
+					v.x, v.y, v.z, v.dx, v.dz = v.x + (x - v.x) * share, y, v.z + (z - v.z) * share, dx, dz
+				else
+					v.x, v.z = v.x + knock.x * dt, v.z + knock.z * dt
+				end
 				if knock.left < 0 then
 					v.knock, v.s, v.side, v.drift = nil, v.toS, v.toSide, 0
 					v.steered, v.frontX, v.frontZ = true, v.x - math.sin(v.yaw) * v.axles / 2, v.z - math.cos(v.yaw) * v.axles / 2
