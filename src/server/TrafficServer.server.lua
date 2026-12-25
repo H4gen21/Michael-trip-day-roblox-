@@ -111,6 +111,7 @@ local M = Route.StudsPerMetre
 local KMH = M / 3.6
 local BRAKE = 7 * M
 local NEAR, FAR, GONE = 350, 600, 700 -- studs along the road from a player
+local AHEAD = 550 -- studs (150 m): where a player is heading, nothing appears closer than this. Elsewhere not closer than NEAR
 local SEEN = 750 -- studs: a player is told about everything closer than this
 local SPAWN_TRIES = 6 -- for each player in one step, because many at once show as a hitch
 local NONE = {}
@@ -544,6 +545,24 @@ local function bumpSpeed(v)
 	return fastest
 end
 
+local function inSight(index, s) -- whether a vehicle that appeared here would do so too close to someone
+	local x, z = pointAt(paths[index], s)
+	for _, q in ipairs(watch) do
+		local dx, dz = x - q.pos.X, z - q.pos.Z
+		local away = math.sqrt(dx * dx + dz * dz)
+		if away < NEAR then return true end
+		-- in front of them: within 60 degrees of where they are going, or in the strip straight ahead
+		local front, side = dx * q.headX + dz * q.headZ, math.abs(dz * q.headX - dx * q.headZ)
+		if front > 0 and away < AHEAD and (front > away / 2 or side < 60) then return true end
+		-- further along the road they are on, whichever way it bends
+		local me = q.here[index]
+		if me and me.side then
+			local along = (s - me.s) * ((me.speed or 0) < -2 and -1 or 1)
+			if along > 0 and along < AHEAD then return true end
+		end
+	end
+	return false
+end
 local function spawnVehicle(v, p, filling)
 	local here = p.here
 	-- A direction of a ride, or a crossing road or shortcut, close to the player
@@ -567,7 +586,7 @@ local function spawnVehicle(v, p, filling)
 		local x, z = pointAt(path, further)
 		if (x - p.pos.X) ^ 2 + (z - p.pos.Z) ^ 2 > NEAR ^ 2 then s = further end
 	else
-		local gap = (filling and 70 or NEAR) + math.random() * (FAR - (filling and 70 or NEAR))
+		local gap = NEAR + math.random() * (FAR - NEAR)
 		s = me.s + (math.random() < 0.65 and gap or -gap)
 	end
 	if s < 0 or s > path.length or noTraffic(path, s, true) or jam and (s < jam.from or s > jam.to) then return end
@@ -577,12 +596,8 @@ local function spawnVehicle(v, p, filling)
 	if not jam and v.rank > share then return end
 	-- What came out for other players counts here as well, so a group does not bring a crowd each
 	if p.others[v.kind] > 0 and p.own[v.kind] + p.others[v.kind] >= (v.kind == "Car" and CARS or MOTORBIKES) * share + (jam and jam[v.kind] or 0) then return end
-	if #watch > 1 and not path.cross then -- not out of thin air in front of someone else
-		local x, z = pointAt(path, s)
-		for _, q in ipairs(watch) do
-			if q ~= p and (q.pos.X - x) ^ 2 + (q.pos.Z - z) ^ 2 < (filling and 40 or NEAR - 50) ^ 2 then return end
-		end
-	end
+	-- Never out of thin air near a player, the one it comes out for or another, on any road, and much further where they are heading
+	if inSight(index, s) then return end
 	v.walker = v.kind == "Motorbike" and math.random() < v.habit.sidewalk -- takes the sidewalk where that is easy
 	if v.kind == "Motorbike" and wild and not path.cross and not path.small then
 		local m = math.random()
@@ -1075,6 +1090,11 @@ local function find(p)
 	-- Taken somewhere else: everything has to be looked up again, and the road there is filled at once
 	if not p.pos or (pos - p.pos).Magnitude > 150 then p.here, p.fill = {}, 3 end
 	p.pos, p.velocity, p.bus = pos, velocity, bus
+	-- Where they are heading: the way they move, or the way they face before they have moved
+	local head = velocity.X ^ 2 + velocity.Z ^ 2 > 9 and velocity or not p.headX and hrp.CFrame and hrp.CFrame.LookVector
+	local flat = head and math.sqrt(head.X ^ 2 + head.Z ^ 2) or 0
+	if flat > 0.001 then p.headX, p.headZ = head.X / flat, head.Z / flat end
+	p.headX, p.headZ = p.headX or 0, p.headZ or 0
 	p.width, p.long = bus and 2.6 or 0.8, bus and 12 or 2
 	p.onBus = p.player:GetAttribute("OnBus") == true
 	-- In a bus or a train the traffic does not mind the player
