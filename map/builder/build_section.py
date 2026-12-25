@@ -353,6 +353,7 @@ for k,s in enumerate(SEG):
     if g.geom_type=='GeometryCollection': g=shapely.union_all([q for q in g.geoms if q.geom_type=='LineString'])
     w=WIDTH[s['class']];w=max(7,w*.7) if one and w>=8 else w;w=min(14,max(2.5,s['width'])) if s['width'] else w
     if RANK.index(s['class'])<6 and not (RANK.index(s['class'])>3 and GS.all.intersects(g)): w=roomy(w,not one,RANK.index(s['class'])<3)
+    if one and s['class']=='tertiary' and TR and g.distance(TRZ)<15: w=7  # beside the ramps of an underpass: two lanes on the street photos
     if one and 'ring' not in s and RANK.index(s['class'])<4:  # as wide as fits beside the other direction
         c=[loc(*p) for p in s['coords']];sp=[room(LineString(t)) for t in zip(c,c[1:]) if math.dist(*t)>8]
         if sp: w=max(4.5,min(w,min(sp)-.5))
@@ -1059,6 +1060,33 @@ for row in COVER:
     for r,r2 in zip(row,row[1:]):
         mid=lambda r:(r[1]-r[4]*(r[5]-r[6])/2,r[2]+r[3]*(r[5]-r[6])/2);p,q=mid(r),mid(r2)
         folders['Ground'].append(slab('Bridge',(*p,float(high(*p)[0])),(*q,float(high(*q)[0])),r[5]+r[6]+.8,.7,CON,816,True,.4))
+# along the ramps of an underpass, as on the street photos: a striped kerb where the road beside it splits off, then a pale wall with a green railing
+def ramp_walls(row,s0,s1):
+    box_=TRZ.buffer(60);ride_=shapely.union_all([g.buffer(w/2,cap_style='flat') for w,g,m_ in allr if m_ and g.intersects(box_)]).union(TRZ);by=[(w,g) for w,g,m_ in allr if not m_ and g.intersects(box_)];beside=shapely.union_all([g.buffer(w/2) for w,g in by]);lanes=shapely.union_all([g.buffer(w/2-1.2) for w,g in by])
+    top=lambda p,h:(*p,float(high(*p)[0])+h);STRIPE=((236,236,232),(40,40,42));n=0
+    def edges(s,sd):  # where the ramp or the ride ends and where the road beside it begins, in metres to the side (sd 1: left)
+        i=min(range(len(row)),key=lambda i:abs(row[i][0]-s));_,_,_,tx,ty,l_,r_=row[i];p=rl.interpolate(s);at=lambda e:(p.x-sd*ty*e,p.y+sd*tx*e);deep=float(depth(np.array([p.x]),np.array([p.y]))[0])>.25
+        e0=(l_ if sd>0 else r_)+.2
+        if not deep:
+            hits=ride_.intersection(LineString([at(0 if sd>0 else max(0,r_-4)),at(e0+9)]));e0=max([math.dist((p.x,p.y),c) for g in getattr(hits,'geoms',[hits]) for c in g.coords],default=e0)
+        way=beside.intersection(LineString([at(e0),at(e0+6)]));e1=min([math.dist((p.x,p.y),c) for g in getattr(way,'geoms',[way]) for c in g.coords],default=None)
+        return at,deep,e0,e1
+    for sd in(1,-1):
+        S_=[s for s in np.arange(s0-RAMP-60,s1+RAMP+60,2.5)];E_=[edges(s,sd) for s in S_]
+        for j,((a,da,a0,a1),(b,db,b0,b1)) in enumerate(zip(E_,E_[1:])):
+            if S_[j]+2.5>s0-6 and S_[j]<s1+6: continue  # the covered part: streets cross here
+            if a1 is not None and b1 is not None and min(a1-a0,b1-b0)>.35 and max(a1-a0,b1-b0)<5.5:
+                wide=min(a1-a0,b1-b0)-.1;p,q=a(a0+.05+wide/2),b(b0+.05+wide/2)
+                if math.dist(p,q)<5: folders['Roads'].append(slab('Ramp kerb',top(p,.3),top(q,.3),wide,.45,STRIPE[j%2],816,True));n+=1
+            if da and db and j%2==0 and j+2<len(E_) and E_[j+2][1] and not(S_[j]+5>s0-6 and S_[j]<s1+6):  # pieces of 5 m
+                c,_,c0,_=E_[j+2];p,q=a(a0+.1),c(c0+.1);line=LineString([p,q])
+                if line.intersects(lanes): continue
+                folders['Roads'].append(slab('Ramp wall',top(p,.85),top(q,.85),.3,1.1,(222,220,212),816,True,.05))
+                folders['Roads'].append(slab('Ramp rail',top(p,1.35),top(q,1.35),.09,.09,(38,122,84),1088,False,.05));folders['Roads'].append(slab('Ramp rail',top(p,1.1),top(q,1.1),.06,.06,(38,122,84),1088,False,.05))
+                for t in(.05,.5): m=[p[i]+(q[i]-p[i])*t for i in(0,1)];u=[(q[i]-p[i])/math.dist(p,q)*.05 for i in(0,1)];folders['Roads'].append(slab('Ramp rail',top([m[0]-u[0],m[1]-u[1]],1.35),top([m[0]+u[0],m[1]+u[1]],1.35),.1,.52,(38,122,84),1088,False))
+                n+=5
+    return n
+for row,(s0,s1) in zip(trench,under): print('walls beside the ramps of an underpass, parts:',ramp_walls(row,s0,s1))
 print('land corners',len(C1.p),'triangles',len(soil.tri),'bridge decks',decked,'underpasses',[(round(a_),round(b_)) for a_,b_ in under])
 # small streams lie flat on the ground, wider rivers in their own bed; bridges get a railing where the ride crosses
 I3=((1,0,0),(0,1,0),(0,0,1));folders['Water']=[]
