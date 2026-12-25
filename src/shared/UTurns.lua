@@ -21,7 +21,7 @@ return {
 	{ x = 2108.0, z = 989.7, gap = 7, shift = 0.9, inset = 1.2 },
 	{ x = 2300.8, z = 1395.2, gap = 8, shift = 1.3, inset = 1.2 },
 	{ x = 2484.2, z = 1785.6, gap = 8, shift = 1.3, inset = 1.2 },
-	{ x = 3842.9, z = 1300.4, gap = 9, shift = 1.7, inset = 2.7 },
+	{ x = 3842.9, z = 1300.4, gap = 9, shift = 1.7, inset = 2.2 },
 	{ x = 3946.2, z = 1313.4, gap = 15, shift = 1.7, inset = 1.2 },
 	{ x = 4033.9, z = 1321.8, gap = 23, shift = 1.7, inset = 1.2 },
 	{ x = 4099.0, z = 1327.8, gap = 10, shift = 0.9, inset = 1.2 },
