@@ -435963,7 +435963,7 @@ Riding.__index = Riding
 
 local G = 9.81
 local LEAN = math.rad(33) -- the furthest an everyday rider leans over: at speed this is what limits a bend
-local GRIP = 7.8 -- m/s2 the tyres hold in all, for braking and turning together
+local GRIP = 8.8 -- m/s2 the tyres hold in all, for braking and turning together
 local ROLL_SLOW, ROLL_FAST = math.rad(105), math.rad(55) -- how fast it leans over, per second, in town and at 100 km/h: the weight
 local CALM = 0.55 -- how much of the lean is shown up to 15 km/h, growing to all of it at 45
 local HANDS = 5.5 -- how quickly the rider's hands follow the keys: higher is twitchier
@@ -437941,18 +437941,18 @@ return {
 --
 -- `axles` and `radius` were not looked up for any of them: they are close to the factory's, from memory.
 -- `brakes` of the motorbikes: riders in tests stop with 5.2 to 7.7 m/s2 (https://pubmed.ncbi.nlm.nih.gov/37348453/), and these
--- have no ABS. Those of the cars and the buses are guesses.
+-- have no ABS. Set to the strong end of that, as weaker brakes felt too weak in the game. Those of the cars and the buses are guesses.
 local OTO, GRID, HEAD = "https://otomotifnet.gridoto.com/read/", "https://www.gridoto.com/read/", "https://www.headlightmag.com/"
 local Specs = {
 	-- Between the tests of the older one (7.6 s to 60, 17.6 to 80) and the newer one (7.5 and 14.8); top speed 95 in both
-	Scoopy2017 = { top = 95, launch = 3.7, power = 23.2, tested = { [60] = 7.5, [80] = 15.5 }, brakes = 5.5, axles = 1.24, radius = 1.8, guess = "80 km/h time",
+	Scoopy2017 = { top = 95, launch = 3.7, power = 23.2, tested = { [60] = 7.5, [80] = 15.5 }, brakes = 6.8, axles = 1.24, radius = 1.8, guess = "80 km/h time",
 		source = { OTO .. "231043609", OTO .. "232496398" } },
 	-- 113 km/h on the speedometer
-	Vario125 = { top = 104, launch = 3.6, power = 33.2, tested = { [60] = 5.8, [100] = 24.2 }, brakes = 5.8, axles = 1.28, radius = 1.9, guess = "top, from the speedometer",
+	Vario125 = { top = 104, launch = 3.6, power = 33.2, tested = { [60] = 5.8, [100] = 24.2 }, brakes = 7.2, axles = 1.28, radius = 1.9, guess = "top, from the speedometer",
 		source = { GRID .. "223620763" } },
-	Vario150 = { top = 108, launch = 5.2, power = 35.1, tested = { [60] = 4.9, [80] = 8.9, [100] = 19.4 }, brakes = 5.8, axles = 1.28, radius = 1.9,
+	Vario150 = { top = 108, launch = 5.2, power = 35.1, tested = { [60] = 4.9, [80] = 8.9, [100] = 19.4 }, brakes = 7.2, axles = 1.28, radius = 1.9,
 		source = { OTO .. "232414428" } },
-	NMAX = { top = 117, launch = 3.3, power = 38, tested = { [60] = 5.5, [80] = 9.6, [100] = 16.1 }, brakes = 6.5, axles = 1.34, radius = 2,
+	NMAX = { top = 117, launch = 3.3, power = 38, tested = { [60] = 5.5, [80] = 9.6, [100] = 16.1 }, brakes = 7.6, axles = 1.34, radius = 2,
 		source = { OTO .. "232597508" } },
 	-- The four-speed automatic; 170 km/h on the speedometer
 	Xpander = { top = 160, launch = 2.9, power = 35.8, tested = { [100] = 14.1 }, brakes = 8.5, axles = 2.78, radius = 5.2, guess = "launch; top, from the speedometer",
