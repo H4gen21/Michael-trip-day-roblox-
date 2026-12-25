@@ -63,7 +63,7 @@ return {
 	{ x = 8418.1, z = -607.9, gap = 12, shift = 1.7, inset = 1.9 },
 	{ x = 8462.4, z = -499.1, gap = 14, shift = 1.7, inset = 1.2 },
 	{ x = 8497.6, z = -362.2, gap = 7, shift = 1.7, inset = 1.4 },
-	{ x = 8728.4, z = -296.6, gap = 301, shift = 1.7, inset = 1.2 },
+	{ x = 8730.4, z = -296.7, gap = 304, shift = 1.7, inset = 1.2 },
 	{ x = 9114.3, z = -366.5, gap = 12, shift = 1.7, inset = 1.5 },
 	{ x = 9308.1, z = -355.2, gap = 24, shift = 1.7, inset = 1.2 },
 	{ x = 9498.4, z = -211.5, gap = 10, shift = 1.7, inset = 1.5 },
