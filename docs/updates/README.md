@@ -1,0 +1,73 @@
+# Updates
+
+One short file per change to the game, newest first. Dates are in Jakarta time (WIB). A change made in several commits has the date and id of its last commit; the earlier ones are listed in its file.
+
+**Status:** `done` means the change is on main, `in progress` means part of it is still missing, and `planned` means nothing is built yet. Done does not mean tested in Studio or published; files say so where a Studio test is known to be missing.
+
+**For a new change:** add `YYYY-MM-DD-short-slug.md` with the title, date, commit id, status, what changed and what it affects, then add a line here.
+
+| Date | Update | Status |
+| --- | --- | --- |
+| 2026-12-25 | [Timed run: reach class before you are late](2026-12-25-timed-run.md) | planned |
+| 2026-12-25 | [Relaxed free roam mode](2026-12-25-free-roam.md) | planned |
+| 2026-12-25 | [Map glitches, round four](2026-12-25-glitch-fixes-round-4.md) | in progress |
+| 2026-12-25 | [Road beside the Ciledug underpass](2026-12-25-ciledug-underpass-road.md) | in progress |
+| 2026-12-25 | [Map glitches, round three](2026-12-25-glitch-fixes-round-3.md) | done |
+| 2026-12-25 | [Vehicles around a crash hit each other](2026-12-25-npc-collisions.md) | done |
+| 2026-12-25 | [Sidewalks are hard to ride on](2026-12-25-hard-sidewalks.md) | done |
+| 2026-12-25 | [Buildings, rounds five and six](2026-12-25-buildings-rounds-5-6.md) | done |
+| 2026-12-25 | [First-person view with working mirrors](2026-12-25-first-person-view.md) | done |
+| 2026-12-25 | [Real speed, acceleration and handling](2026-12-25-real-vehicle-handling.md) | done |
+| 2026-12-25 | [Map glitches, round two](2026-12-25-glitch-fixes-round-2.md) | done |
+| 2026-12-25 | [Stricter test rides](2026-12-25-stricter-test-rides.md) | done |
+| 2026-12-25 | [Map glitches, round one](2026-12-25-glitch-fixes-round-1.md) | done |
+| 2026-12-25 | [Buildings, rounds three and four](2026-12-25-buildings-rounds-3-4.md) | done |
+| 2026-12-25 | [Traffic steers like real vehicles](2026-12-25-npc-steering.md) | done |
+| 2026-12-25 | [Hands on the handlebar, feet on the floorboard](2026-12-25-rider-pose.md) | done |
+| 2026-12-24 | [Alam Sutera built whole, with a second BINUS ride](2026-12-24-alam-sutera.md) | done |
+| 2026-12-24 | [Speed bumps with white marks](2026-12-24-speed-bumps.md) | done |
+| 2026-12-24 | [Buildings, rounds one and two](2026-12-24-buildings-rounds-1-2.md) | done |
+| 2026-12-24 | [Smooth junction corners and right street names](2026-12-24-smooth-corners-and-street-names.md) | done |
+| 2026-12-24 | [Fixes for two players](2026-12-24-multiplayer-fixes.md) | done |
+| 2026-12-24 | [Crash sounds from store recordings](2026-12-24-crash-sounds.md) | done |
+| 2026-12-24 | [New start with the gate of Sektor 1D](2026-12-24-new-start-sektor-1d.md) | done |
+| 2026-12-24 | [Traffic uses the U-turns](2026-12-24-u-turns-for-traffic.md) | done |
+| 2026-12-24 | [Red lights, crash scenes and Sektor 1D traffic](2026-12-24-traffic-rule-fixes.md) | done |
+| 2026-12-24 | [Drive the Transjakarta bus yourself](2026-12-24-drivable-bus.md) | done |
+| 2026-12-24 | [Scoopy or Vario, and a cleaner screen](2026-12-24-bike-choice-and-screen.md) | done |
+| 2026-12-24 | [Barriers at Gading Utara and the Graha Raya light](2026-12-24-gading-utara-barriers.md) | done |
+| 2026-12-24 | [Traffic, crashes, buses and trains on the server](2026-12-24-server-side-world.md) | done |
+| 2026-12-24 | [Traffic lights moved off the lanes](2026-12-24-traffic-light-spots.md) | done |
+| 2026-12-24 | [Map on the screen and new skip places](2026-12-24-on-screen-map.md) | done |
+| 2026-12-24 | [Start on the station platform](2026-12-24-station-platforms.md) | done |
+| 2026-12-24 | [All of Gading Serpong](2026-12-24-gading-serpong.md) | done |
+| 2026-12-24 | [Call the motorbike to you](2026-12-24-bring-the-motorbike.md) | done |
+| 2026-12-23 | [Traffic that behaves like Jakarta](2026-12-23-jakarta-traffic.md) | done |
+| 2026-12-23 | [Landmarks from the commute check](2026-12-23-commute-check-landmarks.md) | done |
+| 2026-12-23 | [Working lights at Joglo Raya and Pos Pengumben](2026-12-23-joglo-pos-pengumben-lights.md) | done |
+| 2026-12-23 | [Changed brand names and in-game credits](2026-12-23-brand-names-and-credits.md) | done |
+| 2026-12-23 | [Much less honking](2026-12-23-less-honking.md) | done |
+| 2026-12-23 | [Bystanders, ambulance and pile-ups](2026-12-23-crash-scenes.md) | done |
+| 2026-12-23 | [Engine sounds](2026-12-23-engine-sounds.md) | done |
+| 2026-12-23 | [BINUS Syahdan and its two rides](2026-12-23-binus-syahdan.md) | done |
+| 2026-12-23 | [Horns for the player and the traffic](2026-12-23-horns.md) | done |
+| 2026-12-23 | [Joglo neighbourhood built whole](2026-12-23-joglo-neighbourhood.md) | done |
+| 2026-12-23 | [Flavor Bliss area in detail](2026-12-23-flavor-bliss.md) | done |
+| 2026-12-23 | [Real road widths, kerbs and no stray grass](2026-12-23-real-road-widths.md) | done |
+| 2026-12-23 | [Rides, trains and buses in one map](2026-12-23-one-merged-map.md) | done |
+| 2026-12-23 | [Crashes that depend on speed](2026-12-23-speed-based-crashes.md) | done |
+| 2026-12-23 | [Traffic with real vehicles and rider types](2026-12-23-real-vehicles-and-riders.md) | done |
+| 2026-12-23 | [Ground loads ahead of the bike](2026-12-23-ground-loads-ahead.md) | done |
+| 2026-12-23 | [New Transjakarta bus model](2026-12-23-new-bus-model.md) | done |
+| 2026-12-23 | [Commute follows the real directions](2026-12-23-corrected-commute-route.md) | done |
+| 2026-12-23 | [Stations and landmarks closer to the real places](2026-12-23-station-and-landmark-looks.md) | done |
+| 2026-12-23 | [Holes and humps in the road fixed](2026-12-23-road-holes-and-humps.md) | done |
+| 2026-12-23 | [Commuter line from Jatake to Tanah Abang](2026-12-23-commuter-line.md) | done |
+| 2026-12-23 | [Street detail and recognisable landmarks](2026-12-23-street-detail-and-landmarks.md) | done |
+| 2026-12-23 | [Transjakarta trip from Flavor Bliss to Stasiun Palmerah](2026-12-23-transjakarta-bus.md) | done |
+| 2026-12-23 | [Rides to Cisauk, from Palmerah and to BINUS Alam Sutera](2026-12-23-extra-rides.md) | done |
+| 2026-12-23 | [Real land heights and the Ciledug underpass](2026-12-23-land-heights.md) | done |
+| 2026-12-23 | [Rivers, bridges and side streets](2026-12-23-rivers-bridges-side-streets.md) | done |
+| 2026-12-22 | [Concrete dividers on divided roads](2026-12-22-road-dividers.md) | done |
+| 2026-12-22 | [Full route in one map, Mall SMS to BINUS Anggrek](2026-12-22-full-route-map.md) | done |
+| 2026-12-22 | [Repo, map builder and Rojo setup](2026-12-22-repo-and-map-builder.md) | done |
