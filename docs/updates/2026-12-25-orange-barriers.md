@@ -6,8 +6,10 @@
 
 ## What changed
 
-- ran's four drawn barrier runs stand in the map (`map/builder/add_barriers.py`, no world build; `sights.py` has them for the next build).
+- The rows that crossed each other are replaced by one straight row down the middle of Jalan Raya Serpong, with a gap for the light pole. The turn into Gading Serpong stays open.
+- The row on the island and ran's run further up Jalan MH Thamrin stay.
+- Done without a world build; `map/builder/sights.py` has the same runs for the next one.
 
 ## Known
 
-- In the simulation, some NPC cars and motorbikes drive through barriers around km 3.7 to 3.8, probably the third run, which lies 1.3 m from the route line. A simulated rider got past all four.
+- In one simulated ride past (km 3.4 to 4.1), one motorbike clipped a barrier; before this it was 57 vehicles.
