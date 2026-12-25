@@ -1561,11 +1561,11 @@ for k,v in folders.items():
     if k=='Buildings' and own_:
         cs=[[(t[1]+t[7][0][0]*a_*t[4]/2+t[7][0][2]*b_*t[6]/2,t[3]+t[7][2][0]*a_*t[4]/2+t[7][2][2]*b_*t[6]/2) for a_,b_ in((1,1),(1,-1),(-1,1),(-1,-1))] for t in own_];fl=[c for q in cs for c in q]
         gl_=dirt([c[0]/SPM for c in fl],[-c[1]/SPM for c in fl]).reshape(-1,4)
-        on_=np.zeros(len(fl),bool);on_[soil.tree.query(shapely.points([(c[0]/SPM,-c[1]/SPM) for c in fl]),predicate='intersects')[0]]=True;on_=on_.reshape(-1,4).all(1)  # past the edge of the land the plain lies 3 m lower
+        on_=np.zeros(len(fl),bool);on_[soil.tree.query(shapely.points([(c[0]/SPM,-c[1]/SPM) for c in fl]),predicate='intersects')[0]]=True;on_=on_.reshape(-1,4).all(1)  # past the edge of the land the plain lies 3 m under the lowest land nearby
     for i,t in enumerate(own_):
         h=hs[id(t)]
         if k=='Buildings' and t[0]!='Open roof':  # the walls reach down to the lowest corner
-            lo=min(gl_[i].min(),h)-(.3 if on_[i] else 4);top=h*SPM+t[5];o.append((*t[:2],(lo*SPM+top)/2,t[3],t[4],top-lo*SPM,*t[6:-1]))
+            lo=min(gl_[i].min(),h)-(.3 if on_[i] else 12);top=h*SPM+t[5];o.append((*t[:2],(lo*SPM+top)/2,t[3],t[4],top-lo*SPM,*t[6:-1]))
         else: o.append((*t[:2],t[2]+h*SPM,*t[3:-1]))
     for t in v:
         if t[-1]=='fixed': o.append(t[:-2])

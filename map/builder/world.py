@@ -52,7 +52,7 @@ class World:
     def level(s,p): return s.fixed+p[len(s.fixed):]
     def settle(s,land,allr,soil):
         """land: the net without the river beds. allr: (width, line, main) of the streets the road map draws."""
-        L,B=s.line,s.bus;L.land=B.land=hills.shift(land,s.cx,s.cy);L.memo=B.memo={};s.soil=soil
+        L,B=s.line,s.bus;L.land=B.land=hills.shift(land,s.cx,s.cy);L.soil=B.soil=hills.shift(soil,s.cx,s.cy);L.memo=B.memo={};s.soil=soil
         s.streets=[(w,translate(g,s.cx,s.cy)) for w,g,_ in allr];s.tar=shapely.union_all([g.buffer(w/2,quad_segs=2) for w,g in s.streets]);shapely.prepare(s.tar)
         B.on_track=L.E.line.buffer(12).union(shapely.union_all([p.line.buffer(3) for p in L.P.values()]));shapely.prepare(B.on_track)
         # roads that pass over the railway clear the wires

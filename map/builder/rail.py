@@ -220,8 +220,9 @@ class Builder:
         if k not in s.memo: s.memo[k]=float(s.land.height(x,y,lambda a,b:terrain.ground(a,b))[0])
         return s.memo[k]
     def foot(s,c):
-        """How deep the walls of a building with these corners go; past the edge of the land down to the plain that lies 3 m lower."""
-        return min(s.high(*p) for p in c)-(.4 if all(len(s.land.tree.query(Point(p),predicate='intersects')) for p in c) else 4)
+        """How deep the walls of a building with these corners go; past the edge of the land down to the plain, which lies 3 m under the lowest land nearby."""
+        return min(s.high(*p) for p in c)-(.4 if all(len((s.soil or s.land).tree.query(Point(p),predicate='intersects')) for p in c) else 12)
+    soil=None  # the land that is really drawn, set by world.py; s.land also covers places without any
     yardtree=None  # the level yards; the bus map has none
     def roadland(s,x,y):
         """The land, or the level yard beside the tracks where that lies higher."""
