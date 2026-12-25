@@ -161,6 +161,7 @@ def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid
                 a,b=q.interpolate(i),q.interpolate(i+4)
                 if a.distance(b)>3.8: S.put(False,'K',(a.x+b.x)/2,(a.y+b.y)/2,(H(a.x,a.y)+H(b.x,b.y))/2,turn(b.x-a.x,b.y-a.y),4,H(b.x,b.y)-H(a.x,a.y))
     # buildings: which side faces the street, what kind of building, and which real businesses are in it
+    walled=lambda i,x,y:any(int(j)!=i for j in bt.query(Point(x,y).buffer(.35),predicate='intersects'))  # another building stands against this spot: a sign there would be hidden
     names={}  # a business without a building in the map data gets no sign
     for nm,x,y,kind,cat in json.load(open(os.path.join(here,'data/places.json'),encoding='utf-8')):
         if nm in('J.Co Reserve Joglo','Mako Bakery & Cake'): continue  # on their own building, drawn by sights.py
@@ -197,6 +198,6 @@ def build(S,here,high,rides,cuts,fr,br,walks,med,divider,paved,placed,allr,avoid
         if gap>40 or near>80: continue
         for c,(n_,k_) in enumerate(mine):
             ww=min(w/len(mine)-.3,8);o=(c+.5)/len(mine)*w-w/2;b,tc=colours(n_,k_,rnd);sx,sy=x+fx*(d/2+out)-fy*o,y+fy*(d/2+out)+fx*o
-            if ww>1.2: S.put(False,'S',sx,sy,H(x,y)+top+.5,turn(fx,fy),ww,1.05,rgb(b),rgb(tc),text=n_)
-        if nm and (h>=13 or big and not row) and (x,y) not in dressed: S.put(True,'S',x+fx*(d/2+.3),y+fy*(d/2+.3),H(x,y)+max(h-2.4,4.5),turn(fx,fy),min(w*.8,26),min(3.2,max(1.6,h/10)),'none','ffffff',text=nm)
+            if ww>1.2 and not walled(i,sx,sy): S.put(False,'S',sx,sy,H(x,y)+top+.5,turn(fx,fy),ww,1.05,rgb(b),rgb(tc),text=n_)
+        if nm and (h>=13 or big and not row) and (x,y) not in dressed and not walled(i,x+fx*(d/2+.3),y+fy*(d/2+.3)): S.put(True,'S',x+fx*(d/2+.3),y+fy*(d/2+.3),H(x,y)+max(h-2.4,4.5),turn(fx,fy),min(w*.8,26),min(3.2,max(1.6,h/10)),'none','ffffff',text=nm)
     return S

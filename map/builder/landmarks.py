@@ -42,7 +42,7 @@ DRAWN=set()  # names of wall details without collision; world.py puts them in th
 class World:
     def __init__(w,street,turn,high,paved,placed,roads,rides):
         w.street,w.turn,w.paved,w.placed,w.roads,w.rides=street,turn,paved,placed,roads,rides;w.high=lambda x,y:float(high(x,y)[0])
-        w.parts=[];w.keepout=[];w.views=[];w.clear=[];w.colour={};w.gone=[];w.notes=[];w.own=[]
+        w.parts=[];w.keepout=[];w.views=[];w.clear=[];w.colour={};w.gone=[];w.notes=[];w.own=[];w.louvred=[]
         w.boxes=[(shapely.affinity.translate(shapely.affinity.rotate(shapely.box(-p[2]/2,-p[3]/2,p[2]/2,p[3]/2),p[4],origin=(0,0),use_radians=True),p[0],p[1]),p) for p in placed]
     def road(w,x,y): return min((nearest_points(l,Point(x,y))[0] for l in w.rides),key=lambda p:p.distance(Point(x,y)))
     def view(w,x,y,back=(100,70,45,20)):
@@ -87,11 +87,11 @@ class World:
                 if best is None or q>best[0]: best=(q,m,n,l,p[5],(p[0],p[1]))
         if not best: return None
         k=Kit(w,*best[1],*best[2]);k.base=best[5];return k,best[3],best[4]
-    def spot(w,x,y,r):  # the nearest place where something of this size stands clear of the roads
+    def spot(w,x,y,r,blocks=(),room=0,eyes=()):  # the nearest place where something of this size stands clear of the roads, this far from these buildings and in sight of one of these points
         for d in range(0,30):
             for a in range(0,360,20):
                 p=Point(x+d*math.cos(math.radians(a)),y+d*math.sin(math.radians(a)))
-                if not w.paved.intersects(p.buffer(r)): return p.x,p.y
+                if not w.paved.intersects(p.buffer(r)) and all(g.distance(p)>room for g in blocks) and (not eyes or any(not any(g.intersects(LineString([e,p])) for g in blocks) for e in eyes)): return p.x,p.y
         return x,y
 def clock_tower(w,x,y):
     v=w.road(x,y);k=Kit(w,x,y,v.x-x,v.y-y);RED,TRIM=(134,58,44),(226,214,192);B=9.4
@@ -158,11 +158,12 @@ def station(w,x,y,brand,name,roof=None):
     w.view(*k.at(0,D/2))
     if not roof or D>13:
         o=-D/2-4.2
-        if not w.paved.intersects(Point(k.at(0,o)).buffer(4)): k.box('Station shop',0,-.3,o,min(L*.6,14),3.9,4.5,WHITE);k.box('Station shop band',0,2.9,o,min(L*.6,14)+.2,.7,4.7,col2 if brand!='bp' else col,SMOOTH,False);k.box('Station shop window',0,.2,o+2.25,min(L*.6,14)*.8,2.4,.1,GLASS,SMOOTH,False)
+        if not w.paved.intersects(Point(k.at(0,o)).buffer(4)): k.box('Station shop',0,-.3,o,min(L*.6,14),3.9,4.5,WHITE);k.box('Station shop band',0,2.8,o,min(L*.6,14)+.2,.7,4.7,col2 if brand!='bp' else col,SMOOTH,False);k.box('Station shop window',0,.2,o+2.25,min(L*.6,14)*.8,2.4,.1,GLASS,SMOOTH,False)
     w.keepout.append(Polygon([k.at(a,b) for a,b in((-L/2-4,-D/2-5),(L/2+4,-D/2-5),(L/2+4,D/2+5),(-L/2-4,D/2+5))]))
     totem(w,*k.at(L/2+2.5,D/2+3),n,brand,name)
 def totem(w,x,y,n,brand,name):
-    x,y=w.spot(x,y,1);col,col2,text,fuels=BRANDS[brand];v=w.road(x,y);d=l=None
+    o=min(w.rides,key=lambda q:q.distance(Point(x,y)));m=o.project(Point(x,y));eyes=[(q.x,q.y) for q in(o.interpolate(max(m-b,0)) for b in(30,45))]
+    x,y=w.spot(x,y,1,[g for g,p in w.boxes if id(p) not in w.gone and g.distance(Point(x,y))<70],2,eyes);col,col2,text,fuels=BRANDS[brand];v=w.road(x,y);d=l=None
     # across the road, so riders read it as they come
     r=min(w.rides,key=lambda q:q.distance(Point(x,y)));s=r.project(Point(x,y));a,b=r.interpolate(max(s-5,0)),r.interpolate(s+5);k=Kit(w,x,y,a.x-b.x,a.y-b.y)
     k.box('Price board',0,-.3,0,3.4,8.4,.6,col);k.box('Price board band',0,5.2,0,3.46,.35,.66,col2,SMOOTH,False);k.box('Price board panel',0,1.1,0,3,3.9,.68,(24,30,52) if brand!='shell' else WHITE,SMOOTH,False)
@@ -235,9 +236,12 @@ def mall_sms(k,L,h):
     W_=min(L,150);n=int(W_//9);rows=max(2,int((h-9)//4.4))
     for i in range(n):
         for u in range(rows): k.box('Louvres',(i-(n-1)/2)*9,3+u*4.4,.05,7,2.4,.3,(104,84,70),SMOOTH,False)
-    k.box('Ramp',0,2.2,2.4,W_*.6,1.1,4,WHITE,CONC,True,5)
-    for f,l,H in sides(k.W,k,least=12):  # the other walls: cream bands, a line of glass and a dark ground floor
-        if math.dist((f.x,f.y),(k.x,k.y))<L*.4 and f.n[0]*k.n[0]+f.n[1]*k.n[1]>.9: continue
+    k.box('Ramp',0,2.2,2.4,W_*.6,1.1,4,WHITE,CONC,True,5);k.W.louvred.append((k,W_))
+def mall_sms_walls(k):
+    # the other walls, drawn once, after both walls with louvres: cream bands, a line of glass and a dark ground floor
+    def louvred(f,l): return any(f.n[0]*q.n[0]+f.n[1]*q.n[1]>.9 and abs((f.x-q.x)*q.n[0]+(f.y-q.y)*q.n[1])<1 and abs((f.x-q.x)*q.t[0]+(f.y-q.y)*q.t[1])<(l+W_)/2 for q,W_ in k.W.louvred)
+    for f,l,H in sides(k.W,k,least=12):
+        if louvred(f,l): continue
         if f.n[0]<-.6:  # the west side is an open car park: cream-yellow bands with dark gaps, white posts, an orange stair tower
             m=max(2,int(H//4.2));s_=(H-1)/m
             for u in range(m): f.box('Parking gap',0,u*s_+1.3,.05,l,s_-1.3,.2,(50,48,46),SMOOTH,False);f.box('Parking wall',0,u*s_+(.2 if u else 0),.15,l+.3,1.3,.5,(232,206,146),SMOOTH,False)
@@ -250,7 +254,7 @@ def mall_sms(k,L,h):
 ORANGE,TEAL_=(236,122,32),(0,140,150)
 def mall_sms_entrance(k,L,h):
     # dark glass that bows out between higher orange-red slabs, and a tan tent roof on white columns that branch
-    W_=min(L*.9,46);FLAME=(214,72,34);n=5;w_=(W_-7)/n
+    mall_sms_walls(k);W_=min(L*.9,46);FLAME=(214,72,34);n=5;w_=(W_-7)/n
     for i in range(n): k.box('Mall glass',(i-(n-1)/2)*w_,0,.3+1.6*math.cos((i-(n-1)/2)*.75),w_*1.06,h-7,.5,(40,50,60),SMOOTH,False)
     for i in(-1,1): k.box('Mall slab',i*(W_/2-1.2),0,1,3.4,h+2.5,3,FLAME,SMOOTH,False)
     k.box('Mall slab',0,h-7,.35,W_-5,7,.6,FLAME,SMOOTH,False);k.box('Drop-off',0,-.1,4.5,W_*.9,.35,8,(190,44,36),SMOOTH,False)
@@ -266,7 +270,7 @@ def mall_alsut(k,L,h):
     w=k.W
     for f,l,H in sides(w,k):
         f.box('Mall ground floor',0,0,.1,l,3.6,.4,(46,46,50),SMOOTH,False);b=(H-4.2)/4
-        for i,c in enumerate(GOLD): f.box('Gold band',0,4.2+i*b,.25+.18*(i%2),l+.5,b-.35,.5,c,SMOOTH,False)
+        for i,c in enumerate(GOLD): f.box('Gold band',0,4.2+i*b,.25+.09*(i%2),l+.5,b-.35,.5+.18*(i%2),c,SMOOTH,False)
         f.box('Mall glass band',0,4.2+b*.35,.55,l*.7,b*.4,.3,(66,86,104),SMOOTH,False);n=int(l//14)
         for i in range(n): f.box('Mall column',(i-(n-1)/2)*14,0,.6,.7,3.7,.7,WHITE,CONC,False)
     u,(_,c)=corner(w,k);m=u.centroid;D=math.dist(c,(m.x,m.y));x,y=c[0]+(m.x-c[0])*13/D,c[1]+(m.y-c[1])*13/D;v=w.road(x,y);d=Kit(w,x,y,v.x-x,v.y-y).same(k)
@@ -500,7 +504,7 @@ def seafood_market(k,L,h):
     # two floors of dark glass behind bright red columns, a grey roof edge, a brick-red gable over the door
     for f,l,H in sides(k.W,k,150):
         n=max(2,round(l/6));f.box('Market glass',0,.3,.05,l*.96,2.9,.2,(56,70,78),SMOOTH,False);f.box('Market glass',0,4,.05,l*.96,H-5.2,.2,(74,94,102),SMOOTH,False);f.box('Market ledge',0,3.2,.1,l+.3,.7,.8,(96,100,104),SMOOTH,False);f.box('Market edge',0,H-1,.1,l+.5,1.1,1.2,(120,124,128),SMOOTH,False)
-        for i in range(n+1): f.box('Market column',(i/n-.5)*(l-.8),0,.2,.9,H-.6,.9,(204,36,40),SMOOTH,False)
+        for i in range(n+1): f.box('Market column',(i/n-.5)*(l-1.1),0,.2,.9,H-.6,.9,(204,36,40),SMOOTH,False)
     k.box('Market porch',L*.3,0,1,9,h-1,2.4,(150,62,50),BRICK,False);k.box('Market door',L*.3,.1,2.25,5,3,.2,(48,56,62),SMOOTH,False)
     for e in(-1,1): triangle(k,'Market gable',L*.3+e*2.4,h-1,1,4.8,2.2,2.6,(150,62,50),e<0)
 def supermarket(k,L,h):
@@ -512,7 +516,7 @@ def slab_strips(tone,every,low=0,high_=0):  # strips that run up a tower, on eve
     def look(k,L,h):
         for f,l,H in sides(k.W,k,300):
             n=max(2,round(l/every))
-            for i in range(n+1): f.box('Tower strip',(i/n-.5)*(l-.8),low,.05,.8,H-low-high_,.6,tone,SMOOTH,False)
+            for i in range(n+1): f.box('Tower strip',(i/n-.5)*(l-1.1),low,.05,.8,H-low-high_,.6,tone,SMOOTH,False)
     return look
 def alexandria(k,L,h):
     slab_strips((146,118,92),8,9)(k,L,h);k.box('Sky opening',L*.12,h*.72,.2,L*.3,7,.5,(48,50,54),SMOOTH,False);k.box('Podium',0,0,.2,L,8,.6,(60,64,70),SMOOTH,False);k.box('Podium edge',0,8,.6,L+1,1.2,2,WHITE,CONC,False)
@@ -520,7 +524,7 @@ def alexandria(k,L,h):
     if not k.W.paved.intersects(LineString([k.at(-12,7),k.at(8,7)]).buffer(4)): k.box('Drive roof',-2,4.6,6.5,22,.6,8,WHITE,CONC,False);k.pillar('Drive post',-10,0,9,4.6,.5,(70,70,72),METAL,False);k.pillar('Drive post',6,0,9,4.6,.5,(70,70,72),METAL,False)
 def brooklyn(k,L,h):
     for f,l,H in sides(k.W,k,300):
-        for e in(-1,1): f.pillar('Round corner',e*(l/2-1.4),14,-1.2,H-14,3.4,(176,204,214),SMOOTH,False)
+        for e in(-1,1): f.pillar('Round corner',e*(l/2-1.4),14,-1.2,H-13.8,3.4,(176,204,214),SMOOTH,False)
         f.box('White frame',0,14,.1,1.6,H-14,.5,WHITE,SMOOTH,False);f.box('Podium',0,0,.3,l,12,1,(232,232,228),CONC,False);f.box('Shop glass',0,.2,.85,l*.9,3.4,.2,(64,76,84),SMOOTH,False);f.box('Wood slats',0,4.4,.9,l*.5,1.6,.3,(150,104,70),SMOOTH,False)
 def permata(k,L,h):
     # cream towers: columns of tan balconies, a stack of half round balconies at one corner, a tan foot
@@ -593,7 +597,7 @@ def syahdan(w,wanted):
         if not plot.contains(Point(p[0],p[1])) or p[2]*p[3]<60: continue
         w.colour[(p[0],p[1])]=(WALL_,816,None);w.street.tiled.add((p[0],p[1]));k=Kit(w,p[0],p[1],-math.sin(p[4]),math.cos(p[4]));l,d,h=p[2:4]+(p[5],);n=max(1,round(h/3.6));f=h/n
         for i in range(n):
-            k.box('Campus window',0,i*f+1,0,l*.9,1.3,d+.12,(58,66,78),SMOOTH,False);k.box('Campus window',0,i*f+1,0,l+.12,1.3,d*.9,(58,66,78),SMOOTH,False)
+            k.box('Campus window',0,i*f+1,0,l*.9,1.3,d+.24,(58,66,78),SMOOTH,False);k.box('Campus window',0,i*f+1,0,l+.24,1.3,d*.9,(58,66,78),SMOOTH,False)
             if i: k.box('Campus tiles',0,i*f-.15,0,l+1.7,.3,d+1.7,TILE,SMOOTH,False)
         k.box('Campus line',0,h-.5,0,l+.25,.25,d+.25,LINE,SMOOTH,False)
     a,b=wanted(17429.4,4379.6),wanted(17547.2,4389.7);L=math.dist(a,b);tx,ty=(b[0]-a[0])/L,(b[1]-a[1])/L;n=ty,-tx;at=lambda s,o=0:Kit(w,a[0]+tx*s+n[0]*o,a[1]+ty*s+n[1]*o,*n)

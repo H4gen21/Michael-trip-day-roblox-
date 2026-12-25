@@ -85,6 +85,9 @@ class Area:
                         if t.length<3 or noway.intersects(t.buffer(.35)) or len(T.query(t.buffer(.2),predicate='intersects')) or not len(T.query(t.centroid.buffer(9),predicate='intersects')): continue
                         c=t.coords;box('Buildings','Garden wall',c[0],c[-1],.18,.55,1.1,rnd.choice(((226,220,208),(198,190,176),(214,184,160),(170,166,158))),CONC,True);n+=1
         return n
+    def site(s):
+        """Where the petrol station with its own court stands: no lane of the map data is drawn there."""
+        c,n=frame(lambda x,y:(x-s.cx,y-s.cy));t=(-n[1],n[0]);return Polygon([(c[0]+t[0]*r+n[0]*o,c[1]+t[1]*r+n[1]*o) for r,o in((-18,-62),(18,-62),(18,18),(-18,18))])
     def yard(s,strip):
         """The paved court of the petrol station: strip(from, to, width) draws one that follows the land."""
         c,n=frame(lambda x,y:(x-s.cx,y-s.cy));t=(-n[1],n[0]);at=lambda r,o:(c[0]+t[0]*r+n[0]*o,c[1]+t[1]*r+n[1]*o);s.court=Polygon([at(r,o) for r,o in((-15,-60),(15,-60),(15,20.5),(-15,20.5))])
