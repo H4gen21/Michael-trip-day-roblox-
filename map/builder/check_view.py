@@ -20,6 +20,7 @@ C.__index=function(c,k) if k=="Position" or k=="p" then return Vector3.new(c[1],
  elseif k=="RightVector" then return Vector3.new(c[4],c[7],c[10]) elseif k=="UpVector" then return Vector3.new(c[5],c[8],c[11]) elseif k=="LookVector" then return Vector3.new(-c[6],-c[9],-c[12]) end return rawget(C,k) end
 C.__mul=function(p,q) if getmetatable(q)==V then return Vector3.new(p[1]+p[4]*q.X+p[5]*q.Y+p[6]*q.Z,p[2]+p[7]*q.X+p[8]*q.Y+p[9]*q.Z,p[3]+p[10]*q.X+p[11]*q.Y+p[12]*q.Z) end
  local o={} for r=0,2 do o[r+1]=p[r+1]+p[4+r*3]*q[1]+p[5+r*3]*q[2]+p[6+r*3]*q[3] for k=0,2 do o[4+r*3+k]=p[4+r*3]*q[4+k]+p[5+r*3]*q[7+k]+p[6+r*3]*q[10+k] end end return mk(table.unpack(o)) end
+C.__add=function(c,v) return mk(c[1]+v.X,c[2]+v.Y,c[3]+v.Z,table.unpack(c,4,12)) end
 C.__eq=function(a,b) for i=1,12 do if a[i]~=b[i] then return false end end return true end
 function C.Inverse(c) local r=mk(0,0,0,c[4],c[7],c[10],c[5],c[8],c[11],c[6],c[9],c[12]);local p=r*Vector3.new(c[1],c[2],c[3]);r[1],r[2],r[3]=-p.X,-p.Y,-p.Z return r end
 function C.PointToWorldSpace(c,v) return c*v end;function C.PointToObjectSpace(c,v) return c:Inverse()*v end;function C.GetComponents(c) return table.unpack(c) end
@@ -101,7 +102,7 @@ for id in R:
         for c in cars:
             q=[p.CFrame.Position for p in c._c.values()];m=G.Vector3.new(*(sum(getattr(p,a) for p in q)/len(q) for a in 'XYZ'));o=cam_.CFrame.PointToObjectSpace(cam_.CFrame,m);at[len(q)]=(round(-m.X+0,1),round(m.Z,1),round(o.X/abs(o.Z)/f/wide,2),round(o.Y/abs(o.Z)/f,2))
         seen[n]=at;print('     ',n,len(things),'things,',{k:v_ for k,v_ in at.items()},'(x, z of each vehicle, then where in the glass: -1 left to 1 right, -1 low to 1 high)')
-        say(15<len(things)<=42 and all(z>0 for _,z,_,_ in at.values()),n,'shows road and buildings, and no vehicle that is ahead')
+        say(15<len(things)<=86 and all(z>0 for _,z,_,_ in at.values()),n,'shows road and buildings, and no vehicle that is ahead')
         say(all(abs(y_)<1 for *_,y_ in at.values()) and cam_.CFrame.LookVector.Z>.9,'looks back')
         if len(at)>1:  # in a mirror what is further right is further right, seen from the bike
             by=sorted(at.values(),key=lambda q:math.atan2(q[0]+5,q[1]));say([q[2] for q in by]==sorted(q[2] for q in by),'left and right as in a mirror')

@@ -13,9 +13,12 @@ local LEAN = 0.45 -- the part of the bike's lean that the head follows
 local LOOK = { left = math.rad(150), up = math.rad(50), down = math.rad(-65), mouse = 0.0035, touch = 0.006 } -- free look, radians per pixel
 -- What the mirrors show. Every new picture in a mirror costs time, so they get few, and less of everything on a phone.
 -- often: pictures per second, each mirror (least: when the game runs slowly); scan: parts looked at per frame; dots: across the glass
-local PC = { things = 32, ground = 10, vehicles = 5, often = 12, least = 5, scan = 120, dots = 180 }
-local PHONE = { things = 20, ground = 6, vehicles = 3, often = 8, least = 4, scan = 80, dots = 120 }
-local FAR, REST = 80, 1 -- metres: up to here things show; seconds between the starts of two rounds of looking for them
+local PC = { things = 64, ground = 20, vehicles = 5, often = 12, least = 5, scan = 120, dots = 180 }
+local PHONE = { things = 32, ground = 12, vehicles = 3, often = 8, least = 4, scan = 80, dots = 120 }
+local FAR, REST = 240, 0.4 -- metres: up to here things show; seconds between the starts of two rounds of looking for them
+-- Seconds: what the bike passes in this time is put in the mirrors beforehand, else it is missing just behind the bike. As long as
+-- two rounds take, within these limits.
+local LEAST_LEAD, MOST_LEAD = 1.2, 3
 local SLOW, FAST = 1 / 45, 1 / 54 -- seconds per frame: above the first the mirrors slow down, below the second they catch up again
 local GAUGES = 1 / 15 -- seconds between two updates of the dashboard
 local MIRROR = { field = 34, out = 9, down = -3 } -- degrees: height of the picture, and how far the glass is turned out and down
@@ -411,41 +414,93 @@ local function makeMirror(folder, this, side)
 end
 
 -- Goes through what is drawn round the player, some parts per frame, and picks what shows largest in each mirror
-local STILL = { "Scenery", "Roads", "Side streets", "Rail roads", "Sidewalks", "Buildings", "Rail buildings", "Landmarks", "Overhead" }
+local STILL = { "Roads", "Side streets", "Rail roads", "Sidewalks", "Buildings", "Rail buildings", "Landmarks", "Overhead", "Markings",
+	"Bus stops", "Busway stations", "Flavor Bliss", "Toll gates", "Track", "Rail water", "Far land" }
 local MOVING = { "Buses", "Trains" }
 local scan, scannedAt = nil, -10
-local function newScan(own, from)
-	local s = { from = from, lists = {}, list = 1, at = 1, found = { {}, {} } }
-	for i, names in ipairs({ STILL, MOVING }) do
-		for _, name in ipairs(names) do
+local lead = LEAST_LEAD
+-- Most of the map's own parts are far away. Those round `from` are kept, so that a round only has to go through them. The next
+-- list is made in the meantime, some parts per frame.
+local kept, gather -- { from, parts }, { from, parts, lists, list, at }
+local KEEP = 160 * M -- kept from this much further than the mirrors show; looked up again after half of it
+local function gatherSome(from)
+	if kept and (kept.from - from).Magnitude > KEEP then kept, gather = nil, nil end -- put somewhere else
+	if not gather then
+		if kept and (kept.from - from).Magnitude < KEEP / 2 then return end
+		gather = { from = from, parts = {}, lists = {}, list = 1, at = 1 }
+		for _, name in ipairs(STILL) do
 			local folder = workspace:FindFirstChild(name)
-			if folder then table.insert(s.lists, { parts = folder:GetChildren(), moving = i == 2 }) end
+			if folder then table.insert(gather.lists, folder:GetChildren()) end
 		end
+		for _, folder in ipairs(workspace:GetChildren()) do
+			if string.find(folder.Name, "^Station ") then table.insert(gather.lists, folder:GetChildren()) end
+		end
+	end
+	local left = kept and SHOWN.scan / 2 or SHOWN.scan * 6 -- the first list is wanted soon
+	while left > 0 do
+		local list = gather.lists[gather.list]
+		if not list then
+			kept, gather = gather, nil
+			return
+		end
+		local p = list[gather.at]
+		if p then
+			if p:IsA("BasePart") and (p.Position - gather.from).Magnitude - p.Size.Magnitude / 2 < FAR * M + KEEP then table.insert(gather.parts, p) end
+			gather.at, left = gather.at + 1, left - 1
+		else
+			gather.list, gather.at = gather.list + 1, 1
+		end
+	end
+end
+local function newScan(own, from)
+	local s = { from = from, lists = { { parts = kept.parts } }, list = 1, at = 1, found = { {}, {} }, ground = { {}, {} } }
+	local function add(folder, list)
+		list.parts = folder:GetChildren()
+		table.insert(s.lists, list)
+	end
+	local scenery = workspace:FindFirstChild("Scenery")
+	if scenery then add(scenery, {}) end -- these change all the time
+	for _, name in ipairs(MOVING) do
+		local folder = workspace:FindFirstChild(name)
+		if folder then add(folder, { moving = true }) end
 	end
 	for _, other in ipairs(Players:GetPlayers()) do
 		local model = workspace:FindFirstChild(other.Name .. "_Motor")
 		local looks = model and model ~= own and model:FindFirstChild("Looks")
-		if looks then table.insert(s.lists, { parts = looks:GetChildren(), moving = true, small = true }) end
+		if looks then add(looks, { moving = true, small = true }) end
 	end
 	return s
 end
--- How large something looks in a mirror, or nil when it does not show there
-local function sizeIn(mirror, position, radius)
-	local at = mirror.now:PointToObjectSpace(position)
+-- Whether something can show in a mirror that is at `now`
+local function shows(now, half, position, radius)
+	local at = now:PointToObjectSpace(position)
 	local deep = -at.Z
-	if deep + radius < 2 or deep - radius > FAR * M then return nil end
-	if math.abs(at.X) - radius > math.max(deep + radius, 0) * mirror.half + 1 then return nil end
-	return radius / math.max(at.Magnitude - radius, 6)
+	return deep + radius >= 2 and deep - radius <= FAR * M and math.abs(at.X) - radius <= math.max(deep + radius, 0) * half + 1
 end
 local function look(mirrors, list, part_, ground)
 	if not part_:IsA("BasePart") then return end
 	local position, size = part_.Position, part_.Size
 	local radius = size.Magnitude / 2
 	-- Most parts end here: too small, or too far away
-	if radius < (list.small and 0.9 or 2.5) or (position - scan.from).Magnitude - radius > FAR * M or part_.Transparency > 0.6 then return end
+	local away = (position - scan.from).Magnitude - radius
+	if radius < (list.small and 0.9 or 2.5) or away > FAR * M or part_.Transparency > 0.6 then return end
+	if radius < away * 0.03 then return end -- would only be a dot
+	local wide -- how large it is, seen from its largest side, for how near its closest point is
 	for i, mirror in ipairs(mirrors) do
-		local large = sizeIn(mirror, position, radius)
-		if large then table.insert(scan.found[i], { part = part_, large = ground and 1e6 + large or list.moving and large * 8 or large, moving = list.moving }) end
+		local seen = false
+		for _, now in ipairs(mirror.soon) do seen = seen or shows(now, mirror.half, position, radius) end
+		if seen then
+			if not wide then
+				local at = part_.CFrame:PointToObjectSpace(scan.from)
+				local near = Vector3.new(math.max(math.abs(at.X) - size.X / 2, 0), math.max(math.abs(at.Y) - size.Y / 2, 0), math.max(math.abs(at.Z) - size.Z / 2, 0)).Magnitude
+				local face = size.X * size.Y * size.Z / math.max(math.min(size.X, size.Y, size.Z), 0.01)
+				wide = math.sqrt(face) / math.max(near, 6)
+				local cf = part_.CFrame
+				local tall = math.abs(cf.RightVector.Y) * size.X + math.abs(cf.UpVector.Y) * size.Y + math.abs(cf.LookVector.Y) * size.Z
+				if tall < 2.5 then wide = wide * math.sqrt(math.min(8 / math.max(near, 8), 1)) end -- flat on the ground: only a line further off
+			end
+			table.insert(ground and scan.ground[i] or scan.found[i], { part = part_, large = list.moving and wide * 8 or wide, moving = list.moving })
+		end
 	end
 end
 local groundParams
@@ -456,23 +511,26 @@ local function groundBehind(mirrors)
 		groundParams = OverlapParams.new()
 		groundParams.FilterType = Enum.RaycastFilterType.Include
 		groundParams.FilterDescendantsInstances = { ground }
-		groundParams.MaxParts = SHOWN.ground
+		groundParams.MaxParts = 120
 	end
-	-- a box from the mirrors back
-	local reach = 40 * M
-	local middle = mirrors[1].now * CFrame.new(0, 0, -reach / 2)
-	for _, p in ipairs(workspace:GetPartBoundsInBox(CFrame.new(middle.Position) * mirrors[1].now.Rotation, Vector3.new(30 * M, 30, reach), groundParams)) do
+	-- a box from where the mirrors will be, back
+	local soon, reach = mirrors[1].soon[#mirrors[1].soon], 70 * M
+	for _, p in ipairs(workspace:GetPartBoundsInBox(soon * CFrame.new(0, 0, -reach / 2), Vector3.new(50 * M, 40, reach), groundParams)) do
 		look(mirrors, { small = true }, p, true)
 	end
 end
 -- Puts what the last round found in the mirror. Only together with a new picture, as every change makes Roblox draw it again.
 local function showThings(mirror)
-	local found = mirror.found
-	if not found then return end
-	mirror.found = nil
-	table.sort(found, function(a, b) return a.large > b.large end)
+	if not mirror.found then return end
 	local keep = {}
-	for i = 1, math.min(#found, SHOWN.things + SHOWN.ground) do keep[found[i].part] = found[i] end
+	local function choose(found, most)
+		table.sort(found, function(a, b) return a.large > b.large end)
+		for i = 1, math.min(#found, most) do keep[found[i].part] = found[i] end
+	end
+	choose(mirror.found, SHOWN.things)
+	choose(mirror.ground, SHOWN.ground)
+	if mirror.ground[1] then mirror.land = mirror.ground[1].part.Color end
+	mirror.found, mirror.ground = nil, nil
 	for p, t in pairs(mirror.things) do
 		if not keep[p] then
 			t.copy:Destroy()
@@ -492,11 +550,16 @@ local function showThings(mirror)
 		end
 	end
 end
-local function scanSome(mirrors, own)
+-- pace: the way the bike goes in one second
+local function scanSome(mirrors, own, pace)
+	gatherSome(mirrors[1].now.Position)
+	if not kept then return end
 	if not scan then
 		if os.clock() - scannedAt < REST then return end
 		scannedAt = os.clock()
-		scan = newScan(own, mirrors[1].now.Position)
+		local ahead = pace * lead
+		for _, mirror in ipairs(mirrors) do mirror.soon = { mirror.now, mirror.now + ahead / 2, mirror.now + ahead } end
+		scan = newScan(own, mirrors[1].now.Position + ahead / 2)
 		groundBehind(mirrors)
 	end
 	local left = SHOWN.scan
@@ -505,7 +568,8 @@ local function scanSome(mirrors, own)
 		if not list then
 			local done = scan
 			scan = nil
-			for i, mirror in ipairs(mirrors) do mirror.found = done.found[i] end
+			lead = math.clamp((os.clock() - scannedAt) * 2 + 0.5, LEAST_LEAD, MOST_LEAD)
+			for i, mirror in ipairs(mirrors) do mirror.found, mirror.ground = done.found[i], done.ground[i] end
 			return
 		end
 		local p = list.parts[scan.at]
@@ -523,7 +587,7 @@ local function showVehicles(mirror)
 	for _, v in ipairs(Crash.vehicles()) do
 		if v.shown and v.big then
 			local at = Vector3.new(v.x, v.y or mirror.now.Position.Y, v.z)
-			if sizeIn(mirror, at, 2 * M) then table.insert(close, { v = v, away = (at - mirror.now.Position).Magnitude }) end
+			if shows(mirror.now, mirror.half, at, 2 * M) then table.insert(close, { v = v, away = (at - mirror.now.Position).Magnitude }) end
 		end
 	end
 	table.sort(close, function(a, b) return a.away < b.away end)
@@ -554,8 +618,31 @@ local function showVehicles(mirror)
 		end
 	end
 end
+-- Below everything lies one large plate in the colour of the land, so that no gap shows the sky. It stays under the lowest
+-- point of the road just ridden, or it would hide that road on a slope.
+local trail = {} -- places of the ground under the bike, the newest last
+local function follow(at)
+	local last = trail[#trail]
+	if last and (at - last).Magnitude < 25 then return end
+	if last and (at - last).Magnitude > 200 then trail = {} end -- put somewhere else
+	table.insert(trail, at)
+	if #trail > 14 then table.remove(trail, 1) end
+end
+local function layFloor(mirror)
+	if not mirror.floor then
+		mirror.floor = part("Floor", "Block", Vector3.new(1600, 1, 1600), Color3.fromRGB(150, 145, 130), nil)
+		mirror.floor.Anchored = true
+		mirror.floor.Parent = mirror.view
+	end
+	local low = math.huge
+	for _, at in ipairs(trail) do low = math.min(low, at.Y) end
+	local at = mirror.now.Position
+	mirror.floor.CFrame = flip(CFrame.new(at.X, low - 1.8, at.Z))
+	if mirror.land then mirror.floor.Color = mirror.land end
+end
 local function moveMirror(mirror)
 	showThings(mirror)
+	layFloor(mirror)
 	mirror.camera.CFrame = flip(mirror.now)
 	for p, t in pairs(mirror.things) do
 		if t.moving then t.copy.CFrame = flip(p.CFrame) end
@@ -827,6 +914,7 @@ function RiderView.start(riding, covered)
 		end
 		if not mirrorsOn or #own.mirrors == 0 then return end
 		local turn = body * turnBars(drawn.turn)
+		follow(body.Position)
 		local next
 		for _, mirror in ipairs(own.mirrors) do
 			mirror.now = turn * mirror.eye
@@ -838,7 +926,7 @@ function RiderView.start(riding, covered)
 			next.since = 0
 			moveMirror(next)
 		else
-			scanSome(own.mirrors, root.Parent) -- not in the same frame as a picture
+			scanSome(own.mirrors, root.Parent, root.CFrame.LookVector * now.speed) -- not in the same frame as a picture
 		end
 	end)
 end
