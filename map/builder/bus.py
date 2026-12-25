@@ -12,7 +12,7 @@ sub=shapely.ops.substring
 WIDTH={'motorway':12,'trunk':8,'primary':8,'secondary':8,'tertiary':6.5,'unclassified':5,'residential':4.5,'living_street':3,'service':4}
 SLOPE={'motorway':.045,'trunk':.055,'primary':.06,'secondary':.06}   # how steep a ramp may be; smaller streets .08
 CLEAR=6.4     # from one road up to the road that crosses over it
-UP=.13        # top of the roads above the land
+UP=.15        # top of the roads above the land
 FLOOR=1.1     # bus floor, and platforms of the busway stations, above the road
 KMH={'motorway':80,'trunk':45,'primary':42,'secondary':42};LINK=45;SLOW=22   # top speed of the bus by kind of road
 ACC=.9;SIDE=1.3   # metres per second squared: speeding up and braking, and sideways in bends
@@ -281,7 +281,7 @@ class Bus(rail.Builder):
                 if inside and s.streets is None or any(math.dist(m,o)<1 and abs((ha+hb)/2-h)<.1 for o,h in laid): continue
                 if s.streets is not None and max(abs(z-s.high(*c)-UP) for z,c in((ha,a),(hb,b)))<.15 and s.streets.distance(Point(m))<(1.5 if inside else 12):
                     # on or beside a street of the road map: thin tar without an edge that a motorbike could hit
-                    if not s.tarred.contains(LineString([a,b]).buffer(1.3,cap_style='flat')): laid.append((m,(ha+hb)/2));s.patched+=1;s.lay('Roads','Road',a,b,3.4,.5,UP-.05,col=TAR,extend=.5)
+                    if not s.tarred.contains(LineString([a,b]).buffer(1.3,cap_style='flat')): laid.append((m,(ha+hb)/2));s.patched+=1;s.lay('Roads','Road',a,b,3.4,.5,UP-.09,col=TAR,extend=.5)
                     continue
                 if inside: continue
                 def open_(d,t):
@@ -498,7 +498,7 @@ class Bus(rail.Builder):
             if a-x>.3: box('Station wall',x,a,t0+.4,t0+.5,FLOOR,FLOOR+1,col=(222,226,228),mat=METAL,solid=True);box('Station window',x,a,t0+.42,t0+.48,FLOOR+1,FLOOR+2.3,col=(160,190,204),mat=GLASS,clear=.5,solid=True)
             x=b
         box('Station wall',-13,13,t1-.12,t1,FLOOR,FLOOR+1,col=(222,226,228),mat=METAL,solid=True);box('Station window',-13,13,t1-.1,t1-.04,FLOOR+1,FLOOR+2.3,col=(160,190,204),mat=GLASS,clear=.5,solid=True);box('Station wall',12.9,13,t0+.4,t1,FLOOR,FLOOR+2.3,col=(222,226,228),mat=METAL,solid=True)
-        box('Station roof',-14,14,t0-.1,t1+.5,FLOOR+2.9,FLOOR+3.1,col=(214,218,222),mat=METAL,solid=True);box('Station lamp',-11,11,m-.1,m+.1,FLOOR+2.75,FLOOR+2.85,col=(255,250,232),mat=NEON)
+        box('Station roof',-14,14,t0-.1,t1+.5,FLOOR+2.95,FLOOR+3.15,col=(214,218,222),mat=METAL,solid=True);box('Station lamp',-11,11,m-.1,m+.1,FLOOR+2.75,FLOOR+2.85,col=(255,250,232),mat=NEON)
         for a in(-12.6,-9,9,12.6): box('Station post',a-.1,a+.1,t1-.35,t1-.15,FLOOR,FLOOR+2.9,col=(120,126,132),mat=METAL,solid=True)
         s.part(f,'Station name',*P(0,t0,FLOOR+2.62),(13,.62,.12),u,col=BLUE,kids=s.both('HALTE '+me['name'].upper()));s.part(f,'Station name',*P(0,t1+.15,FLOOR+2.62),(13,.62,.12),u,col=BLUE,kids=s.both('HALTE '+me['name'].upper()))
         s.part(f,'Line board',*P(-10,m,FLOOR+2.3),(2.6,.7,.1),n,col=(245,245,245),kids=s.both('   '.join(f'{r} {to}' for r,to in dict.fromkeys(me['routes'])),col=(20,40,90)))

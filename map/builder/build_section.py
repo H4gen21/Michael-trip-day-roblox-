@@ -1477,7 +1477,7 @@ height_=lambda b:max(LOW,b['height'] or (b['num_floors'] and b['num_floors']*3.5
 back_rows=hind.rows([(g,height_(b)) for g,b in behind],taken_) if ALL else []
 rowbox=lambda r:translate(shapely.affinity.rotate(shapely.box(-r[2]/2,-r[3]/2,r[2]/2,r[3]/2),r[4],origin=(0,0),use_radians=True),r[0],r[1])
 back_rows=[r for r in back_rows if all(STREET.land(*c_) for c_ in rowbox(r).exterior.coords[:4])]
-if WD: back_rows=[r for r in back_rows if not WD.hubs.intersects(Point(r[:2])) and not WD.keep.intersects(rowbox(r))]  # the line draws its own houses there
+if WD: back_rows=[r for r in back_rows if not WD.hubs.intersects(Point(r[:2])) and not WD.keep.intersects(rowbox(r)) and not WD.side.intersects(rowbox(r).buffer(-1))]  # the line draws its own houses there
 for x,y,l1,l2,t,h in back_rows: STREET.put(True,'V',x,y,float(high(x,y)[0]) if np.ndim(high(x,y)) else float(high(x,y)),street.turn(-math.sin(t),math.cos(t)),l1,l2,h,int(x*7+y*13)%997)
 full_=STRtree(homes+[shapely.affinity.translate(shapely.affinity.rotate(shapely.box(-a_/2,-b_/2,a_/2,b_/2),t,origin=(0,0),use_radians=True),x,y) for x,y,a_,b_,t,_ in back_rows]);rough=random.Random(5);crowns=0
 sides=shapely.union_all([l.simplify(3) for l in lines_]);belt=sides.buffer(190,quad_segs=3).difference(sides.buffer(38,quad_segs=3)).difference(AREA) if ALL else none_;shapely.prepare(belt)
@@ -1487,7 +1487,7 @@ if ALL:
         for j_ in range(int((y1-y0)/19)):
             q_=Point(x0+19*(i_+rough.random()),y0+19*(j_+rough.random()))
             if not belt.contains(q_): continue
-            river=wet_.distance(q_);r_=rough.uniform(6,10);r_=next((v for v in(r_,r_*.8,r_*.65) if not paved.intersects(q_.buffer(v))),0)  # the crown keeps off the road
+            river=wet_.distance(q_);r_=rough.uniform(6,10);r_=next((v for v in(r_,r_*.8,r_*.65) if not paved.intersects(q_.buffer(v)) and not(WD and WD.side.intersects(q_.buffer(v)))),0)  # the crown keeps off the road
             if not r_ or WD and WD.hubs.intersects(q_): continue
             if river<3 or rough.random()>(.85 if river<45 else .4) or keep_.distance(q_)<8 or len(full_.query(q_.buffer(r_*.75),predicate='intersects')): continue
             h_=high(q_.x,q_.y);STREET.put(True,'W',q_.x,q_.y,float(h_[0]) if np.ndim(h_) else float(h_),0,round(r_,1),rough.randint(1,999));crowns+=1
@@ -1530,6 +1530,10 @@ def lay(t,low):
     # one flat piece, bent along the slope and tilted sideways with it
     name,X,Y,Z,sx,sy,sz,r,col,mat,co,shape,cls,ex,_=t;hf=Hlow if low else top_;x,y=X/SPM,-Z/SPM
     if name in PAINTED: Y+=.05  # a road is bent only where it has to be, so the land under a line can be a little higher than the road there
+    # where two surfaces of another colour meet at one height they flicker: pale concrete and sidewalks lie a centimetre above tar, rivers a little below it
+    if col==(136,136,132) and name in('Road','Joint','Corner') or name in PAINTED|{'Guide','Shortcut guide','Bump block'} and PALE.intersects(Point(x,y)): Y+=.035
+    elif name in('River','River bend'): Y-=.05
+    elif name=='Sidewalk': Y+=.04
     if shape==2:
         w=sy/SPM/2;h=hf([x,x+w,x-w,x,x],[y,y,y,y+w,y-w]);n=np.array([-(h[1]-h[2])/2/w,1,(h[3]-h[4])/2/w]);n/=np.linalg.norm(n);b=np.cross(n,(1.,0,0));b/=np.linalg.norm(b);c=np.cross(n,b)
         return [(name,X,Y+UP+h[0]*SPM,Z,sx,sy,sz,np.array([n,b,c]).T,col,mat,co,shape,cls,ex)]

@@ -407,6 +407,7 @@ def springwood(k,L,h):
         k.box('Shop row',0,0,4,P,3.6,6,(74,86,94),SMOOTH,False)
         for i in range(m): k.box('Folded roof',(i-(m-1)/2)*w_,3.9+(1.4 if i in(3,4) else .5),4,w_*1.2,.4,7.4,(150,156,160) if i%2 else (176,180,182),METAL,False,34 if i%2 else -34)
         k.sign(0,2.9,7.3,min(P*.6,11),1.6,'Springwood Residence',WHITE,(34,48,84))  # low, for who stands right in front
+    else: k.sign(0,7.6,.9,min(L*.6,11),1.7,'Springwood Residence',WHITE,(34,48,84))  # no room for the shops: between the parking bands
     for u in(-L*.2,L*.2): k.W.view(*k.at(u,8),(60,45,30,15))  # no trees before the names
 def transmart(w,x,y):
     # not in the open map data: the place is known, the size is a guess. A long grey-white box, a red block with the name at its right end, rows of red and white stripes under it

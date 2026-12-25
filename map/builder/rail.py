@@ -79,10 +79,12 @@ class Builder:
             for r in s.R['roads']:
                 l=LineString(r['points'])
                 if r['bridge'] or r['tunnel'] or not l.intersects(z): continue
-                sp=s.E.side((a+b)/2,s.W.line) or 4;x=l.intersection(z).centroid;q=l.intersection(shapely.ops.substring(s.E.line,max(0,o[0]-30),min(s.E.length,o[1]+30)).buffer(abs(sp)+6.5,cap_style='flat')).intersection(x.buffer(40)).buffer(s.width(r)/2+1)
-                band=Polygon([s.E.on(d,t) for d,t in((o[0]-25,min(0,sp)-6),(o[1]+25,min(0,sp)-6),(o[1]+25,max(0,sp)+6),(o[0]-25,max(0,sp)+6))]);q=q.intersection(band)
-                d=[s.E.line.project(Point(p)) for g in parts_of(q,'Polygon') for p in g.exterior.coords]
-                if d and min(d)>o[0]-14 and max(d)<o[1]+14: a,b=min(a,min(d)-.5),max(b,max(d)+.5)
+                sp=s.E.side((a+b)/2,s.W.line) or 4;x=l.intersection(z).centroid
+                for far,most in((25,14),(60,48)):  # a street that crosses at a flat angle stays under the tracks for longer
+                    q=l.intersection(shapely.ops.substring(s.E.line,max(0,o[0]-far-5),min(s.E.length,o[1]+far+5)).buffer(abs(sp)+6.5,cap_style='flat')).intersection(x.buffer(far+15)).buffer(s.width(r)/2+1)
+                    band=Polygon([s.E.on(d,t) for d,t in((o[0]-far,min(0,sp)-6),(o[1]+far,min(0,sp)-6),(o[1]+far,max(0,sp)+6),(o[0]-far,max(0,sp)+6))]);q=q.intersection(band)
+                    d=[s.E.line.project(Point(p)) for g in parts_of(q,'Polygon') for p in g.exterior.coords]
+                    if d and min(d)>o[0]-most and max(d)<o[1]+most: a,b=min(a,min(d)-.5),max(b,max(d)+.5);break
             if (a,b)!=tuple(o): s.grown.append((*o,o[0]-a,b-o[1]));o[:]=[a,b]
         # a bridge starts and ends at the height of its banks, so valleys do not pull the track down
         for a,b in s.over:
@@ -205,7 +207,10 @@ class Builder:
                 if x.is_empty: continue
                 x=x.centroid;l=longer(l,x);m=l.project(x);d0=s.E.line.project(x);sp=s.E.side((a+b)/2,s.W.line) or 4;c=l.interpolate(min(l.length,m+1));e=s.E.at(d0)[2];n=math.dist((c.x,c.y),(x.x,x.y)) or 1
                 k=((c.x-x.x)*-e[1]+(c.y-x.y)*e[0])/n;m+=sp/2/(k if abs(k)>.4 else math.copysign(.4,k))  # the middle between both tracks
-                todo.append((l,w,m,s.bed_at(d0)-(4.3 if WAY[r['kind']]>=6 else 3.5),(abs(sp)/2+4)/max(.4,abs(k)),r['name'] or r['kind'],d0))
+                level=(abs(sp)/2+4)/max(.4,abs(k))
+                # level until it is clear of both tracks, also where it runs along below one of them
+                q=l.intersection(Polygon([s.E.on(d,t) for d,t in((a,min(0,sp)-2.2-w/2),(b,min(0,sp)-2.2-w/2),(b,max(0,sp)+2.2+w/2),(a,max(0,sp)+2.2+w/2))])).intersection(l.interpolate(m).buffer(60));level=max([level]+[abs(l.project(Point(p))-m)+1 for g in getattr(q,'geoms',[q]) if not g.is_empty for p in g.coords])
+                todo.append((l,w,m,s.bed_at(d0)-(4.3 if WAY[r['kind']]>=6 else 3.5),level,r['name'] or r['kind'],d0))
         while todo: dig(*todo.pop(0))
         s.dug=shapely.union_all([shapely.ops.substring(l,max(0,m-25),m+25).buffer(w/2+.2) for _,_,_,w,l,m,_ in s.under]);s.pits=shapely.union_all([shapely.ops.substring(l,m-40,m+40).buffer(w/2+5) for _,_,_,w,l,m,_ in s.under]) if s.under else Point(0,0)
         for x,y in side:
@@ -308,7 +313,7 @@ class Builder:
 
     # ---- roads, crossings, flyovers and water
     def roads(s):
-        s.cross=[];cr=[];both_=s.E.line;ontrack=s.allrun.difference(shapely.union_all([shapely.ops.substring(l,max(0,m-20),m+20).buffer(w/2+1) for _,_,_,w,l,m,_ in s.under]))  # streets stop at the tracks, except below a bridge
+        s.cross=[];cr=[];halls=shapely.union_all([h.buffer(.8) for h in s.halls+s.taken]);ontrack=s.allrun.difference(shapely.union_all([shapely.ops.substring(l,max(0,m-20),m+20).buffer(w/2+1) for _,_,_,w,l,m,_ in s.under]))  # streets stop at the tracks, except below a bridge
         for r in s.R['roads']:
             l=LineString(r['points']);w=s.width(r)
             up=[LineString(b) for b in r['bridge'] if LineString(b).distance(s.E.line)<4];low=[LineString(b) for b in r['tunnel']]
@@ -319,13 +324,14 @@ class Builder:
             level=any(q.crosses(s.E.line) for q in parts_of(l)) and not any(LineString(b).distance(l)<6 for b in s.R['bridges'])
             for q in parts_of(l):
                 if not level: q=q.difference(ontrack)
+                if r['kind'] in('service','living_street','residential') and len(parts_of(q.difference(halls)))<2: q=q.difference(halls)  # it ends at the door of a station
                 for z in parts_of(q):
                     if z.length<1: continue
                     c=list(z.simplify(.7).coords);main=WAY[r['kind']]>=6
                     tips={tuple(r['points'][k]) for k in(0,-1)};turn=lambda i:0 if i in(0,len(c)-1) else abs(angle(math.atan2(c[i][1]-c[i-1][1],c[i][0]-c[i-1][0]),math.atan2(c[i+1][1]-c[i][1],c[i+1][0]-c[i][0])))
                     ends=[min(w*.5,w/2*math.tan(min(turn(i),2)/2)+.06) if 0<i<len(c)-1 else min(w*.175,1) if tuple(c[i]) in tips else .04 for i in range(len(c))]
                     for n_,(a,b) in enumerate(zip(c,c[1:])):
-                        s.lay('Rail roads','Road',a,b,w,.5,.13 if main else .1,col=(62,63,68) if main else (84,84,88),extend=(ends[n_],ends[n_+1]))
+                        s.lay('Rail roads','Road',a,b,w,.5,.15 if main else .12,col=(62,63,68) if main else (84,84,88),extend=(ends[n_],ends[n_+1]))
             if level:
                 x=l.intersection(s.E.line)
                 for q in getattr(x,'geoms',[x]):
@@ -347,9 +353,23 @@ class Builder:
                 s.gates.append((P,far,h,d,w+1.2))
         # one guard hut for each bigger crossing
         for x,y,u,w,kind,d in s.cross:
-            if WAY[kind]>=5: q=s.E.on(d+w/2+4,(s.E.side(d,s.W.line) or 4)+6);s.part('Crossings','Guard hut',*q,s.bed(x,y)+1.4,(2.4,2.8,2.4),s.E.at(d)[2],col=(236,226,200),mat=CONCRETE,solid=True)
+            if WAY[kind]<5: continue
+            sp=s.E.side(d,s.W.line) or 4;q=next((q for q in(s.E.on(d+k*(w/2+o),t) for o in(4,6,9,13) for t in(max(sp,0)+6,min(sp,0)-6) for k in(1,-1)) if not s.taken_by(Point(q).buffer(1.9))),None)
+            if q: s.part('Crossings','Guard hut',*q,s.bed(x,y)+1.4,(2.4,2.8,2.4),s.E.at(d)[2],col=(236,226,200),mat=CONCRETE,solid=True)
         s.crossroads=shapely.union_all(cr) if cr else None
+    def streets_(s):
+        """Everything the streets on the ground cover, without their bridges and tunnels."""
+        if getattr(s,'lanes_of',None) is not s.R['roads']:
+            s.lanes_of=s.R['roads'];z=[]
+            for r in s.R['roads']:
+                l=LineString(r['points'])
+                for b in r['bridge']+r['tunnel']: l=l.difference(LineString(b).buffer(1))
+                if not l.is_empty: z.append(l.buffer(s.width(r)/2+.3,quad_segs=2))
+            s.lanes=shapely.union_all(z);shapely.prepare(s.lanes)
+        return s.lanes
+    def taken_by(s,g): return s.streets_().intersects(g) or s.avoid is not None and s.avoid.intersects(g)
     def flyover(s,l,up,w):
+        twins=shapely.union_all([LineString(r['points']).buffer(s.width(r)/2-.1,cap_style='flat',quad_segs=2) for r in s.R['roads'] if any(LineString(b).distance(s.E.line)<4 for b in r['bridge']) and list(l.coords)!=[tuple(p) for p in r['points']]])  # the other direction, right beside this one
         # level over the railway, then down to the ground at 7 percent
         T=7.9;span=[(l.project(Point(b.coords[0])),l.project(Point(b.coords[-1]))) for b in up];x=l.project(shapely.ops.nearest_points(l,s.E.line)[0])
         a,b=min(min(p) for p in span),max(max(p) for p in span);a,b=max(a,x-60),min(b,x+60);base=s.bed(*l.interpolate(x).coords[0])
@@ -362,11 +382,17 @@ class Builder:
             t=1.1;s.beam('Flyovers','Flyover',(*p,base+h1-t/2),(*q,base+h2-t/2),w+.8,t,col=(150,150,146),mat=CONCRETE,solid=True,extend=.4)
             s.beam('Flyovers','Flyover road',(*p,base+h1+.02),(*q,base+h2+.02),w-.4,.05,col=(62,63,68),extend=.3)
             ux,uy=(q[0]-p[0])/L,(q[1]-p[1])/L
-            for e in(-1,1): s.beam('Flyovers','Flyover wall',(p[0]-uy*e*(w/2+.2),p[1]+ux*e*(w/2+.2),base+h1+.45),(q[0]-uy*e*(w/2+.2),q[1]+ux*e*(w/2+.2),base+h2+.45),.25,.9,col=(182,182,178),mat=CONCRETE,solid=True,extend=.2)
+            for e in(-1,1):
+                side=LineString([(p[0]-uy*e*(w/2+.2),p[1]+ux*e*(w/2+.2)),(q[0]-uy*e*(w/2+.2),q[1]+ux*e*(w/2+.2))])
+                for z in parts_of(side.difference(twins)):  # no wall where the other direction runs on
+                    if z.length<2: continue
+                    (a1,a2),(b1,b2)=z.coords[0],z.coords[-1];k=lambda x,y:base+h1+(h2-h1)*side.project(Point(x,y))/L+.45;s.beam('Flyovers','Flyover wall',(a1,a2,k(a1,a2)),(b1,b2,k(b1,b2)),.25,.9,col=(182,182,178),mat=CONCRETE,solid=True,extend=.2)
             if w>8 and L>20:
                 x,y=(p[0]+q[0])/2-uy*(w/2+.2),(p[1]+q[1])/2+ux*(w/2+.2);z=base+(h1+h2)/2;s.part('Flyovers','Street lamp',x,y,z+4,(.16,8,.16),(ux,uy),col=(226,228,228),mat=METAL);s.part('Flyovers','Street lamp',x+uy*1.3,y-ux*1.3,z+8,(.25,.12,2.8),(ux,uy),col=(226,228,228),mat=METAL)
-            m=((p[0]+q[0])/2,(p[1]+q[1])/2);low=(g1+g2)/2-.5;hm=(h1+h2)/2-1.1-low
-            if hm>1.5 and Point(m).distance(s.allrun)>2: s.part('Flyovers','Flyover pillar',*m,base+low+hm/2,(1.4,hm,min(w*.6,5)),(ux,uy),col=(158,158,154),mat=CONCRETE,solid=True)
+            for v in(.5,.35,.65,.2,.8):  # a pillar off the tracks and the streets
+                m=(p[0]+(q[0]-p[0])*v,p[1]+(q[1]-p[1])*v);low=g1+(g2-g1)*v-.5;hm=h1+(h2-h1)*v-1.1-low
+                if hm<1.5 or Point(m).distance(s.allrun)<2 or s.taken_by(LineString([(m[0]-uy*min(w*.3,2.5),m[1]+ux*min(w*.3,2.5)),(m[0]+uy*min(w*.3,2.5),m[1]-ux*min(w*.3,2.5))]).buffer(.8)): continue
+                s.part('Flyovers','Flyover pillar',*m,base+low+hm/2,(1.4,hm,min(w*.6,5)),(ux,uy),col=(158,158,154),mat=CONCRETE,solid=True);break
         s.flyspans.append(l.buffer(w/2+1.5))
     def bridges(s):
         for b in s.R['bridges']:
@@ -381,7 +407,7 @@ class Builder:
             s.beam('Track','Bridge deck',(*a,h-.35),(*c,h2-.35),4.6,.7,col=(150,150,146),mat=CONCRETE,solid=True,extend=1)
             for k in range(1,round(L/30)):  # piers stand in the river or beside the road below
                 x,y=a[0]+u[0]*L*k/round(L/30),a[1]+u[1]*L*k/round(L/30);g=s.high(x,y)-1;top=h+(h2-h)*k/round(L/30)-.7
-                if top-g>1.5: s.part('Track','Bridge pier',x,y,(top+g)/2,(1.6,top-g,4),u,col=(158,158,154),mat=CONCRETE,solid=True)
+                if top-g>1.5 and not s.dug.intersects(LineString([(x-u[1]*2,y+u[0]*2),(x+u[1]*2,y-u[0]*2)]).buffer(.8)): s.part('Track','Bridge pier',x,y,(top+g)/2,(1.6,top-g,4),u,col=(158,158,154),mat=CONCRETE,solid=True)
             for t in(-2.05,2.05): s.beam('Track','Bridge girder',(a[0]-u[1]*t,a[1]+u[0]*t,h+.75),(c[0]-u[1]*t,c[1]+u[0]*t,h2+.75),.3,1.1,col=(92,104,100),mat=METAL,solid=False)
             if L>40:  # long spans over a river carry steel trusses
                 n=max(4,round(L/9))
@@ -619,7 +645,7 @@ class Builder:
         t0,t1=min(c[-1][1] for c in plats) if t0 is None else t0,max(c[-1][2] for c in plats) if t1 is None else t1;s.box(f,'Walkway',far-1.5,far+1.5,t0,t1,.02,.42,col=(150,148,142),mat=CONCRETE,solid=True)
         for t in(t0+1,t1-1): s.box(f,'Walkway stripe',far-1.5,far+1.5,t-.2,t+.2,.42,.44,col=(244,196,40))
     def stations(s):
-        s.platspan=[];s.flyspans=[];s.taken=[]
+        s.platspan=[];s.flyspans=[];s.above=[];s.taken=[]
         for st in s.R['stations']:
             d=s.E.line.project(Point(st['at']));pl=s.platforms(st);st['d']=d;st['pl']=pl;s.platspan.append((min(c[0][0] for c in pl),max(c[-1][0] for c in pl)))
             for cs in pl: s.taken.append(Polygon([s.E.on(c[0],c[1]-.4) for c in cs]+[s.E.on(c[0],c[2]+.4) for c in cs[::-1]]))
@@ -673,7 +699,7 @@ class Builder:
         # the wall that keeps people off the line, except at stations, crossings and bridges
         stop=[(a-15,b+15) for a,b in s.platspan]+[(c[5]-c[3]/2-7,c[5]+c[3]/2+7) for c in s.cross]
         for b in s.R['bridges']: p=[s.E.line.project(Point(b[k])) for k in(0,-1)];stop.append((min(p)-3,max(p)+3))
-        bl=shapely.union_all([LineString(r['points']).buffer(s.width(r)/2+.4,quad_segs=2) for r in s.R['roads'] if not r['bridge']]+s.flyspans+[LineString(c).buffer(2.5,quad_segs=2) for c in s.R['sidings']]);shapely.prepare(bl);d=30
+        bl=shapely.union_all([s.streets_()]+s.flyspans+[LineString(c).buffer(2.5,quad_segs=2) for c in s.R['sidings']]);shapely.prepare(bl);d=30
         while d<s.E.length-60:
             sp=s.E.side(d,s.W.line) or 4;sp2=s.E.side(min(d+50,s.E.length),s.W.line) or 4;k=50
             for lo,hi in((-5.2,-5.2),(max(sp,0)+5.2,max(sp2,0)+5.2)):
@@ -714,8 +740,9 @@ class Builder:
         assert max(map(len,mods.values()))<190000
         return main,mods
     def build(s):
-        s.tracks();s.roads();s.bridges();s.water();s.wires()
+        s.tracks()
         for st in s.R['stations']: s.build_station(st)
+        s.roads();s.bridges();s.water();s.wires()  # after the stations: a street ends at the door of a hall
         s.buildings();s.fences();rail_areas.build(s);return s
 
 def blocks(m,depth=0):
