@@ -164,7 +164,7 @@ class Builder:
         # the level strip itself is drawn as long slabs instead of triangles
         s.slabs=[]
         for a,ha,l0,h0,d,hb,l1,h1 in s.strip: s.slabs.append((a,ha,d,hb,min(l0,l1) if abs(l0-l1)<9 else max(l0,l1),max(h0,h1) if abs(h0-h1)<9 else min(h0,h1)))
-        s.flatland=[LineString([s.E.on(a,(lo+hi)/2),s.E.on(d,(lo+hi)/2)]).buffer((hi-lo)/2+.1,cap_style='flat').buffer(.2) for a,_,d,_,lo,hi in s.slabs];tr=STRtree(s.flatland);i,_=tr.query(n.tri,predicate='within');lv=np.array([all((round(x,2),round(y,2)) in level for x,y in t) for t in n.co]);s.drawn=np.ones(len(n.tri),bool);s.drawn[i]=False;s.drawn|=~lv
+        s.flatland=[LineString([s.E.on(a,(lo+hi)/2),s.E.on(d,(lo+hi)/2)]).buffer((hi-lo)/2+.1,cap_style='flat').buffer(.2) for a,_,d,_,lo,hi in s.slabs];s.yardtree=tr=STRtree(s.flatland);i,_=tr.query(n.tri,predicate='within');lv=np.array([all((round(x,2),round(y,2)) in level for x,y in t) for t in n.co]);s.drawn=np.ones(len(n.tri),bool);s.drawn[i]=False;s.drawn|=~lv
     def underpasses(s,C):
         """Streets dip under the railway bridges, so that a truck (or a motorbike, on small streets) fits below the deck."""
         def longer(l,x):
@@ -219,13 +219,22 @@ class Builder:
         k=(round(x,1),round(y,1))
         if k not in s.memo: s.memo[k]=float(s.land.height(x,y,lambda a,b:terrain.ground(a,b))[0])
         return s.memo[k]
-    def drape(s,a,b,tol=.16):
+    yardtree=None  # the level yards; the bus map has none
+    def roadland(s,x,y):
+        """The land, or the level yard beside the tracks where that lies higher."""
+        h=s.high(x,y);p=Point(x,y)
+        if not s.yardtree: return h
+        for i in s.yardtree.query(p,predicate='intersects'): a,ha,d,hb,*_=s.slabs[i];h=max(h,ha+(hb-ha)*min(max((s.E.line.project(p)-a)/(d-a),0),1)-.02)
+        return h
+    def drape(s,a,b,tol=.16,over=False):
         """Points of a line laid over the land from a to b, with a bend wherever it crosses into another triangle."""
         l=LineString([a,b]);t={0,l.length}
         for i in s.land.tree.query(l,predicate='intersects'):
             z=l.intersection(s.land.tri[i])
             if z.geom_type=='LineString' and not z.is_empty: t|={l.project(Point(z.coords[k])) for k in(0,-1)}
-        t=sorted(t);t=np.array([v for i,v in enumerate(t) if i==0 or v-t[i-1]>.3 or v==t[-1]]);p=[l.interpolate(v) for v in t];h=np.array([s.high(q.x,q.y) for q in p]);return [(p[i].x,p[i].y,float(h[i])) for i in hills.simplify(t,h,tol)]
+        for i in s.yardtree.query(l,predicate='intersects') if over and s.yardtree else ():  # up onto the yard within a metre and a half
+            for z in parts_of(l.intersection(s.flatland[i])): t|={min(max(l.project(Point(z.coords[k]))+e,0),l.length) for k,e in((0,0),(0,-1.5),(-1,0),(-1,1.5))}
+        t=sorted(t);t=np.array([v for i,v in enumerate(t) if i==0 or v-t[i-1]>.3 or v==t[-1]]);p=[l.interpolate(v) for v in t];h=np.array([(s.roadland if over else s.high)(q.x,q.y) for q in p]);return [(p[i].x,p[i].y,float(h[i])) for i in hills.simplify(t,h,tol)]
     def lean(s,p,q,wide):
         """Rise of the land per metre to the left, across the middle of a piece from p to q."""
         L=math.dist(p[:2],q[:2])
@@ -233,12 +242,14 @@ class Builder:
         n=(-(q[1]-p[1])/L,(q[0]-p[0])/L);x,y=(p[0]+q[0])/2,(p[1]+q[1])/2;w=wide*.45;v=(s.high(x+n[0]*w,y+n[1]*w)-s.high(x-n[0]*w,y-n[1]*w))/2/w;return max(-.12,min(.12,v))
     def lay(s,f,name,a,b,wide,thick,up,**k):
         # extend: metres added at each end for the bend there, a number or (start, end). Pieces of one straight only just overlap, so a change of slope leaves no edge
-        ex=k.pop('extend',0);ex=ex if isinstance(ex,tuple) else (ex/2,ex/2);P=s.drape(a,b);L=math.dist(a,b)
+        ex=k.pop('extend',0);ex=ex if isinstance(ex,tuple) else (ex/2,ex/2);P=s.drape(a,b,.08,True) if name=='Road' else s.drape(a,b);L=math.dist(a,b)
         if L<.05: return
         u=((b[0]-a[0])/L,(b[1]-a[1])/L)
         for i,(p,q) in enumerate(zip(P,P[1:])):
             e,o=ex[0] if i==0 else .04,ex[1] if i==len(P)-2 else .04;l=math.dist(p[:2],q[:2]) or 1;g=(q[2]-p[2])/l
             if name=='Road' and wide>=2.8: k['roll']=math.atan(s.lean(p,q,wide))  # a road leans with the land, so that the land does not stick out on one side
+            if name=='Road' and wide>=2.8:  # where the land bulges the whole piece lies a little higher, so that no grass comes through
+                n=(-(q[1]-p[1])/l,(q[0]-p[0])/l);r_=math.tan(k['roll']);z=[s.roadland(p[0]+(q[0]-p[0])*t+n[0]*w*wide,p[1]+(q[1]-p[1])*t+n[1]*w*wide)-(p[2]+(q[2]-p[2])*t+r_*w*wide) for t in(.1,.5,.9) for w in(-.42,0,.42)];m=min(max(0,max(z)-up+.04),.2);p,q=(*p[:2],p[2]+m),(*q[:2],q[2]+m)
             s.beam(f,name,(p[0]-u[0]*e,p[1]-u[1]*e,p[2]-g*e+up-thick/2),(q[0]+u[0]*o,q[1]+u[1]*o,q[2]+g*o+up-thick/2),wide,thick,**k)
     # ---- parts
     def item(s,cls,props,kids=''):
@@ -291,10 +302,10 @@ class Builder:
         s.allrun=shapely.union_all([p.line.simplify(.1).buffer(1.7,quad_segs=2) for p in s.P.values()]+[LineString(c).buffer(1.7,quad_segs=2) for c in s.R['sidings']]);shapely.prepare(s.allrun)
     def wires(s):
         # portals every 50 m over both tracks, left out where a station hall or a road is in the way
-        E,W=s.E,s.W;d=s.span[0] if s.span else 20;last={};run={'e':[],'w':[]}
+        E,W=s.E,s.W;d=s.span[0] if s.span else 20;last={};run={'e':[],'w':[]};lanes=s.streets_().buffer(-.6);shapely.prepare(lanes)
         while d<(s.span[1] if s.span else E.length-5):
             sp=(E.side(d,W.line) or 4);lo,hi=min(0,sp)-2.9,max(0,sp)+2.9;p=E.on(d);h=s.bed(*p);u=E.at(d)[2]
-            inside=any(a-2<d<b+2 for a,b in s.platspan);road=any(Point(E.on(d,t)).distance(s.crossroads)<3 for t in(lo,hi)) if s.crossroads else False
+            inside=any(a-2<d<b+2 for a,b in s.platspan);road=any(s.crossroads and Point(E.on(d,t)).distance(s.crossroads)<3 or h-s.high(*E.on(d,t))<1.5 and lanes.intersects(Point(E.on(d,t))) for t in(lo,hi))
             clash=inside or any(s.allrun.intersects(Point(E.on(d,t))) for t in(lo,hi))
             if not clash and not road:
                 for t in(lo,hi): s.beam('Wires','Portal post',(*E.on(d,t),h),(*E.on(d,t),h+6.3),.28,.28,col=(142,146,150),mat=METAL,solid=False)
@@ -660,7 +671,7 @@ class Builder:
         O=json.load(open(HERE+'/../route.json',encoding='utf-8'))['origin_lonlat'];rnd=random.Random(5)
         s.built=[];s.fronts=[];s.block=block=shapely.union_all([s.allrun.buffer(1.5,quad_segs=2),*s.taken,*[h.buffer(1) for h in s.halls]]);shapely.prepare(block);fly=shapely.union_all(s.flyspans) if s.flyspans else Point(0,0);shapely.prepare(fly)
         road=[(LineString(r['points']),(r['width'] or WAY[r['kind']])/2) for r in s.R['roads'] if not r['bridge'] and not r['tunnel']];tar=shapely.union_all([l.buffer(min(w,5)*.8,quad_segs=2) for l,w in road]);shapely.prepare(tar)
-        s.nogo=STRtree([LineString(r['points']).buffer(s.width(r)/2+.4,quad_segs=2) for r in s.R['roads'] if not r['bridge'] and not r['tunnel']]+(parts_of(s.avoid,'Polygon') if s.avoid is not None else []))
+        s.nogo=STRtree([q for r in s.R['roads'] for q in parts_of(shapely.difference(LineString(r['points']),shapely.union_all([LineString(b).buffer(1) for b in r['bridge']+r['tunnel']])).buffer(s.width(r)/2+.4,quad_segs=2),'Polygon')]+(parts_of(s.avoid,'Polygon') if s.avoid is not None else []))
         big={st['name']:Point(st['at']) for st in s.R['stations']};WALL=[(222,214,200),(205,196,180),(236,230,218),(190,198,200),(214,184,160),(200,210,190),(226,206,170),(188,176,164)];ROOF=[(150,78,56),(134,70,54),(164,92,66),(112,104,100),(128,84,66)]
         s.count=0;C=[];big_={n:s.E.line.project(p) for n,p in big.items()};big_.setdefault('Kebayoran',9e9)
         for b in pq.read_table(HERE+'/data/rail_buildings.parquet').to_pylist():
@@ -680,6 +691,7 @@ class Builder:
                 if q is None: continue
             if q.intersection(tar).area>.45*area or q.intersects(fly) and area<2000: continue
             c=q.centroid;H=b['height'] or (b['num_floors'] or 0)*3.5 or b.get('measured_height') or rnd.choice([4,4,4,7,7,8] if area<400 else [8,10,12]);base=s.high(c.x,c.y)
+            if any(q.intersection(z).area>.3*min(q.area,z.area) for z in s.built if z.intersects(q)): q=q.buffer(-.15,join_style='mitre')  # a tower on its own lower floors: walls in one plane would flicker
             if hub and rail_areas.landmark(s,b,q,H,base,nm,sn):
                 s.count+=1;s.built.append(q)
                 if nm: s.labels.append((c.x,c.y,base+H+4,nm))

@@ -306,7 +306,7 @@ local function near(cf, a)
 	if kind == "o" then
 		local across, deep = math.clamp(math.floor(w / 6), 2, 7), math.clamp(math.floor(d / 6), 2, 5)
 		if style < 3 then -- posts from top to bottom, on all four sides
-			for k = 0, across do part("Block", off(cf, (k / across - 0.5) * (w - 0.56), h / 2, 0), 0.6, h, d + 0.4, trim, CONCRETE) end
+			for k = 0, across do part("Block", off(cf, (k / across - 0.5) * (w - 0.48), h / 2, 0), 0.6, h, d + 0.4, trim, CONCRETE) end
 			for k = 1, deep - 1 do part("Block", off(cf, 0, h / 2, (k / deep - 0.5) * d), w + 0.4, h, 0.6, trim, CONCRETE) end
 		else -- balconies one above the other
 			for k = 1, math.min(floors - 1, 14) do

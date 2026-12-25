@@ -517,6 +517,7 @@ if WHOLE and LS==1: shut=stretch(25205,25330).buffer(12);holes=[h.difference(shu
 if med: holes+=[l.buffer(2.2) for l in lines_]  # nothing stands in a rider's lane where the two directions squeeze together
 if WHOLE and LS==1: holes.append(stretch(22080,22480).buffer(8))  # Jalan Joglo Raya has no divider here
 if WHOLE and LS==1: holes+=[Point(16337-cx,2647-cy).buffer(16),Point(16300-cx,2640-cy).buffer(21)]  # the junction with Jalan Panjang: no divider on its east side, and on the west side it ends before the zebra
+if WHOLE and LS==1: holes+=[Point(x-cx,y-cy).buffer(r) for x,y,r in((2359.6,1985.1,9),(2306,2016.7,6),(3695.9,50.4,5))]  # slip roads that a divider would block
 holes=shapely.unary_union(holes) if holes else Point(0,0).buffer(0)
 # over a wide river the two directions have a bridge each when they lie well apart, with the water showing between them
 rz=[LineString([mv(p[:2]),mv(p[2:4])]).buffer(p[4]/2+11,quad_segs=3) for rv in X_['rivers'] for p in rv['pieces'] if p[4]>=16 and near_route.distance(Point(mv(p[:2])))<120]
@@ -759,7 +760,7 @@ for q in getattr(divider,'geoms',[divider]):
                 folders['Roads'].append(part('Island',(xa+xb)/2,1.05*SPM,(za+zb)/2,l_*.86,.55*SPM,wp*.8*SPM,yaw(xb-xa,zb-za),(62,96,46),1280,False))
             continue
         if w<6: put('Divider',.2*SPM,DW*.5,.4*SPM,w*SPM,(196,196,190),816,True);put('Island',.41*SPM,-.1*SPM,.04*SPM,(w-.5)*SPM,GRASS,1280,False);continue
-        put('Divider',.2*SPM,.1,.4*SPM,w*SPM,GRASS,1280,True)  # the kerb of a broad island follows its edge where it widens
+        put('Divider',.185*SPM,.1,.37*SPM,w*SPM,GRASS,1280,True)  # the kerb of a broad island follows its edge where it widens
         dx_,dz_=(u-x)/L,(v-z)/L
         for sd in(1,-1):
             a_,b_=((X_0-dz_*sd*(W_[m]/2-.2)*SPM,Z_0+dx_*sd*(W_[m]/2-.2)*SPM) for X_0,Z_0,m in((x,z,i0),(u,v,k)));folders['Roads'].append(part('Kerb',(a_[0]+b_[0])/2,.21*SPM,(a_[1]+b_[1])/2,math.dist(a_,b_)+.6,.42*SPM,.6*SPM,yaw(b_[0]-a_[0],b_[1]-a_[1]),(196,196,190),816,False))
@@ -997,11 +998,16 @@ for g_ in sorted(json.load(open(HERE+'/data/parks.json',encoding='utf-8'))['gree
                 if h.geom_type!='Polygon' or h.area<8 or not h.is_valid: continue
                 for t in shapely.constrained_delaunay_triangles(h).geoms:
                     c=list(t.exterior.coords)[:3];h_=np.maximum(high([p[0] for p in c],[p[1] for p in c]),dirt([p[0] for p in c],[p[1] for p in c]))
-                    if t.area>1: folders['Side streets']+=[part('Green',*c_,*sz,r_,*GREEN[k_],False,1,'WedgePart')+('fixed',) for c_,r_,sz in hills.wedges(*[(p[0]*SPM,float(k)*SPM+.1,-p[1]*SPM) for p,k in zip(c,h_)],.4)]
+                    if t.area>1: folders['Side streets']+=[part('Green',*c_,*sz,r_,*GREEN[k_],False,1,'WedgePart')+('fixed',) for c_,r_,sz in hills.wedges(*[(p[0]*SPM,float(k)*SPM+.15,-p[1]*SPM) for p,k in zip(c,h_)],.4)]
     if g_.get('trees'): plant.append((p_.difference(p_.buffer(-3.5)),55))  # trees round the field
     if g_['kind'] in(n_:={'park':110,'field':420,'wood':60,**gading_serpong.TREES}): plant.append((p_,n_[g_['kind']]))
 def profile(x0,y0,x1,y1,hf,gap=4,tol=.03):
     L=math.dist((x0,y0),(x1,y1));n=max(1,math.ceil(L/gap));t=np.linspace(0,1,n+1);h=hf(x0+(x1-x0)*t,y0+(y1-y0)*t);return [(float(t[k]),float(h[k])) for k in hills.simplify(t*L,h,tol)]
+def profile2(x0,y0,x1,y1,hf,side,gap=4,tol=.03,lean=.05):
+    # for wide roads: a bend also where the land starts to fall another way across the road, or grass comes through on one side
+    L=math.dist((x0,y0),(x1,y1))
+    if L<gap: return profile(x0,y0,x1,y1,hf)
+    n=max(1,math.ceil(L/gap));t=np.linspace(0,1,n+1);x,y=x0+(x1-x0)*t,y0+(y1-y0)*t;nx,ny=-(y1-y0)/L*side,(x1-x0)/L*side;h=hf(x,y);k=sorted({*hills.simplify(t*L,h,tol),*hills.simplify(t*L,(hf(x+nx,y+ny)-hf(x-nx,y-ny))/2,lean)});return [(float(t[i]),float(h[i])) for i in k]
 # bridge decks: solid road over a river bed or over an underpass
 CON=(120,120,118);decked=0
 over_=shapely.union_all([wetz.buffer(18)]);shapely.prepare(over_);deep_=wetz.buffer(14);shapely.prepare(deep_)
@@ -1515,20 +1521,23 @@ top_=lambda x,y:np.maximum(high(x,y),dirt(x,y))  # never below the land where th
 def lay(t,low):
     # one flat piece, bent along the slope and tilted sideways with it
     name,X,Y,Z,sx,sy,sz,r,col,mat,co,shape,cls,ex,_=t;hf=Hlow if low else top_;x,y=X/SPM,-Z/SPM
-    if name in PAINTED: Y+=.05  # a road is bent only where it has to be, so the land under a line can be a little higher than the road there
+    if name in PAINTED|{'Guide','Shortcut guide','Bump block'}: Y+=.09  # a road is bent only where it has to be, so the land under a line can be a little higher than the road there
     # where two surfaces of another colour meet at one height they flicker: pale concrete and sidewalks lie a centimetre above tar, rivers a little below it
-    if col==(136,136,132) and name in('Road','Joint','Corner') or name in PAINTED|{'Guide','Shortcut guide','Bump block'} and PALE.intersects(Point(x,y)): Y+=.035
+    if col==(136,136,132) and name in('Road','Joint','Corner') or name in PAINTED|{'Guide','Shortcut guide','Bump block'} and PALE.intersects(Point(x,y)): Y+=.06
     elif name in('River','River bend'): Y-=.05
     elif name=='Sidewalk': Y+=.04
     if shape==2:
         w=sy/SPM/2;h=hf([x,x+w,x-w,x,x],[y,y,y,y+w,y-w]);n=np.array([-(h[1]-h[2])/2/w,1,(h[3]-h[4])/2/w]);n/=np.linalg.norm(n);b=np.cross(n,(1.,0,0));b/=np.linalg.norm(b);c=np.cross(n,b)
         return [(name,X,Y+UP+h[0]*SPM,Z,sx,sy,sz,np.array([n,b,c]).T,col,mat,co,shape,cls,ex)]
-    ux,uy=r[0][0],-r[2][0];hl=sx/SPM/2;a_,b_=(x-ux*hl,y-uy*hl),(x+ux*hl,y+uy*hl);pr=profile(*a_,*b_,hf);o=[];deep=.4 if name in('Road','Median') else 1 if name=='Divider' and sz>8 else 0
+    ux,uy=r[0][0],-r[2][0];hl=sx/SPM/2;a_,b_=(x-ux*hl,y-uy*hl),(x+ux*hl,y+uy*hl);pr=profile2(*a_,*b_,hf,sz/SPM/2) if name in('Road','Median') and sz>4*SPM else profile(*a_,*b_,hf);o=[];deep=.4 if name in('Road','Median') else 1 if name=='Divider' and sz>8 else 0
     for (t0,h0),(t1,h1) in zip(pr,pr[1:]):
-        tm=(t0+t1)/2;mx_,my_=a_[0]+(b_[0]-a_[0])*tm,a_[1]+(b_[1]-a_[1])*tm;w=sz/SPM/2;tilt=0
-        if w>1: q=hf([mx_-uy*w,mx_+uy*w],[my_+ux*w,my_-ux*w]);tilt=(q[1]-q[0])/2/w  # rise per metre to the right
-        A_=np.array([ux*(t1-t0)*2*hl,(h1-h0),-uy*(t1-t0)*2*hl]);L=np.linalg.norm(A_);A_=A_/L;S_=np.array([uy,tilt,ux]);S_-=A_*(S_@A_);S_/=np.linalg.norm(S_);N_=np.cross(S_,A_)
-        c=np.array([mx_*SPM,(h0+h1)/2*SPM+UP,-my_*SPM])+N_*(Y-deep/2);o.append((name,*c,L*SPM+(.25 if len(pr)>2 else 0),sy+deep,sz,np.array([A_,N_,S_]).T,col,mat,co,shape,cls,ex))
+        tm=(t0+t1)/2;mx_,my_=a_[0]+(b_[0]-a_[0])*tm,a_[1]+(b_[1]-a_[1])*tm;w=sz/SPM/2;lanes=[(0,0,0,sz)]  # metres to the right, metres up, rise per metre to the right, width in studs
+        if w>1:
+            q=hf([mx_-uy*w,mx_,mx_+uy*w],[my_+ux*w,my_,my_-ux*w]);lanes=[(0,0,(q[2]-q[0])/2/w,sz)]
+            if name=='Road' and w>2 and (q[0]+q[2])/2-q[1]>.05: lanes=[(sd*w/2,(q[1+sd]-q[1])/2,sd*(q[1+sd]-q[1])/w,sz/2+.05) for sd in(-1,1)]  # where the land rises on both sides, two halves, or grass comes through at the edges
+        for off,up_,tilt,sz_ in lanes:
+            A_=np.array([ux*(t1-t0)*2*hl,(h1-h0),-uy*(t1-t0)*2*hl]);L=np.linalg.norm(A_);A_=A_/L;S_=np.array([uy,tilt,ux]);S_-=A_*(S_@A_);S_/=np.linalg.norm(S_);N_=np.cross(S_,A_)
+            c=np.array([(mx_+uy*off)*SPM,((h0+h1)/2+up_)*SPM+UP,-(my_-ux*off)*SPM])+N_*(Y-deep/2);o.append((name,*c,L*SPM+(.25 if len(pr)>2 else 0),sy+deep,sz_,np.array([A_,N_,S_]).T,col,mat,co,shape,cls,ex))
     return o
 for k,v in folders.items():
     o=[];own_=[t for t in v if t[-1]!='fixed' and t[0] not in FLATS]
