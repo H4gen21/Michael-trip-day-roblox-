@@ -239,27 +239,35 @@ function RiderPose.start()
 end
 
 return RiderPose
-</ProtectedString></Properties></Item><Item class="ModuleScript" referent="shared_Sidewalks"><Properties><string name="Name">Sidewalks</string><ProtectedString name="Source">-- The sidewalks: hard to ride on, so that they are no way round a queue. Up the kerb costs speed, and on top it is slow and
--- rough. Riding off again costs nothing. A few stretches in Joglo are easy: there riders really use the sidewalk to get past.
--- RouteData.Sidewalks holds one line for each piece, in studs: x z y at both ends (y once, in the middle), and e for an easy one.
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="shared_Sidewalks"><Properties><string name="Name">Sidewalks</string><ProtectedString name="Source">-- The sidewalks: hard to get onto, so that they are no way round a queue. The kerb nearly stops the bike, and it takes a
+-- moment of pushing to get up. On top it goes easier, but slower than on the road, and so does the bare ground behind. Riding
+-- off again costs nothing. A few stretches in Joglo are easy: there riders really use the sidewalk to get past.
+-- RouteData.Sidewalks holds one line for each piece, in studs: x z of both ends, the height in the middle, how far the bare
+-- ground behind it goes (above 0 to the left, seen from the first end), and e for an easy one.
 local Route = require(game:GetService("ReplicatedStorage"):WaitForChild("RouteData"))
 local M = Route.StudsPerMetre
 local KMH = M / 3.6
 local HARD = { -- change these to make it easier or harder
-	pace = 10 * KMH, -- as fast as it goes on a hard sidewalk
-	drag = 14 * M, -- how quickly it brings a faster bike down to that, on top of the gas
-	kerb = 15 * KMH, -- faster than this up the kerb gives a thud
-	keep = 0.5, -- and leaves this part of what was too much
-	jolt = 0.12, -- radians the nose goes up at most
-	shake = 0.02, -- radians
+	climb = 5 * KMH, -- as fast as it goes up the kerb
+	push = 1, -- seconds it takes to get up
+	brake = 30 * M, -- how quickly the kerb stops a faster bike
+	pace = 22 * KMH, -- as fast as it goes on top
+	ground = 18 * KMH, -- and on the bare ground behind
+	drag = 14 * M, -- how quickly a faster bike slows down to that, on top of the gas
+	kerb = 15 * KMH, -- faster than this against the kerb gives a thud
+	jolt = 0.12, -- radians the nose goes up at most from that
+	lift = 0.14, -- radians the nose goes up while climbing
+	shake = 0.009, -- radians on top
+	bumpy = 0.016, -- radians on the ground
 }
 local HALF, CELL = 0.8 * M, 64
 
 local Sidewalks = {}
 local cells = {}
 local function key(x, z) return math.floor(x / CELL) * 100000 + math.floor(z / CELL) end
-for x, z, u, v, y, e in string.gmatch(Route.Sidewalks or "", "(%S+) (%S+) (%S+) (%S+) (%S+)( ?e?)\n") do
-	local piece = { x = tonumber(x), z = tonumber(z), u = tonumber(u), v = tonumber(v), y = tonumber(y), easy = e == " e" }
+for line in string.gmatch(Route.Sidewalks or "", "[^\n]+") do
+	local x, z, u, v, y, behind = string.match(line, "^(%S+) (%S+) (%S+) (%S+) (%S+) ?(%-?%d*)")
+	local piece = { x = tonumber(x), z = tonumber(z), u = tonumber(u), v = tonumber(v), y = tonumber(y), behind = tonumber(behind) or 0, easy = string.sub(line, -1) == "e" }
 	local n = math.ceil(math.sqrt((piece.u - piece.x) ^ 2 + (piece.v - piece.z) ^ 2) / (CELL / 2))
 	local last
 	for i = 0, n do
@@ -291,23 +299,52 @@ function Sidewalks.at(x, z, y, reach)
 	return found
 end
 
+-- Whether this spot is on the bare ground behind a sidewalk
+local function behind(x, z, y)
+	for i = -1, 1 do
+		for j = -1, 1 do
+			for _, p in ipairs(cells[key(x + i * CELL, z + j * CELL)] or {}) do
+				local dx, dz = p.u - p.x, p.v - p.z
+				local long = math.sqrt(dx * dx + dz * dz)
+				if p.behind ~= 0 and long &gt; 0 and math.abs(y - p.y) &lt; 14 then
+					local t = ((x - p.x) * dx + (z - p.z) * dz) / long
+					local out = ((x - p.x) * dz - (z - p.z) * dx) / long * (p.behind &lt; 0 and -1 or 1)
+					if t &gt;= 0 and t &lt;= long and out &gt; 0 and out &lt; math.abs(p.behind) then return true end
+				end
+			end
+		end
+	end
+	return false
+end
+
 -- For the player's motorbike, every frame: the speed that is left (studs per second, below 0 backwards)
-local onAt, jolt, rough = -1, 0, 0
+local onAt, up, touched, jolt, rough = -1, 0, false, 0, 0
 function Sidewalks.ride(pos, speed, dt)
 	jolt, rough = jolt * math.max(1 - 6 * dt, 0), 0
-	if Sidewalks.at(pos.X, pos.Z, pos.Y) ~= "hard" then return speed end
-	local now, way, clock = math.abs(speed), speed &lt; 0 and -1 or 1, os.clock()
-	if clock - onAt &gt; 0.4 and now &gt; HARD.kerb then
-		jolt = math.min((now - HARD.kerb) / (45 * KMH), 1) * HARD.jolt
-		now = HARD.kerb + (now - HARD.kerb) * HARD.keep
-	end
+	local clock = os.clock()
+	if clock - onAt &gt; 0.6 then up, touched = 0, false end
+	local kind = Sidewalks.at(pos.X, pos.Z, pos.Y)
+	if kind == "easy" then return speed end
+	if not kind and not behind(pos.X, pos.Z, pos.Y) then return speed end
+	local now, way = math.abs(speed), speed &lt; 0 and -1 or 1
 	onAt = clock
-	if now &gt; HARD.pace then now = math.max(now - HARD.drag * dt, HARD.pace) end
-	rough = math.min(now / HARD.pace, 1)
+	if not kind then
+		up = 1
+		if now &gt; HARD.ground then now = math.max(now - HARD.drag * dt, HARD.ground) end
+		rough = HARD.bumpy * math.min(now / HARD.ground, 1)
+	elseif up &lt; 1 then
+		if not touched and now &gt; HARD.kerb then jolt = math.min((now - HARD.kerb) / (45 * KMH), 1) * HARD.jolt end
+		touched = true
+		if now &gt; HARD.climb then now = math.max(now - HARD.brake * dt, HARD.climb) end
+		if now &lt;= HARD.climb * 1.2 and now &gt; HARD.climb * 0.2 then up = math.min(up + dt / HARD.push, 1) end
+	else
+		if now &gt; HARD.pace then now = math.max(now - HARD.drag * dt, HARD.pace) end
+		rough = HARD.shake * math.min(now / HARD.pace, 1)
+	end
 	return now * way
 end
--- How far the nose is thrown up or shaken right now, in radians
-function Sidewalks.shake() return jolt + math.sin(os.clock() * 41) * HARD.shake * rough end
+-- How far the nose is up or shaken right now, in radians
+function Sidewalks.shake() return jolt + math.sin(up * math.pi) * HARD.lift * (os.clock() - onAt &lt; 0.1 and 1 or 0) + math.sin(os.clock() * 41) * rough end
 
 return Sidewalks
 </ProtectedString></Properties></Item><Item class="ModuleScript" referent="shared_RiderView"><Properties><string name="Name">RiderView</string><ProtectedString name="Source">-- The view from the rider's own eyes on the motorbike: camera, arms and hands on the handlebar, a dashboard that works,
@@ -325,9 +362,12 @@ local LEAN = 0.45 -- the part of the bike's lean that the head follows
 local LOOK = { left = math.rad(150), up = math.rad(50), down = math.rad(-65), mouse = 0.0035, touch = 0.006 } -- free look, radians per pixel
 -- What the mirrors show. Every new picture in a mirror costs time, so they get few, and less of everything on a phone.
 -- often: pictures per second, each mirror (least: when the game runs slowly); scan: parts looked at per frame; dots: across the glass
-local PC = { things = 32, ground = 10, vehicles = 5, often = 12, least = 5, scan = 120, dots = 180 }
-local PHONE = { things = 20, ground = 6, vehicles = 3, often = 8, least = 4, scan = 80, dots = 120 }
-local FAR, REST = 80, 1 -- metres: up to here things show; seconds between the starts of two rounds of looking for them
+local PC = { things = 64, ground = 20, vehicles = 5, often = 12, least = 5, scan = 120, dots = 180 }
+local PHONE = { things = 32, ground = 12, vehicles = 3, often = 8, least = 4, scan = 80, dots = 120 }
+local FAR, REST = 240, 0.4 -- metres: up to here things show; seconds between the starts of two rounds of looking for them
+-- Seconds: what the bike passes in this time is put in the mirrors beforehand, else it is missing just behind the bike. As long as
+-- two rounds take, within these limits.
+local LEAST_LEAD, MOST_LEAD = 1.2, 3
 local SLOW, FAST = 1 / 45, 1 / 54 -- seconds per frame: above the first the mirrors slow down, below the second they catch up again
 local GAUGES = 1 / 15 -- seconds between two updates of the dashboard
 local MIRROR = { field = 34, out = 9, down = -3 } -- degrees: height of the picture, and how far the glass is turned out and down
@@ -723,41 +763,93 @@ local function makeMirror(folder, this, side)
 end
 
 -- Goes through what is drawn round the player, some parts per frame, and picks what shows largest in each mirror
-local STILL = { "Scenery", "Roads", "Side streets", "Rail roads", "Sidewalks", "Buildings", "Rail buildings", "Landmarks", "Overhead" }
+local STILL = { "Roads", "Side streets", "Rail roads", "Sidewalks", "Buildings", "Rail buildings", "Landmarks", "Overhead", "Markings",
+	"Bus stops", "Busway stations", "Flavor Bliss", "Toll gates", "Track", "Rail water", "Far land" }
 local MOVING = { "Buses", "Trains" }
 local scan, scannedAt = nil, -10
-local function newScan(own, from)
-	local s = { from = from, lists = {}, list = 1, at = 1, found = { {}, {} } }
-	for i, names in ipairs({ STILL, MOVING }) do
-		for _, name in ipairs(names) do
+local lead = LEAST_LEAD
+-- Most of the map's own parts are far away. Those round `from` are kept, so that a round only has to go through them. The next
+-- list is made in the meantime, some parts per frame.
+local kept, gather -- { from, parts }, { from, parts, lists, list, at }
+local KEEP = 160 * M -- kept from this much further than the mirrors show; looked up again after half of it
+local function gatherSome(from)
+	if kept and (kept.from - from).Magnitude &gt; KEEP then kept, gather = nil, nil end -- put somewhere else
+	if not gather then
+		if kept and (kept.from - from).Magnitude &lt; KEEP / 2 then return end
+		gather = { from = from, parts = {}, lists = {}, list = 1, at = 1 }
+		for _, name in ipairs(STILL) do
 			local folder = workspace:FindFirstChild(name)
-			if folder then table.insert(s.lists, { parts = folder:GetChildren(), moving = i == 2 }) end
+			if folder then table.insert(gather.lists, folder:GetChildren()) end
 		end
+		for _, folder in ipairs(workspace:GetChildren()) do
+			if string.find(folder.Name, "^Station ") then table.insert(gather.lists, folder:GetChildren()) end
+		end
+	end
+	local left = kept and SHOWN.scan / 2 or SHOWN.scan * 6 -- the first list is wanted soon
+	while left &gt; 0 do
+		local list = gather.lists[gather.list]
+		if not list then
+			kept, gather = gather, nil
+			return
+		end
+		local p = list[gather.at]
+		if p then
+			if p:IsA("BasePart") and (p.Position - gather.from).Magnitude - p.Size.Magnitude / 2 &lt; FAR * M + KEEP then table.insert(gather.parts, p) end
+			gather.at, left = gather.at + 1, left - 1
+		else
+			gather.list, gather.at = gather.list + 1, 1
+		end
+	end
+end
+local function newScan(own, from)
+	local s = { from = from, lists = { { parts = kept.parts } }, list = 1, at = 1, found = { {}, {} }, ground = { {}, {} } }
+	local function add(folder, list)
+		list.parts = folder:GetChildren()
+		table.insert(s.lists, list)
+	end
+	local scenery = workspace:FindFirstChild("Scenery")
+	if scenery then add(scenery, {}) end -- these change all the time
+	for _, name in ipairs(MOVING) do
+		local folder = workspace:FindFirstChild(name)
+		if folder then add(folder, { moving = true }) end
 	end
 	for _, other in ipairs(Players:GetPlayers()) do
 		local model = workspace:FindFirstChild(other.Name .. "_Motor")
 		local looks = model and model ~= own and model:FindFirstChild("Looks")
-		if looks then table.insert(s.lists, { parts = looks:GetChildren(), moving = true, small = true }) end
+		if looks then add(looks, { moving = true, small = true }) end
 	end
 	return s
 end
--- How large something looks in a mirror, or nil when it does not show there
-local function sizeIn(mirror, position, radius)
-	local at = mirror.now:PointToObjectSpace(position)
+-- Whether something can show in a mirror that is at `now`
+local function shows(now, half, position, radius)
+	local at = now:PointToObjectSpace(position)
 	local deep = -at.Z
-	if deep + radius &lt; 2 or deep - radius &gt; FAR * M then return nil end
-	if math.abs(at.X) - radius &gt; math.max(deep + radius, 0) * mirror.half + 1 then return nil end
-	return radius / math.max(at.Magnitude - radius, 6)
+	return deep + radius &gt;= 2 and deep - radius &lt;= FAR * M and math.abs(at.X) - radius &lt;= math.max(deep + radius, 0) * half + 1
 end
 local function look(mirrors, list, part_, ground)
 	if not part_:IsA("BasePart") then return end
 	local position, size = part_.Position, part_.Size
 	local radius = size.Magnitude / 2
 	-- Most parts end here: too small, or too far away
-	if radius &lt; (list.small and 0.9 or 2.5) or (position - scan.from).Magnitude - radius &gt; FAR * M or part_.Transparency &gt; 0.6 then return end
+	local away = (position - scan.from).Magnitude - radius
+	if radius &lt; (list.small and 0.9 or 2.5) or away &gt; FAR * M or part_.Transparency &gt; 0.6 then return end
+	if radius &lt; away * 0.03 then return end -- would only be a dot
+	local wide -- how large it is, seen from its largest side, for how near its closest point is
 	for i, mirror in ipairs(mirrors) do
-		local large = sizeIn(mirror, position, radius)
-		if large then table.insert(scan.found[i], { part = part_, large = ground and 1e6 + large or list.moving and large * 8 or large, moving = list.moving }) end
+		local seen = false
+		for _, now in ipairs(mirror.soon) do seen = seen or shows(now, mirror.half, position, radius) end
+		if seen then
+			if not wide then
+				local at = part_.CFrame:PointToObjectSpace(scan.from)
+				local near = Vector3.new(math.max(math.abs(at.X) - size.X / 2, 0), math.max(math.abs(at.Y) - size.Y / 2, 0), math.max(math.abs(at.Z) - size.Z / 2, 0)).Magnitude
+				local face = size.X * size.Y * size.Z / math.max(math.min(size.X, size.Y, size.Z), 0.01)
+				wide = math.sqrt(face) / math.max(near, 6)
+				local cf = part_.CFrame
+				local tall = math.abs(cf.RightVector.Y) * size.X + math.abs(cf.UpVector.Y) * size.Y + math.abs(cf.LookVector.Y) * size.Z
+				if tall &lt; 2.5 then wide = wide * math.sqrt(math.min(8 / math.max(near, 8), 1)) end -- flat on the ground: only a line further off
+			end
+			table.insert(ground and scan.ground[i] or scan.found[i], { part = part_, large = list.moving and wide * 8 or wide, moving = list.moving })
+		end
 	end
 end
 local groundParams
@@ -768,23 +860,26 @@ local function groundBehind(mirrors)
 		groundParams = OverlapParams.new()
 		groundParams.FilterType = Enum.RaycastFilterType.Include
 		groundParams.FilterDescendantsInstances = { ground }
-		groundParams.MaxParts = SHOWN.ground
+		groundParams.MaxParts = 120
 	end
-	-- a box from the mirrors back
-	local reach = 40 * M
-	local middle = mirrors[1].now * CFrame.new(0, 0, -reach / 2)
-	for _, p in ipairs(workspace:GetPartBoundsInBox(CFrame.new(middle.Position) * mirrors[1].now.Rotation, Vector3.new(30 * M, 30, reach), groundParams)) do
+	-- a box from where the mirrors will be, back
+	local soon, reach = mirrors[1].soon[#mirrors[1].soon], 70 * M
+	for _, p in ipairs(workspace:GetPartBoundsInBox(soon * CFrame.new(0, 0, -reach / 2), Vector3.new(50 * M, 40, reach), groundParams)) do
 		look(mirrors, { small = true }, p, true)
 	end
 end
 -- Puts what the last round found in the mirror. Only together with a new picture, as every change makes Roblox draw it again.
 local function showThings(mirror)
-	local found = mirror.found
-	if not found then return end
-	mirror.found = nil
-	table.sort(found, function(a, b) return a.large &gt; b.large end)
+	if not mirror.found then return end
 	local keep = {}
-	for i = 1, math.min(#found, SHOWN.things + SHOWN.ground) do keep[found[i].part] = found[i] end
+	local function choose(found, most)
+		table.sort(found, function(a, b) return a.large &gt; b.large end)
+		for i = 1, math.min(#found, most) do keep[found[i].part] = found[i] end
+	end
+	choose(mirror.found, SHOWN.things)
+	choose(mirror.ground, SHOWN.ground)
+	if mirror.ground[1] then mirror.land = mirror.ground[1].part.Color end
+	mirror.found, mirror.ground = nil, nil
 	for p, t in pairs(mirror.things) do
 		if not keep[p] then
 			t.copy:Destroy()
@@ -804,11 +899,16 @@ local function showThings(mirror)
 		end
 	end
 end
-local function scanSome(mirrors, own)
+-- pace: the way the bike goes in one second
+local function scanSome(mirrors, own, pace)
+	gatherSome(mirrors[1].now.Position)
+	if not kept then return end
 	if not scan then
 		if os.clock() - scannedAt &lt; REST then return end
 		scannedAt = os.clock()
-		scan = newScan(own, mirrors[1].now.Position)
+		local ahead = pace * lead
+		for _, mirror in ipairs(mirrors) do mirror.soon = { mirror.now, mirror.now + ahead / 2, mirror.now + ahead } end
+		scan = newScan(own, mirrors[1].now.Position + ahead / 2)
 		groundBehind(mirrors)
 	end
 	local left = SHOWN.scan
@@ -817,7 +917,8 @@ local function scanSome(mirrors, own)
 		if not list then
 			local done = scan
 			scan = nil
-			for i, mirror in ipairs(mirrors) do mirror.found = done.found[i] end
+			lead = math.clamp((os.clock() - scannedAt) * 2 + 0.5, LEAST_LEAD, MOST_LEAD)
+			for i, mirror in ipairs(mirrors) do mirror.found, mirror.ground = done.found[i], done.ground[i] end
 			return
 		end
 		local p = list.parts[scan.at]
@@ -835,7 +936,7 @@ local function showVehicles(mirror)
 	for _, v in ipairs(Crash.vehicles()) do
 		if v.shown and v.big then
 			local at = Vector3.new(v.x, v.y or mirror.now.Position.Y, v.z)
-			if sizeIn(mirror, at, 2 * M) then table.insert(close, { v = v, away = (at - mirror.now.Position).Magnitude }) end
+			if shows(mirror.now, mirror.half, at, 2 * M) then table.insert(close, { v = v, away = (at - mirror.now.Position).Magnitude }) end
 		end
 	end
 	table.sort(close, function(a, b) return a.away &lt; b.away end)
@@ -866,8 +967,31 @@ local function showVehicles(mirror)
 		end
 	end
 end
+-- Below everything lies one large plate in the colour of the land, so that no gap shows the sky. It stays under the lowest
+-- point of the road just ridden, or it would hide that road on a slope.
+local trail = {} -- places of the ground under the bike, the newest last
+local function follow(at)
+	local last = trail[#trail]
+	if last and (at - last).Magnitude &lt; 25 then return end
+	if last and (at - last).Magnitude &gt; 200 then trail = {} end -- put somewhere else
+	table.insert(trail, at)
+	if #trail &gt; 14 then table.remove(trail, 1) end
+end
+local function layFloor(mirror)
+	if not mirror.floor then
+		mirror.floor = part("Floor", "Block", Vector3.new(1600, 1, 1600), Color3.fromRGB(150, 145, 130), nil)
+		mirror.floor.Anchored = true
+		mirror.floor.Parent = mirror.view
+	end
+	local low = math.huge
+	for _, at in ipairs(trail) do low = math.min(low, at.Y) end
+	local at = mirror.now.Position
+	mirror.floor.CFrame = flip(CFrame.new(at.X, low - 1.8, at.Z))
+	if mirror.land then mirror.floor.Color = mirror.land end
+end
 local function moveMirror(mirror)
 	showThings(mirror)
+	layFloor(mirror)
 	mirror.camera.CFrame = flip(mirror.now)
 	for p, t in pairs(mirror.things) do
 		if t.moving then t.copy.CFrame = flip(p.CFrame) end
@@ -1139,6 +1263,7 @@ function RiderView.start(riding, covered)
 		end
 		if not mirrorsOn or #own.mirrors == 0 then return end
 		local turn = body * turnBars(drawn.turn)
+		follow(body.Position)
 		local next
 		for _, mirror in ipairs(own.mirrors) do
 			mirror.now = turn * mirror.eye
@@ -1150,7 +1275,7 @@ function RiderView.start(riding, covered)
 			next.since = 0
 			moveMirror(next)
 		else
-			scanSome(own.mirrors, root.Parent) -- not in the same frame as a picture
+			scanSome(own.mirrors, root.Parent, root.CFrame.LookVector * now.speed) -- not in the same frame as a picture
 		end
 	end)
 end
@@ -23015,6 +23140,7 @@ return BusSeats
 -- Traffic hands over its vehicles with Crash.traffic, BikeClient calls Crash.ride every frame.
 local BACK = 15 -- metres before the crash where the player gets the bike back
 local KNOCK = 0.6 -- seconds a vehicle is drawn as pushed away until the server says what became of it
+local SHOVED = 0.6 -- how long a vehicle that another one shoves slides on their screen, seconds; longer than the time between two of those messages
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -23362,6 +23488,13 @@ function news.rock(id, lean)
 	local v = vehicles[id]
 	if v then v.lean = lean end
 end
+-- Shoved by another vehicle: slides along with where the server has it for a moment, instead of steering there
+function news.shove(id, life)
+	local v = vehicles[id]
+	if not v or not v.active or v.crash or v.life ~= life or not v.x then return end
+	if not v.knock then v.knock = { follow = true } end
+	if v.knock.follow then v.knock.left = SHOVED end
+end
 news.say = View.say
 function Crash.hear(what, ...)
 	if news[what] then news[what](...) end
@@ -23615,6 +23748,23 @@ local function meet(x, z, lx, lz, ox, oz, ex, ez, halfLong, halfWide, vx, vz, so
 	return nx, nz, closing
 end
 Parts.meet = meet
+-- How deep two flat boxes are inside each other in studs, and the shortest way out: the direction from the first to the
+-- second. Nothing when they are clear of each other. Same boxes as in meet.
+function Parts.inside(x, z, lx, lz, halfLong, halfWide, ox, oz, ex, ez, otherLong, otherWide)
+	local rx, rz = ox - x, oz - z
+	local deep, nx, nz = math.huge, nil, nil
+	for i = 1, 4 do
+		local ax, az
+		if i == 1 then ax, az = lx, lz elseif i == 2 then ax, az = -lz, lx elseif i == 3 then ax, az = ex, ez else ax, az = -ez, ex end
+		local apart = rx * ax + rz * az
+		if apart &lt; 0 then ax, az, apart = -ax, -az, -apart end
+		local over = halfLong * math.abs(lx * ax + lz * az) + halfWide * math.abs(-lz * ax + lx * az)
+			+ otherLong * math.abs(ex * ax + ez * az) + otherWide * math.abs(-ez * ax + ex * az) - apart
+		if over &lt;= 0 then return nil end
+		if over &lt; deep then deep, nx, nz = over, ax, az end
+	end
+	return deep, nx, nz
+end
 
 -- The spot on the outline of v closest to (x, z): first as v sees it (to the right, to the back), then from its middle in
 -- the directions of the map
@@ -24339,6 +24489,10 @@ local DEBRIS = 0.3 -- metres: traffic goes round loose parts longer than this
 local DREAMS = 0.25 -- the chance that the next driver further back is not paying attention and crashes into it too
 local BRAKES = 7 -- how hard they brake then, m/s2
 local WRITTEN_OFF = 40 -- from here a car that another car crashes into is a wreck too; softer is a dent
+-- Vehicles around a crash are solid for each other: whoever is hit is shoved aside and can hit the next one
+local AROUND = 45 -- metres round a wreck, or round someone who was just hit
+local GRIP = 7 -- how fast someone who is shoved aside comes to a stop, m/s2
+local APART = 3 -- how fast two that are inside each other are pushed apart, m/s
 local ANGRY = 25 -- how long everyone in the jam keeps honking after a crash
 local ANGRY_REST = { 0.5, 1.6 } -- time between two honks from the jam
 local FRICTION = 0.11 -- Roblox gravity is 5.6 times the real one, so real tyre grip would stop a wreck on the spot
@@ -24385,7 +24539,8 @@ local function velocityOf(v)
 		local now = v.crash.body.AssemblyLinearVelocity
 		return now.X, now.Z
 	end
-	return v.dx * v.dir * v.speed, v.dz * v.dir * v.speed
+	local ahead, aside = v.speed * v.dir, v.shoved or 0
+	return v.dx * ahead - v.dz * aside, v.dz * ahead + v.dx * aside
 end
 
 -- What the players hear and see of it: their own sides make the sounds. except: the player who heard it already.
@@ -24403,7 +24558,7 @@ end
 local function rock(v, lean) tell(v.x, v.z, HEARD, nil, "rock", v.id, lean) end
 
 -- For its next life
-function Crash.mend(v) v.halt, v.looked, v.dents, v.scare = nil, nil, nil, nil end
+function Crash.mend(v) v.halt, v.looked, v.dents, v.scare, v.shoved, v.touched, v.noLeft, v.noRight = nil, nil, nil, nil, nil, nil, nil, nil end
 
 -- Whether there are as many wrecks here as there may be
 local function crowded(v)
@@ -24810,6 +24965,8 @@ local function struck(v, x, z, nx, nz, push, force)
 	elseif force &lt; (v.kind == "Car" and WRITTEN_OFF or FALL) or crowded(v) then
 		v.speed = math.max(v.speed + (shove.X * v.dx + shove.Z * v.dz) * v.dir, 0)
 		v.halt = between(HALT[1], HALT[2])
+		shove = shove.Z * v.dx - shove.X * v.dz
+		if math.abs(shove) &gt; 0.3 * M then v.shoved = (v.shoved or 0) + shove end
 		if v.kind == "Motorbike" then rock(v, (cx &gt; 0 and 1 or -1) * 0.4) end
 	else
 		local ox, oz = velocityOf(v)
@@ -24818,15 +24975,8 @@ local function struck(v, x, z, nx, nz, push, force)
 	v.late = nil
 	honk(v)
 end
-local function clash(a, b, soon)
-	if clock - math.max(a.crash and -10 or a.clashed or -10, b.crash and -10 or b.clashed or -10) &lt; 0.8 then return end
-	if math.abs(a.x - b.x) &gt; 14 * M or math.abs(a.z - b.z) &gt; 14 * M or math.abs(a.y - b.y) &gt; 9 then return end
-	local ax, az = velocityOf(a)
-	local bx, bz = velocityOf(b)
-	local one, two = a.size, b.size
-	local nx, nz, closing = meet(a.x, a.z, -math.sin(a.yaw), -math.cos(a.yaw), b.x, b.z, -math.sin(b.yaw), -math.cos(b.yaw),
-		two.Z / 2, two.X / 2, ax - bx, az - bz, soon, one.Z / 2, one.X / 2)
-	if not nx or closing &lt; TOUCH * KMH then return end
+-- a hits b: (nx, nz) is the way from a to b, closing the speed between them that way
+local function collide(a, b, nx, nz, closing)
 	a.clashed, b.clashed = clock, clock
 	local ma, mb = massOf(a), massOf(b)
 	local push, force = (1 + BOUNCE) * closing * ma * mb / (ma + mb), closing / KMH
@@ -24836,6 +24986,16 @@ local function clash(a, b, soon)
 	local x, z = b.x, b.z
 	struck(b, a.x, a.z, nx, nz, push, force)
 	struck(a, x, z, -nx, -nz, push, force)
+end
+local function clash(a, b, soon)
+	if clock - math.max(a.crash and -10 or a.clashed or -10, b.crash and -10 or b.clashed or -10) &lt; 0.8 then return end
+	if math.abs(a.x - b.x) &gt; 14 * M or math.abs(a.z - b.z) &gt; 14 * M or math.abs(a.y - b.y) &gt; 9 then return end
+	local ax, az = velocityOf(a)
+	local bx, bz = velocityOf(b)
+	local one, two = a.size, b.size
+	local nx, nz, closing = meet(a.x, a.z, -math.sin(a.yaw), -math.cos(a.yaw), b.x, b.z, -math.sin(b.yaw), -math.cos(b.yaw),
+		two.Z / 2, two.X / 2, ax - bx, az - bz, soon, one.Z / 2, one.X / 2)
+	if nx and closing &gt; TOUCH * KMH then collide(a, b, nx, nz, closing) end
 end
 
 -- How far v is from o in studs, if it is about to drive into it
@@ -25006,6 +25166,106 @@ function Crash.step(dt, now, players)
 		if v.crash then lay(wreck) end
 	end
 end
+-- After the traffic has moved: around a crash nobody goes through anybody. Those that touch at speed hit each other, and
+-- all that are inside each other are pushed apart, the lighter one the furthest. onto(v, x, z, dx, dz): whether v would
+-- stand on somebody there.
+local close = {}
+local function outline(v) -- half its length and width; a motorbike that lies on the road is wider
+	return v.size.Z / 2, v.crash and v.kind == "Motorbike" and math.max(v.size.X / 2, 0.4 * M) or v.size.X / 2
+end
+-- Moves v over the road by (x, z) studs. Returns how much of it was left over at the edge of the road, or at the middle
+-- line for a car.
+local function push(v, x, z, onto)
+	local along, aside = x * v.dx + z * v.dz, (z * v.dx - x * v.dz) / M
+	local _, _, hw, two, _, _, _, _, keep = Roads.pointAt(v.path, v.s)
+	local low, high = v.width / 2 - hw - 0.8, (two or keep) and v.kind == "Car" and -v.width / 2 or hw - v.width / 2 + 0.3
+	local side = math.clamp(v.side + aside, math.min(low, v.side), math.max(high, v.side))
+	local s = math.clamp(v.s + along, 0, v.path.length)
+	local nowX, nowZ, dx, dz, y = Roads.pose(v.path, s, side * M)
+	if onto and onto(v, nowX, nowZ, dx, dz) then return x, z end
+	local left = (v.side + aside - side) * M
+	v.s, v.side = s, side
+	v.x, v.y, v.z, v.dx, v.dz = nowX, y, nowZ, dx, dz
+	return -left * dz, left * dx
+end
+-- Its body slides now, so the players must not draw it as steering there itself
+local function slides(v)
+	if clock - (v.touched or -10) &gt; 0.4 then
+		v.touched = clock
+		tell(v.x, v.z, 1200, nil, "shove", v.id, v.life % 256)
+	end
+end
+local function separate(a, b, dt, onto)
+	if math.abs(a.x - b.x) + math.abs(a.z - b.z) &gt; 9 * M or math.abs(a.y - b.y) &gt; 9 then return end
+	local long, wide = outline(a)
+	local otherLong, otherWide = outline(b)
+	local deep, nx, nz = Parts.inside(a.x, a.z, -math.sin(a.yaw), -math.cos(a.yaw), long, wide, b.x, b.z, -math.sin(b.yaw), -math.cos(b.yaw), otherLong, otherWide)
+	if not deep then return end
+	local ax, az = velocityOf(a)
+	local bx, bz = velocityOf(b)
+	local closing = (ax - bx) * nx + (az - bz) * nz
+	if closing &gt; TOUCH * KMH and clock - math.max(a.clashed or -10, b.clashed or -10) &gt; 0.5 then collide(a, b, nx, nz, closing) end
+	deep = deep - 0.05 * M
+	if deep &lt;= 0 then return end
+	local ma, mb = massOf(a), massOf(b)
+	local move = math.min(deep, APART * M * dt)
+	-- a wreck is moved by the game's own physics, so that one gets the speed to come free
+	local function away(v, x, z, share)
+		if not v.crash then
+			-- does not drive on into it either
+			local ahead = (x * v.dx + z * v.dz) * v.dir
+			if ahead &lt; -0.5 then v.speed = math.min(v.speed, 0.5 * M) end
+			if move * share &gt; 0.02 then slides(v) end
+			-- nor steer into it again right away: see noLeft and noRight in TrafficServer
+			local aside = z * v.dx - x * v.dz
+			if aside &gt; 0.5 then v.noLeft = clock + 0.5 elseif aside &lt; -0.5 then v.noRight = clock + 0.5 end
+			return push(v, x * move * share, z * move * share, onto)
+		end
+		local body = v.crash.body
+		local now = body.AssemblyLinearVelocity
+		local more = math.min(deep * 4, APART * M) * share - (now.X * x + now.Z * z)
+		if more &gt; 0 then body.AssemblyLinearVelocity = now + flat(x * more, z * more) end
+		return 0, 0
+	end
+	local leftX, leftZ = away(a, -nx, -nz, mb / (ma + mb))
+	local overX, overZ = away(b, nx, nz, ma / (ma + mb))
+	-- what one could not move because of the edge of the road, the other one does
+	if not b.crash and leftX * leftX + leftZ * leftZ &gt; 0.0001 then push(b, -leftX, -leftZ, onto) end
+	if not a.crash and overX * overX + overZ * overZ &gt; 0.0001 then push(a, -overX, -overZ, onto) end
+end
+function Crash.keepApart(dt, onto)
+	local count = 0
+	for _, v in ipairs(vehicles) do
+		if v.active and v.x and v.yaw and not v.crash then
+			local shoved = v.shoved
+			if shoved then
+				slides(v)
+				local leftX, leftZ = push(v, -v.dz * shoved * dt, v.dx * shoved * dt, onto)
+				local slower = math.abs(shoved) - GRIP * M * dt
+				v.shoved = slower &gt; 0 and math.abs(leftX) + math.abs(leftZ) &lt; 0.001 and (shoved &gt; 0 and slower or -slower) or nil
+			end
+			local near = v.shoved or clock - (v.clashed or -10) &lt; 3
+			for _, wreck in ipairs(wrecks) do
+				near = near or math.abs(v.x - wreck.v.x) + math.abs(v.z - wreck.v.z) &lt; AROUND * M
+			end
+			if near then
+				count = count + 1
+				close[count] = v
+			end
+		end
+	end
+	for i = #close, count + 1, -1 do close[i] = nil end
+	for i = 1, count do
+		local v = close[i]
+		for _, wreck in ipairs(wrecks) do
+			if not v.crash and wreck.age &lt; STAYS then separate(wreck.v, v, dt, onto) end
+		end
+		for j = i + 1, count do
+			if not v.crash and not close[j].crash then separate(v, close[j], dt, onto) end
+		end
+	end
+end
+
 -- What the players see of the people and the ambulance, on the unreliable event `by`
 function Crash.send(players, by) Scene.send(players, by) end
 
@@ -30678,6 +30938,8 @@ local function step(dt)
 			if hurdles[1] then
 				if step &gt; 0 then step = math.clamp(v.keepRight - v.side, 0, step) else step = math.clamp(v.keepLeft - v.side, step, 0) end
 			end
+			-- somebody it was just pushed off by is right beside it
+			if clock &lt; (step &gt; 0 and v.noRight or step &lt; 0 and v.noLeft or 0) then step = 0 end
 			if step &gt; 0 then step = math.clamp(yourRight - v.side, 0, step) else step = math.clamp(yourLeft - v.side, step, 0) end
 			if p.bus and level and v.x and step ~= 0 and math.abs(forward) &lt; 14 * M and across &lt; 10 * M then
 				local soon = intoBus(p, v, 0, step)
@@ -30731,6 +30993,7 @@ local function step(dt)
 			end
 		end
 	end
+	Crash.keepApart(dt, ontoSomebody)
 end
 
 -- Where everything is, to each player what is close to them. Those that crashed are moved by the game's own physics; the
@@ -32223,10 +32486,16 @@ RunService.Heartbeat:Connect(function(dt)
 				if not wreck.seen and wrecked and wrecked:FindFirstChild("Wreck_" .. v.id) then wreck.seen = true end
 				-- until the real wreck has loaded
 				if not wreck.seen then cf = CFrame.new(v.x, v.y + 0.35, v.z) * CFrame.Angles(0, v.yaw, 0) end
-			elseif v.knock then -- hit by the player: slides away until the server says what became of it
+			elseif v.knock then -- hit by the player, or by another vehicle: slides away until the server says what became of it
 				local knock = v.knock
 				knock.left = knock.left - dt
-				v.x, v.z = v.x + knock.x * dt, v.z + knock.z * dt
+				if knock.follow then -- shoved by another vehicle
+					local x, z, dx, dz, y = pose(v.path, v.toS + v.speed * v.dir * age, v.toSide * M)
+					local share = math.min(dt * 10, 1)
+					v.x, v.y, v.z, v.dx, v.dz = v.x + (x - v.x) * share, y, v.z + (z - v.z) * share, dx, dz
+				else
+					v.x, v.z = v.x + knock.x * dt, v.z + knock.z * dt
+				end
 				if knock.left &lt; 0 then
 					v.knock, v.s, v.side, v.drift = nil, v.toS, v.toSide, 0
 					v.steered, v.frontX, v.frontZ = true, v.x - math.sin(v.yaw) * v.axles / 2, v.z - math.cos(v.yaw) * v.axles / 2
