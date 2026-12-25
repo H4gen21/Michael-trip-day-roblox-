@@ -193,7 +193,7 @@ function draw.K(cf, a)
 end
 function draw.D(cf, a) -- black bands on a white divider
 	local c, long = along(cf, a)
-	for k = 0, 1 do part("Block", off(c, 0, 0.47, -long / 4 + k * long / 2), 0.62, 0.96, long / 4, rgb(34, 34, 36), CONCRETE) end
+	for k = 0, 1 do part("Block", off(c, 0, 0.47, -long / 4 + k * long / 2), 0.7, 0.96, long / 4, rgb(34, 34, 36), CONCRETE) end
 end
 
 -- upright banner on a pole
@@ -306,13 +306,13 @@ local function near(cf, a)
 	if kind == "o" then
 		local across, deep = math.clamp(math.floor(w / 6), 2, 7), math.clamp(math.floor(d / 6), 2, 5)
 		if style < 3 then -- posts from top to bottom, on all four sides
-			for k = 0, across do part("Block", off(cf, (k / across - 0.5) * (w - 0.56), h / 2, 0), 0.6, h, d + 0.4, trim, CONCRETE) end
+			for k = 0, across do part("Block", off(cf, (k / across - 0.5) * (w - 0.38), h / 2, 0), 0.6, h, d + 0.4, trim, CONCRETE) end
 			for k = 1, deep - 1 do part("Block", off(cf, 0, h / 2, (k / deep - 0.5) * d), w + 0.4, h, 0.6, trim, CONCRETE) end
 		else -- balconies one above the other
 			for k = 1, math.min(floors - 1, 14) do
 				part("Block", off(cf, 0, k * tall + 0.35, 0), w * 0.36, 0.9, d + 1.8, trim, CONCRETE)
 			end
-			for k = -1, 1, 2 do part("Block", off(cf, k * (w / 2 - 0.46), h / 2, 0), 1, h, d + 0.4, trim, CONCRETE) end
+			for k = -1, 1, 2 do part("Block", off(cf, k * (w / 2 - 0.39), h / 2, 0), 1, h, d + 0.4, trim, CONCRETE) end
 		end
 		if room then part("Block", off(cf, 0, 3.4, -d / 2 - 1.2), math.min(w * 0.4, 12), 0.35, 2.6, trim, CONCRETE) end -- roof over the entrance
 		return

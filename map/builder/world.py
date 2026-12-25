@@ -110,7 +110,7 @@ class World:
             B.hub=hub;class_(i,x,y,col);B.hub=flat
         B.deck=deck;s.clash=[(round(l.length),B.edges[i]['r'].get('name'),round(lift[i],1),*[round(v) for v in l.centroid.coords[0]]) for i,l in enumerate(B.lines_) if lift[i]>.5 and flat.contains(l) and not hub.contains(l)]
         B.standing=shapely.union_all([s.tar]+[LineString(r['points']).buffer(L.width(r)/2) for r in R if not r['bridge'] and not r['tunnel']]);shapely.prepare(B.standing)  # no pillar of a flyover stands in these
-        s._roads(hub,flat);B.hub=hub;B.streets=s.tar;B.tarred=shapely.union_all([g.buffer(w/2+.1,cap_style='flat') for w,g in s.streets]);shapely.prepare(B.tarred);B.patches();B.path_zone=B.path_zone.difference(near.buffer(230));B.rivers()
+        B.houses=shapely.union_all(houses);shapely.prepare(B.houses);s._roads(hub,flat);B.hub=hub;B.streets=s.tar;B.tarred=shapely.union_all([g.buffer(w/2+.1,cap_style='flat') for w,g in s.streets]);shapely.prepare(B.tarred);B.patches();B.path_zone=B.path_zone.difference(near.buffer(230));B.rivers()
         B.hub=shapely.union_all([hub,s.tar.buffer(1),*houses,*L.built]);shapely.prepare(B.hub);B.buildings2()
         B.hub=hub.union(near);shapely.prepare(B.hub);B.footbridges();B.gantries();B.lamps();B.plants();B.car_lanes();B.hub=hub;s._lanes(near)
         # ---- the ground: slabs under the tracks, and flat land out to the haze

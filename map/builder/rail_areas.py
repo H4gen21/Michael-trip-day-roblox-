@@ -186,7 +186,7 @@ class Yard:
     """Places props where nothing else stands."""
     def __init__(s,b):
         s.b=b;s.t=STRtree(b.built) if b.built else None;s.used=[];s.rnd=random.Random(11)
-        s.road=shapely.union_all([LineString(r['points']).buffer(b.width(r)/2+.2,quad_segs=2) for r in b.R['roads'] if not r['bridge'] and not r['tunnel']]);shapely.prepare(s.road);shapely.prepare(b.block)
+        s.road=shapely.union_all([b.streets_().buffer(-.1)]+([b.avoid] if b.avoid is not None else []));shapely.prepare(s.road);shapely.prepare(b.block)
     def free(s,g,roads=True): return not(s.b.block.intersects(g) or s.road.intersects(g) and (roads or s.road.intersection(g).area>.05*g.area) or (s.t is not None and len(s.t.query(g,predicate='intersects'))) or any(g.intersects(u) for u in s.used)) and s.b.zone.contains(g)
     def p(s,name,x,y,h,size,u=(1,0),**k): s.b.part('Rail props',name,x,y,h,size,u,**k)
     def spot(s,x,y,u,L,W,roads=True,keep=True):

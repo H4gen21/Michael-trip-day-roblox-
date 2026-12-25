@@ -258,6 +258,7 @@ class Bus(rail.Builder):
             def lay():
                 if len(flat)>1:
                     g=LineString(flat)
+                    if getattr(s,'houses',None) is not None and w<=5 and not on.intersects(g): g=g.difference(s.houses)  # a lane ends at the wall of a building
                     for z in parts_of(g.difference(hub)):
                         c=list(z.simplify(.35).coords)
                         for a,b in zip(c,c[1:]): s.lay('Roads','Road',a,b,w,.5,UP if r['kind'] in main else UP-.03,col=col,extend=min(w*.3,2))
@@ -367,6 +368,7 @@ class Bus(rail.Builder):
                 if g.intersection(hit).area>.3*area: continue
                 g=max(parts_of(g.difference(hit),'Polygon')+[z for m in parts_of(g.difference(hit),'MultiPolygon') for z in m.geoms],key=lambda z:z.area,default=None)
                 if g is None or g.area<35: continue
+            if any(g.minimum_rotated_rectangle.intersection(z.minimum_rotated_rectangle).area>.2*min(g.area,z.area) for z in s.built2 if z.distance(g)<.5): g=g.buffer(-.15,join_style='mitre')  # a tower on its own lower floors: walls in one plane would flicker
             s.done2+=1;s.built2.append(g);col=rnd.choice(WALL);big=area>700
             word=sum(1 for _ in (nm or ''))>0
             if nm and any(w in nm for w in('IKEA','Decathlon')): ok=A.low(s,g,max(H,12),base,nm,wall=(0,82,156),roof=(0,70,140),bands=False);back,ink=(0,82,156),(255,218,40) if 'IKEA' in nm else (255,255,255)
@@ -485,7 +487,7 @@ class Bus(rail.Builder):
         s.part(f,'Stop pavement',*P(0,t+1.7,.0),(15,.4,3.4),u,col=(178,174,166),mat=CONCRETE,solid=True);s.part(f,'Kerb line',*P(0,t+.15,.2),(15,.03,.3),u,col=(244,196,40))
         names=' / '.join(dict.fromkeys(r for r,_ in me['routes']));bx,by,bh=P(6.4,t+.7,1.12);s.part(f,'Stop pole',bx,by,bh,(.12,2.24,.12),u,col=(120,124,128),mat=METAL,solid=True);s.part(f,'Stop sign',*P(6.4,t+.7,3.08),(1.1,.8,.08),n,col=BLUE,kids=s.both('BUS\n'+names));s.part(f,'Stop name',*P(6.4,t+.7,2.45),(1.7,.42,.08),n,col=(245,245,245),kids=s.both(me['name'],col=(20,40,90)))
         if not st['shelter']: s.part(f,'Bench',*P(-1,t+2.6,.62),(2.6,.1,.45),u,col=(150,110,70),mat=METAL,solid=True);s.part(f,'Bench leg',*P(-1,t+2.6,.4),(2.2,.4,.12),u,col=(80,82,86),mat=METAL);return
-        s.part(f,'Shelter roof',*P(-1.5,t+2,2.95),(7,.14,2.4),u,col=(44,96,160),mat=METAL,solid=True);s.part(f,'Shelter name',*P(-1.5,t+.85,2.72),(6.4,.5,.1),u,col=BLUE,kids=s.both(me['name'].upper()))
+        s.part(f,'Shelter roof',*P(-1.5,t+2,2.95),(7,.14,2.4),u,col=(44,96,160),mat=METAL,solid=True);s.part(f,'Shelter name',*P(-1.5,t+.8,2.72),(6.4,.5,.1),u,col=BLUE,kids=s.both(me['name'].upper()))
         for a in(-4.6,1.6): s.part(f,'Shelter post',*P(a,t+2.9,1.55),(.14,2.7,.14),u,col=(150,154,158),mat=METAL,solid=True)
         s.part(f,'Shelter back',*P(-1.5,t+3,1.5),(6.2,1.7,.06),u,col=(170,200,214),mat=GLASS,clear=.45,solid=True);s.part(f,'Bench',*P(-1.5,t+2.55,.65),(5,.1,.45),u,col=(190,194,198),mat=METAL,solid=True)
         for a in(-3.4,.4): s.part(f,'Bench leg',*P(a,t+2.55,.42),(.12,.44,.35),u,col=(80,82,86),mat=METAL)
