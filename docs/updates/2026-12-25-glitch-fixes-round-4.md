@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-25
 - **Commit:** `b7696f4` (also `6ac7fea`)
-- **Status:** In progress. The code is on main, but the merged map in 4832bd7 does not have it yet. The next map build adds it.
+- **Status:** Done. In the merged map since 2026-12-25. Not yet seen in Studio.
 
 ## What changed
 
@@ -12,4 +12,4 @@
 
 ## What it affects
 
-Map builder; `places/world.rbxlx` after the next build
+Map builder; `places/world.rbxlx`

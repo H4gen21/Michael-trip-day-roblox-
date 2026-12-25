@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-25
 - **Commit:** `ed8acf5`
-- **Status:** In progress. The code is on main, but the merged map in 4832bd7 does not have it yet. The next map build adds it.
+- **Status:** Done. In the merged map since 2026-12-25. Not yet seen in Studio.
 
 ## What changed
 
@@ -11,4 +11,4 @@
 
 ## What it affects
 
-`build_section.py`; `places/world.rbxlx` after the next build
+`build_section.py`; `places/world.rbxlx`

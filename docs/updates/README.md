@@ -10,8 +10,8 @@ One short file per change to the game, newest first. Dates are in Jakarta time (
 | --- | --- | --- |
 | 2026-12-25 | [Timed run: reach class before you are late](2026-12-25-timed-run.md) | planned |
 | 2026-12-25 | [Relaxed free roam mode](2026-12-25-free-roam.md) | planned |
-| 2026-12-25 | [Map glitches, round four](2026-12-25-glitch-fixes-round-4.md) | in progress |
-| 2026-12-25 | [Road beside the Ciledug underpass](2026-12-25-ciledug-underpass-road.md) | in progress |
+| 2026-12-25 | [Map glitches, round four](2026-12-25-glitch-fixes-round-4.md) | done |
+| 2026-12-25 | [Road beside the Ciledug underpass](2026-12-25-ciledug-underpass-road.md) | done |
 | 2026-12-25 | [Map glitches, round three](2026-12-25-glitch-fixes-round-3.md) | done |
 | 2026-12-25 | [Vehicles around a crash hit each other](2026-12-25-npc-collisions.md) | done |
 | 2026-12-25 | [Sidewalks are hard to ride on](2026-12-25-hard-sidewalks.md) | done |
