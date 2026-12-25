@@ -742,7 +742,7 @@ def tyre_shop(k,L,h):
     for f,l,H in sides(k.W,k,150,8):
         f.box('Shop floor',0,.1,.05,l*.95,3.2,.24,(54,56,60),SMOOTH,False);f.box('Shop band',0,3.4,.2,l,.9,.7,(176,44,40),SMOOTH,False)
         for i in range(int(l//1.6)): f.box('Metal rib',(i-(l//1.6-1)/2)*1.6,4.4,.05,.25,H-4.6,.26,(206,208,208),SMOOTH,False)
-        f.box('Blue field',-l*.16,5.4,.25,l*.56,H-6.4,.4,(40,78,156),SMOOTH,False);f.box('Orange strip',-l*.16,4.5,.25,l*.56,.6,.4,(238,160,50),SMOOTH,False);f.box('Orange strip',l*.32,5.4,.25,l*.2,1.3,.4,(238,160,50),SMOOTH,False)
+        f.box('Blue field',-l*.16,5.4,.25,l*.56,H-6.4,.3,(40,78,156),SMOOTH,False);f.box('Orange strip',-l*.16,4.5,.25,l*.56,.6,.3,(238,160,50),SMOOTH,False);f.box('Orange strip',l*.32,5.4,.25,l*.2,1.3,.3,(238,160,50),SMOOTH,False)
         if main(k,f): f.sign(-l*.16,H-2.7,.5,min(l*.5,13),2.2,'MICHELEN',WHITE)
 def blue_hall(k,L,h):
     # a long blue hall with small windows in white frames
@@ -767,7 +767,7 @@ def boards(tones,every=6,cream=False,gables=False):
                     f.box('Row front',r,3.4,.15,s*.94,H-3,.5,(228,216,190),SMOOTH,False);f.disc('Row pediment',r,H+.4,.15,s*.6,.5,(228,216,190))
                     for e in(-1,1): f.box('Row window',r+e*s*.2,4.4,.35,s*.22,H-6,.24,(74,84,92),SMOOTH,False)
                 elif gables and i%3!=1:
-                    f.box('Row front',r,3.4,.15,s*.92,H-3.2,.5,C,SMOOTH,False);f.box('Row window',r,4.4,.35,s*.5,H-6,.24,(230,232,228),SMOOTH,False)
+                    f.box('Row front',r,3.4,.15,s*.92,H-3.2,.5,C,SMOOTH,False);f.box('Row window',r,4.4,.4,s*.5,H-6,.24,(230,232,228),SMOOTH,False)
                     for e in(-1,1): triangle(f,'Row gable',r+e*s*.23,H+.2,.15,s*.46,1.9,.5,C,e<0)
                 else: f.box('Row board',r,3.7+(i%3)*.3,.15,s*.9,H-4.4-(i%2)*.8,.5,C,SMOOTH,False)
     return look
@@ -813,7 +813,7 @@ def stone_tower(k,L,h):
 def classic_front(k,L,h):
     # a white front with tall arched windows between pilasters, a deep cornice, wooden doors below; plain grey sides
     a=L/3
-    for i in range(4): k.box('Pilaster',(i-1.5)*(L-.8)/3,4.6,.25,.8,h-5.4,.7,(246,246,242),SMOOTH,False)
+    for i in range(4): k.box('Pilaster',(i-1.5)*(L-.7)/3,4.6,.25,.8,h-5.4,.7,(246,246,242),SMOOTH,False)
     k.box('White front',0,.05,.02,L-.1,h-.1,.2,(232,232,228),SMOOTH,False);k.box('Cornice',0,h-1,.4,L+.5,1.1,1.3,(246,246,242),SMOOTH,False);k.box('Cornice',0,4,.3,L+.2,.7,1,(246,246,242),SMOOTH,False)
     for i in(-1,0,1):
         k.box('Wooden door',i*a,.1,.1,a*.6,2.6,.3,(132,96,56),SMOOTH,False)
@@ -829,7 +829,7 @@ def two_glass_fronts(k,L,h):
 def dark_row(k,L,h):
     # three narrow fronts: pale blue, dark grey with an orange strip, black with tall white windows
     s=L/3
-    for i,C in enumerate(((172,198,214),(66,68,74),(38,40,44))): r=(i-1)*s;k.box('Row front',r,3.3,.05,s-.2,h-3+i*.4,.4,C,SMOOTH,False);k.box('Row shop',r,.1,.05,s*.9,2.9,.24,(66,70,76),SMOOTH,False)
+    for i,C in enumerate(((172,198,214),(66,68,74),(38,40,44))): r=(i-1)*s;k.box('Row front',r,3.3,.12,s-.2,h-3+i*.4,.4,C,SMOOTH,False);k.box('Row shop',r,.1,.05,s*.9,2.9,.24,(66,70,76),SMOOTH,False)
     k.box('Orange strip',s*.36,3.6,.3,.7,h-3.6,.3,(228,112,44),SMOOTH,False)
     for i in range(3): k.box('White window',s+(i-1)*s*.27,4.2,.25,s*.15,h-5.6,.24,(222,226,226),SMOOTH,False)
 def lime_glass(k,L,h):
