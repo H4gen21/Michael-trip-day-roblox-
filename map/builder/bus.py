@@ -277,12 +277,13 @@ class Bus(rail.Builder):
         s.patched=0;laid=[]
         for q in s.buses:
             for a,b,ha,hb in zip(q['P'],q['P'][1:],q['H'],q['H'][1:]):
+                gap=s.streets is not None and any(LineString([a,b]).distance(Point(p))<2 for p in((3592.4,838.1),(2879.5,-393.2)))  # two bends of S61 where the pieces of the street leave 0.8 m open
                 L=math.dist(a,b);u=unit(a,b);m=((a[0]+b[0])/2,(a[1]+b[1])/2)
                 inside=s.hub.contains(Point(m))
                 if inside and s.streets is None or any(math.dist(m,o)<1 and abs((ha+hb)/2-h)<.1 for o,h in laid): continue
                 if s.streets is not None and max(abs(z-s.high(*c)-UP) for z,c in((ha,a),(hb,b)))<.15 and s.streets.distance(Point(m))<(1.5 if inside else 12):
                     # on or beside a street of the road map: thin tar without an edge that a motorbike could hit
-                    if not s.tarred.contains(LineString([a,b]).buffer(1.3,cap_style='flat')): laid.append((m,(ha+hb)/2));s.patched+=1;s.lay('Roads','Road',a,b,3.4,.5,UP-.09,col=TAR,extend=.5)
+                    if gap or not s.tarred.contains(LineString([a,b]).buffer(1.3,cap_style='flat')): laid.append((m,(ha+hb)/2));s.patched+=1;s.lay('Roads','Road',a,b,3.4,.5,UP-.09,col=TAR,extend=.5)
                     continue
                 if inside: continue
                 def open_(d,t):
@@ -381,7 +382,7 @@ class Bus(rail.Builder):
             else:
                 q=rail.trim(g.minimum_rotated_rectangle,s.nogo)
                 if q is None: continue
-                m,u,L,_=A.face(q,0);W=A.face(q,1)[2];q_=q.centroid;low=min(s.high(*p) for p in list(q.exterior.coords)[:4])-.4;ok=False
+                m,u,L,_=A.face(q,0);W=A.face(q,1)[2];q_=q.centroid;low=s.foot(list(q.exterior.coords)[:4]);ok=False
                 if min(L,W)<2.5 or q.intersects(s.allrun) or hit is not None and q.intersection(hit).area>.12*q.area: continue
                 s.part('Buildings',nm or 'Building',q_.x,q_.y,(low+base+H)/2,(L,base+H-low,W),u,col=col,mat=CONCRETE,solid=True)
                 if H<9.5 and s.axis.distance(q_)<62: s.part('Buildings','Tiled roof',q_.x,q_.y,base+H+.2,(L+.8,.45,W+.8),u,col=rnd.choice(ROOF),mat=rail.BRICK)
@@ -432,7 +433,7 @@ class Bus(rail.Builder):
                 if e is None: continue
                 fly=e[1]>.5;w=s.edges[e[0]]['w']/2+(.12 if fly else .9);x,y=p.x-u[1]*w,p.y+u[0]*w  # on a flyover they stand on its wall
                 if s.surface((x,y),band=0 if fly else .3) or len(blocked.query(Point(x,y))): continue
-                h=s.high(x,y)+e[1];s.part('Street lamps','Street lamp',x,y,h+4.2,(.18,8.6,.18),u,col=(206,210,212),mat=METAL);s.part('Street lamps','Street lamp',x+u[1]*1.1,y-u[0]*1.1,h+8.4,(.3,.14,2.6),u,col=(226,228,226),mat=METAL)
+                h=s.high(x,y)+e[1];s.part('Street lamps','Street lamp',x,y,h+(4.2 if fly else 3.9),(.18,8.6 if fly else 9.2,.18),u,col=(206,210,212),mat=METAL);s.part('Street lamps','Street lamp',x+u[1]*1.1,y-u[0]*1.1,h+8.4,(.3,.14,2.6),u,col=(226,228,226),mat=METAL)
     def toll(s):
         # a gate stands wherever the map data has a booth on or beside the way of the bus
         done=[]

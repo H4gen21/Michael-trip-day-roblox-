@@ -219,6 +219,9 @@ class Builder:
         k=(round(x,1),round(y,1))
         if k not in s.memo: s.memo[k]=float(s.land.height(x,y,lambda a,b:terrain.ground(a,b))[0])
         return s.memo[k]
+    def foot(s,c):
+        """How deep the walls of a building with these corners go; past the edge of the land down to the plain that lies 3 m lower."""
+        return min(s.high(*p) for p in c)-(.4 if all(len(s.land.tree.query(Point(p),predicate='intersects')) for p in c) else 4)
     yardtree=None  # the level yards; the bus map has none
     def roadland(s,x,y):
         """The land, or the level yard beside the tracks where that lies higher."""
@@ -702,7 +705,7 @@ class Builder:
                 if z is None: continue
                 r=list(z.exterior.coords);l1,l2=math.dist(r[0],r[1]),math.dist(r[1],r[2]);m=z.centroid
                 if min(l1,l2)<2 or z.intersects(s.allrun): continue
-                u=((r[1][0]-r[0][0])/l1,(r[1][1]-r[0][1])/l1);s.built.append(z);low=min(s.high(*p) for p in r[:4])-.4;s.fronts.append((z,H,base)) if hub and area<500 else None;s.part('Rail buildings',nm or 'Building',m.x,m.y,(low+base+H)/2,(l1,base+H-low,l2),u,col=wall,mat=CONCRETE,solid=True)
+                u=((r[1][0]-r[0][0])/l1,(r[1][1]-r[0][1])/l1);s.built.append(z);low=s.foot(r[:4]);s.fronts.append((z,H,base)) if hub and area<500 else None;s.part('Rail buildings',nm or 'Building',m.x,m.y,(low+base+H)/2,(l1,base+H-low,l2),u,col=wall,mat=CONCRETE,solid=True)
                 if hub and H<9.5 and area<500 and (ds<250 or area>120): s.part('Rail buildings','Tiled roof',m.x,m.y,base+H+.2,(l1+.8,.45,l2+.8),u,col=roof,mat=BRICK)
                 if hub and H>30:  # floors of a tower
                     for k in range(1,int(H//10)): s.part('Rail buildings','Window band',m.x,m.y,base+k*10,(l1+.15,4.5,l2+.15),u,col=(96,122,138),mat=GLASS)

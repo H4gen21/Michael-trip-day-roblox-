@@ -1459,6 +1459,7 @@ for s_ in SS:
 wetland=[g.buffer(w/2+6) for w,g in wet]+[TRZ.buffer(5),LAKE.buffer(1)];longer_=lambda c,d=4:LineString([(c[0][0]+(c[0][0]-c[1][0])*d/(math.dist(c[0],c[1]) or 1),c[0][1]+(c[0][1]-c[1][1])*d/(math.dist(c[0],c[1]) or 1)),*c[1:-1],(c[-1][0]+(c[-1][0]-c[-2][0])*d/(math.dist(c[-1],c[-2]) or 1),c[-1][1]+(c[-1][1]-c[-2][1])*d/(math.dist(c[-1],c[-2]) or 1))])
 overhead_=[longer_([mv(p) for p in q]) for q in X_['footbridges']]+[LineString([mv(p) for p in q['points']]).buffer(6) for q in X_['overpasses']]
 STREET.land=lambda x,y:len(soil.tree.query(Point(x,y),predicate='intersects'))>0  # trees and rows of houses need ground below them
+STREET.bank=lambda x,y,h:h-float(dirt(x,y)[0])>.4  # on the bank of a river the land lies lower than a road there would
 none_=Point(0,0).buffer(0);street.build(STREET,HERE,high,[('main' if WHOLE or a.section.isdigit() else a.section,rl)]+[(r['id'],r['rl']) for r in rides],[l for _,l in cuts],fr_,br_,walks,med,divider,paved,placed,allr,
  shapely.union_all(wetland),shapely.union_all([q.buffer(2) for q in overhead_]) if overhead_ else none_,covered,MARK.colour,shapely.union_all(MARK.views) if MARK.views else none_,shapely.union_all(MARK.clear) if MARK.clear else none_,islands,PAINT,AREA,[(w,True,g) for w,g,_ in sideok if AREA.contains(g) and w>=4 and g.length>12],plant)
 # the houses behind the first row, as whole rows, and big trees on the open land between them and along the rivers
@@ -1528,7 +1529,8 @@ def lay(t,low):
     elif name=='Sidewalk': Y+=.04
     if shape==2:
         w=sy/SPM/2;h=hf([x,x+w,x-w,x,x],[y,y,y,y+w,y-w]);n=np.array([-(h[1]-h[2])/2/w,1,(h[3]-h[4])/2/w]);n/=np.linalg.norm(n);b=np.cross(n,(1.,0,0));b/=np.linalg.norm(b);c=np.cross(n,b)
-        return [(name,X,Y+UP+h[0]*SPM,Z,sx,sy,sz,np.array([n,b,c]).T,col,mat,co,shape,cls,ex)]
+        dip=max((h[1]+h[2])/2,(h[3]+h[4])/2)-h[0]  # in a hollow the land would come through at the edge
+        return [(name,X,Y+UP+(h[0]+min(max(dip-.04,0),.06))*SPM,Z,sx,sy,sz,np.array([n,b,c]).T,col,mat,co,shape,cls,ex)]
     ux,uy=r[0][0],-r[2][0];hl=sx/SPM/2;a_,b_=(x-ux*hl,y-uy*hl),(x+ux*hl,y+uy*hl);pr=profile2(*a_,*b_,hf,sz/SPM/2) if name in('Road','Median') and sz>4*SPM else profile(*a_,*b_,hf);o=[];deep=.4 if name in('Road','Median') else 1 if name=='Divider' and sz>8 else 0
     for (t0,h0),(t1,h1) in zip(pr,pr[1:]):
         tm=(t0+t1)/2;mx_,my_=a_[0]+(b_[0]-a_[0])*tm,a_[1]+(b_[1]-a_[1])*tm;w=sz/SPM/2;lanes=[(0,0,0,sz)]  # metres to the right, metres up, rise per metre to the right, width in studs
@@ -1545,10 +1547,11 @@ for k,v in folders.items():
     if k=='Buildings' and own_:
         cs=[[(t[1]+t[7][0][0]*a_*t[4]/2+t[7][0][2]*b_*t[6]/2,t[3]+t[7][2][0]*a_*t[4]/2+t[7][2][2]*b_*t[6]/2) for a_,b_ in((1,1),(1,-1),(-1,1),(-1,-1))] for t in own_];fl=[c for q in cs for c in q]
         gl_=dirt([c[0]/SPM for c in fl],[-c[1]/SPM for c in fl]).reshape(-1,4)
+        on_=np.zeros(len(fl),bool);on_[soil.tree.query(shapely.points([(c[0]/SPM,-c[1]/SPM) for c in fl]),predicate='intersects')[0]]=True;on_=on_.reshape(-1,4).all(1)  # past the edge of the land the plain lies 3 m lower
     for i,t in enumerate(own_):
         h=hs[id(t)]
         if k=='Buildings' and t[0]!='Open roof':  # the walls reach down to the lowest corner
-            lo=min(gl_[i].min(),h)-.3;top=h*SPM+t[5];o.append((*t[:2],(lo*SPM+top)/2,t[3],t[4],top-lo*SPM,*t[6:-1]))
+            lo=min(gl_[i].min(),h)-(.3 if on_[i] else 4);top=h*SPM+t[5];o.append((*t[:2],(lo*SPM+top)/2,t[3],t[4],top-lo*SPM,*t[6:-1]))
         else: o.append((*t[:2],t[2]+h*SPM,*t[3:-1]))
     for t in v:
         if t[-1]=='fixed': o.append(t[:-2])
