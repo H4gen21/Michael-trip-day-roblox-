@@ -444101,7 +444101,7 @@ local function along(cf, a) -- a piece that follows the slope: its length and th
 end
 function draw.H(cf, a)
 	local c, long = along(cf, a)
-	part("Block", off(c, 0, 0.95, 0), 0.9, 0.6, long, GREENS[2], GRASS)
+	part("Block", off(c, 0, 0.86, 0), 0.9, 0.78, long, GREENS[2], GRASS)
 end
 function draw.K(cf, a)
 	local c, long = along(cf, a)
