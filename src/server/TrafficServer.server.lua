@@ -1723,6 +1723,8 @@ local function step(dt)
 			if hurdles[1] then
 				if step > 0 then step = math.clamp(v.keepRight - v.side, 0, step) else step = math.clamp(v.keepLeft - v.side, step, 0) end
 			end
+			-- somebody it was just pushed off by is right beside it
+			if clock < (step > 0 and v.noRight or step < 0 and v.noLeft or 0) then step = 0 end
 			if step > 0 then step = math.clamp(yourRight - v.side, 0, step) else step = math.clamp(yourLeft - v.side, step, 0) end
 			if p.bus and level and v.x and step ~= 0 and math.abs(forward) < 14 * M and across < 10 * M then
 				local soon = intoBus(p, v, 0, step)
@@ -1776,6 +1778,7 @@ local function step(dt)
 			end
 		end
 	end
+	Crash.keepApart(dt, ontoSomebody)
 end
 
 -- Where everything is, to each player what is close to them. Those that crashed are moved by the game's own physics; the

@@ -5,6 +5,7 @@
 -- Traffic hands over its vehicles with Crash.traffic, BikeClient calls Crash.ride every frame.
 local BACK = 15 -- metres before the crash where the player gets the bike back
 local KNOCK = 0.6 -- seconds a vehicle is drawn as pushed away until the server says what became of it
+local SHOVED = 0.6 -- how long a vehicle that another one shoves slides on their screen, seconds; longer than the time between two of those messages
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -351,6 +352,13 @@ end
 function news.rock(id, lean)
 	local v = vehicles[id]
 	if v then v.lean = lean end
+end
+-- Shoved by another vehicle: slides along with where the server has it for a moment, instead of steering there
+function news.shove(id, life)
+	local v = vehicles[id]
+	if not v or not v.active or v.crash or v.life ~= life or not v.x then return end
+	if not v.knock then v.knock = { follow = true } end
+	if v.knock.follow then v.knock.left = SHOVED end
 end
 news.say = View.say
 function Crash.hear(what, ...)

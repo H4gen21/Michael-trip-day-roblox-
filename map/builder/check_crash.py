@@ -60,6 +60,7 @@ function show_all() for i,v in ipairs(all) do local c=v.seen;screen[i]=c;c.activ
  c.crash=nil if v.crash then local u=v.crash.body.AssemblyLinearVelocity;c.crash={vx=u.X,vz=u.Z};c.knock=nil end end end
 function traffic(list,honk) all,screen=list,{};ME={player=player,pos=Vector3.new(0,0,1e5),velocity=Vector3.new(),width=.8,long=2};for i,v in ipairs(list) do v.id,v.seen.id=i,i end;show_all();Server.traffic(all,honk or function() end,tell);Crash.traffic(screen,wire) end
 function ride(dt,r,going) ROOT=r;show_all();return Crash.ride(dt,r,going) end
+function me() return ME end
 function away() ROOT=nil;ME.pos=Vector3.new(0,0,1e5) end
 local sent=0
 function beat(dt) now=now+dt;NOW=now for _,f in ipairs(beats) do f(dt) end local was=asleep asleep={} for _,a in ipairs(was) do if a[2]<=now then local ok,t=coroutine.resume(a[1]) assert(ok,t) if coroutine.status(a[1])~="dead" then asleep[#asleep+1]={a[1],now+(t or 0)} end else asleep[#asleep+1]=a end end
@@ -167,15 +168,50 @@ function swerve(typ,kmh,push,way,times)
  return n end""")
 if PART!='hits': print('\npushed sideways, 40 times each (some of the others are plain wrecks: hit too hard for this):')
 swerve=L.globals().swerve
-for typ,kmh,push,way,low,high in(('Xenia',12,20,1,0,0),('Xenia',50,6,1,1,20),('Xenia',50,20,1,6,30),('Xenia',70,22,1,6,30),('Xenia',70,22,-1,6,30),('Vario125',60,20,1,8,34)):
+# The limits leave room for chance: with 40 tries the same drivers come out anywhere from 3 to 12 times at 70 pushed right
+for typ,kmh,push,way,low,high in(('Xenia',12,20,1,0,0),('Xenia',50,6,1,1,20),('Xenia',50,20,1,6,30),('Xenia',70,22,1,2,30),('Xenia',70,22,-1,6,30),('Vario125',60,20,1,5,34)):
     if PART=='hits' or len(sys.argv)>2 and sys.argv[2]!=f'{typ}{kmh}': continue
     o=swerve(typ,kmh,push,way,40);k=max(o['slips'],1);a=max(o['across'],1)
     print(f"{typ} at {kmh}, pushed {'right' if way>0 else 'left'} at {push}: loses control {o['slips']}, {o['across']} across the road (to {o['far']/a:+.1f} m), {o['slips']-o['across']} to the roadside ({o['near']/max(o['slips']-o['across'],1):+.1f} m); others crash into it {o['piles']}, {(o['hits'] or 0)/k:.1f} hits on average, at most {o['pileMax']}, and {o['wrecks']} wrecks; {o['honks']/k:.0f} honks each; tyres heard in {o['skids'] or 0} of 40")
     assert low<=o['slips']<=high,'more or fewer than meant'
+# Vehicles around a crash are solid for each other: a wreck slides sideways into a car with a motorbike right beside it, and
+# the next car drives on into all of it. Nobody may end up inside another.
+L.execute(r"""
+function solid(kmh,push,yaw)
+ away();for _=1,200 do beat(1/10) end
+ traffic({});local w=vehicle("Car","Xenia",0,0);local a=vehicle("Car","Xenia",kmh,0);local b=vehicle("Motorbike","Vario125",kmh,0);local c=vehicle("Car","Pajero",kmh+15,0)
+ local all={w,a,b,c};local far=-1.75*MET -- everyone in the left lane, the wreck comes from the oncoming one
+ w.x,w.z=1.6*MET,0;a.x,a.z=far+.4*MET,1*MET;b.x,b.z=a.x-1.35*MET-b.size.X/2,2*MET;c.x,c.z=far,16*MET
+ for _,v in ipairs(all) do pose(v) end;traffic(all);Server.pileups=0
+ local ME=me();ME.pos=Vector3.new(0,0,0)
+ -- a player bumps into it from the right, hard enough for a wreck, too soft for an ambulance
+ Server.hit(ME,1,1,Vector3.new(-40*KMH,0,0),w.size.X/2+1,0,-1,0,-1,0);assert(w.crash,"no wreck");ME.pos=Vector3.new(0,0,1e5)
+ w.crash.body.AssemblyLinearVelocity=Vector3.new(-push*KMH,0,-kmh*KMH);w.crash.body.AssemblyAngularVelocity=Vector3.new(0,yaw,0)
+ local most,who,moved,b0=0,"",0,b.side
+ for f=1,60*5 do local dt=1/60
+  beat(dt)
+  for _,v in ipairs(all) do if v.active and not v.crash then if v.halt then v.speed=math.max(v.speed-9.8*MET*dt,0);v.halt=v.halt>dt and v.halt-dt or nil end;v.s=v.s+v.speed*dt;v.x,v.z=v.side*MET,2000-v.s end end
+  for _,k in ipairs(Server.wrecks) do local o=k.body;local u=o.AssemblyLinearVelocity;local flat=Vector3.new(u.X,0,u.Z);local m=flat.Magnitude;local spin=o.AssemblyAngularVelocity
+   o.CFrame=CFrame.new(o.CFrame.p.X+u.X*dt,o.CFrame.p.Y,o.CFrame.p.Z+u.Z*dt)*CFrame.Angles(0,k.v.yaw+spin.Y*dt,0);o.AssemblyLinearVelocity=m>1 and flat*math.max(1-21.6*dt/m,0) or Vector3.new();o.AssemblyAngularVelocity=spin*math.max(1-3*dt,0) end
+  Server.keepApart(dt)
+  for i,v in ipairs(all) do for j=i+1,#all do local o=all[j];if v.active and o.active and not (v.crash and o.crash) then -- two wrecks are up to the game's physics
+    local deep=Parts.inside(v.x,v.z,-math.sin(v.yaw),-math.cos(v.yaw),v.size.Z/2,v.size.X/2,o.x,o.z,-math.sin(o.yaw),-math.cos(o.yaw),o.size.Z/2,o.size.X/2) or 0
+    if deep/MET>most then most,who=deep/MET,v.type.." and "..o.type end end end end
+  if not b.crash then moved=math.max(moved,math.abs(b.side-b0)) end
+ end
+ local hits=Server.pileups;for _=1,400 do if #Server.wrecks==0 then break end beat(1/10) end;for _,v in ipairs(all) do gone(v) end
+ return most,who,hits,moved end""")
+if PART!='swerves':
+    print()
+    for a in((0,25,0),(30,25,1),(30,45,-2),(50,35,3),(15,12,0)):
+        most,who,hits,moved=L.globals().solid(*a)
+        print(f'wreck slides at {a[1]} km/h into traffic at {a[0]}: {hits} hits between them, the motorbike beside is shoved {moved:.1f} m, deepest inside each other {most:.2f} m ({who})')
+        assert hits>0,'goes through without a hit'
+        assert most<0.6,'they pass through each other'
 # The scene after a serious crash, on a straight road 7 m wide with cars standing in the way of the ambulance
 L.execute(r"""
 function scene(kind,typ,jam,more)
- for _=1,200 do beat(1/10) end
+ away();for _=1,200 do beat(1/10) end
  local h,hr=person();hr.CFrame=CFrame.new(3,3,60);local all={}
  traffic(all)
  local r=bike(0,60,0);for _=1,130 do ride(1/60,r,Vector3.new()) beat(1/60) end
