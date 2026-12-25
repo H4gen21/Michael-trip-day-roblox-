@@ -1,7 +1,7 @@
 import sys,math,re,lxml.etree as ET
 import lupa.lua54 as lupa
 import numpy as np;import shapely,shapely.ops;from shapely.geometry import Polygon,Point,LineString
-import matplotlib;matplotlib.use('Agg');import matplotlib.pyplot as plt
+import matplotlib;matplotlib.use('Agg');import matplotlib.pyplot as plt;from matplotlib.collections import PatchCollection
 # usage: check.py FILE PNG [seed] [from_km] [to_km]   or: check.py FILE PNG SEED shortcut   or: check.py FILE PNG SEED ride2 [from_km] [to_km]   (a long map can be checked in parts, side by side)
 f,png=sys.argv[1:3];NUM=[q for q in sys.argv[3:] if re.fullmatch(r'[\d.]+',q)];FROM=float(NUM[1])*1000/.28 if len(NUM)>2 else 0;TO=float(NUM[2])*1000/.28 if len(NUM)>2 else 1e9;root=ET.parse(f,ET.XMLParser(huge_tree=True)).getroot()
 refs=[i.get('referent') for i in root.iter('Item')];assert len(refs)==len(set(refs))
@@ -30,7 +30,7 @@ def surface(x,z,top=1e9):
         p,n,nm=TP[k];y=p[1]-(n[0]*(x-p[0])+n[2]*(z-p[2]))/n[1]
         if y<=top and (o is None or y>o[0]): o=(y,n,nm)
     return o
-fig,ax=plt.subplots(figsize=(15,9));B=[];BN=[];DV=[];BARS={'Bump bar':[],'Bump block':[]};bad=0;spawn=None
+fig,ax=plt.subplots(figsize=(15,9));PIC=[];B=[];BN=[];DV=[];BARS={'Bump bar':[],'Bump block':[]};bad=0;spawn=None
 from matplotlib.patches import Polygon as MP
 for i in root.iter('Item'):
     if i.get('class') not in('Part','SpawnLocation'):continue
@@ -38,12 +38,12 @@ for i in root.iter('Item'):
     r=[[g(f'R{a}{b}') for b in range(3)] for a in range(3)]
     det=sum(r[0][k]*(r[1][(k+1)%3]*r[2][(k+2)%3]-r[1][(k+2)%3]*r[2][(k+1)%3]) for k in range(3));bad+=abs(det-1)>1e-3 or max(sz)>2048 or min(sz)<.03
     nm=P(i,'Name').text;c=int(P(i,'Color3uint8').text);col='#%06x'%(c&0xffffff)
-    if nm=='Joint':ax.add_patch(plt.Circle((g('X'),g('Z')),sz[1]/2,color=col,lw=0));continue
+    if nm=='Joint':PIC.append((plt.Circle((g('X'),g('Z')),sz[1]/2),col));continue
     q=[(g('X')+r[0][0]*a*sz[0]/2+r[0][2]*b*sz[2]/2,g('Z')+r[2][0]*a*sz[0]/2+r[2][2]*b*sz[2]/2) for a,b in((1,1),(1,-1),(-1,-1),(-1,1))]
     up=abs(r[1][0])>.9;tall=sz[0] if up else sz[1]
     if up: q=list(Point(g('X'),g('Z')).buffer(sz[1]/2,quad_segs=4).exterior.coords)
     if nm in("Bump bar","Bump block"): BARS[nm].append((g("X"),g("Z")))
-    if nm not in('Ground','Bridge'):ax.add_patch(MP(q,color=col,lw=0))
+    if nm not in('Ground','Bridge'):PIC.append((MP(q),col))
     if P(i,'CanCollide').text=='true' and nm not in('Ground','Start','Bridge','Speed bump') and g('Y')-tall/2<12+(surface(g('X'),g('Z')) or (0,))[0]:  # higher things pass over the rider
         B.append(Polygon(q));BN.append(nm);DV+=[Polygon(q)] if nm=='Divider' else []
 print('bad parts',bad,'solid',len(B));assert not bad,'parts of a size or rotation that Studio changes';T=shapely.STRtree(B)
@@ -178,6 +178,9 @@ if FROM:
     x,z=G.R.CFrame.p.X,G.R.CFrame.p.Z;G.moved(x,z,0,0,G.R.CFrame.yaw)
 track=[(x,z)];yaw=G.R.CFrame.yaw;v=0;t=0;hits=touch=0;ys=[];offroad=0
 from collections import Counter,defaultdict
+# how fast the rider takes the road, every 6 studs: at most 4 m/s2 sideways, as the motorbike turns wider the faster it goes
+_h=lambda s_:(lambda a,b:math.atan2(b.y-a.y,b.x-a.x))(rl.interpolate(s_),rl.interpolate(s_+4))
+BEND=[math.sqrt(4/.28*24/max(abs((_h(k_*6+12)-_h(k_*6-12)+math.pi)%(2*math.pi)-math.pi),.02)) if k_>2 else 1e3 for k_ in range(int(rl.length/6))]
 snaps=0;where=[];inwhere=Counter();kinds=Counter();sp=defaultdict(list);inb=over=0;maxstuck=0;prev={};red=Counter();cars=[];waited=0
 LG=[(i,st.s,st) for i,p in G.ROUTE.Paths.items() for st in p.stops.values()];STEP=1/20;n=0;over_={};shown=lambda q:(G.NOW-q.start)%q.cycle
 import time;T0=time.time()
@@ -201,9 +204,8 @@ while t<1500 and time.time()-T0<240:
         f_=(cx-x)*lx+(cz-z)*lz;q=abs((cz-z)*lx-(cx-x)*lz)
         if 0<f_<200 and q<(5 if k=='Car' else 3):gap=min(gap,f_-(12 if k=='Car' else 8))
     st=max(-1,min(1,-e*3));lim=math.sqrt(2*30*max(gap,0)) if gap<1e8 else 1e9
-    # slows down for a sharp corner ahead
-    c0,c1,c2,c3=(rl.interpolate(s+k) for k in(0,6,v*1.1+12,v*1.1+20));turn=abs((math.atan2(c3.y-c2.y,c3.x-c2.x)-math.atan2(c1.y-c0.y,c1.x-c0.x)+math.pi)%(2*math.pi)-math.pi)
-    if turn>.7: lim=min(lim,30)
+    # slows down in time for the bends ahead
+    for k_ in range(int(s/6),min(int((s+v*v/40+30)/6),len(BEND))): lim=min(lim,math.sqrt(BEND[k_]**2+40*max(k_*6-s-6,0)))
     th=-1 if v>lim else (1 if (abs(e)<.5 or v<15) and v<lim-3 else 0)
     if v<2 and th<=0:th=0;waited+=STEP
     vx,vz,yaw=G.step(STEP,th,st);v=math.hypot(vx,vz);nx,nz=x+vx*STEP,z+vz*STEP
@@ -375,4 +377,5 @@ if DV:
 if G.ROUTE.Sections:
     for k,sc in G.ROUTE.Sections.items(): print('section',sc.name,'starts at km',round(rl.project(Point(*pt[sc.point-1]))*.28/1000,2))
 rep=[i for i in range(len(pt)) if pt[i] in pt[:i]];print('route points visited twice',len(rep))
-ax.set_facecolor('#768c62');ax.plot(*zip(*track),color='red',lw=1);mx,mz,Mx,Mz=rl.bounds;ax.set_xlim(mx-250,Mx+250);ax.set_ylim(Mz+250,mz-250);ax.set_aspect('equal');fig.tight_layout();fig.savefig(png,dpi=110)
+ax.add_collection(PatchCollection([a for a,_ in PIC],facecolors=[b for _,b in PIC],edgecolors='none',zorder=1));ax.set_facecolor('#768c62');ax.plot(*zip(*track),color='red',lw=1);mx,mz,Mx,Mz=rl.bounds;ax.set_xlim(mx-250,Mx+250);ax.set_ylim(Mz+250,mz-250);ax.set_aspect('equal');fig.tight_layout();fig.savefig(png,dpi=110)
+assert not hits,f'the rider hit something {hits} times: {where[:3]}'
