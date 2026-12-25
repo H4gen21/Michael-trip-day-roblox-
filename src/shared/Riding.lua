@@ -7,7 +7,7 @@ Riding.__index = Riding
 
 local G = 9.81
 local LEAN = math.rad(33) -- the furthest an everyday rider leans over: at speed this is what limits a bend
-local GRIP = 7.8 -- m/s2 the tyres hold in all, for braking and turning together
+local GRIP = 8.8 -- m/s2 the tyres hold in all, for braking and turning together
 local ROLL_SLOW, ROLL_FAST = math.rad(105), math.rad(55) -- how fast it leans over, per second, in town and at 100 km/h: the weight
 local CALM = 0.55 -- how much of the lean is shown up to 15 km/h, growing to all of it at 45
 local HANDS = 5.5 -- how quickly the rider's hands follow the keys: higher is twitchier

@@ -801,7 +801,7 @@ for g in kerbs:
         if L>1 and not TRZ.intersects(Point((x+u)/2/SPM,-(z+v)/2/SPM)): folders['Roads'].append(part('Kerb',(x+u)/2,.3,(z+v)/2,L+.8,.6,.9,yaw(u-x,v-z),(196,196,190),816,False))
 # sidewalks that are easy to ride on: Jalan Joglo Raya where the queues are, see Sidewalks.lua. Old km, a guess from how busy it is
 EASY=shapely.union_all([stretch(u,v).buffer(22) for u,v in((19800,20200),(20600,20930),(23250,23700))]) if WHOLE and LS==1 else Point(0,0).buffer(0);shapely.prepare(EASY);easy_len=0
-WALKS=[]  # x z x z in studs, easy
+WALKS=[]  # x z of both ends in studs, easy
 for g in walks:
     P=pts(g,.2)
     for (x,z),(u,v) in zip(P,P[1:]):
@@ -809,7 +809,14 @@ for g in walks:
         if L<=.1: continue
         m_=Point((x+u)/2/SPM,-(z+v)/2/SPM);ez=EASY.contains(m_);easy_len+=L/SPM*ez;WALKS.append((x,z,u,v,ez))
         folders['Sidewalks'].append(part('Sidewalk',(x+u)/2,.125,(z+v)/2,L+.6,.25,SW*SPM,yaw(u-x,v-z),(128,124,116) if ez else (158,92,78) if REDPATH.intersects(m_) else (172,168,160),816,False))
-print('sidewalks',len(WALKS),'pieces, easy to ride on',round(easy_len),'m')
+# the bare ground behind each piece is slow to ride on as well: how far it goes, up to 12 m, until the next road. Above 0 to the left
+VERGE=[]
+for x,z,u,v,ez in WALKS:
+    L=math.dist((x,z),(u,v));nx_,ny_=(v-z)/L,(u-x)/L;at_=[((x+(u-x)*k)/SPM,-(z+(v-z)*k)/SPM) for k in(0,.25,.5,.75,1)];box_w=shapely.box(min(q[0] for q in at_)-14,min(q[1] for q in at_)-14,max(q[0] for q in at_)+14,max(q[1] for q in at_)+14)
+    T_=tar_t.geometries[tar_t.query(box_w,predicate='intersects')];road_=lambda d:any(shapely.intersects_xy(T_,a+nx_*d,b+ny_*d).any() for a,b in at_)
+    l_,r_=[sum(shapely.intersects_xy(T_,a+nx_*d,b+ny_*d).any() for a,b in at_[1:4]) for d in(.5,-.5)];sg=1 if r_>l_ else -1 if l_>r_ else 0
+    VERGE.append(sg*(next((d-1 for d in range(1,14) if road_(sg*d)),13)) if sg else 0)
+print('sidewalks',len(WALKS),'pieces, easy to ride on',round(easy_len),'m, with slow ground behind',sum(abs(q)>2 for q in VERGE))
 # dashed centre line plus a blue guide line on the left, where Indonesia rides
 P=pts(rl,.25);RP=LineString(P)
 def strip(line,start,length,w,y,col,name,mat):
@@ -1514,7 +1521,7 @@ for r,p3 in RD_: mods['Ride_'+r['id']]='return {\n'+''.join(f'\t{{ x = {x:.1f}, 
 for i,p in enumerate(paths): mods[f'Path{i+1}']='return '+path_src(*p)+'\n'
 # speed bumps and rumble strips: the middle, the way across (ux, uz along the road) and half the width, in studs
 hw_=high([(a+c)/2/SPM for a,b,c,d,_ in WALKS],[-(b+d)/2/SPM for a,b,c,d,_ in WALKS]) if WALKS else []
-mods['Walks']='return [[\n'+''.join(f'{a:.0f} {b:.0f} {c:.0f} {d:.0f} {float(h_)*SPM:.0f}{" e" if e else ""}\n' for (a,b,c,d,e),h_ in zip(WALKS,hw_))+']]\n'
+mods['Walks']='return [[\n'+''.join(f'{a:.0f} {b:.0f} {c:.0f} {d:.0f} {float(h_)*SPM:.0f} {g*SPM:.0f}{" e" if e else ""}\n' for (a,b,c,d,e),h_,g in zip(WALKS,hw_,VERGE))+']]\n'
 mods['Bumps']='return {\n'+''.join(f'\t{{ x = {x*SPM:.1f}, y = {float(high(x,y)[0])*SPM:.2f}, z = {-y*SPM:.1f}, ux = {ux:.3f}, uz = {-uy:.3f}, half = {h*SPM:.1f}, kind = {q(k)} }},\n' for x,y,ux,uy,h,k in BUMPS)+'}\n'
 mods.update(STREET.modules())
 assert max(map(len,mods.values()))<190000,{k:len(v) for k,v in mods.items()}
