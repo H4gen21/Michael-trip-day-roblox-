@@ -1,6 +1,6 @@
 # Patch notes
 
-**New version:** main `86cf222`, 25 December 2026.
+**New version:** main (26 December 2026).
 **Compared with:** main `4b3de19`, the version uploaded to Roblox on 23 December 2026 at 21:43 WIB.
 
 **Why that version:** it has no first-person view, no bus you can drive, no turn signals for the player and no smaller avatar. On 24 December at 10:28 WIB, Roblox still showed the evening of 23 December as the game's last update. Nobody has checked since, so a later upload would make this list too long.
@@ -19,6 +19,9 @@ Items marked **(not verified)** passed simulated tests at most, or have no Studi
 - Realistic acceleration: 0 to 60 km/h takes about 7.6 s on the Scoopy and 5.9 s on the Vario. It took under 4 s on both before.
 - The motorbikes lean, turn and brake more like the real ones.
 - Stronger brakes and a calmer lean in slow turns. **(not verified)**
+- Turning radius widens smoothly above 50 km/h on both Scoopy and Vario (unchanged below 50 km/h). **(not verified)**
+- Fly mode for testing (G key, owner/Studio only), with fixes for looking straight down, Space unseating, and anchoring. **(not verified)**
+- On/off switch for overhead player names in the M menu. **(not verified)**
 - Riders hold the handlebar and keep their feet on the floorboard.
 - Sidewalks are hard to get onto and slow to ride on, except on three stretches in Joglo. **(not verified)**
 - A map on the screen: tap it or press N to make it bigger. **(not verified)**
@@ -47,6 +50,8 @@ Items marked **(not verified)** passed simulated tests at most, or have no Studi
 - Vehicles near a crash hit and shove each other instead of passing through. **(not verified)**
 - Outside Joglo, Pos Pengumben and Palmerah, nobody runs a red light to make way. **(not verified)**
 - No NPC traffic in Sektor 1D.
+- NPCs check every segment of a turn against dividers and orange barriers, and the Gading Utara turn (km 3.7–3.8) now routes cleanly round the end of the barriers. **(not verified)**
+- Crowd vehicles spawn past the draw horizon ahead of the player while keeping busy stretches full. **(not verified)**
 
 ## Bug fixes
 
