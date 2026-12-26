@@ -269,5 +269,6 @@ def build(w,lines,wanted,railings=(),moved=0):
     # so nobody cuts across against the traffic. No opening is left for a motorbike, also not beside the pillar of the footbridge; the turn itself stays open between them
     # the middle row goes straight up the road as far as ran drew it (2026-12-25), with a gap for the light pole; one more run of ran's
     # stands further up Jalan MH Thamrin. Found from studs X,Z: x/SPM+8535, -z/SPM-2046
-    n['barriers']=road_barriers(w,[(P(1540.1,1062.9),P(1539.2,1064.2)),(P(1537.9,1066.2),P(1508.1,1110.2)),(P(1549.1,1048.2),P(1547.2,1051.1)),(P(1546.5,1052.1),P(1544.8,1055.1)),(P(1518.9,1071.5),P(1509.9,1084.6)),(P(1435.9,1221.0),P(1440.9,1214.0))])
+    # the short end run is main's hand-placed end barrier: 1.23 m long, lined up with the row
+    n['barriers']=road_barriers(w,[(P(1540.04,1063.4001),P(1539.3146,1064.4627)),(P(1538.6,1065.5),P(1508.1,1110.2)),(P(1549.1,1048.2),P(1547.2,1051.1)),(P(1546.5,1052.1),P(1544.8,1055.1)),(P(1518.9,1071.5),P(1509.9,1084.6)),(P(1435.9,1221.0),P(1440.9,1214.0))])
     print('sights',n)

@@ -35,6 +35,7 @@ Items marked **(not verified)** passed simulated tests at most, or have no Studi
 - More detailed roads: speed bumps with white marks, rumble strips, smoother junction corners and street names on short links.
 - Working lights at Joglo Raya, Pos Pengumben, Gading Utara and the end of Graha Raya. Misplaced lights moved off the lanes.
 - Orange barriers at Gading Utara stop riders from going against traffic.
+- Jalan Gading Utara is narrower from km 2.3 to km 2.5: 3.5 m each way, enough for one car and barely a motorbike. The hand-placed orange barrier row stays as it was. **(not verified)**
 - Malls, campuses, hospitals, towers and shop fronts look closer to the real ones.
 - More than thirty other buildings got their real looks. **(not verified)**
 - The road beside the Ciledug underpass has two lanes, a striped kerb and a wall with a railing. **(not verified)**

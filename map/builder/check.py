@@ -193,11 +193,30 @@ wide=[b for b in (G.ROUTE.Bumps.values() if G.ROUTE.Bumps else ()) if b.kind!='r
 bare=[b for b in wide if not near(b,'Bump block',5)];counts=[(near(b,'Bump bar',53),b) for b in wide if b.half*2*.28>=6.5]
 print('bumps',len(wide),'without white blocks',len(bare),'| on wide roads',len(counts),'bars within 53 m: how many bumps have that many',sorted(Counter(n for n,_ in counts).items()),'fewer than 3 at (x, z):',[(round(b.x),round(b.z),n) for n,b in counts if n<3][:12])
 assert not bare,'speed bumps without white marks'
-SIDE=float(os.environ.get('SIDE',1.96))/.28;WALK_AT=L.eval('function(x,z,y) return require({Name="Sidewalks"}).at(x,z,y) end');on_walk=defaultdict(list)
+SIDE=float(os.environ.get('SIDE',1.96))/.28
+# On a narrowed road the 1.96 m left offset can fall past the edge. Keep the rider inside the half-width of the
+# carriageway it is on, with 1.0 m to the kerb, so the rider stays on the road even where it drifts wide of the line it aims for, through the stretch and its tapers.
+NARROW_SEGS=[]
+for path in G.ROUTE.Paths.values():
+    pts=list(path.points.values())
+    for a_,b_ in zip(pts,pts[1:]):
+        if min(a_.hw,b_.hw) < SIDE*.28+0.45:
+            NARROW_SEGS.append((a_.x,a_.z,b_.x,b_.z,a_.hw,b_.hw))
+def lane_side(px,pz):
+    best=None
+    for x1,z1,x2,z2,h1,h2 in NARROW_SEGS:
+        dx,dz=x2-x1,z2-z1; L2=dx*dx+dz*dz or 1.0
+        u=max(0.0,min(1.0,((px-x1)*dx+(pz-z1)*dz)/L2))
+        d=math.hypot(px-(x1+dx*u), pz-(z1+dz*u))
+        hw=h1+(h2-h1)*u
+        if d <= (hw+3.0)/.28 and (best is None or d<best[0]): best=(d,hw)
+    if best is None: return SIDE
+    return min(SIDE, max(0.0, best[1]-1.0)/.28)
+WALK_AT=L.eval('function(x,z,y) return require({Name="Sidewalks"}).at(x,z,y) end');on_walk=defaultdict(list)
 while t<1500 and time.time()-T0<240:
     # rides 1.9 m left of the middle (SIDE=metres in the environment: somewhere else, such as on the sidewalk) and only brakes for what is in front
     s=rl.project(Point(x,z));a=rl.interpolate(s+8+v*.35);b0=rl.interpolate(s+12+v*.35);h=math.hypot(b0.x-a.x,b0.y-a.y) or 1
-    ax_,az_=a.x+(b0.y-a.y)/h*SIDE,a.y-(b0.x-a.x)/h*SIDE
+    ahead_=rl.interpolate(s+30+v*.6);side_=min(lane_side(x,z),lane_side(ahead_.x,ahead_.y));ax_,az_=a.x+(b0.y-a.y)/h*side_,a.y-(b0.x-a.x)/h*side_
     want=math.atan2(-(ax_-x),-(az_-z));e=(want-yaw+math.pi)%(2*math.pi)-math.pi
     lx,lz=-math.sin(yaw),-math.cos(yaw);gap=1e9
     for i,k,m,cx,cz,*_ in cars:

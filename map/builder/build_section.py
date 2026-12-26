@@ -259,6 +259,37 @@ def bend(ps,line):
     for u,v in zip(lim,lim[1:]):  # each stretch with one name and kind keeps its ends
         g=np.array(LineString(Q[u:v+1]).simplify(.1).coords);new+=[(x,y,own[v]) for x,y in g[1 if u else 0:]]
     return [(x/LS+cx,y/LS+cy,*(ps[i][2:] if j else ps[0][2:])) for j,(x,y,i) in enumerate(new)],LineString([t[:2] for t in new])
+# Narrow stretches drawn by ran on the feedback map: ((x0, y0), (x1, y1), target_w, taper_m)
+# Jalan Gading Utara km 2.3-2.5 (-25545,-10979 to -26030,-10790): 3.5 m each way fits 1 car (1.66-1.82 m) and barely 1 motorbike (0.68-0.74 m)
+NARROW_STRETCHES=[((1246.6,975.2),(1382.4,1028.1),3.5,25.0)]
+def narrow_stretch(res,line):
+    # Subdivide and smoothly taper road width over any NARROW_STRETCHES zone (both directions).
+    if not NARROW_STRETCHES: return res,line
+    out=[res[0]]
+    for p,q in zip(res,res[1:]):
+        seg_l=math.hypot(q[0]-p[0],q[1]-p[1])
+        hit=None
+        for (ax,ay),(bx,by),tw,tap in NARROW_STRETCHES:
+            dx,dy=bx-ax,by-ay;L=math.hypot(dx,dy);ux,uy=dx/L,dy/L
+            mx,my=(p[0]+q[0])/2,(p[1]+q[1])/2
+            t=(mx-ax)*ux+(my-ay)*uy;d=abs((mx-ax)*(-uy)+(my-ay)*ux)
+            if d<15 and -tap-seg_l/2<=t<=L+tap+seg_l/2:
+                hit=((ax,ay),(ux,uy),L,tw,tap);break
+        if not hit or seg_l<1e-6:
+            out.append(q);continue
+        (ax,ay),(ux,uy),L,tw,tap=hit
+        n=max(1,math.ceil(seg_l/5.0))
+        for k in range(1,n+1):
+            f=k/n;x=p[0]+(q[0]-p[0])*f;y=p[1]+(q[1]-p[1])*f
+            fm=(k-0.5)/n;xm=p[0]+(q[0]-p[0])*fm;ym=p[1]+(q[1]-p[1])*fm
+            tm=(xm-ax)*ux+(ym-ay)*uy
+            if tm<=-tap or tm>=L+tap: blend=0.0
+            elif tm<0: blend=0.5*(1-math.cos(math.pi*(tm+tap)/tap))
+            elif tm>L: blend=0.5*(1-math.cos(math.pi*(L+tap-tm)/tap))
+            else: blend=1.0
+            w0=q[-1];w=w0+(tw-w0)*blend;w=math.floor(2*w+0.5)/2
+            out.append((x,y,*q[2:-1],w))
+    return out,LineString([((p[0]-cx)*LS,(p[1]-cy)*LS) for p in out])
 def with_width(ps,line,cut=False):
     # adds the width of each piece of the ride to its points; half-metre steps keep the roads in long parts.
     # Where the two directions of a road are drawn too close together for its real width, the road moves to the outer side.
@@ -277,7 +308,9 @@ def with_width(ps,line,cut=False):
         want=w
         if lone and not cut and not q[4]: w=max(4.5,min(w,room(lone)-.5))
         o.append((q,w,want));out_e.append(min(OUT,(want-w)/2))
-    if not any(out_e): return [ps[0]+(math.floor(2*o[0][1])/2,)]+[q+(math.floor(2*w)/2,) for q,w,_ in o],line
+    if not any(out_e):
+        res=[ps[0]+(math.floor(2*o[0][1])/2,)]+[q+(math.floor(2*w)/2,) for q,w,_ in o]
+        return (res,line) if cut else narrow_stretch(res,line)
     c=np.array(line.coords);at=np.r_[0,np.cumsum(np.hypot(*np.diff(c,axis=0).T))];e_=np.array(out_e)
     pt=[];src=[]
     for i,(u,v) in enumerate(zip(at,at[1:])):  # a point every 15 m where the road moves, so that it does so gradually
@@ -289,7 +322,8 @@ def with_width(ps,line,cut=False):
     for k in range(len(pt)):
         q,w,want=o[src[k-1]] if k else (ps[0],*o[0][1:]);w=min(want,w+e[k]+e[max(k-1,0)])
         new.append((q[0]+nx_[k]/LS,q[1]+ny_[k]/LS,*(q[2:] if k else ps[0][2:]),math.floor(2*w)/2) if k==0 or src[k-1]!=(src[k] if k<len(src) else -1) else ((x[k]/LS+cx+nx_[k]/LS),(y[k]/LS+cy+ny_[k]/LS),*q[2:],math.floor(2*w)/2))
-    return new,LineString([((p[0]-cx)*LS,(p[1]-cy)*LS) for p in new])
+    res_line=LineString([((p[0]-cx)*LS,(p[1]-cy)*LS) for p in new])
+    return (new,res_line) if cut else narrow_stretch(new,res_line)
 # a road tagged far narrower than its kind is a mistake in the map data: use the width of the rest of that road
 byname={}
 for s in SEG:
