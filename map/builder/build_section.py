@@ -457,8 +457,21 @@ for w,g,_ in roads+side:
     for k in range(0,max(1,int(g.length//60))+1):
         q=shapely.ops.substring(g,k*60,min(g.length,k*60+60))
         if q.length>0: cover(q.buffer(w/2+(3 if LS<1 else 0)))
+gs_safe=near_route.buffer(15);shapely.prepare(gs_safe)
 for _c,_,w,g,one in sorted(cand,key=lambda t:t[:2]):
-    if g.intersection(solid.near(g)).length>.5*g.length and (g.length>w or LS<1): continue
+    near_s=solid.near(g)
+    if near_s is not None and g.intersection(near_s).length>.5*g.length and (g.length>w or LS<1):
+        if WHOLE and LS==1 and _c<=7 and GS.all.intersects(g) and not gs_safe.intersects(g):
+            rem_g=g.difference(near_s)
+            for q in getattr(rem_g,'geoms',[rem_g]):
+                if q.geom_type=='LineString' and q.length>8:
+                    cs=list(q.coords)
+                    def _ext(p0,p1,d=1.5): L=math.dist(p0,p1) or 1;return (p0[0]+(p0[0]-p1[0])*d/L,p0[1]+(p0[1]-p1[1])*d/L)
+                    q2=LineString([_ext(cs[0],cs[1]),*cs[1:-1],_ext(cs[-1],cs[-2])])
+                    if _c<4: bigside.add(id(q2))
+                    if one and _c<4: oneway.add(id(q2))
+                    side.append((w,q2,False));cover(q2.buffer(w/2+.5,cap_style='flat'))
+        continue
     if _c<4: bigside.add(id(g))
     if one and _c<4: oneway.add(id(g))
     side.append((w,g,False));cover(g.buffer(w/2+(4 if LS<1 else .5),cap_style='flat'))
@@ -466,6 +479,25 @@ for _c,_,w,g,one in sorted(cand,key=lambda t:t[:2]):
 shapes_=[g.buffer(w/2+.3) for w,g,_ in side];touch=STRtree(shapes_);new_=[g.buffer(w/2+.3) for w,g,_ in roads];left=set(range(len(side)));sideok=[]
 while new_:
     hit=sorted({int(i) for i in touch.query(new_,predicate='intersects')[1]}&left);left-=set(hit);sideok+=[side[i] for i in hit];new_=[shapes_[i] for i in hit]
+if WHOLE and LS==1 and not GS.all.is_empty and left:
+    # reconnect Gading Serpong clusters cut off by small mapping/gate gaps (<=20 m), without crossing water or main routes
+    wblock_=shapely.union_all(([shapely.make_valid(shapely.Polygon(GS.mv(l['outline']))) for l in GS.D['lakes']] if GS.D else [])+[LineString([mv((p[0],p[1])),mv((p[2],p[3]))]).buffer(p[4]/2+1) for r_ in X_['rivers'] for p in r_['pieces'] if p[4]>=5]+[Point(0,0).buffer(0)]);shapely.prepare(wblock_)
+    gs_left={i for i in left if GS.all.intersects(side[i][1])}
+    bridged=0;reconn=0
+    while gs_left:
+        ok_g=[r_[1] for r_ in sideok];ok_t=STRtree(ok_g);best=None
+        for i in gs_left:
+            g_=side[i][1];idx_=int(ok_t.nearest(g_));tgt_=ok_g[idx_];d_=g_.distance(tgt_)
+            if d_<=20 and (best is None or d_<best[0]):
+                p1,p2=shapely.ops.nearest_points(g_,tgt_);L_=p1.distance(p2) or 1;dx_,dy_=(p2.x-p1.x)/L_,(p2.y-p1.y)/L_
+                gs_br=LineString([(p1.x-dx_*1.2,p1.y-dy_*1.2),(p2.x+dx_*1.2,p2.y+dy_*1.2)])
+                if not wblock_.intersects(gs_br) and not gs_safe.intersects(gs_br): best=(d_,i,gs_br)
+        if not best: break
+        _,i,gs_br=best;sideok.append((min(side[i][0],4.5),gs_br,False));keepg.append(gs_br);bridged+=1
+        left.discard(i);gs_left.discard(i);sideok.append(side[i]);reconn+=1;new_=[shapes_[i]]
+        while new_:
+            hit=sorted({int(j) for j in touch.query(new_,predicate='intersects')[1]}&left);left-=set(hit);gs_left-=set(hit);sideok+=[side[j] for j in hit];reconn+=len(hit);new_=[shapes_[j] for j in hit]
+    print(f'Gading Serpong gap bridges: {bridged}, reconnected segments: {reconn}')
 if under:  # streets beside an underpass stop at its walls, only the covered part can be crossed
     ramp_=TRZ.difference(CV);o=[]
     for w,g,m_ in sideok:
