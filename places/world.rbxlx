@@ -443869,41 +443869,65 @@ local function showLine(done, side, stuck)
 end
 
 -- Fly mode for testing, G: only where the server says this player may (BikeServer). W A S D where the camera looks, Space up,
--- Left Ctrl down, Shift faster. Turning it off puts you down on whatever is below.
-local flying -- where the flyer is now, or nil
+-- Ctrl down, Shift faster. Turning it off puts you down on whatever is below.
+local flying, flyPart, flyWalker -- where the flyer is now, or nil
 local function flown() -- what moves: the motorbike while sitting on it, else the character. Not the bus
 	local walker = player.Character and player.Character:FindFirstChild("Humanoid")
-	if walker and seat and walker.SeatPart == seat and root and root.Parent and not driving() then return root.Parent, root end
+	if walker and seat and walker.SeatPart == seat and root and root.Parent and not driving() then return root.Parent, root, walker end
 	local body = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-	if walker and body and not walker.SeatPart then return player.Character, body end
+	if walker and body and not walker.SeatPart then return player.Character, body, walker end
+end
+local function stopFly()
+	if flyPart and flyPart.Parent then flyPart.Anchored = false end
+	if flyWalker and flyWalker.Parent and flyWalker.SetStateEnabled then pcall(function() flyWalker:SetStateEnabled(Enum.HumanoidStateType.Jumping, true) end) end
+	flying, flyPart, flyWalker = nil, nil, nil
 end
 UserInputService.InputBegan:Connect(function(input, typing)
 	if typing or input.KeyCode ~= Enum.KeyCode.G or not player:GetAttribute("Dev") then return end
-	local model, part = flown()
-	if not model or part.Anchored or Crash.isDown() then return end
+	local model, part, walker = flown()
+	if not model or (not flying and part.Anchored) or Crash.isDown() then return end
 	if not flying then
-		flying = part.Position + Vector3.new(0, 10, 0)
+		flying, flyPart, flyWalker = part.Position + Vector3.new(0, 10, 0), part, walker
+		part.Anchored = true
+		part.AssemblyLinearVelocity, speed = Vector3.new(0, 0, 0), 0
+		if walker and walker.SetStateEnabled then pcall(function() walker:SetStateEnabled(Enum.HumanoidStateType.Jumping, false) end) end
 		return
 	end
+	local at = flying
+	stopFly()
 	local ignore = RaycastParams.new()
 	ignore.FilterType, ignore.FilterDescendantsInstances = Enum.RaycastFilterType.Exclude, { model, player.Character }
-	local below = workspace:Raycast(flying, Vector3.new(0, -4000, 0), ignore)
-	if below then model:PivotTo(part.CFrame.Rotation + below.Position + Vector3.new(0, 3, 0)) end
-	part.AssemblyLinearVelocity, speed, flying = Vector3.new(0, 0, 0), 0, nil
+	local below = workspace:Raycast(at, Vector3.new(0, -4000, 0), ignore)
+	if below then model:PivotTo(CFrame.new(below.Position + Vector3.new(0, 3, 0)) * CFrame.Angles(0, yaw, 0)) end
+	part.AssemblyLinearVelocity, speed = Vector3.new(0, 0, 0), 0
 	safe = below and below.Position or safe
 end)
 local function fly(dt)
-	local model, part = flown()
+	local model, part, walker = flown()
 	if not model or Crash.isDown() then
-		flying = nil
+		stopFly()
 		return false
 	end
-	local look = workspace.CurrentCamera.CFrame.LookVector
-	local forward = Vector3.new(look.X, 0, look.Z).Unit
+	if flyPart ~= part then
+		if flyPart and flyPart.Parent then flyPart.Anchored = false end
+		flyPart, part.Anchored = part, true
+	end
+	if flyWalker ~= walker then
+		if flyWalker and flyWalker.Parent and flyWalker.SetStateEnabled then pcall(function() flyWalker:SetStateEnabled(Enum.HumanoidStateType.Jumping, true) end) end
+		flyWalker = walker
+		if walker and walker.SetStateEnabled then pcall(function() walker:SetStateEnabled(Enum.HumanoidStateType.Jumping, false) end) end
+	end
+	local cam = workspace.CurrentCamera
+	local look = cam and cam.CFrame.LookVector or Vector3.new(-math.sin(yaw), 0, -math.cos(yaw))
+	local flat = Vector3.new(look.X, 0, look.Z)
+	local forward = flat.Magnitude &gt; 0.001 and flat.Unit or Vector3.new(-math.sin(yaw), 0, -math.cos(yaw))
 	local right = Vector3.new(-forward.Z, 0, forward.X)
 	local function held(key) return UserInputService:IsKeyDown(Enum.KeyCode[key]) and 1 or 0 end
-	local way = forward * (held("W") - held("S")) + right * (held("D") - held("A")) + Vector3.new(0, held("Space") - held("LeftControl"), 0)
-	flying = flying + way * ((held("LeftShift") == 1 and 600 or 150) * M / 3.6 * dt)
+	local up = held("Space") - math.max(held("LeftControl"), held("RightControl"))
+	local way = forward * (held("W") - held("S")) + right * (held("D") - held("A")) + Vector3.new(0, up, 0)
+	if way.Magnitude &gt; 1 then way = way.Unit end
+	local fast = math.max(held("LeftShift"), held("RightShift")) == 1
+	flying = flying + way * ((fast and 600 or 150) * M / 3.6 * dt)
 	yaw = math.atan2(-forward.X, -forward.Z)
 	model:PivotTo(CFrame.new(flying.X, flying.Y, flying.Z) * CFrame.Angles(0, yaw, 0))
 	part.AssemblyLinearVelocity, speed = Vector3.new(0, 0, 0), 0
