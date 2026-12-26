@@ -433367,14 +433367,22 @@ local function hit(v, root, going, nx, nz, closing, ox, oz, big)
 	event:FireServer("hit", v.id, v.life, going, pos.X - v.x, pos.Z - v.z, look.X, look.Z, nx, nz)
 	local _, _, wx, wz = Parts.spotOn(v, pos.X + look.X * 2.5, pos.Z + look.Z * 2.5)
 	impact(Vector3.new(v.x + wx, pos.Y, v.z + wz), force, sliding &gt; closing * 3)
+	if big then
+		-- The bus ploughs on at its speed; the vehicle is drawn flying off until the server says where it went
+		if not v.crash and force &gt; FALL then
+			local flatLook = math.max(math.sqrt(look.X * look.X + look.Z * look.Z), 0.001)
+			local lx, lz = look.X / flatLook, look.Z / flatLook
+			local kx, kz = Parts.busThrow(going, lx, lz, nx, nz, Parts.busSide(v, pos.X, pos.Z, lx, lz))
+			v.knock = { left = KNOCK, x = kx, z = kz }
+		end
+		return nil
+	end
 	if not v.crash and force &gt; FALL then
 		local mass = Parts.massOf(v)
 		v.knock = { left = KNOCK, x = ox + px / mass, z = oz + pz / mass }
 	end
 
-	local mass = big and big.mass or Parts.PLAYER_MASS
-	local after = flat(going.X - px / mass, going.Z - pz / mass)
-	if big then return math.max(after.X * look.X + after.Z * look.Z, 0) end
+	local after = flat(going.X - px / Parts.PLAYER_MASS, going.Z - pz / Parts.PLAYER_MASS)
 	if force &gt; THROWN then
 		-- The rider flies on where the bike stops
 		throwPlayer(root, after, flat(going.X * 0.7 - px / mass * 0.15, going.Z * 0.7 - pz / mass * 0.15), force, v)
@@ -433396,7 +433404,8 @@ function Crash.ride(dt, root, going, big)
 	if root ~= lastRoot then
 		lastRoot, shake, safeUntil = root, nil, clock + 2
 		for _, p in ipairs(root.Parent:GetChildren()) do
-			if p.Name == "Contact" then p.CollisionGroup = "Bike" end
+			-- The driven bus rolls through traffic and wrecks: see BikeServer
+			if p.Name == "Contact" then p.CollisionGroup = root.Parent:FindFirstChild("Body") and "DrivenBus" or "Bike" end
 		end
 		if (clearSpot or big) and event then -- back after a crash: nobody stands where the bike comes down
 			event:FireServer("clear")
@@ -433428,12 +433437,12 @@ function Crash.ride(dt, root, going, big)
 				if nx and closing &gt; 0 then
 					if rested then speed = hit(v, root, going + Vector3.new(sx, 0, sz), nx, nz, closing, ox, oz, big) or speed end
 					if down then return nil end
-					-- Too slow to shove it aside: the bus stops against it. Backwards it still gets away.
+					-- Backwards, a slow bus stops against what it touched, so that it does not back through it
 					local along = going.X * lx + going.Z * lz
-					if big and not v.crash and math.abs(along) &lt; 20 * M / 3.6 then
-						speed = math.min(speed or math.huge, math.abs(along)) * math.exp(-20 * dt) * (along &lt; 0 and -1 or 1)
+					if big and not v.crash and along &lt; 0 and -along &lt; 20 * M / 3.6 then
+						speed = math.min(speed or math.huge, -along) * math.exp(-20 * dt) * -1
 						if math.abs(speed) &lt; M then speed = 0 end
-						held = along &lt; 0 and -1 or 1
+						held = -1
 					end
 				end
 			end
@@ -433620,6 +433629,31 @@ local MASS = { Pajero = 2000, Xpander = 1300, Ayla = 850, Brio = 950 }
 Parts.PLAYER_MASS = PLAYER_MASS
 -- The bus a player can drive: half its length and width in studs, its weight in kg. Nobody flies out of it.
 Parts.BUS = { long = 6 * M, wide = 1.25 * M, mass = 12000 }
+Parts.BUS_PLOWS = 8 -- km/h: faster than this the driven bus wrecks what it hits and throws it away
+
+-- Where a vehicle hit by the driven bus flies: (vx, vz) in studs/s. going: the bus's velocity, (lx, lz) the way it faces,
+-- (nx, nz) the direction of the hit from the bus to the vehicle, side: 1 if the vehicle is on the right of the bus, -1 left.
+-- It goes the way the bus goes and out to that side, faster than the bus, so the bus does not catch it again. Faster with
+-- the bus, and capped so that nothing is shot off.
+function Parts.busThrow(going, lx, lz, nx, nz, side)
+	local bus = math.max(going.X * lx + going.Z * lz, 0)
+	local kmh = bus / KMH
+	local push = math.clamp(8 + kmh * 0.25, 9, 26) * M -- on top of the bus's speed
+	local away = math.clamp(5 + kmh * 0.18, 6, 16) * M
+	local len = math.sqrt(nx * nx + nz * nz)
+	local dx, dz = len &gt; 0.1 and nx / len or lx, len &gt; 0.1 and nz / len or lz
+	local rx, rz = -lz, lx
+	local vx = dx * (bus * 0.55 + push) + lx * bus * 0.45 + rx * side * away
+	local vz = dz * (bus * 0.55 + push) + lz * bus * 0.45 + rz * side * away
+	local speed, cap = math.sqrt(vx * vx + vz * vz), 36 * M
+	if speed &gt; cap then vx, vz = vx * cap / speed, vz * cap / speed end
+	return vx, vz
+end
+
+-- Which side of the bus at (x, z) facing (lx, lz) the vehicle v is on: 1 right, -1 left
+function Parts.busSide(v, x, z, lx, lz)
+	return ((v.x - x) * -lz + (v.z - z) * lx) &lt; -0.2 * M and -1 or 1
+end
 
 local function massOf(v) return v.kind == "Motorbike" and BIKE_MASS or MASS[v.type] or CAR_MASS end
 Parts.massOf = massOf
@@ -433792,8 +433826,13 @@ function Parts.blow(v, going, ox, oz, nx, nz, closing, big)
 	-- Someone who drives into you while you stand still slams on the brakes: that is never more than a bump
 	local standing = going.Magnitude &lt; Parts.STANDING * KMH
 	if standing then force = math.min(force, Parts.FALL - 1) end
-	-- Bumped by the bus already and still in its way: goes over or is shoved aside, a bus does not stop for it
-	if big and v.halt and going.Magnitude &gt; 20 * KMH then force = math.max(force, Parts.FALL + 1) end
+	-- Hit by the bus: from a slow roll on, a motorbike goes over and a car is wrecked, however small the closing speed
+	-- (catching up with one that drives the same way). Only a bus that barely moves just bumps.
+	if big and not standing then
+		local busKmh = going.Magnitude / KMH
+		if busKmh &gt; Parts.BUS_PLOWS then force = math.max(force, Parts.WRECK + 5, busKmh)
+		elseif busKmh &gt; 4 then force = math.max(force, Parts.FALL + 2) end
+	end
 	local other = massOf(v)
 	local push = (1 + Parts.BOUNCE) * closing * mass * other / (mass + other)
 	local grip = sliding &gt; 0.1 and math.min(SLIDE * push, sliding * math.min(mass, other) * 0.5) / sliding or 0
@@ -434519,6 +434558,9 @@ PhysicsService:RegisterCollisionGroup("Wreck")
 PhysicsService:RegisterCollisionGroup("Wreck floor")
 for _, other in ipairs({ "Default", "Bike", "Wreck floor" }) do PhysicsService:CollisionGroupSetCollidable("Wreck floor", other, false) end
 PhysicsService:CollisionGroupSetCollidable("Bike", "Wreckage", false)
+PhysicsService:RegisterCollisionGroup("DrivenBus")
+PhysicsService:RegisterCollisionGroup("TrafficSolid")
+for _, other in ipairs({ "TrafficSolid", "Wreck", "Wreckage" }) do PhysicsService:CollisionGroupSetCollidable("DrivenBus", other, false) end
 local folder = Instance.new("Folder")
 folder.Name = "Wrecks"
 folder.Parent = workspace
@@ -434830,11 +434872,24 @@ function Crash.hit(p, id, life, going, rx, rz, lx, lz, nx, nz)
 		and math.random() &lt; SLIP * math.clamp((ownKmh - SLIP_FROM) / 20, 0.3, 1) * math.min(unsettled / 12, 1)
 	local own = Vector3.new(ox, 0, oz)
 	local shove = flat(px / other, pz / other)
+	-- The driven bus throws what it hits away, harder the faster it goes, and keeps its own speed
+	local plows = big ~= nil and not standing and going.Magnitude &gt; Parts.BUS_PLOWS * KMH
+	if plows then
+		local tx, tz = Parts.busThrow(going, look.X, look.Z, nx, nz, Parts.busSide(v, x, z, look.X, look.Z))
+		shove = flat(tx, tz) - own
+		force = math.max(force, WRECK + 5)
+		local side = Parts.busSide(v, x, z, look.X, look.Z)
+		spin = v.kind == "Car" and -side * math.clamp(3 + kmh / 12, 3, 7) or spin
+	end
 	if v.crash then
 		local body = v.crash.body
-		body.AssemblyLinearVelocity = body.AssemblyLinearVelocity + shove
+		if plows then
+			body.AssemblyLinearVelocity = flat(own.X + shove.X, own.Z + shove.Z) + Vector3.new(0, math.max(body.AssemblyLinearVelocity.Y, 6), 0)
+		else
+			body.AssemblyLinearVelocity = body.AssemblyLinearVelocity + shove
+		end
 		body.AssemblyAngularVelocity = body.AssemblyAngularVelocity + Vector3.new(0, spin, 0)
-	elseif slips then
+	elseif slips and not plows then
 		slip(v, aside, force)
 	elseif force &lt; FALL then
 		-- Bumped: rocks, brakes to a halt and honks
@@ -434846,7 +434901,7 @@ function Crash.hit(p, id, life, going, rx, rz, lx, lz, nx, nz)
 		if force &gt; WRECK then -- a hard hit never lands so exactly in the middle that a car does not spin
 			local least = math.clamp(force / 32, 2, 4)
 			if math.abs(spin) &lt; least then spin = (spin &lt; 0 and -1 or 1) * least end
-			shove = shove * 1.3
+			if not plows then shove = shove * 1.3 end -- the bus already throws it at the speed it means to
 		end
 		startWreck(v, own + shove, math.clamp(spin, -7, 7), own + shove * 0.8, force)
 	end
@@ -440304,8 +440359,8 @@ local Specs = {
 	CarrySacks = { top = 110, launch = 2.3, power = 21.1, brakes = 6, axles = 2.21, radius = 4.4, guess = "all" },
 	CarryTarpaulin = { top = 110, launch = 2.3, power = 21.1, brakes = 6, axles = 2.21, radius = 4.4, guess = "all" },
 	Angkot = { top = 110, launch = 2.6, power = 19.6, brakes = 6.5, axles = 1.97, radius = 4.3, guess = "all" },
-	Bus = { top = 100, launch = 1.2, power = 9.4, brakes = 5.5, axles = 6, radius = 11, guess = "all" },
-	BusElectric = { top = 100, launch = 1.3, power = 11.9, brakes = 5.5, axles = 6, radius = 11, guess = "all but the top speed",
+	Bus = { top = 115, launch = 1.98, power = 15.5, brakes = 5.5, axles = 6, radius = 11, guess = "all" },
+	BusElectric = { top = 115, launch = 2.15, power = 19.6, brakes = 5.5, axles = 6, radius = 11, guess = "all but the top speed",
 		source = { "https://californiahvip.org/wp-content/uploads/2020/09/MY20-K9M-ZE-200115.pdf" } }, -- a similar 12 m bus
 }
 
@@ -440487,6 +440542,12 @@ local PhysicsService = game:GetService("PhysicsService")
 PhysicsService:RegisterCollisionGroup("Bike")
 PhysicsService:RegisterCollisionGroup("Wreckage")
 PhysicsService:CollisionGroupSetCollidable("Bike", "Wreckage", false)
+-- The driven bus ploughs through traffic and wrecks instead of being stopped by them: its hits are worked out by the
+-- crash scripts (Crash, CrashServer). Walls, kerbs and the road still stop it.
+PhysicsService:RegisterCollisionGroup("DrivenBus")
+PhysicsService:RegisterCollisionGroup("TrafficSolid")
+PhysicsService:RegisterCollisionGroup("Wreck") -- may not be there yet: CrashServer makes it too
+for _, other in ipairs({ "TrafficSolid", "Wreck", "Wreckage" }) do PhysicsService:CollisionGroupSetCollidable("DrivenBus", other, false) end
 local BusSeats = require(ReplicatedStorage:WaitForChild("BusSeats"))
 local GROUND = CFrame.new(0, -1.7, 0) -- the ground, from the middle of the bike's root
 local bikes = {}
@@ -440651,6 +440712,7 @@ local function buildBike(player, cf)
 		ball.Transparency, ball.CanCollide = 1, true
 		ball.CustomPhysicalProperties = slick
 		weld(root, ball, CFrame.new(at[1], -0.6, at[2]))
+		if bus then ball.CollisionGroup = "DrivenBus" end
 		ball.Parent = model
 	end
 	if bus then
@@ -440659,7 +440721,7 @@ local function buildBike(player, cf)
 		body.Name, body.Size = "Body", Vector3.new(2.5, 2.6, 12) * Route.StudsPerMetre
 		body.Transparency, body.CanCollide, body.CanQuery = 1, true, false
 		body.CustomPhysicalProperties = PhysicalProperties.new(0.7, 0, 0, 100, 100)
-		body.CollisionGroup = "Bike"
+		body.CollisionGroup = "DrivenBus"
 		weld(root, body, GROUND * CFrame.new(0, 1.8 * Route.StudsPerMetre, 0))
 		body.Parent = model
 	end
@@ -442899,7 +442961,7 @@ Players.PlayerRemoving:Connect(function(player) lastAsked[player] = nil end)
 -- How the motorbike feels is tuned in Riding, and what each model can do in VehicleSpecs.
 -- These are for the bus; how it speeds up is in VehicleSpecs too. grip: the most sideways pull in a bend, wheels: metres between the axles,
 -- turn: how far the front wheels turn, in degrees, and how fast, in degrees per second
-local BUS = { top = 80, braking = 21, coasting = 2, reverse = 8, grip = 11, wheels = 6, turn = 42, steering = 70 }
+local BUS = { top = 102, braking = 21, coasting = 2, reverse = 8, grip = 11, wheels = 6, turn = 42, steering = 70 }
 local DOOR_SECONDS = 1.1 -- the bus waits this long for its doors to close
 local AT_STOP = 14 -- metres from the middle of a stop that still count as being there
 
@@ -444168,8 +444230,16 @@ local built = 0 -- how many have their parts
 local function parkedAt(v) return CFrame.new(v.id % 1000 * 40, 2000, math.floor(v.id / 1000) * 40) end -- out of sight, each in a place of its own
 -- In a bus or a train the traffic cannot push the player about, and it makes way for the bus.
 local function passenger() return player:GetAttribute("OnBus") or player:GetAttribute("OnTrain") or false end
+-- Driving a bus, or sitting in one that someone drives: traffic must not stop the bus or push its passengers about
+local function inDrivenBus()
+	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	local seat = humanoid and humanoid.SeatPart
+	return seat ~= nil and seat.Parent ~= nil and seat.Parent:FindFirstChild("Body") ~= nil
+end
+local solidsOn
 local function setSolid()
-	local solid = not passenger()
+	local solid = not passenger() and not inDrivenBus()
+	solidsOn = solid
 	for _, v in ipairs(vehicles) do if v.solid then v.solid.CanCollide = solid end end
 end
 player:GetAttributeChangedSignal("OnBus"):Connect(setSolid)
@@ -444179,7 +444249,8 @@ local function build(v)
 	Vehicles.build(v, folder, v.parked)
 	-- One plain hidden box is all the player can bump into
 	local solid = block("Solid", v.size, Color3.fromRGB(0, 0, 0), folder)
-	solid.Transparency, solid.CastShadow, solid.CanCollide, solid.CFrame = 1, false, not passenger(), v.parked
+	solid.Transparency, solid.CastShadow, solid.CanCollide, solid.CFrame = 1, false, solidsOn ~= false and not passenger(), v.parked
+	solid.CollisionGroup = "TrafficSolid"
 	v.solid = solid
 	v.shown, v.detailed, v.solidOut = false, false, false
 	built = built + 1
@@ -444370,6 +444441,7 @@ local first = true
 local parts, frames = {}, {}
 RunService.Heartbeat:Connect(function(dt)
 	dt = math.min(dt, 0.1)
+	if (not passenger() and not inDrivenBus()) ~= solidsOn then setSolid() end -- got into or out of a driven bus
 	local clock = Roads.clock()
 	for _, l in ipairs(lights) do
 		local now = lightColor(l.stop, clock)

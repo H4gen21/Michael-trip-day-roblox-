@@ -9,6 +9,12 @@ local PhysicsService = game:GetService("PhysicsService")
 PhysicsService:RegisterCollisionGroup("Bike")
 PhysicsService:RegisterCollisionGroup("Wreckage")
 PhysicsService:CollisionGroupSetCollidable("Bike", "Wreckage", false)
+-- The driven bus ploughs through traffic and wrecks instead of being stopped by them: its hits are worked out by the
+-- crash scripts (Crash, CrashServer). Walls, kerbs and the road still stop it.
+PhysicsService:RegisterCollisionGroup("DrivenBus")
+PhysicsService:RegisterCollisionGroup("TrafficSolid")
+PhysicsService:RegisterCollisionGroup("Wreck") -- may not be there yet: CrashServer makes it too
+for _, other in ipairs({ "TrafficSolid", "Wreck", "Wreckage" }) do PhysicsService:CollisionGroupSetCollidable("DrivenBus", other, false) end
 local BusSeats = require(ReplicatedStorage:WaitForChild("BusSeats"))
 local GROUND = CFrame.new(0, -1.7, 0) -- the ground, from the middle of the bike's root
 local bikes = {}
@@ -173,6 +179,7 @@ local function buildBike(player, cf)
 		ball.Transparency, ball.CanCollide = 1, true
 		ball.CustomPhysicalProperties = slick
 		weld(root, ball, CFrame.new(at[1], -0.6, at[2]))
+		if bus then ball.CollisionGroup = "DrivenBus" end
 		ball.Parent = model
 	end
 	if bus then
@@ -181,7 +188,7 @@ local function buildBike(player, cf)
 		body.Name, body.Size = "Body", Vector3.new(2.5, 2.6, 12) * Route.StudsPerMetre
 		body.Transparency, body.CanCollide, body.CanQuery = 1, true, false
 		body.CustomPhysicalProperties = PhysicalProperties.new(0.7, 0, 0, 100, 100)
-		body.CollisionGroup = "Bike"
+		body.CollisionGroup = "DrivenBus"
 		weld(root, body, GROUND * CFrame.new(0, 1.8 * Route.StudsPerMetre, 0))
 		body.Parent = model
 	end

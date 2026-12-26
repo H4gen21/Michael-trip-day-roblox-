@@ -232,14 +232,22 @@ local function hit(v, root, going, nx, nz, closing, ox, oz, big)
 	event:FireServer("hit", v.id, v.life, going, pos.X - v.x, pos.Z - v.z, look.X, look.Z, nx, nz)
 	local _, _, wx, wz = Parts.spotOn(v, pos.X + look.X * 2.5, pos.Z + look.Z * 2.5)
 	impact(Vector3.new(v.x + wx, pos.Y, v.z + wz), force, sliding > closing * 3)
+	if big then
+		-- The bus ploughs on at its speed; the vehicle is drawn flying off until the server says where it went
+		if not v.crash and force > FALL then
+			local flatLook = math.max(math.sqrt(look.X * look.X + look.Z * look.Z), 0.001)
+			local lx, lz = look.X / flatLook, look.Z / flatLook
+			local kx, kz = Parts.busThrow(going, lx, lz, nx, nz, Parts.busSide(v, pos.X, pos.Z, lx, lz))
+			v.knock = { left = KNOCK, x = kx, z = kz }
+		end
+		return nil
+	end
 	if not v.crash and force > FALL then
 		local mass = Parts.massOf(v)
 		v.knock = { left = KNOCK, x = ox + px / mass, z = oz + pz / mass }
 	end
 
-	local mass = big and big.mass or Parts.PLAYER_MASS
-	local after = flat(going.X - px / mass, going.Z - pz / mass)
-	if big then return math.max(after.X * look.X + after.Z * look.Z, 0) end
+	local after = flat(going.X - px / Parts.PLAYER_MASS, going.Z - pz / Parts.PLAYER_MASS)
 	if force > THROWN then
 		-- The rider flies on where the bike stops
 		throwPlayer(root, after, flat(going.X * 0.7 - px / mass * 0.15, going.Z * 0.7 - pz / mass * 0.15), force, v)
@@ -261,7 +269,8 @@ function Crash.ride(dt, root, going, big)
 	if root ~= lastRoot then
 		lastRoot, shake, safeUntil = root, nil, clock + 2
 		for _, p in ipairs(root.Parent:GetChildren()) do
-			if p.Name == "Contact" then p.CollisionGroup = "Bike" end
+			-- The driven bus rolls through traffic and wrecks: see BikeServer
+			if p.Name == "Contact" then p.CollisionGroup = root.Parent:FindFirstChild("Body") and "DrivenBus" or "Bike" end
 		end
 		if (clearSpot or big) and event then -- back after a crash: nobody stands where the bike comes down
 			event:FireServer("clear")
@@ -293,12 +302,12 @@ function Crash.ride(dt, root, going, big)
 				if nx and closing > 0 then
 					if rested then speed = hit(v, root, going + Vector3.new(sx, 0, sz), nx, nz, closing, ox, oz, big) or speed end
 					if down then return nil end
-					-- Too slow to shove it aside: the bus stops against it. Backwards it still gets away.
+					-- Backwards, a slow bus stops against what it touched, so that it does not back through it
 					local along = going.X * lx + going.Z * lz
-					if big and not v.crash and math.abs(along) < 20 * M / 3.6 then
-						speed = math.min(speed or math.huge, math.abs(along)) * math.exp(-20 * dt) * (along < 0 and -1 or 1)
+					if big and not v.crash and along < 0 and -along < 20 * M / 3.6 then
+						speed = math.min(speed or math.huge, -along) * math.exp(-20 * dt) * -1
 						if math.abs(speed) < M then speed = 0 end
-						held = along < 0 and -1 or 1
+						held = -1
 					end
 				end
 			end

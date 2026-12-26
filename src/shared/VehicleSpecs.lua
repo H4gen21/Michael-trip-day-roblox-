@@ -46,8 +46,8 @@ local Specs = {
 	CarrySacks = { top = 110, launch = 2.3, power = 21.1, brakes = 6, axles = 2.21, radius = 4.4, guess = "all" },
 	CarryTarpaulin = { top = 110, launch = 2.3, power = 21.1, brakes = 6, axles = 2.21, radius = 4.4, guess = "all" },
 	Angkot = { top = 110, launch = 2.6, power = 19.6, brakes = 6.5, axles = 1.97, radius = 4.3, guess = "all" },
-	Bus = { top = 100, launch = 1.2, power = 9.4, brakes = 5.5, axles = 6, radius = 11, guess = "all" },
-	BusElectric = { top = 100, launch = 1.3, power = 11.9, brakes = 5.5, axles = 6, radius = 11, guess = "all but the top speed",
+	Bus = { top = 115, launch = 1.98, power = 15.5, brakes = 5.5, axles = 6, radius = 11, guess = "all" },
+	BusElectric = { top = 115, launch = 2.15, power = 19.6, brakes = 5.5, axles = 6, radius = 11, guess = "all but the top speed",
 		source = { "https://californiahvip.org/wp-content/uploads/2020/09/MY20-K9M-ZE-200115.pdf" } }, -- a similar 12 m bus
 }
 

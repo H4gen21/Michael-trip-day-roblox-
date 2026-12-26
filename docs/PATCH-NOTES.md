@@ -13,6 +13,7 @@ Items marked **(not verified)** passed simulated tests at most, or have no Studi
 - The mirrors no longer show missing chunks of road. **(not verified)**
 - You can drive the Transjakarta bus on four lines, with doors, horn and a driver's view.
 - Other players can sit in the bus you drive. **(not verified)**
+- The bus you drive ploughs through motorbikes and cars without losing speed, and throws them far: motorbikes go over and their riders are thrown, cars spin out. It also speeds up about 40% quicker to 50 km/h and reaches 102 km/h instead of 80. Timetabled buses are unchanged. **(not verified)**
 - The Scoopy and Vario have more detailed models.
 - Every avatar is now 1.6 m tall, so it no longer hides the motorbike.
 - Turn signals: Q left, E right, on the motorbikes and the bus, with buttons on phones. **(not verified)**

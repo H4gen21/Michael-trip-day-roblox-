@@ -50,6 +50,9 @@ PhysicsService:RegisterCollisionGroup("Wreck")
 PhysicsService:RegisterCollisionGroup("Wreck floor")
 for _, other in ipairs({ "Default", "Bike", "Wreck floor" }) do PhysicsService:CollisionGroupSetCollidable("Wreck floor", other, false) end
 PhysicsService:CollisionGroupSetCollidable("Bike", "Wreckage", false)
+PhysicsService:RegisterCollisionGroup("DrivenBus")
+PhysicsService:RegisterCollisionGroup("TrafficSolid")
+for _, other in ipairs({ "TrafficSolid", "Wreck", "Wreckage" }) do PhysicsService:CollisionGroupSetCollidable("DrivenBus", other, false) end
 local folder = Instance.new("Folder")
 folder.Name = "Wrecks"
 folder.Parent = workspace
@@ -361,11 +364,24 @@ function Crash.hit(p, id, life, going, rx, rz, lx, lz, nx, nz)
 		and math.random() < SLIP * math.clamp((ownKmh - SLIP_FROM) / 20, 0.3, 1) * math.min(unsettled / 12, 1)
 	local own = Vector3.new(ox, 0, oz)
 	local shove = flat(px / other, pz / other)
+	-- The driven bus throws what it hits away, harder the faster it goes, and keeps its own speed
+	local plows = big ~= nil and not standing and going.Magnitude > Parts.BUS_PLOWS * KMH
+	if plows then
+		local tx, tz = Parts.busThrow(going, look.X, look.Z, nx, nz, Parts.busSide(v, x, z, look.X, look.Z))
+		shove = flat(tx, tz) - own
+		force = math.max(force, WRECK + 5)
+		local side = Parts.busSide(v, x, z, look.X, look.Z)
+		spin = v.kind == "Car" and -side * math.clamp(3 + kmh / 12, 3, 7) or spin
+	end
 	if v.crash then
 		local body = v.crash.body
-		body.AssemblyLinearVelocity = body.AssemblyLinearVelocity + shove
+		if plows then
+			body.AssemblyLinearVelocity = flat(own.X + shove.X, own.Z + shove.Z) + Vector3.new(0, math.max(body.AssemblyLinearVelocity.Y, 6), 0)
+		else
+			body.AssemblyLinearVelocity = body.AssemblyLinearVelocity + shove
+		end
 		body.AssemblyAngularVelocity = body.AssemblyAngularVelocity + Vector3.new(0, spin, 0)
-	elseif slips then
+	elseif slips and not plows then
 		slip(v, aside, force)
 	elseif force < FALL then
 		-- Bumped: rocks, brakes to a halt and honks
@@ -377,7 +393,7 @@ function Crash.hit(p, id, life, going, rx, rz, lx, lz, nx, nz)
 		if force > WRECK then -- a hard hit never lands so exactly in the middle that a car does not spin
 			local least = math.clamp(force / 32, 2, 4)
 			if math.abs(spin) < least then spin = (spin < 0 and -1 or 1) * least end
-			shove = shove * 1.3
+			if not plows then shove = shove * 1.3 end -- the bus already throws it at the speed it means to
 		end
 		startWreck(v, own + shove, math.clamp(spin, -7, 7), own + shove * 0.8, force)
 	end

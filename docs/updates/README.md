@@ -8,6 +8,7 @@ One short file per change to the game, newest first. Dates are in Jakarta time (
 
 | Date | Update | Status |
 | --- | --- | --- |
+| 2026-12-26 | [Driven bus ploughs through traffic, with quicker acceleration and a higher top speed](2026-12-26-driven-bus-ploughs-through-traffic.md) | done |
 | 2026-12-26 | [Narrower lanes on Jalan Gading Utara (km 2.3-2.5)](2026-12-26-gading-utara-narrow-lanes.md) | done |
 | 2026-12-26 | [Turn tighter smoothly above 50 km/h](2026-12-26-tighter-high-speed-steering.md) | done |
 | 2026-12-26 | [Widen motorbike turning radius smoothly above 50 km/h](2026-12-26-high-speed-steering.md) | done |

@@ -2,7 +2,7 @@
 -- How the motorbike feels is tuned in Riding, and what each model can do in VehicleSpecs.
 -- These are for the bus; how it speeds up is in VehicleSpecs too. grip: the most sideways pull in a bend, wheels: metres between the axles,
 -- turn: how far the front wheels turn, in degrees, and how fast, in degrees per second
-local BUS = { top = 80, braking = 21, coasting = 2, reverse = 8, grip = 11, wheels = 6, turn = 42, steering = 70 }
+local BUS = { top = 102, braking = 21, coasting = 2, reverse = 8, grip = 11, wheels = 6, turn = 42, steering = 70 }
 local DOOR_SECONDS = 1.1 -- the bus waits this long for its doors to close
 local AT_STOP = 14 -- metres from the middle of a stop that still count as being there
 

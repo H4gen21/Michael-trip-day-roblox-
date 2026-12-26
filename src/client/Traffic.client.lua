@@ -148,8 +148,16 @@ local built = 0 -- how many have their parts
 local function parkedAt(v) return CFrame.new(v.id % 1000 * 40, 2000, math.floor(v.id / 1000) * 40) end -- out of sight, each in a place of its own
 -- In a bus or a train the traffic cannot push the player about, and it makes way for the bus.
 local function passenger() return player:GetAttribute("OnBus") or player:GetAttribute("OnTrain") or false end
+-- Driving a bus, or sitting in one that someone drives: traffic must not stop the bus or push its passengers about
+local function inDrivenBus()
+	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	local seat = humanoid and humanoid.SeatPart
+	return seat ~= nil and seat.Parent ~= nil and seat.Parent:FindFirstChild("Body") ~= nil
+end
+local solidsOn
 local function setSolid()
-	local solid = not passenger()
+	local solid = not passenger() and not inDrivenBus()
+	solidsOn = solid
 	for _, v in ipairs(vehicles) do if v.solid then v.solid.CanCollide = solid end end
 end
 player:GetAttributeChangedSignal("OnBus"):Connect(setSolid)
@@ -159,7 +167,8 @@ local function build(v)
 	Vehicles.build(v, folder, v.parked)
 	-- One plain hidden box is all the player can bump into
 	local solid = block("Solid", v.size, Color3.fromRGB(0, 0, 0), folder)
-	solid.Transparency, solid.CastShadow, solid.CanCollide, solid.CFrame = 1, false, not passenger(), v.parked
+	solid.Transparency, solid.CastShadow, solid.CanCollide, solid.CFrame = 1, false, solidsOn ~= false and not passenger(), v.parked
+	solid.CollisionGroup = "TrafficSolid"
 	v.solid = solid
 	v.shown, v.detailed, v.solidOut = false, false, false
 	built = built + 1
@@ -350,6 +359,7 @@ local first = true
 local parts, frames = {}, {}
 RunService.Heartbeat:Connect(function(dt)
 	dt = math.min(dt, 0.1)
+	if (not passenger() and not inDrivenBus()) ~= solidsOn then setSolid() end -- got into or out of a driven bus
 	local clock = Roads.clock()
 	for _, l in ipairs(lights) do
 		local now = lightColor(l.stop, clock)

@@ -21,6 +21,31 @@ local MASS = { Pajero = 2000, Xpander = 1300, Ayla = 850, Brio = 950 }
 Parts.PLAYER_MASS = PLAYER_MASS
 -- The bus a player can drive: half its length and width in studs, its weight in kg. Nobody flies out of it.
 Parts.BUS = { long = 6 * M, wide = 1.25 * M, mass = 12000 }
+Parts.BUS_PLOWS = 8 -- km/h: faster than this the driven bus wrecks what it hits and throws it away
+
+-- Where a vehicle hit by the driven bus flies: (vx, vz) in studs/s. going: the bus's velocity, (lx, lz) the way it faces,
+-- (nx, nz) the direction of the hit from the bus to the vehicle, side: 1 if the vehicle is on the right of the bus, -1 left.
+-- It goes the way the bus goes and out to that side, faster than the bus, so the bus does not catch it again. Faster with
+-- the bus, and capped so that nothing is shot off.
+function Parts.busThrow(going, lx, lz, nx, nz, side)
+	local bus = math.max(going.X * lx + going.Z * lz, 0)
+	local kmh = bus / KMH
+	local push = math.clamp(8 + kmh * 0.25, 9, 26) * M -- on top of the bus's speed
+	local away = math.clamp(5 + kmh * 0.18, 6, 16) * M
+	local len = math.sqrt(nx * nx + nz * nz)
+	local dx, dz = len > 0.1 and nx / len or lx, len > 0.1 and nz / len or lz
+	local rx, rz = -lz, lx
+	local vx = dx * (bus * 0.55 + push) + lx * bus * 0.45 + rx * side * away
+	local vz = dz * (bus * 0.55 + push) + lz * bus * 0.45 + rz * side * away
+	local speed, cap = math.sqrt(vx * vx + vz * vz), 36 * M
+	if speed > cap then vx, vz = vx * cap / speed, vz * cap / speed end
+	return vx, vz
+end
+
+-- Which side of the bus at (x, z) facing (lx, lz) the vehicle v is on: 1 right, -1 left
+function Parts.busSide(v, x, z, lx, lz)
+	return ((v.x - x) * -lz + (v.z - z) * lx) < -0.2 * M and -1 or 1
+end
 
 local function massOf(v) return v.kind == "Motorbike" and BIKE_MASS or MASS[v.type] or CAR_MASS end
 Parts.massOf = massOf
@@ -193,8 +218,13 @@ function Parts.blow(v, going, ox, oz, nx, nz, closing, big)
 	-- Someone who drives into you while you stand still slams on the brakes: that is never more than a bump
 	local standing = going.Magnitude < Parts.STANDING * KMH
 	if standing then force = math.min(force, Parts.FALL - 1) end
-	-- Bumped by the bus already and still in its way: goes over or is shoved aside, a bus does not stop for it
-	if big and v.halt and going.Magnitude > 20 * KMH then force = math.max(force, Parts.FALL + 1) end
+	-- Hit by the bus: from a slow roll on, a motorbike goes over and a car is wrecked, however small the closing speed
+	-- (catching up with one that drives the same way). Only a bus that barely moves just bumps.
+	if big and not standing then
+		local busKmh = going.Magnitude / KMH
+		if busKmh > Parts.BUS_PLOWS then force = math.max(force, Parts.WRECK + 5, busKmh)
+		elseif busKmh > 4 then force = math.max(force, Parts.FALL + 2) end
+	end
 	local other = massOf(v)
 	local push = (1 + Parts.BOUNCE) * closing * mass * other / (mass + other)
 	local grip = sliding > 0.1 and math.min(SLIDE * push, sliding * math.min(mass, other) * 0.5) / sliding or 0
