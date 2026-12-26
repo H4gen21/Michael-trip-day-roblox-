@@ -110,10 +110,10 @@ local pointAt, pose, bendAt, project, lightColor = Roads.pointAt, Roads.pose, Ro
 local M = Route.StudsPerMetre
 local KMH = M / 3.6
 local BRAKE = 7 * M
-local NEAR, FAR, GONE = 350, 600, 700 -- studs along the road from a player
-local AHEAD = 550 -- studs (150 m): where a player is heading, nothing appears closer than this. Elsewhere not closer than NEAR
-local SEEN = 750 -- studs: a player is told about everything closer than this
-local SPAWN_TRIES = 6 -- for each player in one step, because many at once show as a hitch
+local NEAR, FAR, GONE = 380, 820, 920 -- studs along the road from a player
+local AHEAD = 640 -- studs (179 m, past Traffic.client DRAWN=620): where a player is heading, nothing appears closer than this. Elsewhere not closer than NEAR
+local SEEN = 900 -- studs: a player is told about everything closer than this
+local SPAWN_TRIES = 8 -- for each player in one step, because many at once show as a hitch
 local NONE = {}
 
 -- What the players' sides hear: the event for what has to arrive, the other one for where everything is right now
@@ -551,9 +551,9 @@ local function inSight(index, s) -- whether a vehicle that appeared here would d
 		local dx, dz = x - q.pos.X, z - q.pos.Z
 		local away = math.sqrt(dx * dx + dz * dz)
 		if away < NEAR then return true end
-		-- in front of them: within 60 degrees of where they are going, or in the strip straight ahead
+		-- in front of them: within 70 degrees of where they are going, or in the strip straight ahead
 		local front, side = dx * q.headX + dz * q.headZ, math.abs(dz * q.headX - dx * q.headZ)
-		if front > 0 and away < AHEAD and (front > away / 2 or side < 60) then return true end
+		if front > 0 and away < AHEAD and (front > away * 0.34 or side < 80) then return true end
 		-- further along the road they are on, whichever way it bends
 		local me = q.here[index]
 		if me and me.side then
@@ -586,8 +586,10 @@ local function spawnVehicle(v, p, filling)
 		local x, z = pointAt(path, further)
 		if (x - p.pos.X) ^ 2 + (z - p.pos.Z) ^ 2 > NEAR ^ 2 then s = further end
 	else
-		local gap = NEAR + math.random() * (FAR - NEAR)
-		s = me.s + (math.random() < 0.65 and gap or -gap)
+		local forward = math.random() < 0.65
+		local lo = forward and AHEAD or NEAR
+		local gap = lo + math.random() * (FAR - lo)
+		s = me.s + (forward and gap or -gap)
 	end
 	if s < 0 or s > path.length or noTraffic(path, s, true) or jam and (s < jam.from or s > jam.to) then return end
 	local _, _, hw, two, _, wild, crowd, _, keep, walk = pointAt(path, s)
@@ -1832,10 +1834,10 @@ local function step(dt)
 			for _, q in ipairs(path.turn and NONE or watch) do
 				local me = q.here[v.index]
 				local along = math.abs(v.s - me.s)
-				if me.away <= 900 and along < far then far, off = along, me.away end
+				if me.away <= 1050 and along < far then far, off = along, me.away end
 			end
 			-- a vehicle that cannot get past you gives up after a while, so a queue never locks up
-			if not path.cross and (far > GONE or off > 900 or v.stuck > (far > 250 and 45 or 20)) then gone = true end
+			if not path.cross and (far > GONE or off > 1050 or v.stuck > (far > 250 and 45 or 20)) then gone = true end
 			if path.turn and v.stuck > 25 then gone = true end
 			-- who missed the turn before the streets without traffic goes as soon as nobody is near
 			if not gone and v.dir == 1 and noTraffic(path, v.s) and v.nearest and (v.nearest.pos.X - v.x) ^ 2 + (v.nearest.pos.Z - v.z) ^ 2 > NEAR ^ 2 then gone = true end

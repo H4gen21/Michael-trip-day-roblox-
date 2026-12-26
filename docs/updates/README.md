@@ -8,6 +8,7 @@ One short file per change to the game, newest first. Dates are in Jakarta time (
 
 | Date | Update | Status |
 | --- | --- | --- |
+| 2026-12-26 | [Keep crowd spawns out of sight without thinning traffic](2026-12-26-crowd-spawning.md) | done |
 | 2026-12-26 | [Reroute Gading Utara turn round the orange barriers (km 3.7-3.8)](2026-12-26-km37-barrier-turn.md) | done |
 | 2026-12-26 | [Stop NPCs clipping blocked turns at orange barriers](2026-12-26-orange-barriers-clip-fix.md) | done |
 | 2026-12-25 | [Orange barriers at Gading Utara](2026-12-25-orange-barriers.md) | done |
