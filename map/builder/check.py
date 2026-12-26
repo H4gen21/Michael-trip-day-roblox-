@@ -53,7 +53,7 @@ if sys.platform=='linux': ctypes.CDLL(None).malloc_trim(0)
 L=lupa.LuaRuntime(unpack_returned_tuples=True)
 def ray(x,z,top):
     q=surface(x,z,top) or surface(x+.05,z+.03,top) or surface(x-.05,z-.03,top);return (float(q[0]),*map(float,q[1])) if q else None
-L.globals().RAY=ray;L.globals().ACROSS=lambda x,z,dx,dz:any(BN[k]=='Divider' for k in T.query(LineString([(x,z),(x+dx,z+dz)]),predicate='intersects'));L.execute(r'''
+L.globals().RAY=ray;L.globals().ACROSS=lambda x,z,dx,dz:any(BN[k] in ('Divider','Road barrier') for k in T.query(LineString([(x,z),(x+dx,z+dz)]),predicate='intersects'));L.execute(r'''
 math.clamp=function(x,a,b) return math.max(a,math.min(b,x)) end; unpack=table.unpack
 local V={};V.__index=function(v,k) if k=="Unit" then local m=math.sqrt(v.X^2+v.Y^2+v.Z^2);return v/m end if k=="Magnitude" then return math.sqrt(v.X^2+v.Y^2+v.Z^2) end return V[k] end
 Vector3={new=function(x,y,z) return setmetatable({X=x or 0,Y=y or 0,Z=z or 0},V) end}

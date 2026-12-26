@@ -8,6 +8,10 @@ One short file per change to the game, newest first. Dates are in Jakarta time (
 
 | Date | Update | Status |
 | --- | --- | --- |
+| 2026-12-26 | [Stop NPCs clipping blocked turns at orange barriers](2026-12-26-orange-barriers-clip-fix.md) | done |
+| 2026-12-25 | [Orange barriers at Gading Utara](2026-12-25-orange-barriers.md) | done |
+| 2026-12-25 | [Fly mode for testing](2026-12-25-fly-mode.md) | done |
+| 2026-12-25 | [Vehicles no longer appear on the player](2026-12-25-spawn-distance.md) | done |
 | 2026-12-25 | [Timed run: reach class before you are late](2026-12-25-timed-run.md) | planned |
 | 2026-12-25 | [Relaxed free roam mode](2026-12-25-free-roam.md) | planned |
 | 2026-12-25 | [Map glitches, round four](2026-12-25-glitch-fixes-round-4.md) | done |

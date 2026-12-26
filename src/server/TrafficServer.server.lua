@@ -1002,6 +1002,15 @@ local function clear(v)
 end
 
 -- Is there room to make this U-turn now: in the opening, and on the other side?
+local function turnBlocked(way)
+	local pts = way.path.points
+	for i = 1, #pts - 1 do
+		local a, b = pts[i], pts[i + 1]
+		if workspace:Raycast(Vector3.new(a.x, a.y + 0.2 * M, a.z), Vector3.new(b.x - a.x, 0, b.z - a.z)) then return true end
+	end
+	return false
+end
+
 local function turnFree(v, way)
 	for _, o in ipairs(near(way.index, 0)) do if o.active and o.s < 9 * M then return false end end
 	local turn = way.path
@@ -1505,8 +1514,7 @@ local function step(dt)
 				if left < 45 * M and divided then toTurn = way.side end
 				local gap = left - v.long / 2 * M
 				if gap < 25 * M and gap > v.speed * v.speed / (2 * BRAKE) - 4 then
-					local a, b = way.path.points[6], way.path.points[7]
-					if gap < 5 * M and v.turnWait == 0 and way.path.along[7] and not way.share and workspace:Raycast(Vector3.new(a.x, a.y + 0.2 * M, a.z), Vector3.new(b.x - a.x, 0, b.z - a.z)) then
+					if gap < 5 * M and v.turnWait == 0 and turnBlocked(way) then
 						way = nil -- no opening here any more
 					elseif not turnFree(v, way) then
 						if gap < free then free, ahead, waiting = gap, 0, true end
@@ -1720,7 +1728,7 @@ local function step(dt)
 				v.uturns = (v.uturns or 0) + 1
 			end
 			if v.uturn and not on and v.s >= v.uturn.s then
-				if v.manner == "normal" and math.abs(v.side - v.uturn.side) < 0.8 then
+				if not turnBlocked(v.uturn) and v.manner == "normal" and math.abs(v.side - v.uturn.side) < 0.8 then
 					on, at = v.uturn.index, v.s - v.uturn.s
 					v.side = v.side - v.uturn.side
 					v.weave, v.swerve, v.around, v.lane, v.signalLeft = nil, nil, nil, nil, nil
@@ -1734,7 +1742,7 @@ local function step(dt)
 				for _, w in ipairs(path.turnsAt[math.floor(v.s / BUCKET)] or NONE) do
 					if before < w.from and v.s >= w.from and (v.rested > U_TURN.again * M or w.share) then
 						local jam = jamAt(v.index, w.s)
-						if math.random() < (w.share or jam and jam.share or U_TURN.share) then
+						if not turnBlocked(w) and math.random() < (w.share or jam and jam.share or U_TURN.share) then
 							v.uturn, v.turnWait, v.place, v.lane, v.signal, v.signalLeft = w, 0, 1, nil, 1, nil
 							break
 						end
