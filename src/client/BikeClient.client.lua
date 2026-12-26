@@ -598,6 +598,27 @@ local function switchView()
 	if driving() then setView(not inside) elseif root and root.Parent then RiderView.toggle() end
 end
 local viewItem = Hud.item(6, "", switchView)
+-- On/off switch in the menu for overhead player names (local to this player)
+local showNames = true
+local function applyNames(character)
+	local h = character and character:FindFirstChild("Humanoid")
+	if h then h.NameDisplayDistance = showNames and 100 or 0 end
+end
+local function watchNames(who)
+	if who.Character then applyNames(who.Character) end
+	who.CharacterAdded:Connect(function(ch)
+		applyNames(ch)
+		if ch.ChildAdded then ch.ChildAdded:Connect(function(c) if c.Name == "Humanoid" then applyNames(ch) end end) end
+	end)
+end
+if Players.GetPlayers then for _, who in ipairs(Players:GetPlayers()) do watchNames(who) end end
+Players.PlayerAdded:Connect(watchNames)
+local namesItem
+namesItem = Hud.item(8, "Player names: on", function()
+	showNames = not showNames
+	namesItem.set("Player names: " .. (showNames and "on" or "off"))
+	if Players.GetPlayers then for _, who in ipairs(Players:GetPlayers()) do applyNames(who.Character) end end
+end)
 viewItem.set("Driver's view", false)
 RiderPose.start() -- hands on the grips and feet on the floorboard, for every player
 RiderView.start(function() return root and root.Parent and not driving() and not Crash.isDown() and root or nil end, function() return picker.Visible or Hud.open() end)
