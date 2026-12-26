@@ -8,6 +8,7 @@ One short file per change to the game, newest first. Dates are in Jakarta time (
 
 | Date | Update | Status |
 | --- | --- | --- |
+| 2026-12-26 | [Widen motorbike turning radius smoothly above 50 km/h](2026-12-26-high-speed-steering.md) | done |
 | 2026-12-26 | [Add on/off switch for player names](2026-12-26-player-names-toggle.md) | done |
 | 2026-12-26 | [Fix fly mode camera, Space unseating, and anchoring](2026-12-26-fly-mode-fixes.md) | done |
 | 2026-12-26 | [Keep crowd spawns out of sight without thinning traffic](2026-12-26-crowd-spawning.md) | done |

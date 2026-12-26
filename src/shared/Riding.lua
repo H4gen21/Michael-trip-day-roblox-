@@ -7,6 +7,8 @@ Riding.__index = Riding
 
 local G = 9.81
 local LEAN = math.rad(33) -- the furthest an everyday rider leans over: at speed this is what limits a bend
+local LEAN_FAST = math.rad(20) -- gentler max lean at highway speed, so steering widens smoothly above 50 km/h
+local LEAN_FROM, LEAN_TO = 50, 100 -- km/h: unchanged up to LEAN_FROM, widening smoothly up to LEAN_TO
 local GRIP = 8.8 -- m/s2 the tyres hold in all, for braking and turning together
 local ROLL_SLOW, ROLL_FAST = math.rad(105), math.rad(55) -- how fast it leans over, per second, in town and at 100 km/h: the weight
 local CALM = 0.55 -- how much of the lean is shown up to 15 km/h, growing to all of it at 45
@@ -71,7 +73,9 @@ function Riding:steer(dt, id, speed, steer)
 	self.hands = self.hands + (-steer - self.hands) * math.min(HANDS * dt, 1)
 	-- The tightest turn: what the handlebar allows, and what leaning and the grip left over by the brakes hold
 	local held = spec.brakes * self.brake
-	local side = math.min(G * math.tan(LEAN), math.sqrt(math.max(GRIP * GRIP - held * held, 9)))
+	local t = math.clamp((math.abs(speed) * 3.6 - LEAN_FROM) / (LEAN_TO - LEAN_FROM), 0, 1)
+	local maxLean = LEAN + (LEAN_FAST - LEAN) * (t * t * (3 - 2 * t))
+	local side = math.min(G * math.tan(maxLean), math.sqrt(math.max(GRIP * GRIP - held * held, 9)))
 	local want = self.hands * math.min(1 / spec.radius, side / v2)
 	-- It has to lean before it turns, and that takes time
 	local now, goal = math.atan(self.bend * v2 / G), math.atan(want * v2 / G)
