@@ -247,6 +247,7 @@ local function hit(v, root, going, nx, nz, closing, ox, oz, big)
 		v.knock = { left = KNOCK, x = ox + px / mass, z = oz + pz / mass }
 	end
 
+	local mass = Parts.PLAYER_MASS -- the rider's own weight: the local mass above only lives inside its if block
 	local after = flat(going.X - px / Parts.PLAYER_MASS, going.Z - pz / Parts.PLAYER_MASS)
 	if force > THROWN then
 		-- The rider flies on where the bike stops
