@@ -7,8 +7,8 @@ Riding.__index = Riding
 
 local G = 9.81
 local LEAN = math.rad(33) -- the furthest an everyday rider leans over: at speed this is what limits a bend
-local LEAN_FAST = math.rad(20) -- gentler max lean at highway speed, so steering widens smoothly above 50 km/h
-local LEAN_FROM, LEAN_TO = 50, 100 -- km/h: unchanged up to LEAN_FROM, widening smoothly up to LEAN_TO
+local LEAN_FAST = math.rad(41.2) -- more lean allowed at speed, so the bike turns tighter above 50 km/h (still inside the tyre grip)
+local LEAN_FROM, LEAN_TO = 50, 75 -- km/h: unchanged up to LEAN_FROM, tightening smoothly up to LEAN_TO, then held
 local GRIP = 8.8 -- m/s2 the tyres hold in all, for braking and turning together
 local ROLL_SLOW, ROLL_FAST = math.rad(105), math.rad(55) -- how fast it leans over, per second, in town and at 100 km/h: the weight
 local CALM = 0.55 -- how much of the lean is shown up to 15 km/h, growing to all of it at 45

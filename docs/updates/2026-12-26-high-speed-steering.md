@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-26
 - **Commit:** see `git log` for this file
-- **Status:** Done. Verified in simulation for Scoopy and Vario; not yet seen in Studio.
+- **Status:** Replaced on 2026-12-26 by [Turn tighter smoothly above 50 km/h](2026-12-26-tighter-high-speed-steering.md): the wider turns were the wrong direction.
 
 ## What changed
 

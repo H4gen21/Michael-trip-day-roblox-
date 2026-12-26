@@ -19,7 +19,7 @@ Items marked **(not verified)** passed simulated tests at most, or have no Studi
 - Realistic acceleration: 0 to 60 km/h takes about 7.6 s on the Scoopy and 5.9 s on the Vario. It took under 4 s on both before.
 - The motorbikes lean, turn and brake more like the real ones.
 - Stronger brakes and a calmer lean in slow turns. **(not verified)**
-- Turning radius widens smoothly above 50 km/h on both Scoopy and Vario (unchanged below 50 km/h). **(not verified)**
+- Turning radius gets smaller smoothly above 50 km/h on both Scoopy and Vario, so the bike turns tighter at speed: about 10% tighter at 60 km/h and 26% at 80 to 100 km/h. Unchanged below 50 km/h. **(not verified)**
 - Fly mode for testing (G key, owner/Studio only), with fixes for looking straight down, Space unseating, and anchoring. **(not verified)**
 - On/off switch for overhead player names in the M menu. **(not verified)**
 - Riders hold the handlebar and keep their feet on the floorboard.
