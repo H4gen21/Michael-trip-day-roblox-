@@ -268,8 +268,9 @@ def build(w,lines,wanted,railings=(),moved=0):
     n['suites']=suites(w,a,*P(17302,3058));n['railing']=bridge_railing(w,railings);n['sheds']=sheds(w,a,10490-moved,10920-moved);n['J.CO']=coffee_house(w,a,*P(13826,2412))
     # the entrance into Gading Serpong from Jalan Raya Serpong: the divider runs on to the turn, and a second row stands on the island,
     # so nobody cuts across against the traffic. No opening is left for a motorbike, also not beside the pillar of the footbridge; the turn itself stays open between them
-    # the southern median row seals the gap between the two green medians up to the upper median nose, then curves left around the nose;
-    # the intersection middle stays open, and a sweeping far-side curve guides traffic up-right to meet the traffic-light median line.
+    # the southern median row seals the gap between the two green medians (starting north of the lower concrete cap) and hugs the right edge
+    # of the upper green median + concrete end-cap with positive clearance; the lower curve wraps around the front-left of the upper concrete cap
+    # without conflicting with any median border, and the upper sweeping curve guides traffic up-right to the far median (matching Box 1).
     # Found from studs X,Z: x/SPM+8535, -z/SPM-2046
-    n['barriers']=road_barriers(w,[(P(1519.71,1093.18),P(1508.15,1110.13)),(P(1519.75,1093.13),P(1520.76,1092.83),P(1521.5,1093.69),P(1521.75,1094.8),P(1521.63,1095.94)),(P(1534.41,1083.31),P(1535.61,1081.11),P(1536.66,1078.84),P(1537.55,1076.5),P(1538.3,1074.11),P(1538.88,1071.68),P(1539.29,1069.21),P(1539.5,1066.72),P(1539.47,1064.22)),(P(1549.1,1048.2),P(1547.2,1051.1)),(P(1546.5,1052.1),P(1544.8,1055.1)),(P(1518.9,1071.5),P(1509.9,1084.6)),(P(1435.9,1221.0),P(1440.9,1214.0))])
+    n['barriers']=road_barriers(w,[(P(1510.22,1106.68),P(1523.89,1086.65)),(P(1521.88,1094.03),P(1522.58,1092.81),P(1523.18,1091.52),P(1523.72,1090.13),P(1524.07,1088.68),P(1524.3,1087.2),P(1524.36,1085.72),P(1524.16,1084.13)),(P(1531.72,1088.2),P(1532.71,1086.16),P(1533.82,1083.53),P(1534.8,1080.81),P(1535.64,1077.99),P(1536.43,1075.14),P(1537.13,1072.23),P(1537.65,1069.19),P(1537.81,1066.42),P(1537.76,1064.01),P(1537.54,1062.34)),(P(1549.1,1048.2),P(1547.2,1051.1)),(P(1546.5,1052.1),P(1544.8,1055.1)),(P(1518.9,1071.5),P(1509.9,1084.6)),(P(1435.9,1221.0),P(1440.9,1214.0))])
     print('sights',n)
