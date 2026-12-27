@@ -212,14 +212,15 @@ def coffee_house(w,a,x,y):
     for i,c in enumerate(((196,44,40),(232,190,60),(120,30,34),(24,24,26))): k.box('Pole sign panel',10.6,7-1.35*i,-1.2,1.7,1.25,.5,c,SMOOTH,False)
     return 'built'
 def road_barriers(w,runs):
-    """Rows of orange plastic road barriers, end to end, so nobody rides through: each run from (x, y) to (x, y)."""
+    """Rows of orange plastic road barriers, end to end, so nobody rides through: each run is a polyline of (x, y) points."""
     n=0
-    for (x0,y0),(x1,y1) in runs:
-        L=math.dist((x0,y0),(x1,y1));m=max(1,round(L/1.3))
+    for pts in runs:
+        line=LineString(pts);L=line.length;m=max(1,round(L/1.3))
         for i in range(m):
-            t=(i+.5)/m;k=Kit(w,x0+(x1-x0)*t,y0+(y1-y0)*t,-(y1-y0),x1-x0);n+=1
-            k.box('Road barrier',0,0,0,L/m-.06,.95,.4,(232,92,36),SMOOTH);k.box('Road barrier panel',0,.25,0,L/m*.72,.45,.44,(240,196,60),SMOOTH,False)
-        w.keepout.append(LineString([(x0,y0),(x1,y1)]).buffer(1.5))
+            a,b=line.interpolate(i/m,normalized=True),line.interpolate((i+1)/m,normalized=True)
+            seg=math.dist((a.x,a.y),(b.x,b.y));k=Kit(w,(a.x+b.x)/2,(a.y+b.y)/2,-(b.y-a.y),b.x-a.x);n+=1
+            k.box('Road barrier',0,0,0,max(.2,seg-.06),.95,.4,(232,92,36),SMOOTH);k.box('Road barrier panel',0,.25,0,max(.15,seg*.72),.45,.44,(240,196,60),SMOOTH,False)
+        w.keepout.append(line.buffer(1.5))
     return n
 def start_house(w,x,y):
     # the house at the start of the commute, as ran described it: grey, two floors, a slanted roof. No number or name on it
@@ -267,8 +268,8 @@ def build(w,lines,wanted,railings=(),moved=0):
     n['suites']=suites(w,a,*P(17302,3058));n['railing']=bridge_railing(w,railings);n['sheds']=sheds(w,a,10490-moved,10920-moved);n['J.CO']=coffee_house(w,a,*P(13826,2412))
     # the entrance into Gading Serpong from Jalan Raya Serpong: the divider runs on to the turn, and a second row stands on the island,
     # so nobody cuts across against the traffic. No opening is left for a motorbike, also not beside the pillar of the footbridge; the turn itself stays open between them
-    # the middle row goes straight up the road as far as ran drew it (2026-12-25), with a gap for the light pole; one more run of ran's
-    # stands further up Jalan MH Thamrin. Found from studs X,Z: x/SPM+8535, -z/SPM-2046
-    # the short end run is main's hand-placed end barrier: 1.23 m long, lined up with the row
-    n['barriers']=road_barriers(w,[(P(1540.04,1063.4001),P(1539.3146,1064.4627)),(P(1538.6,1065.5),P(1508.1,1110.2)),(P(1549.1,1048.2),P(1547.2,1051.1)),(P(1546.5,1052.1),P(1544.8,1055.1)),(P(1518.9,1071.5),P(1509.9,1084.6)),(P(1435.9,1221.0),P(1440.9,1214.0))])
+    # the southern median row seals the gap between the two green medians up to the upper median nose, then curves left around the nose;
+    # the intersection middle stays open, and a sweeping far-side curve guides traffic up-right to meet the traffic-light median line.
+    # Found from studs X,Z: x/SPM+8535, -z/SPM-2046
+    n['barriers']=road_barriers(w,[(P(1519.71,1093.18),P(1508.15,1110.13)),(P(1519.75,1093.13),P(1520.76,1092.83),P(1521.5,1093.69),P(1521.75,1094.8),P(1521.63,1095.94)),(P(1534.41,1083.31),P(1535.61,1081.11),P(1536.66,1078.84),P(1537.55,1076.5),P(1538.3,1074.11),P(1538.88,1071.68),P(1539.29,1069.21),P(1539.5,1066.72),P(1539.47,1064.22)),(P(1549.1,1048.2),P(1547.2,1051.1)),(P(1546.5,1052.1),P(1544.8,1055.1)),(P(1518.9,1071.5),P(1509.9,1084.6)),(P(1435.9,1221.0),P(1440.9,1214.0))])
     print('sights',n)

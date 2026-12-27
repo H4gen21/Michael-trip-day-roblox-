@@ -1,6 +1,6 @@
 # Patch notes
 
-**New version:** main (26 December 2026).
+**New version:** main (27 December 2026).
 **Compared with:** main `4b3de19`, the version uploaded to Roblox on 23 December 2026 at 21:43 WIB.
 
 **Why that version:** it has no first-person view, no bus you can drive, no turn signals for the player and no smaller avatar. On 24 December at 10:28 WIB, Roblox still showed the evening of 23 December as the game's last update. Nobody has checked since, so a later upload would make this list too long.
@@ -36,6 +36,7 @@ Items marked **(not verified)** passed simulated tests at most, or have no Studi
 - More detailed roads: speed bumps with white marks, rumble strips, smoother junction corners and street names on short links.
 - Working lights at Joglo Raya, Pos Pengumben, Gading Utara and the end of Graha Raya. Misplaced lights moved off the lanes.
 - Orange barriers at Gading Utara stop riders from going against traffic.
+- Jalan MH. Thamrin / Jalan Gading Utara orange barriers reopened across the middle of the junction with two smooth curved runs (hugging the upper median nose and sweeping up-right to the traffic-light median). **(not verified)**
 - Jalan Gading Utara is narrower from km 2.3 to km 2.5: 3.5 m each way, enough for one car and barely a motorbike. The hand-placed orange barrier row stays as it was. **(not verified)**
 - The rest of Gading Serpong is rendered: the roads that were missing or cut off are filled in, about 53 km of drawn street and 691 buildings, from the existing map data. The commute route, the Gading Utara barrier row and the narrowed lanes are unchanged. **(not verified)**
 - Malls, campuses, hospitals, towers and shop fronts look closer to the real ones.
