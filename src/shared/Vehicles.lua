@@ -65,13 +65,10 @@ end
 local function place(d) return CFrame.new(d.x, d.y, d.z) * CFrame.Angles(math.rad(d.rx), math.rad(d.ry), math.rad(d.rz)) end
 -- Adds the store model of a vehicle, in the paint it was given
 local function dressMeshes(v, set, parts, model, number, folder, at)
-	local colours = model.Paints[number]
 	for i, d in ipairs(set.Parts) do
 		if not d.Fine then
 			local p = parts[i]:Clone()
-			local c = d.Slot and colours[d.Slot]
-			if c then p.Color = Color3.fromRGB(c[1], c[2], c[3]) end
-			if d.Tint then Meshes.tint(set, p, number) end
+			Meshes.paint(set, d, p, model.Paints, number)
 			p.Anchored, p.CFrame = true, at
 			p.Parent = folder
 			table.insert(d.Core and v.big or v.small, p)

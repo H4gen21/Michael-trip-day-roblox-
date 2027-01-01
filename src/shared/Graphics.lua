@@ -1,5 +1,6 @@
 -- The Low and High graphics of a player. The choice is the attribute "Graphics" on the player: Street and Scenery draw less
--- on Low, and here the shadows and light effects go off. The server keeps it for the next visit.
+-- on Low, and here the shadows and light effects go off. The server keeps it for the next visit,
+-- together with the colours of the player's motorbikes: attributes that start with "Paint_".
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Lighting = game:GetService("Lighting")
@@ -43,8 +44,10 @@ function Graphics.load(player)
 		store = store or game:GetService("DataStoreService"):GetDataStore("PlayerSettings")
 		return store:GetAsync(key(player))
 	end)
-	if ok and type(saved) == "table" and valid(saved.graphics) and not unsaved[player] then
-		player:SetAttribute("Graphics", saved.graphics)
+	if not ok or type(saved) ~= "table" or unsaved[player] then return end
+	if valid(saved.graphics) then player:SetAttribute("Graphics", saved.graphics) end
+	for name, number in pairs(type(saved.paints) == "table" and saved.paints or {}) do
+		if type(name) == "string" and name:find("^Paint_%w+$") and type(number) == "number" then player:SetAttribute(name, number) end
 	end
 end
 function Graphics.choose(player, level)
@@ -52,19 +55,28 @@ function Graphics.choose(player, level)
 	unsaved[player] = true
 	player:SetAttribute("Graphics", level)
 end
+function Graphics.paint(player, name, number)
+	unsaved[player] = true
+	player:SetAttribute(name, number)
+end
 function Graphics.save(player)
 	if not unsaved[player] then return end
 	unsaved[player] = nil
-	local level = player:GetAttribute("Graphics")
+	local level, paints = player:GetAttribute("Graphics"), {}
 	if not store then return end
+	for name, value in pairs(player:GetAttributes()) do
+		if name:find("^Paint_") then paints[name] = value end
+	end
 	local ok, problem = pcall(function()
 		store:UpdateAsync(key(player), function(old)
 			old = type(old) == "table" and old or {}
-			old.graphics = level
+			old.graphics = level or old.graphics
+			old.paints = old.paints or {}
+			for name, number in pairs(paints) do old.paints[name] = number end
 			return old, { player.UserId }
 		end)
 	end)
-	if not ok then warn("Graphics choice not saved: " .. tostring(problem)) end
+	if not ok then warn("Graphics and colours not saved: " .. tostring(problem)) end
 end
 
 return Graphics

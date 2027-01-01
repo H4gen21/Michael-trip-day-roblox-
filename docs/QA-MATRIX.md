@@ -2,7 +2,7 @@
 
 Every bug on record, its fix and whether the fix was seen working. Dates are in Jakarta time (WIB), all 2026. Newest version first, like the [patch notes](PATCH-NOTES.md).
 
-Last updated: 1 January 2027, for main with the detailed High graphics, after a Studio playtest on PC 1.
+Last updated: 1 January 2027, for the store vehicle models and colours, after a Studio test on PC 2 in a cut-out of the map. No new bugs.
 
 | Status | Meaning | Bugs |
 | --- | --- | --- |

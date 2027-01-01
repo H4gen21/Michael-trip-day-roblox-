@@ -143,13 +143,13 @@ task.spawn(function()
 end)
 
 -- Puts the looks of a bike on it. Works while someone rides it: what drives the bike stays as it is.
-local function dress(model, id)
+local function dress(model, id, player)
 	local root = model.Root
 	local looks = model:FindFirstChild("Looks")
 	if looks then looks:Destroy() end
 	looks = Instance.new("Folder")
 	looks.Name = "Looks"
-	for _, made in ipairs(Bikes.parts(id)) do
+	for _, made in ipairs(Bikes.parts(id, Bikes.paint(player, id))) do
 		weld(root, made[1], GROUND * made[2])
 		made[1].Parent = looks
 	end
@@ -157,7 +157,7 @@ local function dress(model, id)
 	model.Seat.Hold.C0 = GROUND * Bikes.seat(id) * CFrame.new(0, -0.2, 0)
 	model:SetAttribute("Looks", id)
 	Bikes.later(id, function()
-		if model.Parent and model:GetAttribute("Looks") == id then dress(model, id) end
+		if model.Parent and model:GetAttribute("Looks") == id then dress(model, id, player) end
 	end)
 end
 
@@ -208,7 +208,7 @@ local function buildBike(player, cf)
 		addCabin(model, player)
 		seat.Hold.C0 = GROUND * Bikes.seat(player:GetAttribute("Bike"))
 	else
-		dress(model, player:GetAttribute("Bike") or Bikes.Default)
+		dress(model, player:GetAttribute("Bike") or Bikes.Default, player)
 	end
 	seat.HeadsUpDisplay = false
 
@@ -333,8 +333,10 @@ event.OnServerEvent:Connect(function(player, what, x, y, z, yaw)
 		if other then
 			lastAsked[player] = nil -- the player's side asks for the new one at once, with the place for it
 		elseif model and model.Parent then
-			dress(model, x)
+			dress(model, x, player)
 		end
+	elseif what == "paint" then
+		if table.find(Bikes.Order, x) and type(y) == "number" and Bikes.paints(x)[y] then Graphics.paint(player, Bikes.paintKey(x), y) end
 	elseif what == "graphics" then
 		Graphics.choose(player, x)
 	elseif what == "doors" then
@@ -386,6 +388,12 @@ local function isDev(player)
 end
 local function onPlayer(player)
 	player:SetAttribute("Dev", isDev(player))
+	for _, id in ipairs(Bikes.Order) do -- picked in the menu, or read from the last visit
+		player:GetAttributeChangedSignal(Bikes.paintKey(id)):Connect(function()
+			local model = bikes[player]
+			if model and model.Parent and (player:GetAttribute("Bike") or Bikes.Default) == id then dress(model, id, player) end
+		end)
+	end
 	task.spawn(Graphics.load, player)
 	player.CharacterAdded:Connect(function(character) onCharacter(player, character) end)
 	if player.Character then onCharacter(player, player.Character) end

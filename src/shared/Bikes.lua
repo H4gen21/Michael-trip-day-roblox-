@@ -42,12 +42,27 @@ function Bikes.seat(id)
 end
 -- Calls back when the store model of a bike arrives after its parts were made: then they have to be made again
 function Bikes.later(id, call) Meshes.later(id, call) end
+-- The paints a player can pick for a motorbike: { Name, paint = { r, g, b } }. None for a bus: it has those of its line.
+function Bikes.paints(id)
+	if Bikes.bus(id) or not VehicleModels[id] then return {} end
+	local set = Meshes.Sets[id]
+	return set and set.Tints or VehicleModels[id].Paints
+end
+-- The number of the paint a player picked is in this attribute of the player
+function Bikes.paintKey(id) return "Paint_" .. id end
+function Bikes.paint(player, id)
+	local n = player:GetAttribute(Bikes.paintKey(id))
+	return type(n) == "number" and Bikes.paints(id)[n] and VehicleModels[id].Paints[n] and n or 1
+end
 -- New parts for a bike, each with its place from the ground between the wheels: { part, place }
-function Bikes.parts(id)
+function Bikes.parts(id, number)
 	local made = {}
+	local paints = VehicleModels[id].Paints
+	number = number or 1
 	local set, parts = Meshes.get(id, true)
 	for i, d in ipairs(set and set.Parts or {}) do
 		local p = parts[i]:Clone()
+		Meshes.paint(set, d, p, paints, number)
 		table.insert(made, { p, CFrame.new(d.x, d.y, d.z) * CFrame.Angles(math.rad(d.rx), math.rad(d.ry), math.rad(d.rz)) })
 	end
 	for _, d in ipairs(VehicleModels[id].Parts) do
@@ -64,7 +79,8 @@ function Bikes.parts(id)
 			end
 			p.Name = d.Name
 			p.Size = Vector3.new(d.sx, d.sy, d.sz)
-			p.Color = Color3.fromRGB(d.r, d.g, d.b)
+			local c = d.Slot and paints[number][d.Slot] or { d.r, d.g, d.b }
+			p.Color = Color3.fromRGB(c[1], c[2], c[3])
 			p.Transparency = d.Transparency or 0
 			p.Material = Enum.Material[d.Material or "SmoothPlastic"]
 			p.TopSurface, p.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth

@@ -26,7 +26,9 @@ for _, set in pairs(Sets) do
 			if flag == "core" then d.Core = true end
 			if flag == "fine" then d.Fine = true end
 			if flag == "tint" then d.Tint = true end
+			if flag == "own" then d.Own = true end
 			if flag == "paint" then d.Slot, d.Shine = "paint", 0.07 end
+			if flag == "accent" then d.Slot = "accent" end
 		end
 		set.Parts[i] = d
 	end
@@ -135,10 +137,16 @@ function VehicleMeshes.keeps(set, name)
 	end
 	return nil
 end
--- Gives a copy with a tint the one of this paint
-function VehicleMeshes.tint(set, p, number)
-	local mesh, t = p:FindFirstChild("Tinted"), set.Tints and set.Tints[(number - 1) % #set.Tints + 1]
-	if mesh and t then mesh.VertexColor = Vector3.new(t[1], t[2], t[3]) end
+-- Puts a paint on the copy p of the part d. paints: those of VehicleModels
+function VehicleMeshes.paint(set, d, p, paints, number)
+	if d.Tint then
+		local mesh, t = p:FindFirstChild("Tinted"), set.Tints[(number - 1) % #set.Tints + 1]
+		if mesh then mesh.VertexColor = Vector3.new(t[1], t[2], t[3]) end
+	elseif d.Slot and not (d.Own and number == 1) then
+		local c = paints[number][d.Slot]
+		if c then p.Color = Color3.fromRGB(c[1], c[2], c[3]) end
+		if d.Own then p.TextureID = "" end
+	end
 end
 
 return VehicleMeshes

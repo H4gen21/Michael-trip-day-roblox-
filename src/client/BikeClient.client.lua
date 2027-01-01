@@ -208,13 +208,14 @@ local function drawVehicle(tile, id)
 	else
 		local function fill()
 			for _, p in ipairs(view:GetChildren()) do if p:IsA("BasePart") then p:Destroy() end end
-			for _, made in ipairs(Bikes.parts(id)) do
+			for _, made in ipairs(Bikes.parts(id, Bikes.paint(player, id))) do
 				made[1].Anchored, made[1].CFrame = true, made[2]
 				made[1].Parent = view
 			end
 		end
 		fill()
 		Bikes.later(id, fill)
+		player:GetAttributeChangedSignal(Bikes.paintKey(id)):Connect(fill)
 	end
 	local camera = Instance.new("Camera")
 	camera.FieldOfView, camera.CFrame = 30, CFrame.lookAt(Vector3.new(9.5, 4.5, -8) * (isBus and 5.5 or 1), Vector3.new(0, isBus and 5.5 or 1.8, 0))
@@ -1163,7 +1164,15 @@ for _, r in ipairs(busRides) do
 	end
 end
 for _, id in ipairs(shownTiles) do
-	table.insert(vehicles, { id = id, starts = id == "Bus" and stops or starts, draw = function(tile) drawVehicle(tile, id) end })
+	table.insert(vehicles, {
+		id = id, starts = id == "Bus" and stops or starts, draw = function(tile) drawVehicle(tile, id) end,
+		paints = id == "Bus" and {} or Bikes.paints(id),
+		painted = function() return Bikes.paint(player, id) end,
+		paint = function(number)
+			player:SetAttribute(Bikes.paintKey(id), number) -- at once here
+			event:FireServer("paint", id, number)
+		end,
+	})
 end
 local shown = MainMenu.start({
 	vehicles = vehicles,

@@ -1,4 +1,4 @@
--- The loading screen and the main menu: which vehicle, where to start, and Low or High graphics.
+-- The loading screen and the main menu: which vehicle and its colour, where to start, and Low or High graphics.
 -- BikeClient starts it and says what there is to pick; this only draws and asks. Both cover the whole screen.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
@@ -85,18 +85,42 @@ for i, level in ipairs(Graphics.Levels) do
 	levels[i] = b
 end
 
+local colourName = label(menu, "", 13, GREY)
+colourName.Name, colourName.TextWrapped, colourName.TextTruncate = "Colour", false, Enum.TextTruncate.AtEnd
+
 local options -- what BikeClient gave to start()
-local tiles, rows = {}, {}
+local tiles, rows, dabs = {}, {}, {} -- dabs: the round buttons with the colours
 local vehicle, place = 1, {} -- the numbers of what is picked; place: one for each vehicle
 local function paint()
 	for i, tile in ipairs(tiles) do tile.BackgroundColor3 = i == vehicle and ACCENT or TILE end
 	for i, row in ipairs(rows) do row.BackgroundColor3 = i == place[vehicle] and ACCENT or TILE end
+	local v = options.vehicles[vehicle]
+	local number = #v.paints > 0 and v.painted()
+	for i, dab in ipairs(dabs) do dab.Edge.Transparency = i == number and 0 or 1 end
+	colourName.Text = number and v.paints[number].Name or ""
 end
+local arrange
 local function pickVehicle(i)
 	vehicle = i
 	place[i] = place[i] or 1
 	for _, row in ipairs(rows) do row:Destroy() end
 	rows = {}
+	for _, dab in ipairs(dabs) do dab:Destroy() end
+	dabs = {}
+	for k, p in ipairs(options.vehicles[i].paints) do
+		local dab = Hud.text("TextButton", menu, UDim2.new(0, 32, 0, 32), 14)
+		dab.Name, dab.Text, dab.BackgroundTransparency = "Colour " .. p.Name, "", 0
+		dab.BackgroundColor3 = Color3.fromRGB(p.paint[1], p.paint[2], p.paint[3])
+		Hud.round(dab, 16)
+		local edge = Instance.new("UIStroke")
+		edge.Name, edge.Thickness, edge.Color, edge.ApplyStrokeMode = "Edge", 3, Color3.new(1, 1, 1), Enum.ApplyStrokeMode.Border
+		edge.Parent = dab
+		dab.Activated:Connect(function()
+			options.vehicles[i].paint(k)
+			paint()
+		end)
+		dabs[k] = dab
+	end
 	for k, start in ipairs(options.vehicles[i].starts) do
 		local row = Hud.text("TextButton", list, UDim2.new(1, -10, 0, 44), 14)
 		row.Name, row.Text, row.LayoutOrder, row.BackgroundTransparency = "Start", "", k, 0
@@ -113,10 +137,11 @@ local function pickVehicle(i)
 	end
 	list.CanvasPosition = Vector2.new(0, 0)
 	paint()
+	arrange()
 end
 
 -- Two columns on a wide screen, one on an upright phone
-local function arrange()
+function arrange()
 	if not options then return end
 	local sw, sh = Hud.size()
 	local w, h = math.min(sw - 32, 820), math.min(sh - 16, 520)
@@ -137,12 +162,17 @@ local function arrange()
 	local each = math.floor((left - from - GAP * (#levels - 1)) / #levels)
 	for i, b in ipairs(levels) do put(b, x + from + (i - 1) * (each + GAP), buttons, each, 36) end
 	local free = (low and buttons or buttons - 22) - GAP
-	local tall = upright and math.min(130, math.floor((free - top) * 0.35)) or math.min(free - top - 22, 230)
+	local dab = 32 -- the colours go in a line under the vehicles
+	local tall = upright and math.min(130, math.floor((free - top) * 0.35)) or math.min(free - top - 22 - dab - GAP, 230)
 	local wide = math.floor((left - GAP * (#tiles - 1)) / #tiles)
 	tall = math.min(tall, math.floor(wide * 1.1) + 26) -- a narrower one cuts the vehicle off
 	for i, tile in ipairs(tiles) do put(tile, x + (i - 1) * (wide + GAP), top + 22, wide, tall) end
+	local under = top + 22 + tall + GAP
+	local apart = math.min(dab + GAP, math.floor(left / math.max(#dabs, 1)))
+	for i, d in ipairs(dabs) do put(d, x + 2 + (i - 1) * apart, under, dab, dab) end
+	put(colourName, x + #dabs * apart + 6, under, math.max(left - #dabs * apart - 6, 0), dab)
 	if upright then
-		local at = top + 22 + tall + GAP
+		local at = under + (#dabs > 0 and dab + GAP or 0)
 		put(startTitle, x, at, w, 20)
 		put(list, x, at + 22, w, free - at - 22)
 	else
@@ -197,7 +227,7 @@ function MainMenu.show()
 	loading.Visible, menu.Visible, cover.BackgroundTransparency = false, true, 0.15
 	arrange()
 end
--- given.vehicles: { name, draw(parent), starts = { { name, to, ... } } }; given.state: see wait;
+-- given.vehicles: { draw(parent), starts = { { name, to, ... } }, paints = { { Name, paint } }, painted(), paint(number) }; given.state: see wait;
 -- given.go(vehicle, start) puts the player there. False if this map has no menu.
 function MainMenu.start(given)
 	options = given

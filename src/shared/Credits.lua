@@ -20,5 +20,9 @@ SOUNDS
 
 From the Roblox Creator Store, by ProSoundEffects, diman's group, SpartanXGeneral, davidoa9922, SyTheBloxz and aku_indonesia850.
 
+VEHICLE MODELS
+
+From the Roblox Creator Store, changed, by prestonian_boy, idoknowwhatisthat, Martindolanan, KucingOyen93, JEMUELLLOYDCORSINO, philipson_13, bilalels1234 and ARGEUWTEEH.
+
 This game is made by a fan of the route. It is not made, approved or sponsored by any company, school or transport operator in it. Some names are changed.
 ]]
