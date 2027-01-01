@@ -64,22 +64,28 @@ end
 
 local function place(d) return CFrame.new(d.x, d.y, d.z) * CFrame.Angles(math.rad(d.rx), math.rad(d.ry), math.rad(d.rz)) end
 -- Adds the store model of a vehicle, in the paint it was given
-local function dressMeshes(v, set, parts, colours, folder, at)
+local function dressMeshes(v, set, parts, model, number, folder, at)
+	local colours = model.Paints[number]
 	for i, d in ipairs(set.Parts) do
-		local p = parts[i]:Clone()
-		local c = d.Slot and colours[d.Slot]
-		if c then p.Color = Color3.fromRGB(c[1], c[2], c[3]) end
-		p.Anchored, p.CastShadow, p.CFrame = true, d.Core == true, at
-		p.Parent = folder
-		table.insert(d.Core and v.big or v.small, p)
-		table.insert(d.Core and v.bigAt or v.smallAt, place(d))
+		if not d.Fine then
+			local p = parts[i]:Clone()
+			local c = d.Slot and colours[d.Slot]
+			if c then p.Color = Color3.fromRGB(c[1], c[2], c[3]) end
+			if d.Tint then Meshes.tint(set, p, number) end
+			p.Anchored, p.CFrame = true, at
+			p.Parent = folder
+			table.insert(d.Core and v.big or v.small, p)
+			table.insert(d.Core and v.bigAt or v.smallAt, place(d))
+		end
 	end
 end
 -- Adds the parts of a model to a vehicle; with a set of meshes, only the ones that stay next to them. Small parts are left out and only big ones cast a shadow, to stay light.
 local function dress(v, model, number, folder, at, set)
 	local colours = model.Paints[number]
 	for _, d in ipairs(model.Parts) do
-		if not d.Fine and (not set or Meshes.keeps(set, d.Name)) then
+		local mx, my, mz = 0, 0, 0
+		if set then mx, my, mz = Meshes.keeps(set, d.Name) end
+		if not d.Fine and mx then
 			local c = d.Slot and colours[d.Slot] or { d.r, d.g, d.b }
 			local p = Instance.new(d.Shape == "Wedge" and "WedgePart" or "Part")
 			p.Name, p.Size, p.Color = d.Name, Vector3.new(d.sx, d.sy, d.sz), Color3.fromRGB(c[1], c[2], c[3])
@@ -93,7 +99,7 @@ local function dress(v, model, number, folder, at, set)
 			p.CFrame = at
 			p.Parent = folder
 			table.insert(d.Core and v.big or v.small, p)
-			table.insert(d.Core and v.bigAt or v.smallAt, place(d))
+			table.insert(d.Core and v.bigAt or v.smallAt, CFrame.new(mx, my, mz) * place(d))
 		end
 	end
 end
@@ -103,7 +109,7 @@ function Vehicles.build(v, folder, at)
 	v.big, v.bigAt, v.small, v.smallAt = {}, {}, {}, {}
 	local model = Models[look[1]]
 	local set, parts = Meshes.get(look[1])
-	if set then dressMeshes(v, set, parts, model.Paints[look[3]], folder, at) end -- first: a crash marks v.big[1]
+	if set then dressMeshes(v, set, parts, model, look[3], folder, at) end -- first: a crash marks v.big[1]
 	dress(v, model, look[3], folder, at, set)
 	if v.kind == "Motorbike" then v.people = { big = #v.big, small = #v.small } end -- the parts after these are people, who fall off in a crash
 	for i = 4, #look, 2 do dress(v, Models.Riders[look[i]], look[i + 1], folder, at) end

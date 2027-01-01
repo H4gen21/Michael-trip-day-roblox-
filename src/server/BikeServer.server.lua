@@ -155,6 +155,10 @@ local function dress(model, id)
 	end
 	looks.Parent = model
 	model.Seat.Hold.C0 = GROUND * Bikes.seat(id) * CFrame.new(0, -0.2, 0)
+	model:SetAttribute("Looks", id)
+	Bikes.later(id, function()
+		if model.Parent and model:GetAttribute("Looks") == id then dress(model, id) end
+	end)
 end
 
 local function buildBike(player, cf)

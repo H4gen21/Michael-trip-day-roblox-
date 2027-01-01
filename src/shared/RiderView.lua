@@ -90,7 +90,8 @@ local places = setmetatable({}, { __mode = "k" }) -- where each part belongs whe
 local function readBike(model)
 	local looks = model:FindFirstChild("Looks")
 	if not looks then return nil end
-	local b = { model = model, looks = looks, grips = {}, levers = {}, glass = {} }
+	-- fixed: a store model whose handlebar is one piece with the rest, so that nothing of it turns
+	local b = { model = model, looks = looks, fixed = looks:FindFirstChild("Fixed bars") ~= nil, grips = {}, levers = {}, glass = {} }
 	local wheel, bar
 	local moving = {}
 	for _, p in ipairs(looks:GetChildren()) do
@@ -133,6 +134,7 @@ local function readBike(model)
 	return b
 end
 local function turnBars(angle)
+	if bike.fixed then angle = 0 end
 	return bike.pivot * CFrame.Angles(0, angle, 0) * bike.pivot:Inverse()
 end
 local function turnBike()

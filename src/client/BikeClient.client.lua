@@ -206,10 +206,15 @@ local function drawVehicle(tile, id)
 			p.Parent = view
 		end
 	else
-		for _, made in ipairs(Bikes.parts(id)) do
-			made[1].Anchored, made[1].CFrame = true, made[2]
-			made[1].Parent = view
+		local function fill()
+			for _, p in ipairs(view:GetChildren()) do if p:IsA("BasePart") then p:Destroy() end end
+			for _, made in ipairs(Bikes.parts(id)) do
+				made[1].Anchored, made[1].CFrame = true, made[2]
+				made[1].Parent = view
+			end
 		end
+		fill()
+		Bikes.later(id, fill)
 	end
 	local camera = Instance.new("Camera")
 	camera.FieldOfView, camera.CFrame = 30, CFrame.lookAt(Vector3.new(9.5, 4.5, -8) * (isBus and 5.5 or 1), Vector3.new(0, isBus and 5.5 or 1.8, 0))

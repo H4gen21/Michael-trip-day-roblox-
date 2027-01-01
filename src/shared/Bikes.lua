@@ -36,20 +36,24 @@ function Bikes.seat(id)
 		local data = require(ReplicatedStorage:FindFirstChild("BusData"))
 		return CFrame.new(Vector3.new(0.75, data.Floor + 0.46, -5.12) * data.StudsPerMetre) -- the driver's
 	end
-	local s = VehicleModels[id].Seat
+	local set = Meshes.get(id, true)
+	local s = set and set.Seat or VehicleModels[id].Seat
 	return CFrame.new(s.x, s.y, s.z)
 end
+-- Calls back when the store model of a bike arrives after its parts were made: then they have to be made again
+function Bikes.later(id, call) Meshes.later(id, call) end
 -- New parts for a bike, each with its place from the ground between the wheels: { part, place }
 function Bikes.parts(id)
 	local made = {}
 	local set, parts = Meshes.get(id, true)
 	for i, d in ipairs(set and set.Parts or {}) do
 		local p = parts[i]:Clone()
-		p.CastShadow = d.Core == true
 		table.insert(made, { p, CFrame.new(d.x, d.y, d.z) * CFrame.Angles(math.rad(d.rx), math.rad(d.ry), math.rad(d.rz)) })
 	end
 	for _, d in ipairs(VehicleModels[id].Parts) do
-		if not set or Meshes.keeps(set, d.Name) then
+		local mx, my, mz = 0, 0, 0
+		if set then mx, my, mz = Meshes.keeps(set, d.Name) end
+		if mx then
 			local p
 			if d.Shape == "Wedge" then
 				p = Instance.new("WedgePart")
@@ -66,7 +70,7 @@ function Bikes.parts(id)
 			p.TopSurface, p.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
 			p.CanCollide, p.CanQuery, p.CanTouch, p.Massless = false, false, false, true
 			p.CastShadow = d.sx * d.sy * d.sz > 0.3
-			table.insert(made, { p, CFrame.new(d.x, d.y, d.z) * CFrame.Angles(math.rad(d.rx or 0), math.rad(d.ry or 0), math.rad(d.rz or 0)) })
+			table.insert(made, { p, CFrame.new(d.x + mx, d.y + my, d.z + mz) * CFrame.Angles(math.rad(d.rx or 0), math.rad(d.ry or 0), math.rad(d.rz or 0)) })
 		end
 	end
 	return made
