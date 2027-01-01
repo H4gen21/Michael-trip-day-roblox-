@@ -2,13 +2,13 @@
 
 Every bug on record, its fix and whether the fix was seen working. Dates are in Jakarta time (WIB), all 2026. Newest version first, like the [patch notes](PATCH-NOTES.md).
 
-Last updated: 2 January 2027, for the cars to drive and the Beat (QA-108 fixed; the fix of QA-107 still has to be run), for a Studio test on PC 1 of the older fixes, the store vehicles and the new bikes (QA-085 reopened, QA-108), and for the race mode (QA-107, found on the way), the new main menu, three more motorbikes (no new bugs) and the handlebar that jumped up after getting off (QA-106), after a Studio test on PC 2 in a cut-out of the map.
+Last updated: 2 January 2027, for a Studio test on PC 1 of the cars and the Python checks (QA-107 fixed, QA-109 found), for the cars to drive and the Beat (QA-108 fixed; the fix of QA-107 still has to be run), for a Studio test on PC 1 of the older fixes, the store vehicles and the new bikes (QA-085 reopened, QA-108), and for the race mode (QA-107, found on the way), the new main menu, three more motorbikes (no new bugs) and the handlebar that jumped up after getting off (QA-106), after a Studio test on PC 2 in a cut-out of the map.
 
 | Status | Meaning | Bugs |
 | --- | --- | --- |
-| open | No fix yet. | 8 |
-| fixed-untested-in-Studio | The fix is on main, but no Studio test of it is on record. Simulated tests do not count. | 12 |
-| fixed | Claude saw the fix working in Studio. For Tools: the script was run. | 88 |
+| open | No fix yet. | 9 |
+| fixed-untested-in-Studio | The fix is on main, but no Studio test of it is on record. Simulated tests do not count. | 11 |
+| fixed | Claude saw the fix working in Studio. For Tools: the script was run. | 89 |
 | verified by ran | ran played it and said it works. | 0 |
 
 No bug is marked "verified by ran" yet, because no such confirmation is on record. ran can change any row to it after a ride.
@@ -33,6 +33,8 @@ Measured on PC 1 (8 GB) in Studio on 2 January, in heavy traffic, High / Low gra
 
 Race mode, seen in Studio on PC 1 on 2 January (Stasiun Palmerah to BINA Syahdan, alone): picked from the main menu, GO, both checkpoints, the finish gate, and the card with the time (2:23.913, on time) and best times. In a second race R put the motorbike back on a road and a crash at 49 km/h did not end the race; it finished late (5:38.450) and kept the best. The long stretches were moved by a script along the route at 72 km/h, so the feel of a hand-ridden race is not judged. On a course this short the status is red from the start, as the "late soon" warning begins 5 minutes before you are late.
 
+Cars, seen in Studio on PC 1 on 2 January (full map, High graphics, main at `97c9d05`, alone): the Aila picked in the garage and driven from Joglo and on Jalan Raya Serpong, both cameras and the speedometer, 0 to 60 km/h in about 6 s, 60 to 0 in about 2 s, then reverse. At speed in traffic it knocked a motorbike over and the driver stayed seated, with no script error. A race from Stasiun Palmerah to BINA Syahdan in the Aila finished with its card and best times (2:07.577); the long stretch was moved by a script at 72 km/h. Frames per second, standing in traffic: Ekspander 44, Zenia 42, Kalya 36, Brivo 42, Pajeru Sport 46, Aila 38 to 44, Bit Karbu 41.
+
 | Area | What to try | Status |
 | --- | --- | --- |
 | Crashes | A crash with the Brio and the Calya. Xenia, Xpander, Carry and Angkot were crashed into on 2 Jan. | untested |
@@ -42,10 +44,8 @@ Race mode, seen in Studio on PC 1 on 2 January (Stasiun Palmerah to BINA Syahdan
 | Menu | The sound settings are still there on the next visit. Needs the published game. | untested |
 | Menu | The picked colour is still there on the next visit. Needs the published game. | untested |
 | Cars | Two real players in one car: getting in at each door, riding, getting out, and a crash. | untested (needs two players) |
-| Cars | Driving the Aila, and a race in a car. | untested |
 | Cars | The engine sounds and horns of the six cars and the Beat, by ear. | untested |
 | Cars | The View button and looking around on a phone, and driving with a gamepad. | untested |
-| Cars | Frames per second with a car in heavy traffic on the full map. | untested |
 | Motorbike | The passenger's place on the Beat. | untested |
 | Motorbike | Two real players on one motorbike: riding, getting off, and a crash. | untested |
 | Motorbike | The engine sounds and horns of the XSR 155 and ZX-25R, by ear. | untested |
@@ -67,6 +67,7 @@ Race mode, seen in Studio on PC 1 on 2 January (Stasiun Palmerah to BINA Syahdan
 | QA-101 | Map | Some floating props, parts in the road and flicker remain after four glitch rounds. | 25 Dec | none | none | open | Last counts: 247 in the road, 777 floating, most of them meant to be there. Flicker was last counted after round 2 (5,115). |
 | QA-102 | Multiplayer | 50 players on one server will not work. | 26 Dec | none | none | open | An estimate from the code: 10 to 15 is best. See [server-capacity.md](server-capacity.md). |
 | QA-103 | Tools | `check_rail.py` on the separate train map fails "cici calls the train behind them". | 25 Dec | none | none | open | Also failed before the glitch fixes. |
+| QA-109 | Tools | `check_pose.py` stops at the NMAX ("attempt to index a nil value (local 'floor')"): it measures the feet from a part called "Floor", and the plain NMAX has a tunnel and no such part. Scoopy, Beat and Vario 125 pass first; NMAX, XSR 155 and ZX-25R are not checked. | 2 Jan | none | none | open | The stop first seen "on the XSR 155" did not come back: on 97c9d05 the script does not get that far. |
 
 ## Not released yet: main after `63cc27e`, up to 2 January 2027
 
@@ -75,7 +76,7 @@ No upload of these is on record.
 | ID | Area | Bug | Found | Fix commit | Version fixed | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | QA-108 | Crashes | The dent on a store-model vehicle is a rust-brown block that sticks out of the bumper or body. | 2 Jan | [2027-01-02 cars to drive](updates/2027-01-02-cars-to-drive.md) | main | fixed |
-| QA-107 | Tools | `check_view.py` stops with an error at the speedometer of the NMAX, so the newest three motorbikes are not checked. The fix has not been run: PC 2 has no Python. `check_pose.py` also stops on the XSR 155 for a reason nobody has looked at, and `check.py` and the traffic checks need stand-ins (`Content`, `Clone`, `DisplayName`, `Triggered`). | 2 Jan | [2027-01-02 cars to drive](updates/2027-01-02-cars-to-drive.md) | main | fixed-untested-in-Studio |
+| QA-107 | Tools | `check_view.py` stops with an error at the speedometer of the NMAX, so the newest three motorbikes are not checked. | 2 Jan | [2027-01-02 cars to drive](updates/2027-01-02-cars-to-drive.md) | main | fixed (run 2 Jan on PC 1: `check_view.py` all OK, and `check.py` on a short stretch exits 0; `check_pose.py` is now QA-109) |
 | QA-084 | Map | The orange barrier rows at Gading Utara cross each other and a light pole. | 25 Dec | [f2a8ee2](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/f2a8ee2) | main | fixed |
 | QA-086 | Traffic | Crowds look thinner after the spawn distance fix. | 26 Dec | [ef5ebf7](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/ef5ebf7) | main | fixed (seen 2 Jan: 16 to 17 cars within 200 m at Joglo, roads look busy; a count, with no before to compare) |
 | QA-087 | Bike | Fly mode: looking straight up or down teleports you, Space throws you off the bike, and gravity pulls you down. | 26 Dec | [14368cb](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/14368cb) | main | fixed |
