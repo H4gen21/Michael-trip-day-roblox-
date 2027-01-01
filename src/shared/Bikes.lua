@@ -3,7 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local VehicleModels = require(ReplicatedStorage:WaitForChild("VehicleModels"))
 local Meshes = require(ReplicatedStorage:WaitForChild("VehicleMeshes"))
-local Bikes = { Order = { "Scoopy2017", "Vario125" }, Default = "Scoopy2017" }
+local Bikes = { Order = { "Scoopy2017", "Vario125", "NMAX", "XSR155", "ZX25R" }, Default = "Scoopy2017" }
 
 function Bikes.valid(id)
 	for _, known in ipairs(Bikes.Order) do
@@ -41,7 +41,7 @@ function Bikes.seat(id)
 	return CFrame.new(s.x, s.y, s.z)
 end
 -- Top of the seat behind the rider, for another player: further back and a little higher
-local BEHIND = { Scoopy2017 = { 0.1, 1.3 }, Vario125 = { 0.35, 1.35 } }
+local BEHIND = { Scoopy2017 = { 0.1, 1.3 }, Vario125 = { 0.35, 1.35 }, NMAX = { 0.33, 1.4 }, XSR155 = { 0.26, 1.3 }, ZX25R = { 0.8, 1.3 } }
 function Bikes.pillion(id)
 	local by = BEHIND[id] or BEHIND[Bikes.Default]
 	return Bikes.seat(id) * CFrame.new(0, by[1], by[2])

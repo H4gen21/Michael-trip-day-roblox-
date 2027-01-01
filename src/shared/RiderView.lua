@@ -70,6 +70,7 @@ local TURNS = { "Handlebar", "Grip", "Brake lever", "Mirror", "Dial", "Dash", "[
 local FRONT = { Wheel = true, Rim = true, Spoke = true, Hub = true, ["Brake disc"] = true, Tyre = true } -- there is one at the back as well
 local steers -- names that VehicleModels marks itself, with Steer = true
 local function turns(name, place)
+	if name:find("^Fixed ") then return false end
 	if not steers then
 		steers = {}
 		for _, model in pairs(require(ReplicatedStorage:WaitForChild("VehicleModels"))) do
@@ -89,6 +90,7 @@ local bike
 local function readBike(model)
 	local looks = model:FindFirstChild("Looks")
 	if not looks then return nil end
+	-- "Fixed Dash screen", "Fixed Mirror glass": these sit on the fairing and not on the handlebar, so they stay when it turns.
 	-- fixed: a store model whose handlebar is one piece with the rest, so that nothing of it turns
 	local b = { model = model, looks = looks, fixed = looks:FindFirstChild("Fixed bars") ~= nil, grips = {}, levers = {}, glass = {} }
 	local wheel, bar
@@ -102,15 +104,16 @@ local function readBike(model)
 			local place = hold:GetAttribute("Place") or GROUND:Inverse() * hold.C0
 			hold:SetAttribute("Place", place)
 			local side = place.Position.X < 0 and -1 or 1
+			local name, still = p.Name:gsub("^Fixed ", "")
 			if turns(p.Name, place) then table.insert(moving, hold) end
 			if p.Name == "Wheel" and place.Position.Z < 0 then wheel = place.Position end
 			if p.Name == "Handlebar" then bar = place.Position end
-			local this = { place = place, size = p.Size, round = p:IsA("Part") and p.Shape == Enum.PartType.Cylinder, part = p }
+			local this = { place = place, size = p.Size, round = p:IsA("Part") and p.Shape == Enum.PartType.Cylinder, part = p, still = still > 0 }
 			if p.Name == "Grip" then b.grips[side] = this end
 			if p.Name == "Brake lever" then b.levers[side] = this end
-			if p.Name == "Mirror glass" then b.glass[side] = this end
+			if name == "Mirror glass" then b.glass[side] = this end
 			if p.Name == "Dial" then b.dial = this end
-			if p.Name == "Dash screen" then b.dash = this end
+			if name == "Dash screen" then b.dash = this end
 			if p.Name == "Screen" then b.screen = this end
 			if p.Name == "Dial needle" then b.needle = p end
 		end
@@ -294,7 +297,7 @@ local function screenOn(folder, name, this, pixels)
 	gui.SizingMode, gui.CanvasSize = Enum.SurfaceGuiSizingMode.FixedSize, Vector2.new(pixels, math.floor(pixels * high / wide + 0.5))
 	gui.LightInfluence, gui.MaxDistance, gui.ZIndexBehavior = 0, 30, Enum.ZIndexBehavior.Sibling
 	gui.Parent = player:WaitForChild("PlayerGui")
-	return { part = p, gui = gui, place = frame, wide = pixels, high = gui.CanvasSize.Y }
+	return { part = p, gui = gui, place = frame, still = this.still, wide = pixels, high = gui.CanvasSize.Y }
 end
 local function box(parent, x, y, w, h, color, round)
 	local f = Instance.new("Frame")
@@ -708,11 +711,13 @@ local function placeOwn(onlyGas)
 	local function put(p, frame) own.at[own.index[p]] = frame end
 	local turn = turnBars(drawn.turn)
 	if not onlyGas then
-		for _, s in ipairs(own.screens) do put(s.part, turn * s.place) end
+		for _, s in ipairs(own.screens) do put(s.part, s.still and s.place or turn * s.place) end
 	end
 	for side, arm in pairs(own.arms) do
 		if side > 0 or not onlyGas then
-			local grip = turn * CFrame.new(bike.grips[side].place.Position)
+			local at = bike.grips[side].place
+			local along = at.RightVector.X < 0 and -at.RightVector or at.RightVector -- some bars sweep back
+			local grip = turn * CFrame.new(at.Position) * CFrame.Angles(0, math.atan2(-along.Z, along.X), 0)
 			-- The right hand rolls back with the gas
 			if side > 0 then grip = grip * CFrame.Angles(math.rad(26) * drawn.gas, 0, 0) end
 			arm(put, grip, side, drawn.brake)

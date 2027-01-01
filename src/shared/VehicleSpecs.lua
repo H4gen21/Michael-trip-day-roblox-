@@ -24,6 +24,11 @@ local Specs = {
 		source = { OTO .. "232414428" } },
 	NMAX = { top = 117, launch = 3.3, power = 38, tested = { [60] = 5.5, [80] = 9.6, [100] = 16.1 }, brakes = 7.6, axles = 1.34, radius = 2,
 		source = { OTO .. "232597508" } },
+	XSR155 = { top = 131, launch = 5.1, power = 48.5, tested = { [60] = 3.9, [80] = 6.5, [100] = 10.8 }, brakes = 7.6, axles = 1.33, radius = 2.1,
+		source = { GRID .. "222076907" } },
+	-- 181 to 186 km/h in two tests, 192 on the speedometer
+	ZX25R = { top = 186, launch = 6.8, power = 93.5, tested = { [60] = 2.5, [100] = 5.4 }, brakes = 8.2, axles = 1.38, radius = 2.6,
+		source = { "https://www.gridoto.com/amp/224072784/", GRID .. "222245643" } },
 	-- The four-speed automatic; 170 km/h on the speedometer
 	Xpander = { top = 160, launch = 2.9, power = 35.8, tested = { [100] = 14.1 }, brakes = 8.5, axles = 2.78, radius = 5.2, guess = "launch; top, from the speedometer",
 		source = { HEAD .. "preview-acce-fuel-mitsubishi-xpander-thai/" } },

@@ -32,6 +32,9 @@ local Horns = {
 	Vario125 = { store = THIN, pitch = 1.016, volume = 1, bright = 1.2, blasts = { 0.12, 0.08, 0.18 } },
 	Vario150 = { store = THIN, pitch = 0.98, volume = 1, bright = 0.8, tone = { 0, 4, -6 }, blasts = { 0.12, 0.08, 0.16 } },
 	NMAX = { store = THIN, pitch = 0.89, volume = 1.05, bright = 1.3, tone = { -6, 4, 3 }, blasts = { 0.14, 0.08, 0.2 } },
+	-- A guess: no recording was measured for these two
+	XSR155 = { store = THIN, pitch = 0.95, volume = 1, bright = 1.2, blasts = { 0.12, 0.08, 0.2 } },
+	ZX25R = { store = THIN, pitch = 0.92, volume = 1.05, bright = 1.3, blasts = { 0.1, 0.07, 0.2 } },
 	Calya = { store = SINGLE, pitch = 0.94, volume = 1.1, bright = 0.9, tone = { 0, 3, 3 }, blasts = { 0.35 } },
 	Ayla = { store = SINGLE, pitch = 0.935, second = 1.346, volume = 1.1, bright = 1.1, tone = { -4, 2, 4 }, blasts = { 0.18, 0.1, 0.25 } },
 	Brio = { store = SINGLE, pitch = 1.016, volume = 1.1, bright = 0.9, tone = { -2, 4, 1 }, blasts = { 0.2, 0.1, 0.3 } },

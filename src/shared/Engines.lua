@@ -37,6 +37,10 @@ local SCOOTER = { idle = 1700, clip = "Scooter", idleClip = "ScooterIdle" }
 local CAR = { idle = 800, clip = "Car", idleClip = "CarIdle", gears = { 7, 13, 20, 28, 37 }, up = 2300, down = 1300, pull = 1900 }
 local DIESEL = { idle = 750, clip = "Diesel", idleClip = "DieselIdle", gears = { 8, 15, 24, 34, 46 }, up = 1900, down = 1100, pull = 1200 }
 local BUS = { idle = 650, clip = "Diesel", idleClip = "DieselIdle", gears = { 7, 12, 19, 29, 42 }, up = 1700, down = 1000, pull = 700 }
+-- Motorbikes with a gearbox play the scooter's clip: one cylinder for the XSR; four cylinders fire four times as often, so there
+-- the clip runs much faster (pitch), up to `most` times its own speed
+local SINGLE = { idle = 1400, clip = "Scooter", idleClip = "ScooterIdle", gears = { 4.6, 7.2, 9.6, 11.6, 13, 14.2 }, up = 5000, down = 2800, pull = 4500 }
+local FOUR = { idle = 1500, clip = "Scooter", idleClip = "ScooterIdle", gears = { 5.4, 7.6, 9.3, 10.6, 11.6, 12.4 }, up = 7000, down = 4000, pull = 8500, most = 4.5 }
 -- No recording of an electric bus: a soft hum that rises with the speed, made of a car's clip
 local ELECTRIC = { idle = 400, clip = "Car", gears = { 26 }, up = math.huge, down = 0, pull = 0 }
 -- pitch: a small engine sounds higher than a big one at the same revs. The differences between models are a guess.
@@ -45,6 +49,8 @@ local MODELS = {
 	Vario125 = { kind = SCOOTER, pitch = 1, volume = 1 },
 	Vario150 = { kind = SCOOTER, pitch = 0.95, volume = 1.05 },
 	NMAX = { kind = SCOOTER, pitch = 0.89, volume = 1.1 },
+	XSR155 = { kind = SINGLE, pitch = 0.82, volume = 1.2 },
+	ZX25R = { kind = FOUR, pitch = 3, volume = 1 },
 	Calya = { kind = CAR, pitch = 1.06, volume = 0.9 },
 	Ayla = { kind = CAR, pitch = 0.9, volume = 0.95 }, -- three cylinders
 	Brio = { kind = CAR, pitch = 1.1, volume = 0.9 },
@@ -147,10 +153,10 @@ local function newVoice(clip, parent)
 		if first.IsPlaying then first:Stop() end
 		if second and second.IsPlaying then second:Stop() end
 	end
-	function voice.set(dt, volume, revs, pitch)
+	function voice.set(dt, volume, revs, pitch, most)
 		volume = volume * clip.gain
 		if volume < 0.002 then return voice.stop() end
-		local speed = math.clamp(revs / clip.rpm * pitch, 0.3, 2.5)
+		local speed = math.clamp(revs / clip.rpm * pitch, 0.3, most or 2.5)
 		first.PlaybackSpeed = speed
 		if not first.IsPlaying then
 			first.TimePosition = clip.from or 0
@@ -180,14 +186,14 @@ end
 function Engines.new(parent)
 	local engine, sounds = {}, {}
 	local revs, load, gear, level = 0, 0, 1, 0
-	local function play(dt, name, volume, pitch)
+	local function play(dt, name, volume, pitch, most)
 		local clip = ready[name]
 		if not clip then return end
 		if not sounds[name] then
 			if volume <= 0 then return end
 			sounds[name] = newVoice(clip, parent)
 		end
-		sounds[name].set(dt, volume, revs, pitch)
+		sounds[name].set(dt, volume, revs, pitch, most)
 	end
 	-- on: false lets it die away
 	function engine.run(dt, id, kmh, throttle, on, volume, pitch)
@@ -204,10 +210,10 @@ function Engines.new(parent)
 		-- The idle clip makes way for the other one as the revs rise
 		local rest = math.clamp(2 - revs / kind.idle, 0, 1)
 		if not ready[kind.idleClip] then rest = 0 elseif not ready[kind.clip] then rest = 1 end
-		play(dt, kind.idleClip, loud * 0.6 * math.sqrt(rest), pitch)
+		play(dt, kind.idleClip, loud * 0.6 * math.sqrt(rest), pitch, kind.most)
 		-- Louder with the throttle open and at high revs
 		local strength = 0.4 + 0.35 * load + 0.25 * math.clamp(math.abs(kmh) / 80, 0, 1)
-		play(dt, kind.clip, loud * strength * math.sqrt(1 - rest), pitch)
+		play(dt, kind.clip, loud * strength * math.sqrt(1 - rest), pitch, kind.most)
 		engine.revs = revs
 	end
 	-- For another vehicle: starts afresh

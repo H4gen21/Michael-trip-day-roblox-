@@ -162,9 +162,9 @@ picker.BackgroundColor3, picker.BackgroundTransparency, picker.Visible = Color3.
 Hud.round(picker)
 local tiles = {}
 local function currentBike() return player:GetAttribute("Bike") or Bikes.Default end
-local heading, linePage
+local heading, linePage, shelf
 local function openPicker(lines) -- lines: the page with the bus lines
-	for _, tile in pairs(tiles) do tile.Visible = not lines end
+	shelf.Visible = not lines
 	if linePage then linePage.Visible = lines == true end
 	heading.Text = lines and "Which bus do you drive?" or #busRides > 0 and "Pick your motorbike, or drive the bus" or "Pick your motorbike"
 	picker.Visible = true
@@ -189,7 +189,12 @@ heading.BackgroundTransparency = 1
 -- One more tile for the bus, on a map that has lines
 local shownTiles = table.move(Bikes.Order, 1, #Bikes.Order, 1, {})
 if #busRides > 0 then table.insert(shownTiles, "Bus") end
-local wide = math.floor((324 - 16 - (#shownTiles - 1) * 4) / #shownTiles)
+local wide = math.max(math.floor((324 - 16 - (#shownTiles - 1) * 4) / #shownTiles), 92)
+shelf = Instance.new("ScrollingFrame") -- the tiles side by side; more of them than fit are found by scrolling
+shelf.Name, shelf.BackgroundTransparency, shelf.BorderSizePixel, shelf.ScrollBarThickness = "Vehicles", 1, 0, 4
+shelf.ScrollingDirection, shelf.Position, shelf.Size = Enum.ScrollingDirection.X, UDim2.new(0, 8, 0, 28), UDim2.new(1, -16, 0, 148)
+shelf.CanvasSize = UDim2.new(0, #shownTiles * (wide + 4) - 4, 0, 0)
+shelf.Parent = picker
 -- The name and the looks of a vehicle on a button
 local function drawVehicle(tile, id)
 	local isBus = id == "Bus"
@@ -219,15 +224,15 @@ local function drawVehicle(tile, id)
 		player:GetAttributeChangedSignal(Bikes.paintKey(id)):Connect(fill)
 	end
 	local camera = Instance.new("Camera")
-	camera.FieldOfView, camera.CFrame = 30, CFrame.lookAt(Vector3.new(9.5, 4.5, -8) * (isBus and 5.5 or 1), Vector3.new(0, isBus and 5.5 or 1.8, 0))
+	camera.FieldOfView, camera.CFrame = 30, CFrame.lookAt(Vector3.new(9.5, 4.5, -8) * (isBus and 5.5 or 1.12), Vector3.new(0, isBus and 5.5 or 1.8, 0))
 	camera.Parent = view
 	view.CurrentCamera = camera
 	view.Parent = tile
 end
 for i, id in ipairs(shownTiles) do
 	local isBus = id == "Bus"
-	local tile = Hud.text("TextButton", picker, UDim2.new(0, wide, 0, 142), 14)
-	tile.Position, tile.Text = UDim2.new(0, 8 + (i - 1) * (wide + 4), 0, 28), ""
+	local tile = Hud.text("TextButton", shelf, UDim2.new(0, wide, 0, 142), 14)
+	tile.Position, tile.Text = UDim2.new(0, (i - 1) * (wide + 4), 0, 0), ""
 	tile.BackgroundTransparency = 0.2
 	drawVehicle(tile, id)
 	tile.Activated:Connect(function() if isBus then openPicker(true) else choose(id) end end)

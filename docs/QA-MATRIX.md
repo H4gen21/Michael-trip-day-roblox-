@@ -2,7 +2,7 @@
 
 Every bug on record, its fix and whether the fix was seen working. Dates are in Jakarta time (WIB), all 2026. Newest version first, like the [patch notes](PATCH-NOTES.md).
 
-Last updated: 2 January 2027, for the handlebar that jumped up after getting off (QA-106), after a Studio test on PC 2 in a cut-out of the map.
+Last updated: 2 January 2027, for three more motorbikes (no new bugs) and the handlebar that jumped up after getting off (QA-106), after a Studio test on PC 2 in a cut-out of the map.
 
 | Status | Meaning | Bugs |
 | --- | --- | --- |
@@ -27,7 +27,7 @@ No bug is marked "verified by ran" yet, because no such confirmation is on recor
 
 ## Not tested yet
 
-Not bugs: parts of the [store vehicle models and colours](updates/2027-01-01-store-vehicle-models.md) and the [passenger seat](updates/2027-01-01-motorbike-passenger-seat.md) nobody has tried. Take a line out once it is tested, and give what fails an ID below.
+Not bugs: parts of the [store vehicle models and colours](updates/2027-01-01-store-vehicle-models.md), the [passenger seat](updates/2027-01-01-motorbike-passenger-seat.md) and the [three newer motorbikes](updates/2027-01-02-more-motorbikes.md) nobody has tried. Take a line out once it is tested, and give what fails an ID below.
 
 | Area | What to try | Status |
 | --- | --- | --- |
@@ -36,6 +36,8 @@ Not bugs: parts of the [store vehicle models and colours](updates/2027-01-01-sto
 | Menu | The colour buttons on a phone screen. | untested |
 | Menu | The picked colour is still there on the next visit. Needs the published game. | untested |
 | Motorbike | Two real players on one motorbike: riding, getting off, and a crash. | untested |
+| Motorbike | The engine sounds and horns of the XSR 155 and ZX-25R, by ear. | untested |
+| Motorbike | The passenger's place on the NMAX, XSR 155 and ZX-25R, and a crash with each. | untested |
 | Tools | The Python checks with the new modules. | untested |
 
 ## Open bugs
