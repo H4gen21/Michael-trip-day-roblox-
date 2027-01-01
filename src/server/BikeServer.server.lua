@@ -5,6 +5,7 @@ local Route = require(ReplicatedStorage:WaitForChild("RouteData"))
 local Bikes = require(ReplicatedStorage:WaitForChild("Bikes"))
 local RiderSize = require(ReplicatedStorage:WaitForChild("RiderSize"))
 local Graphics = require(ReplicatedStorage:WaitForChild("Graphics"))
+local Race = require(ReplicatedStorage:WaitForChild("RaceServer"))
 -- Bikes roll through what lies on the road after a crash: a small part under a wheel would throw them into the air.
 local PhysicsService = game:GetService("PhysicsService")
 PhysicsService:RegisterCollisionGroup("Bike")
@@ -296,6 +297,8 @@ local function giveBike(player, cf, parked)
 		doors[bikes[player]] = nil
 		bikes[player]:Destroy()
 	end
+	local start = Race.spot(player) -- who waits for a race to begin gets every new one at its start
+	if start then cf, parked = start, false end
 	local mine = (newest[player] or 0) + 1
 	newest[player] = mine
 	pcall(player.RequestStreamAroundAsync, player, cf.Position, 5) -- load the road there first
@@ -378,7 +381,7 @@ event.OnServerEvent:Connect(function(player, what, x, y, z, yaw)
 		end
 	elseif what == "ground ready" then
 		local root = model and model:FindFirstChild("Root")
-		if root and root.Anchored then
+		if root and root.Anchored and not Race.spot(player) then -- a race lets everyone go at once
 			root.Anchored = false
 			root:SetNetworkOwner(player)
 		end
@@ -419,6 +422,8 @@ event.OnServerEvent:Connect(function(player, what, x, y, z, yaw)
 		giveBike(player, CFrame.new(x, y + 2.4, z) * CFrame.Angles(0, yaw, 0), what == "park bike")
 	end
 end)
+
+Race.start({ event = event, bike = function(player) return bikes[player] end, give = giveBike })
 
 -- Who may use the fly mode for testing (G): anyone testing in Studio, and in the live game only the account that owns it
 local function isDev(player)
@@ -461,6 +466,6 @@ pcall(function()
 				left = left - 1
 			end)
 		end
-		while left > 0 do task.wait() end
+		while left > 0 or Race.saving() do task.wait() end
 	end)
 end)

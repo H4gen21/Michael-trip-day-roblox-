@@ -81,7 +81,7 @@ Enum=setmetatable({},{__index=function(_,k)return setmetatable({},{__index=funct
 function signal() local s={h={}} function s:Connect(f) s.h[#s.h+1]=f return {Disconnect=function() for i,g in ipairs(s.h) do if g==f then table.remove(s.h,i) break end end end} end function s:fire(...) for _,f in ipairs(s.h) do f(...) end end return s end
 local M={};local I={};I.__index=function(o,k) if (k=="AssemblyLinearVelocity" or k=="AssemblyAngularVelocity") and o._p and o._p[k]==nil then return Vector3.new() end if k=="AssemblyMass" and o._p[k]==nil then return 20 end
  if M[k] then return M[k] end
- local s=rawget(o,"_s"); if k=="Activated" or k=="InputChanged" or k=="Seated" or k=="InputBegan" or k=="InputEnded" or k=="WindowFocusReleased" or k=="OnClientEvent" or k=="Heartbeat" or k=="PreRender" or k=="PreSimulation" or k=="PlayerAdded" or k=="PlayerRemoving" or k=="CharacterAdded" or k=="OnServerEvent" then s[k]=s[k] or signal() return s[k] end
+ local s=rawget(o,"_s"); if k=="Activated" or k=="Triggered" or k=="InputChanged" or k=="Seated" or k=="InputBegan" or k=="InputEnded" or k=="WindowFocusReleased" or k=="OnClientEvent" or k=="Heartbeat" or k=="PreRender" or k=="PreSimulation" or k=="PlayerAdded" or k=="PlayerRemoving" or k=="CharacterAdded" or k=="OnServerEvent" then s[k]=s[k] or signal() return s[k] end
  if o._p[k]~=nil then return o._p[k] end
  if k=="Position" and o._p.CFrame then return o._p.CFrame.p end
  for _,c in ipairs(o._c) do if c._p.Name==k then return c end end end
@@ -109,6 +109,7 @@ function M:PreloadAsync(list,f) if f then for _,o in ipairs(list) do f(o.SoundId
 function M:Play() self._p.IsPlaying=true;self._p.PlaybackLoudness=self._p.PlaybackLoudness or 0 end
 function M:Stop() self._p.IsPlaying=false end
 function M:Destroy() local p=self.Parent; if p then for i,c in ipairs(p._c) do if c==self then table.remove(p._c,i) break end end end self._p.Parent=nil end
+function M:Clone() local o=Obj(self._p.Name,self._p.ClassName) for k,v in pairs(self._p) do if k~="Parent" then o._p[k]=v end end for _,c in ipairs(self._c) do c:Clone().Parent=o end return o end
 function M:FireServer(...) self.OnServerEvent:fire(player,...) end
 function M:Raycast(from,dir) if dir.Y==0 then return ACROSS(from.X,from.Z,dir.X,dir.Z) and {} or nil end if not GROUND then return nil end local y,nx,ny,nz=RAY(from.X,from.Z,from.Y) if not y or y<from.Y+dir.Y then return nil end return {Position=Vector3.new(from.X,y,from.Z),Normal=Vector3.new(nx,ny,nz)} end
 RaycastParams={new=function() return {} end}
@@ -118,7 +119,7 @@ os.clock=function() return NOW end; NOW=0;warn=print
 WAITS=0;GROUND=nil;task={wait=function() WAITS=WAITS+1; if WAITS==50 then anchoredWithoutGround=workspace["ran_Motor"].Root.Anchored; GROUND=Obj("Ground");GROUND.Parent=workspace end end,spawn=function(f,...) f(...) end,delay=function(n,f,...) local a=table.pack(...);LATER[#LATER+1]={NOW+n,function() f(table.unpack(a,1,a.n)) end} end};LATER={}
 S={};game={GetService=function(_,n) S[n]=S[n] or Obj(n,n) return S[n] end};workspace=Obj("workspace");Obj("Terrain").Parent=workspace
 Obj("RouteData").Parent=game:GetService("ReplicatedStorage");workspace.CurrentCamera=Obj("Camera","Camera",{ViewportSize=Vector2.new(844,390)})
-player=Obj("ran","Player",{UserId=5});Obj("PlayerGui").Parent=player;char=Obj("ran","Model");hum=Obj("Humanoid","Humanoid",{Health=100});hum.Parent=char;HRP=Obj("HumanoidRootPart");HRP.CFrame=CFrame.new(0,0,0);HRP.Parent=char;char.Parent=workspace;player.Character=char;player.Parent=game:GetService("Players");S.Players._p.LocalPlayer=player
+player=Obj("ran","Player",{UserId=5,DisplayName="ran"});Obj("PlayerGui").Parent=player;char=Obj("ran","Model");hum=Obj("Humanoid","Humanoid",{Health=100});hum.Parent=char;HRP=Obj("HumanoidRootPart");HRP.CFrame=CFrame.new(0,0,0);HRP.Parent=char;char.Parent=workspace;player.Character=char;player.Parent=game:GetService("Players");S.Players._p.LocalPlayer=player
 ''')
 import os;sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)));import mock_net;L.execute(mock_net.LUA)
 src['MainMenu']='return {loading=function() end,start=function() return false end,isOpen=function() return false end}'  # without the main menu the card asks, as these tests expect
@@ -154,7 +155,7 @@ FULL=rl
 # the choice of motorbike: both can be picked while seated, and what drives the bike stays the same
 L.execute("""local B2=require({Name="Bikes"});local card=player.PlayerGui.BikePicker["Pick a bike"];assert(card.Visible,"no card at the start");local seen={}
 for _,id in ipairs({B2.Order[2],B2.Order[1]}) do
- local n=0 for _,t in ipairs(card._c) do if t.ClassName=="TextButton" then n=n+1 if B2.Order[n]==id then t.Activated:fire() end end end
+ local n=0 for _,t in ipairs(card.Vehicles._c) do if t.ClassName=="TextButton" then n=n+1 if B2.Order[n]==id then t.Activated:fire() end end end
  assert(player:GetAttribute("Bike")==id,"not picked");local looks,count=nil,0 for _,c in ipairs(B._c) do if c.Name=="Looks" then looks=c;count=count+1 end end
  assert(count==1 and #looks._c==#require({Name="VehicleModels"})[id].Parts and B.Root==R and hum.SeatPart==SEAT and not card.Visible);seen[#seen+1]=B2.name(id).." "..#looks._c.." parts"
 end BIKES=table.concat(seen,", ")

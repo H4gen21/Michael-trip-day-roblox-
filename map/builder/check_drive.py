@@ -107,7 +107,7 @@ def drive(ride,secs=2400,stops=True,dt=1/20):
     return dict(minutes=round(t/60,1),stops=k,of=len(st),off=round(off/M,2),top=round(top/M*3.6),texts=texts,bumps=len(over),slowest_after_a_bump=min((q[1] for q in over.values()),default=None),fastest_after_a_bump=max((q[1] for q in over.values()),default=None))
 def pick(name):
     L.execute('NOW=NOW+3');G.press('B')
-    for t in list(G.CARD._c.values()):
+    for t in list(G.CARD.Vehicles._c.values()):
         if t.ClassName=='TextButton' and t.TextLabel.Text==name: t.Activated.fire(t.Activated)
 def line(n): [b.Activated.fire(b.Activated) for b in list(G.CARD.Lines._c.values())[n-1:n]]
 for n,r in enumerate(list(G.API.busRides.values()),1):

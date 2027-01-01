@@ -2,11 +2,11 @@
 
 Every bug on record, its fix and whether the fix was seen working. Dates are in Jakarta time (WIB), all 2026. Newest version first, like the [patch notes](PATCH-NOTES.md).
 
-Last updated: 2 January 2027, for three more motorbikes (no new bugs) and the handlebar that jumped up after getting off (QA-106), after a Studio test on PC 2 in a cut-out of the map.
+Last updated: 2 January 2027, for the race mode (QA-107, found on the way), three more motorbikes (no new bugs) and the handlebar that jumped up after getting off (QA-106), after a Studio test on PC 2 in a cut-out of the map.
 
 | Status | Meaning | Bugs |
 | --- | --- | --- |
-| open | No fix yet. | 7 |
+| open | No fix yet. | 8 |
 | fixed-untested-in-Studio | The fix is on main, but no Studio test of it is on record. Simulated tests do not count. | 24 |
 | fixed | Claude saw the fix working in Studio. For Tools: the script was run. | 75 |
 | verified by ran | ran played it and said it works. | 0 |
@@ -27,7 +27,7 @@ No bug is marked "verified by ran" yet, because no such confirmation is on recor
 
 ## Not tested yet
 
-Not bugs: parts of the [store vehicle models and colours](updates/2027-01-01-store-vehicle-models.md), the [passenger seat](updates/2027-01-01-motorbike-passenger-seat.md) and the [three newer motorbikes](updates/2027-01-02-more-motorbikes.md) nobody has tried. Take a line out once it is tested, and give what fails an ID below.
+Not bugs: parts of the [store vehicle models and colours](updates/2027-01-01-store-vehicle-models.md), the [passenger seat](updates/2027-01-01-motorbike-passenger-seat.md) and the [three newer motorbikes](updates/2027-01-02-more-motorbikes.md), and the [race mode](updates/2027-01-02-race-mode.md), nobody has tried. Take a line out once it is tested, and give what fails an ID below.
 
 | Area | What to try | Status |
 | --- | --- | --- |
@@ -38,12 +38,17 @@ Not bugs: parts of the [store vehicle models and colours](updates/2027-01-01-sto
 | Motorbike | Two real players on one motorbike: riding, getting off, and a crash. | untested |
 | Motorbike | The engine sounds and horns of the XSR 155 and ZX-25R, by ear. | untested |
 | Motorbike | The passenger's place on the NMAX, XSR 155 and ZX-25R, and a crash with each. | untested |
-| Tools | The Python checks with the new modules. | untested |
+| Race | A whole race alone in Studio: the start, the gates, the finish and the card with the times. | untested |
+| Race | Two players: the invitation, standing side by side, going at the same moment, and places. | untested |
+| Race | A crash, R, and a death during a race: it goes on, and only costs time. | untested |
+| Race | Best times are still there on the next visit. Needs the published game. | untested |
+| Race | The status, the countdown and the card on a phone screen. | untested |
 
 ## Open bugs
 
 | ID | Area | Bug | Found | Fix commit | Version fixed | Status | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| QA-107 | Tools | `check_view.py` stops with an error at the speedometer of the NMAX, so the newest three motorbikes are not checked. | 2 Jan | none | none | open | Since the three motorbikes were added; the same without the race mode. |
 | QA-097 | Traffic | A car brushes the divider at km 25.3, in one spot. | 25 Dec | none | none | open | Seen in Studio. No fix on record. |
 | QA-098 | Traffic | With 3 to 5 times the crowd, Pos Pengumben (km 22 to 25.1) and Jalan KH. Hasyim Ashari (km 14.4 to 15.7) jam and vehicles overlap. | 25 Dec | none | none | open | The extra crowd was left out there. Look at the traffic lights first. |
 | QA-099 | Multiplayer | The other player jumps back and forth by up to 0.8 m in a moving train. | 24 Dec | none | none | open | Seen once in Studio, could not be repeated. |

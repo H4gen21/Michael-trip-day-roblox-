@@ -30,6 +30,7 @@ local RiderPose = require(ReplicatedStorage:WaitForChild("RiderPose"))
 local Pillion = require(ReplicatedStorage:WaitForChild("Pillion"))
 local VehicleSpecs = require(ReplicatedStorage:WaitForChild("VehicleSpecs"))
 local Riding = require(ReplicatedStorage:WaitForChild("Riding"))
+local RaceClient = require(ReplicatedStorage:WaitForChild("RaceClient"))
 local event = ReplicatedStorage:WaitForChild("BikeEvent")
 local player = Players.LocalPlayer
 
@@ -483,7 +484,7 @@ local function alongIn()
 end
 local function mount() return bus() and 40 or 30 end -- studs: from this close you can get on
 local function backToRoad()
-	if Crash.isDown() or alongIn() then return end -- lying on the road: Crash brings the player back
+	if Crash.isDown() or alongIn() or RaceClient.held() then return end -- lying on the road: Crash brings the player back
 	if root and root.Parent then
 		returnTo(root.Position)
 	elseif parkedAway() < mount() then
@@ -499,11 +500,12 @@ local function startOver()
 	place(points[1].x, points[1].y, points[1].z, 1)
 end
 Hud.item(1, "Back to road" .. Hud.key("R"), backToRoad)
-Hud.item(2, "Restart ride", startOver)
+Hud.item(2, "Restart ride", function() if not RaceClient.again() then startOver() end end)
 if #rides > 1 then
 	local names = {}
 	for i, ride in ipairs(rides) do names[i] = ride.name end
 	Hud.list(4, "Change ride", names, function(n)
+		RaceClient.leave()
 		chosen = n
 		useRide(rides[n])
 		startOver()
@@ -524,6 +526,7 @@ arrive = function(id, again)
 		local p = points[start.point]
 		place(p.x, p.y, p.z, start.point)
 	elseif line then
+		RaceClient.leave()
 		for _, r in ipairs(busRides) do if r.line == line then useRide(r) end end
 		renew = renew or not again
 		startOver()
@@ -558,7 +561,7 @@ local function nextSection()
 end
 local skip = Hud.item(5, "Skip ahead", function()
 	local section = nextSection()
-	if not section then return end
+	if not section or RaceClient.active() then return end
 	lastSegment, skipped, finishedIn = section.point, true, nil
 	local p = points[section.point]
 	place(p.x, p.y, p.z, section.point)
@@ -989,7 +992,7 @@ RunService.Heartbeat:Connect(function(dt)
 		return
 	end
 	if root.Anchored then
-		status.show("Loading the road...")
+		status.show(RaceClient.held() and "At the start of the race" or "Loading the road...")
 		return
 	end
 	-- A bike sitting this low has sunk into the ground: lift it back out.
@@ -1121,8 +1124,11 @@ RunService.Heartbeat:Connect(function(dt)
 	local line, li = onShortcut(root.Position, side)
 	local road = line and line[li].name or sideStreet(root.Position, points[i].name, side) or points[i].name
 	local following = nextSection()
-	skip.set(following and "Skip to " .. following.name or "Skip ahead", #sections > 1)
-	if finishedIn and side > 100 then
+	skip.set(following and "Skip to " .. following.name or "Skip ahead", #sections > 1 and not RaceClient.active())
+	if RaceClient.active() then
+		-- The race has its own status with the clock and the way left
+		status.show(string.format("%s\n%d km/h", road, math.floor(math.abs(speed) / KMH + 0.5)), nil, stuckFor > 1.5 and { "Back to road" .. Hud.key("R"), backToRoad } or nil)
+	elseif finishedIn and side > 100 then
 		-- Riding on after the end
 		status.show(string.format("%s\n%d km/h", road, math.floor(math.abs(speed) / KMH + 0.5)), nil, stuckFor > 1.5 and { "Back to road" .. Hud.key("R"), backToRoad } or nil)
 	elseif finishedIn then
@@ -1168,6 +1174,22 @@ for _, s in ipairs(Route.Labels) do
 	l.Parent = b
 end
 
+-- The race mode: RaceServer puts the motorbike at the start, this makes the ride and the map fit
+RaceClient.start({
+	ride = function(number, point)
+		Crash.standUp()
+		picker.Visible = false
+		chosen = number
+		useRide(rides[number])
+		startedAt, finishedIn, skipped, lastSegment = nil, nil, false, point
+	end,
+	ready = function() return root ~= nil and root.Parent ~= nil and root.Anchored and not MainMenu.isOpen() and groundUnder(root.Position) ~= nil end,
+	spot = function()
+		local body = root and root.Parent and root or player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		return body and body.Position
+	end,
+})
+
 -- The main menu: every vehicle with the places it can start from
 local goal -- where the player was sent from the menu
 local vehicles, starts, stops = {}, {}, {}
@@ -1200,7 +1222,7 @@ local shown = MainMenu.start({
 		if not character or not character:FindFirstChild("HumanoidRootPart") then return 0.2, "Loading your character" end
 		if going or not root or not root.Parent then return 0.4, "Getting your vehicle" end
 		if goal and (root.Position - goal).Magnitude > 100 then return 0.5 end
-		if root.Anchored or not groundUnder(root.Position) then return 0.7, "Loading the road" end
+		if root.Anchored and not RaceClient.held() or not groundUnder(root.Position) then return 0.7, "Loading the road" end
 		return 1, "Drawing the street"
 	end,
 	go = function(vehicle, start)

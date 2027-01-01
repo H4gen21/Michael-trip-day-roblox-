@@ -10,6 +10,7 @@ One short file per change to the game, newest first. Dates are in Jakarta time (
 
 | Date | Update | Status |
 | --- | --- | --- |
+| 2027-01-02 | [Race mode: ride a route against the clock](2027-01-02-race-mode.md) | done |
 | 2027-01-02 | [Three more motorbikes: NMAX, XSR 155 and ZX-25R](2027-01-02-more-motorbikes.md) | done |
 | 2027-01-02 | [The handlebar stays in place after getting off](2027-01-02-handlebar-stays-in-place.md) | done |
 | 2027-01-01 | [A passenger seat on the motorbikes](2027-01-01-motorbike-passenger-seat.md) | done |
@@ -33,7 +34,7 @@ One short file per change to the game, newest first. Dates are in Jakarta time (
 | 2026-12-25 | [Orange barriers at Gading Utara](2026-12-25-orange-barriers.md) | done |
 | 2026-12-25 | [Fly mode for testing](2026-12-25-fly-mode.md) | done |
 | 2026-12-25 | [Vehicles no longer appear on the player](2026-12-25-spawn-distance.md) | done |
-| 2026-12-25 | [Timed run: reach class before you are late](2026-12-25-timed-run.md) | planned |
+| 2026-12-25 | [Timed run: reach class before you are late](2026-12-25-timed-run.md) | done |
 | 2026-12-25 | [Relaxed free roam mode](2026-12-25-free-roam.md) | planned |
 | 2026-12-25 | [Map glitches, round four](2026-12-25-glitch-fixes-round-4.md) | done |
 | 2026-12-25 | [Road beside the Ciledug underpass](2026-12-25-ciledug-underpass-road.md) | done |

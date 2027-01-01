@@ -2,6 +2,7 @@
 that go both ways, seeded random numbers. LUA runs right after the stand-in; it uses its Obj and signal, and the clock NOW."""
 LUA=r'''
 table.clone=table.clone or function(t) local c={} for k,v in pairs(t) do c[k]=v end return c end;table.clear=table.clear or function(t) for k in pairs(t) do t[k]=nil end end
+table.find=table.find or function(t,v,from) for i=from or 1,#t do if t[i]==v then return i end end end
 math.clamp=function(x,a,b) assert(x==x and a<=b,"bad clamp") return math.max(a,math.min(b,x)) end
 typeof=typeof or function(v) return type(v)=="table" and rawget(v,"X") and rawget(v,"Z") and "Vector3" or type(v) end
 do local function put(f,size,lo,hi) return function(b,at,v) assert(at>=0 and at+size<=b.size,"outside the buffer") if lo then assert(v==v and v>=lo and v<=hi,"does not fit: "..tostring(v)) v=math.floor(v) end
