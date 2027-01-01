@@ -41,7 +41,7 @@ function measure()
  m.foot=here(at.RightFoot.Position)-here(floor.CFrame.Position);m.lean=-math.deg(math.asin(at.UpperTorso.LookVector.Y)) return m end
 POSE=require("RiderPose");POSE.start();CLOCK=0;os.clock=function() CLOCK=CLOCK+1 return CLOCK end
 ''')
-R=list(G.Bikes.Order.values());dump=sys.argv[sys.argv.index('--dump')+1] if '--dump' in sys.argv else None;out={}
+R=[id for id in G.Bikes.Order.values() if G.Bikes.kind(id)=="bike"];dump=sys.argv[sys.argv.index('--dump')+1] if '--dump' in sys.argv else None;out={}
 STUD=.28;H=1.6/(5.2*STUD)
 for id in R:
     for label,(tall,wide,deep,cls) in {'standard':(H,.75*H*1.0,.9*H,'Motor6D'),'slim, new joints':(H,.6*H,.7*H,'AnimationConstraint'),'bulky, short legs':(.9,.59,.95,'AnimationConstraint')}.items():

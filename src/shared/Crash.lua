@@ -17,7 +17,7 @@ local FALL, THROWN, WRECK, DOWN = Parts.FALL, Parts.THROWN, Parts.WRECK, Parts.D
 local player = Players.LocalPlayer
 local M = Route.StudsPerMetre
 
-local Crash = { BUS = Parts.BUS, meet = Parts.meet }
+local Crash = { BUS = Parts.BUS, meet = Parts.meet, carOf = Parts.carOf }
 local vehicles, event = {}, nil
 local clock, down, safeUntil, clearSpot = 0, false, 0, false
 local shake -- the player's wobble after a light hit
@@ -248,7 +248,7 @@ local function hit(v, root, going, nx, nz, closing, ox, oz, big)
 	event:FireServer("hit", v.id, v.life, going, pos.X - v.x, pos.Z - v.z, look.X, look.Z, nx, nz)
 	local _, _, wx, wz = Parts.spotOn(v, pos.X + look.X * 2.5, pos.Z + look.Z * 2.5)
 	impact(Vector3.new(v.x + wx, pos.Y, v.z + wz), force, sliding > closing * 3)
-	if big then
+	if big and not big.car then
 		-- The bus ploughs on at its speed; the vehicle is drawn flying off until the server says where it went
 		if not v.crash and force > FALL then
 			local flatLook = math.max(math.sqrt(look.X * look.X + look.Z * look.Z), 0.001)
@@ -263,22 +263,23 @@ local function hit(v, root, going, nx, nz, closing, ox, oz, big)
 		v.knock = { left = KNOCK, x = ox + px / mass, z = oz + pz / mass }
 	end
 
-	local mass = Parts.PLAYER_MASS -- the rider's own weight: the local mass above only lives inside its if block
-	local after = flat(going.X - px / Parts.PLAYER_MASS, going.Z - pz / Parts.PLAYER_MASS)
-	if force > THROWN then
+	local mass = big and big.mass or Parts.PLAYER_MASS -- the rider's own weight: the local mass above only lives inside its if block
+	local after = flat(going.X - px / mass, going.Z - pz / mass)
+	if force > THROWN and not big then
 		-- The rider flies on where the bike stops
 		throwPlayer(root, after, flat(going.X * 0.7 - px / mass * 0.15, going.Z * 0.7 - pz / mass * 0.15), force, v)
 		return nil
 	end
-	local speed = math.max(after.X * look.X + after.Z * look.Z, 0)
+	local speed = after.X * look.X + after.Z * look.Z
+	if not big then speed = math.max(speed, 0) end
 	local side = after - flat(look.X, look.Z) * speed
 	if side.Magnitude > 14 then side = side.Unit * 14 end
-	shake = { age = 0, push = side, lean = math.rad(math.clamp(force * 0.6, 4, 24)), way = math.random() < 0.5 and 1 or -1 }
+	shake = { age = 0, push = side, lean = math.rad(big and math.clamp(force * 0.12, 1, 7) or math.clamp(force * 0.6, 4, 24)), force = force, way = math.random() < 0.5 and 1 or -1 }
 	return speed
 end
 
 -- Every frame while the player rides. root: the bike's root, going: the velocity it is meant to have.
--- big: Crash.BUS when they drive the bus.
+-- big: Crash.BUS when they drive the bus, Crash.carOf its box for a car.
 -- Returns nothing in normal riding. After a light hit: { speed = drop to this, push = sideways velocity, lean = wobble }.
 local lastX, lastZ -- where the bus pointed a frame ago
 function Crash.ride(dt, root, going, big)
@@ -321,7 +322,7 @@ function Crash.ride(dt, root, going, big)
 					if down then return nil end
 					-- Backwards, a slow bus stops against what it touched, so that it does not back through it
 					local along = going.X * lx + going.Z * lz
-					if big and not v.crash and along < 0 and -along < 20 * M / 3.6 then
+					if big and not big.car and not v.crash and along < 0 and -along < 20 * M / 3.6 then
 						speed = math.min(speed or math.huge, -along) * math.exp(-20 * dt) * -1
 						if math.abs(speed) < M then speed = 0 end
 						held = -1
@@ -330,7 +331,7 @@ function Crash.ride(dt, root, going, big)
 			end
 		end
 	end
-	if big then return speed and { speed = speed, held = held, push = Vector3.new(0, 0, 0), lean = 0 } or nil end
+	if big and not big.car then return speed and { speed = speed, held = held, push = Vector3.new(0, 0, 0), lean = 0 } or nil end
 	if not shake then return nil end
 	shake.age = shake.age + dt
 	local left = 1 - shake.age / 1.1

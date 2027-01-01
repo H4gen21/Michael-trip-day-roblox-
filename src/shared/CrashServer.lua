@@ -320,7 +320,7 @@ function Crash.hit(p, id, life, going, rx, rz, lx, lz, nx, nz)
 	if not number(id, life, rx, rz, lx, lz, nx, nz) or typeof(going) ~= "Vector3" or not number(going.X, going.Z) then return end
 	local v = vehicles[id]
 	if not v or not v.active or not v.x or not v.yaw or v.life % 256 ~= life or p.riding or clock < (p.downUntil or 0) then return end
-	local big = p.bus and Parts.BUS or nil
+	local big = Parts.bigOf(p.bus)
 	if v.crash and v.kind == "Motorbike" or clock - (v.hitAt or -10) < (big and 0.25 or 0.7) or clock - (p.hitAt or -10) < OFTEN then return end
 	going = flat(going.X, going.Z)
 	if going.Magnitude > TOP * KMH then return end
@@ -365,7 +365,7 @@ function Crash.hit(p, id, life, going, rx, rz, lx, lz, nx, nz)
 	local own = Vector3.new(ox, 0, oz)
 	local shove = flat(px / other, pz / other)
 	-- The driven bus throws what it hits away, harder the faster it goes, and keeps its own speed
-	local plows = big ~= nil and not standing and going.Magnitude > Parts.BUS_PLOWS * KMH
+	local plows = big ~= nil and not big.car and not standing and going.Magnitude > Parts.BUS_PLOWS * KMH
 	if plows then
 		local tx, tz = Parts.busThrow(going, look.X, look.Z, nx, nz, Parts.busSide(v, x, z, look.X, look.Z))
 		shove = flat(tx, tz) - own
@@ -421,7 +421,7 @@ function Crash.makeRoom(p)
 	if clock - (p.madeRoom or -10) < 1 then return end
 	p.madeRoom = clock
 	for _, v in ipairs(vehicles) do
-		if v.active and v.x and (v.x - p.pos.X) ^ 2 + (v.z - p.pos.Z) ^ 2 < ((p.bus and 10 or 4.5) * M) ^ 2 then
+		if v.active and v.x and (v.x - p.pos.X) ^ 2 + (v.z - p.pos.Z) ^ 2 < ((p.bus and (p.bus.Name == "Shell" and 6 or 10) or 4.5) * M) ^ 2 then
 			if not v.crash then v.active = false elseif not v.crash.scene then clear(v.crash) end
 		end
 	end

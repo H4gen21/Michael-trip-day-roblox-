@@ -71,7 +71,7 @@ def gui(name): return next((g for g in G.player.PlayerGui._c.values() if g._p.Na
 def parts(name): return [p for p in (G.BIKE['Rider view'] or L.eval('{_c={}}'))._c.values() if p._p.Name==name]
 def mm(v): return round(v*280)
 dump=sys.argv[sys.argv.index('--dump')+1] if '--dump' in sys.argv else None
-R=G.BikesOrder=list(G.Bikes.Order.values())
+R=G.BikesOrder=[id for id in G.Bikes.Order.values() if G.Bikes.kind(id)=="bike"]  # cars have their own camera, CarView
 hrp=G.HRP;hrp._p.ClassName='Part'
 G.car('Xpander',-5+9,38);G.car('Vario125',-5-5,22);G.car('Brio',-4,75);G.car('Pajero',-2,-40)
 for id in R:
@@ -94,7 +94,7 @@ for id in R:
     # speedometer
     for kmh in(0,60,95):
         RV.ride(kmh/3.6*M,0,0,1 if kmh else 0,0);G.frames(8)
-        if id.startswith('Scoopy'): r=[f for f in gui('speedometer')._c.values() if f._p.ClassName=='Frame' and f._p.Rotation and f._p.BackgroundTransparency==1][0].Rotation;say(abs(r-(-120+240*kmh/140))<.5,f'{kmh} km/h: needle at {r:.0f} degrees')
+        if id.startswith(("Scoopy","Beat")): r=[f for f in gui('speedometer')._c.values() if f._p.ClassName=='Frame' and f._p.Rotation and f._p.BackgroundTransparency==1][0].Rotation;say(abs(r-(-120+240*kmh/140))<.5,f'{kmh} km/h: needle at {r:.0f} degrees')
         else: t=[f.Text for f in gui('speedometer')._c.values() if f._p.ClassName=='TextLabel'];say(str(kmh) in t,f'{kmh} km/h: shows',t[0])
     # mirrors
     RV.ride(30/3.6*M,0,0,.5,0);G.frames(120);seen={}

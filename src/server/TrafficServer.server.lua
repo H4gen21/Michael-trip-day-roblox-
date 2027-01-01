@@ -1061,10 +1061,10 @@ end
 -- The players ---------------------------------------------------------------
 -- Half the length and half the width of what a player rides, as seen along a road in direction (dx, dz), in metres
 local function extent(p, dx, dz)
-	if not p.bus then return 1, 0.5 end
+	if not p.bus then return 1, 0.5 end -- p.bus: the hidden box of the bus or the car they drive
 	local along = math.min(math.abs(p.busX * dx + p.busZ * dz), 1)
 	local crooked = math.sqrt(1 - along * along)
-	return 6.1 * along + 1.3 * crooked, 1.3 * along + 6.1 * crooked
+	return p.half * along + p.halfWide * crooked + 0.1, p.halfWide * along + p.half * crooked + 0.05
 end
 -- How deep vehicle v would stand in the bus of player p, in metres, once it is `on` metres further along
 -- and `over` metres to the right of its road. Both boxes are
@@ -1075,10 +1075,10 @@ local function intoBus(p, v, on, over)
 	local fx, fz, long, wide = v.dx, v.dz, v.long / 2, v.width / 2
 	local along, crooked = math.abs(p.busX * fx + p.busZ * fz), math.abs(p.busX * fz - p.busZ * fx)
 	return math.min(
-		6 + long * along + wide * crooked - math.abs(x * p.busX + z * p.busZ),
-		1.25 + long * crooked + wide * along - math.abs(z * p.busX - x * p.busZ),
-		long + 6 * along + 1.25 * crooked - math.abs(x * fx + z * fz),
-		wide + 6 * crooked + 1.25 * along - math.abs(z * fx - x * fz))
+		p.half + long * along + wide * crooked - math.abs(x * p.busX + z * p.busZ),
+		p.halfWide + long * crooked + wide * along - math.abs(z * p.busX - x * p.busZ),
+		long + p.half * along + p.halfWide * crooked - math.abs(x * fx + z * fz),
+		wide + p.half * crooked + p.halfWide * along - math.abs(z * fx - x * fz))
 end
 local everyone = {}
 -- Where this player is now. Returns false while they have no character.
@@ -1089,12 +1089,14 @@ local function find(p)
 	local pos, velocity = hrp.Position, hrp.AssemblyLinearVelocity or Vector3.new(0, 0, 0)
 	-- In the bus the player sits at the front: everyone looks at the whole bus instead
 	local seat = character:FindFirstChild("Humanoid") and character.Humanoid.SeatPart
-	local bus = seat and seat.Parent and seat.Parent:FindFirstChild("Body")
+	local bus = seat and seat.Parent and (seat.Parent:FindFirstChild("Body") or seat.Parent:FindFirstChild("Shell"))
 	if bus then
 		pos = bus.Position
 		local look = bus.CFrame.LookVector
 		local flat = math.max(math.sqrt(look.X ^ 2 + look.Z ^ 2), 0.001)
 		p.busX, p.busZ = look.X / flat, look.Z / flat
+		local car = bus.Name == "Shell"
+		p.half, p.halfWide = car and bus.Size.Z / 2 / M or 6, car and bus.Size.X / 2 / M or 1.25
 	end
 	-- What arrives here is a moment old: they are a bit further by now
 	pos = pos + velocity * (math.clamp(p.player:GetNetworkPing(), 0, 0.2) + 0.03)
@@ -1106,7 +1108,7 @@ local function find(p)
 	local flat = head and math.sqrt(head.X ^ 2 + head.Z ^ 2) or 0
 	if flat > 0.001 then p.headX, p.headZ = head.X / flat, head.Z / flat end
 	p.headX, p.headZ = p.headX or 0, p.headZ or 0
-	p.width, p.long = bus and 2.6 or 0.8, bus and 12 or 2
+	p.width, p.long = bus and 2 * p.halfWide + 0.1 or 0.8, bus and 2 * p.half or 2
 	p.onBus = p.player:GetAttribute("OnBus") == true
 	-- In a bus or a train the traffic does not mind the player
 	p.riding = p.onBus or p.player:GetAttribute("OnTrain") == true

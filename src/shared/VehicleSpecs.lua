@@ -17,6 +17,9 @@ local Specs = {
 	-- Between the tests of the older one (7.6 s to 60, 17.6 to 80) and the newer one (7.5 and 14.8); top speed 95 in both
 	Scoopy2017 = { top = 95, launch = 3.7, power = 23.2, tested = { [60] = 7.5, [80] = 15.5 }, brakes = 6.8, axles = 1.24, radius = 1.8, guess = "80 km/h time",
 		source = { OTO .. "231043609", OTO .. "232496398" } },
+	-- The one with a carburettor. A blog's stopwatch, no proper test; the later injection one did 6.5 s to 60, 12.2 to 80 and 97 km/h
+	Beat = { top = 95, launch = 3.6, power = 23, tested = { [60] = 7.6 }, brakes = 6.6, axles = 1.24, radius = 1.8, guess = "top, launch",
+		source = { "http://variasimotorterbaru.blogspot.com/2014/03/komparasi-yamaha-mio-vs-honda-beat.html", OTO .. "231131932" } },
 	-- 113 km/h on the speedometer
 	Vario125 = { top = 104, launch = 3.6, power = 33.2, tested = { [60] = 5.8, [100] = 24.2 }, brakes = 7.2, axles = 1.28, radius = 1.9, guess = "top, from the speedometer",
 		source = { GRID .. "223620763" } },

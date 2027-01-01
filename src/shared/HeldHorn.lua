@@ -17,10 +17,18 @@ local GAIN = 3.3
 -- third, very soft, adds the base tone that the thin clip hardly has. The same as in traffic.
 local LAYERS = {
 	Scoopy2017 = { { THIN, 1.05, 0.58 }, { THIN, 2.1, 0.58 * 1.4 }, { BASE, 1.212, 0.041 } },
+	Beat = { { THIN, 1.03, 0.6 }, { THIN, 2.06, 0.6 * 1.3 }, { BASE, 1.189, 0.04 } },
 	Vario125 = { { THIN, 1.016, 0.64 }, { THIN, 2.032, 0.64 * 1.2 }, { BASE, 1.173, 0.039 } },
 	NMAX = { { THIN, 0.89, 0.64 }, { THIN, 1.78, 0.64 * 1.3 }, { BASE, 1.027, 0.041 } }, -- 380 Hz, measured
 	XSR155 = { { THIN, 0.95, 0.64 }, { THIN, 1.9, 0.64 * 1.2 }, { BASE, 1.097, 0.039 } },
 	ZX25R = { { THIN, 0.92, 0.64 }, { THIN, 1.84, 0.64 * 1.3 }, { BASE, 1.062, 0.039 } },
+	-- The cars: one or two tones, as in Horns, with a little edge
+	Calya = { { BASE, 0.94, 0.42 }, { THIN, 1.629, 0.13 } },
+	Brio = { { BASE, 1.016, 0.42 }, { THIN, 1.761, 0.13 } },
+	Ayla = { { BASE, 0.935, 0.3 }, { BASE, 1.346, 0.3 }, { THIN, 1.62, 0.14 } },
+	Xenia = { { BASE, 0.954, 0.32 }, { BASE, 1.135, 0.32 }, { THIN, 1.653, 0.12 } },
+	Xpander = { { BASE, 0.978, 0.32 }, { BASE, 1.132, 0.32 }, { THIN, 1.695, 0.12 } },
+	Pajero = { { BASE, 0.989, 0.34 }, { BASE, 1.132, 0.34 }, { THIN, 1.714, 0.1 } },
 	-- The bus: two deep tones, 398 and 475 Hz as measured on a city bus by Hino, and a little edge
 	Bus = { { BASE, 1.076, 0.3 }, { BASE, 1.284, 0.3 }, { THIN, 1.865, 0.12 } },
 }

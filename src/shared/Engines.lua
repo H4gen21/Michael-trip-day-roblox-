@@ -46,6 +46,7 @@ local ELECTRIC = { idle = 400, clip = "Car", gears = { 26 }, up = math.huge, dow
 -- pitch: a small engine sounds higher than a big one at the same revs. The differences between models are a guess.
 local MODELS = {
 	Scoopy2017 = { kind = SCOOTER, pitch = 1.08, volume = 0.9 },
+	Beat = { kind = SCOOTER, pitch = 1.1, volume = 0.95 },
 	Vario125 = { kind = SCOOTER, pitch = 1, volume = 1 },
 	Vario150 = { kind = SCOOTER, pitch = 0.95, volume = 1.05 },
 	NMAX = { kind = SCOOTER, pitch = 0.89, volume = 1.1 },

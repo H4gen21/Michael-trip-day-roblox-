@@ -2,13 +2,13 @@
 
 Every bug on record, its fix and whether the fix was seen working. Dates are in Jakarta time (WIB), all 2026. Newest version first, like the [patch notes](PATCH-NOTES.md).
 
-Last updated: 2 January 2027, for a Studio test on PC 1 of the older fixes, the store vehicles and the new bikes (QA-085 reopened, QA-108), and for the race mode (QA-107, found on the way), the new main menu, three more motorbikes (no new bugs) and the handlebar that jumped up after getting off (QA-106), after a Studio test on PC 2 in a cut-out of the map.
+Last updated: 2 January 2027, for the cars to drive and the Beat (QA-108 fixed; the fix of QA-107 still has to be run), for a Studio test on PC 1 of the older fixes, the store vehicles and the new bikes (QA-085 reopened, QA-108), and for the race mode (QA-107, found on the way), the new main menu, three more motorbikes (no new bugs) and the handlebar that jumped up after getting off (QA-106), after a Studio test on PC 2 in a cut-out of the map.
 
 | Status | Meaning | Bugs |
 | --- | --- | --- |
-| open | No fix yet. | 10 |
-| fixed-untested-in-Studio | The fix is on main, but no Studio test of it is on record. Simulated tests do not count. | 11 |
-| fixed | Claude saw the fix working in Studio. For Tools: the script was run. | 87 |
+| open | No fix yet. | 8 |
+| fixed-untested-in-Studio | The fix is on main, but no Studio test of it is on record. Simulated tests do not count. | 12 |
+| fixed | Claude saw the fix working in Studio. For Tools: the script was run. | 88 |
 | verified by ran | ran played it and said it works. | 0 |
 
 No bug is marked "verified by ran" yet, because no such confirmation is on record. ran can change any row to it after a ride.
@@ -27,7 +27,7 @@ No bug is marked "verified by ran" yet, because no such confirmation is on recor
 
 ## Not tested yet
 
-Not bugs: parts of the [store vehicle models and colours](updates/2027-01-01-store-vehicle-models.md), the [passenger seat](updates/2027-01-01-motorbike-passenger-seat.md), the [three newer motorbikes](updates/2027-01-02-more-motorbikes.md), the [race mode](updates/2027-01-02-race-mode.md) and the [new main menu](updates/2027-01-02-new-main-menu.md) nobody has tried. Take a line out once it is tested, and give what fails an ID below.
+Not bugs: parts of the [store vehicle models and colours](updates/2027-01-01-store-vehicle-models.md), the [passenger seat](updates/2027-01-01-motorbike-passenger-seat.md), the [three newer motorbikes](updates/2027-01-02-more-motorbikes.md), the [cars to drive](updates/2027-01-02-cars-to-drive.md), the [race mode](updates/2027-01-02-race-mode.md) and the [new main menu](updates/2027-01-02-new-main-menu.md) nobody has tried. Take a line out once it is tested, and give what fails an ID below.
 
 Measured on PC 1 (8 GB) in Studio on 2 January, in heavy traffic, High / Low graphics: Joglo 40 / 39 fps, Ciledug 37 / 40, km 26 39 / 42. With the new bikes: 47 (XSR 155) and 37 to 39 (ZX-25R). All three crash into traffic without a script error (NMAX at 53, XSR 155 at 74, ZX-25R at 126 km/h).
 
@@ -42,6 +42,12 @@ Race mode, seen in Studio on PC 1 on 2 January (Stasiun Palmerah to BINA Syahdan
 | Menu | The hover, choice and swish sounds, by ear. | untested |
 | Menu | The sound settings are still there on the next visit. Needs the published game. | untested |
 | Menu | The picked colour is still there on the next visit. Needs the published game. | untested |
+| Cars | Two real players in one car: getting in at each door, riding, getting out, and a crash. | untested (needs two players) |
+| Cars | Driving the Aila, and a race in a car. | untested |
+| Cars | The engine sounds and horns of the six cars and the Beat, by ear. | untested |
+| Cars | The View button and looking around on a phone, and driving with a gamepad. | untested |
+| Cars | Frames per second with a car in heavy traffic on the full map. | untested |
+| Motorbike | The passenger's place on the Beat. | untested |
 | Motorbike | Two real players on one motorbike: riding, getting off, and a crash. | untested |
 | Motorbike | The engine sounds and horns of the XSR 155 and ZX-25R, by ear. | untested |
 | Motorbike | The passenger's place on the NMAX, XSR 155 and ZX-25R. | untested |
@@ -54,7 +60,6 @@ Race mode, seen in Studio on PC 1 on 2 January (Stasiun Palmerah to BINA Syahdan
 
 | ID | Area | Bug | Found | Fix commit | Version fixed | Status | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| QA-107 | Tools | `check_view.py` stops with an error at the speedometer of the NMAX, so the newest three motorbikes are not checked. | 2 Jan | none | none | open | Since the three motorbikes were added; the same without the race mode. On PC 1, `check_pose.py` stops too, on the XSR 155, and `check.py` and the traffic checks only run with stand-ins added to a copy (`Content`, `Clone`, `DisplayName`, `Triggered`). |
 | QA-085 | Traffic | NPCs drive through the orange barriers at km 3.7 to 3.8 (57 vehicles in one simulated ride). | 25 Dec | [f2a8ee2](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/f2a8ee2), [a3ca47e](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/a3ca47e), [79ccf27](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/79ccf27) | main | open | Reopened 2 Jan. At km 3.7, studs (-25000, 92, -11162), a motorbike stood in the orange barrier row in all 150 samples over 30 s, and riders cross the row there. |
 | QA-097 | Traffic | A car brushes the divider at km 25.3, in one spot. | 25 Dec | none | none | open | Seen in Studio. No fix on record. |
 | QA-098 | Traffic | With 3 to 5 times the crowd, Pos Pengumben (km 22 to 25.1) and Jalan KH. Hasyim Ashari (km 14.4 to 15.7) jam and vehicles overlap. | 25 Dec | none | none | open | The extra crowd was left out there. Look at the traffic lights first. |
@@ -63,7 +68,6 @@ Race mode, seen in Studio on PC 1 on 2 January (Stasiun Palmerah to BINA Syahdan
 | QA-101 | Map | Some floating props, parts in the road and flicker remain after four glitch rounds. | 25 Dec | none | none | open | Last counts: 247 in the road, 777 floating, most of them meant to be there. Flicker was last counted after round 2 (5,115). |
 | QA-102 | Multiplayer | 50 players on one server will not work. | 26 Dec | none | none | open | An estimate from the code: 10 to 15 is best. See [server-capacity.md](server-capacity.md). |
 | QA-103 | Tools | `check_rail.py` on the separate train map fails "cici calls the train behind them". | 25 Dec | none | none | open | Also failed before the glitch fixes. |
-| QA-108 | Crashes | The dent on a store-model vehicle is a rust-brown block that sticks out of the bumper or body. | 2 Jan | none | none | open | Seen in Studio on the Xenia, Xpander, Carry and Angkot. The part is "Dent" in `CrashParts.lua`. |
 
 ## Not released yet: main after `63cc27e`, up to 2 January 2027
 
@@ -71,6 +75,8 @@ No upload of these is on record.
 
 | ID | Area | Bug | Found | Fix commit | Version fixed | Status |
 | --- | --- | --- | --- | --- | --- | --- |
+| QA-108 | Crashes | The dent on a store-model vehicle is a rust-brown block that sticks out of the bumper or body. | 2 Jan | [2027-01-02 cars to drive](updates/2027-01-02-cars-to-drive.md) | main | fixed |
+| QA-107 | Tools | `check_view.py` stops with an error at the speedometer of the NMAX, so the newest three motorbikes are not checked. The fix has not been run: PC 2 has no Python. `check_pose.py` also stops on the XSR 155 for a reason nobody has looked at, and `check.py` and the traffic checks need stand-ins (`Content`, `Clone`, `DisplayName`, `Triggered`). | 2 Jan | [2027-01-02 cars to drive](updates/2027-01-02-cars-to-drive.md) | main | fixed-untested-in-Studio |
 | QA-084 | Map | The orange barrier rows at Gading Utara cross each other and a light pole. | 25 Dec | [f2a8ee2](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/f2a8ee2) | main | fixed |
 | QA-086 | Traffic | Crowds look thinner after the spawn distance fix. | 26 Dec | [ef5ebf7](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/ef5ebf7) | main | fixed (seen 2 Jan: 16 to 17 cars within 200 m at Joglo, roads look busy; a count, with no before to compare) |
 | QA-087 | Bike | Fly mode: looking straight up or down teleports you, Space throws you off the bike, and gravity pulls you down. | 26 Dec | [14368cb](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/14368cb) | main | fixed |

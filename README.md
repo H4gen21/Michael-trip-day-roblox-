@@ -8,7 +8,7 @@ A Roblox game about riding a motorbike from Gading Serpong to BINUS Anggrek befo
 | --- | --- |
 | `src/server/` | Motorbikes and driven buses (`BikeServer`), the traffic and its crashes (`TrafficServer`), and the shared timetables of trains and buses (`RailServer`, `BusServer`) |
 | `src/client/` | Bike controls and on-screen display (`BikeClient`), what the traffic (`Traffic`), the commuter trains (`Trains`) and the Transjakarta buses (`Bus`) look and sound like, small things of the merged map near the player (`Scenery`) |
-| `src/shared/` | Used by the other scripts: the strip at the top of the screen and its menu (`Hud`), the loading screen and the main menu (`MainMenu`, with `MenuLook`, `MenuSounds`, `Garage` and `SpawnMap`), Low and High graphics (`Graphics`), the motorbikes to pick from (`Bikes`), the race mode (`RaceCourses`, `RaceServer`, `RaceClient`), what vehicles look like (`VehicleModels`, the store models that replace some of them in `VehicleMeshes` and `VehicleMeshSets`, and `BusModel` for the bus), the seats of the bus (`BusSeats`) |
+| `src/shared/` | Used by the other scripts: the strip at the top of the screen and its menu (`Hud`), the loading screen and the main menu (`MainMenu`, with `MenuLook`, `MenuSounds`, `Garage` and `SpawnMap`), Low and High graphics (`Graphics`), the motorbikes and cars to pick from (`Bikes`), how a car drives (`Driving`) and its cameras and dashboard (`CarView`), the race mode (`RaceCourses`, `RaceServer`, `RaceClient`), what vehicles look like (`VehicleModels`, the store models that replace some of them in `VehicleMeshes` and `VehicleMeshSets`, and `BusModel` for the bus), the seats of the bus (`BusSeats`) |
 | `places/` | Ready-made maps to open in Roblox Studio |
 | `map/route.json` | The whole route, in five sections |
 | `map/builder/` | Python code and map data that generate the maps |
@@ -37,7 +37,7 @@ A Roblox game about riding a motorbike from Gading Serpong to BINUS Anggrek befo
 1. In the repository folder, run `rojo serve` and leave the window open.
 2. In Roblox Studio, open `places/world.rbxlx` for everything in one map, or a smaller map if the PC runs short of memory: `places/full-route.rbxlx` (Sektor 1D Gading Serpong to BINUS Anggrek), `places/gading-serpong-to-cisauk.rbxlx` for the ride to Stasiun Cisauk, or `places/pos-pengumben-to-binus.rbxlx` for only the last section.
 3. On the **Plugins** tab, open **Rojo** and press **Connect**.
-4. Press Play to ride: W and S to go and brake, A and D to steer, R to get back on the road, B to pick another motorbike, H for the horn, M for the menu, N for the map, Q and E for the turn signals.
+4. Press Play to ride: W and S to go and brake, A and D to steer, R to get back on the road, B to pick another vehicle, V to change the view, H for the horn, M for the menu, N for the map, Q and E for the turn signals.
 
 While Rojo is connected, saving a file in `src/` updates the script in Studio. Edit scripts in the files, not in Studio: Rojo replaces a script changed only in Studio. The map is not managed by Rojo, so it stays as it is in the place file.
 

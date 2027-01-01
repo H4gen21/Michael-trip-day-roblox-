@@ -256,6 +256,72 @@ local function vario(name, paints, stripes)
 	return finish(name, "Motorbike", 0.68, 1.92, 1.07, { 0, 0.77, 0.2 }, paints, parts)
 end
 
+-- Honda Beat, the first one with a carburettor (2008 to 2012): small and light, painted from the nose to the tail. One wide lamp
+-- across the front shield with a signal at each end, a painted cover over the handlebar with a round dial, thin 14 inch wheels,
+-- a body that rises to a short tail. 1.86 m long, seat at 0.74 m.
+local function beat()
+	local paints = {
+		{ Name = "Red", paint = { 204, 22, 30 }, accent = { 30, 30, 33 }, wheel = { 176, 179, 184 } },
+		{ Name = "Blue", paint = { 24, 78, 176 }, accent = { 30, 30, 33 }, wheel = { 176, 179, 184 } },
+		{ Name = "White", paint = { 238, 238, 236 }, accent = { 52, 54, 59 }, wheel = { 176, 179, 184 } },
+		{ Name = "Black", paint = { 24, 24, 27 }, accent = { 58, 60, 64 }, wheel = { 176, 179, 184 } },
+		{ Name = "Green", paint = { 96, 178, 36 }, accent = { 30, 30, 33 }, wheel = { 176, 179, 184 } },
+		{ Name = "Pink", paint = { 232, 96, 150 }, accent = { 30, 30, 33 }, wheel = { 176, 179, 184 } },
+	}
+	local parts, add, pair, beams = kit(paints)
+	running(add, 0.62, 0.5, 0.51, 0.09, 0.42, { 150, 152, 156 })
+	add("Front fender", "Egg", 0.14, 0.2, 0.58, nil, 0, 0.465, -0.675, -5, 0, 0, "paint")
+	add("Front fender", "Block", 0.11, 0.04, 0.17, BLACK, 0, 0.47, -0.45, 34, 0, 0, "fine")
+	pair("Fork", "Cylinder", 0.36, 0.045, 0.045, SILVER, 0.08, 0.4, -0.56, 24, 0, 90, "fine")
+	-- The shield: wide at the lamp, narrow at the floor
+	add("Front", "Egg", 0.38, 0.62, 0.24, nil, 0, 0.71, -0.44, 24, 0, 0, "paint core")
+	add("Front nose", "Egg", 0.3, 0.2, 0.24, nil, 0, 0.66, -0.52, 30, 0, 0, "paint")
+	beams("Front blade", { 0.17, 0.87, -0.43 }, { 0.17, 0.52, -0.33 }, 0.035, 0.15, nil, "paint")
+	beams("Front blade", { 0.11, 0.57, -0.55 }, { 0.16, 0.42, -0.38 }, 0.05, 0.1, nil, "accent fine")
+	-- One lamp across it, with the signals as its ends
+	add("Lamp frame", "Egg", 0.35, 0.16, 0.14, BLACK, 0, 0.805, -0.495, 28, 0, 0, "fine")
+	pair("Headlight", "Block", 0.125, 0.085, 0.06, { 226, 232, 236 }, 0.06, 0.805, -0.548, 28, -14, 8)
+	pair("Headlight", "Block", 0.06, 0.045, 0.064, LAMP, 0.042, 0.803, -0.552, 28, -14, 8, "neon fine")
+	pair("Signal", "Egg", 0.1, 0.075, 0.07, AMBER, 0.15, 0.83, -0.505, 28, -40, 14)
+	add("Front plate", "Block", 0.25, 0.1, 0.012, WHITE, 0, 0.66, -0.655, 16, 0, 0, "fine")
+	add("Leg shield", "Block", 0.35, 0.5, 0.035, nil, 0, 0.66, -0.335, 22, 0, 0, "accent")
+	add("Pocket", "Block", 0.26, 0.1, 0.05, BLACK, 0, 0.79, -0.285, 22, 0, 0, "fine")
+	add("Key hole", "Cylinder", 0.03, 0.035, 0.035, SILVER, 0.09, 0.88, -0.25, 22, 90, 0, "fine")
+	add("Hook", "Block", 0.02, 0.05, 0.05, SILVER, 0, 0.68, -0.31, 22, 0, 0, "fine")
+	-- Painted cover over the handlebar with one dial
+	add("Neck", "Cylinder", 0.12, 0.07, 0.07, BLACK, 0, 0.92, -0.36, 0, 0, 80, "fine")
+	add("Handlebar pod", "Egg", 0.34, 0.15, 0.25, nil, 0, 0.985, -0.37, 14, 0, 0, "paint")
+	pair("Pod wing", "Egg", 0.18, 0.085, 0.11, nil, 0.14, 0.985, -0.33, 0, 12, 0, "paint fine")
+	add("Dash", "Egg", 0.22, 0.06, 0.14, BLACK, 0, 1.03, -0.32, 36, 0, 0, "fine")
+	add("Dial ring", "Cylinder", 0.014, 0.112, 0.112, SILVER, 0, 1.058, -0.312, 126, 90, 0, "fine")
+	add("Dial", "Cylinder", 0.018, 0.1, 0.1, { 36, 38, 42 }, 0, 1.059, -0.311, 126, 90, 0, "fine")
+	bars(add, pair, 0.985, -0.33, false)
+	add("Floor", "Block", 0.32, 0.05, 0.42, BLACK, 0, 0.325, -0.15, 0, 0, 0)
+	add("Floor curve", "Block", 0.31, 0.045, 0.14, BLACK, 0, 0.37, -0.385, 42, 0, 0, "fine")
+	pair("Sill", "Block", 0.04, 0.1, 0.56, nil, 0.15, 0.28, -0.12, -3, 0, 0, "accent fine")
+	add("Under floor", "Block", 0.27, 0.1, 0.5, BLACK, 0, 0.26, -0.14, 0, 0, 0, "fine")
+	-- The body
+	add("Body", "Block", 0.23, 0.28, 0.4, nil, 0, 0.5, 0.2, -6, 0, 0, "accent core")
+	add("Body back", "Wedge", 0.21, 0.24, 0.4, nil, 0, 0.575, 0.58, -8, 180, 180, "accent")
+	pair("Body side", "Egg", 0.1, 0.34, 0.5, nil, 0.095, 0.5, 0.2, -10, 0, 0, "paint")
+	pair("Side panel", "Egg", 0.1, 0.19, 0.86, nil, 0.1, 0.645, 0.43, -13, 4, 0, "paint core")
+	pair("Side trim", "Block", 0.012, 0.03, 0.5, nil, 0.146, 0.585, 0.33, -15, 3, 0, "accent fine")
+	add("Tail", "Egg", 0.2, 0.15, 0.46, nil, 0, 0.745, 0.7, -12, 0, 0, "paint")
+	add("Tail under", "Block", 0.15, 0.05, 0.36, BLACK, 0, 0.67, 0.68, -18, 0, 0, "fine")
+	add("Tail light", "Egg", 0.15, 0.085, 0.09, RED, 0, 0.765, 0.89, -8, 0, 0)
+	pair("Rear signal", "Egg", 0.07, 0.065, 0.07, AMBER, 0.088, 0.752, 0.865, -8, 24, 0, "fine")
+	add("Seat", "Block", 0.24, 0.08, 0.54, BLACK, 0, 0.695, 0.24, -3, 0, 0, "core")
+	add("Seat cushion", "Egg", 0.28, 0.19, 0.62, BLACK, 0, 0.66, 0.21, 0, 0, 0)
+	add("Seat back", "Egg", 0.25, 0.17, 0.5, BLACK, 0, 0.72, 0.5, -7, 0, 0)
+	add("Seat front", "Block", 0.2, 0.09, 0.05, BLACK, 0, 0.665, -0.03, -24, 0, 0, "fine")
+	pair("Grab rail", "Cylinder", 0.28, 0.026, 0.026, SILVER, 0.11, 0.8, 0.71, 0, 90, -8, "fine")
+	add("Grab rail end", "Cylinder", 0.24, 0.026, 0.026, SILVER, 0, 0.82, 0.845, 0, 0, 0, "fine")
+	add("Rear fender", "Block", 0.1, 0.27, 0.03, BLACK, 0, 0.55, 0.86, -38, 0, 0, "fine")
+	plates(add, 0.45, 0.955)
+	add("Reflector", "Block", 0.07, 0.03, 0.014, RED, 0, 0.375, 0.965, -18, 0, 0, "fine")
+	return finish("Bit Karbu", "Motorbike", 0.68, 1.86, 1.06, { 0, 0.74, 0.2 }, paints, parts)
+end
+
 -- Yamaha NMAX: long and wide, a high tunnel instead of a flat floor, windscreen, wide seat in two steps, fat 13 inch tyres.
 local function nmax()
 	local paints = {
@@ -281,6 +347,7 @@ local function nmax()
 	pair("Signal", "Egg", 0.045, 0.14, 0.05, AMBER, 0.215, 0.54, -0.505, 24, -12, 5, "fine")
 	add("Windscreen", "Block", 0.32, 0.26, 0.015, GLASS, 0, 1.1, -0.45, 38, 0, 0, "clear")
 	add("Dashboard", "Egg", 0.38, 0.13, 0.24, BLACK, 0, 1.0, -0.37, 0, 0, 0, "fine")
+	add("Dash screen", "Block", 0.16, 0.01, 0.075, { 34, 42, 50 }, 0, 1.068, -0.33, 34, 0, 0, "fine")
 	add("Leg shield", "Block", 0.46, 0.52, 0.06, nil, 0, 0.7, -0.33, 24, 0, 0, "accent fine")
 	bars(add, pair, 1.03, -0.32, false)
 	add("Tunnel", "Egg", 0.24, 0.34, 0.7, nil, 0, 0.48, -0.12, -6, 0, 0, "accent")
@@ -397,7 +464,7 @@ local function xpander()
 	pair("Tail light", "Block", 0.1, 0.4, 0.1, RED, 0.765, 1.02, r - 0.1, 0, 12, 0)
 	pair("Tail light", "Block", 0.36, 0.09, 0.06, RED, 0.6, 0.84, r - 0.05)
 	add("Rear guard", "Block", 1.0, 0.09, 0.03, SILVER, 0, 0.36, r - 0.005)
-	return finish("Xpander", "Car", d.W, d.L, d.H, nil, paints, parts)
+	return finish("Ekspander", "Car", d.W, d.L, d.H, nil, paints, parts)
 end
 
 -- Daihatsu Xenia: slim lamps joined by a wide dark grille, lamps at the back joined by a dark strip
@@ -413,7 +480,7 @@ local function xenia()
 	pair("Fog light", "Block", 0.07, 0.28, 0.05, BLACK, 0.715, 0.48, f + 0.170, 0, -41, 0)
 	add("Rear strip", "Block", 1.0, 0.07, 0.05, BLACK, 0, 0.9, r - 0.04)
 	pair("Tail light", "Block", 0.36, 0.15, 0.08, RED, 0.68, 0.9, r - 0.06, 0, 8, 0)
-	return finish("Xenia", "Car", d.W, d.L, d.H, nil, paints, parts)
+	return finish("Zenia", "Car", d.W, d.L, d.H, nil, paints, parts)
 end
 
 -- Mitsubishi Pajero Sport: tall, high off the road, big wheels, chrome front, long tail lights that run down the back
@@ -434,7 +501,7 @@ local function pajero()
 	add("Rear bar", "Block", 0.9, 0.05, 0.04, SILVER, 0, 0.9, r - 0.02)
 	pair("Roof rail", "Block", 0.05, 0.05, 2.0, SILVER, 0.64, 1.825, 0.5)
 	add("Side step", "Block", 1.93, 0.05, 1.7, DARK, 0, 0.36, -0.06)
-	return finish("Pajero Sport", "Car", d.W, d.L, 1.835, nil, paints, parts)
+	return finish("Pajeru Sport", "Car", d.W, d.L, 1.835, nil, paints, parts)
 end
 
 -- Toyota Calya: small three-row car, big lamps swept back, one wide chrome line, upright lamps at the back
@@ -450,7 +517,7 @@ local function calya()
 	add("Rear strip", "Block", 0.9, 0.05, 0.05, SILVER, 0, 0.82, r - 0.04)
 	pair("Tail light", "Block", 0.17, 0.24, 0.09, RED, 0.7, 0.86, r - 0.07, 0, 10, 0)
 	pair("Tail light", "Wedge", 0.06, 0.2, 0.2, RED, 0.53, 0.84, r - 0.045, 0, 90, 0)
-	return finish("Calya", "Car", d.W, d.L, d.H, nil, paints, parts)
+	return finish("Kalya", "Car", d.W, d.L, d.H, nil, paints, parts)
 end
 
 -- The small five-door hatchbacks (LCGC)
@@ -464,7 +531,7 @@ local function ayla()
 	pair("Day light", "Block", 0.34, 0.02, 0.085, LAMP, 0.64, 0.69, f + 0.121, 0, -41, 8)
 	pair("Fog light", "Wedge", 0.05, 0.22, 0.14, BLACK, 0.682, 0.42, f + 0.170, 0, -41, 0)
 	pair("Tail light", "Block", 0.3, 0.16, 0.08, RED, 0.65, 0.84, r - 0.06, 0, 10, 0)
-	return finish("Ayla", "Car", d.W, d.L, d.H, nil, paints, parts)
+	return finish("Aila", "Car", d.W, d.L, d.H, nil, paints, parts)
 end
 local function brio()
 	local paints = paintsWith({ { "Lime", { 200, 214, 40 } }, { "Lime", { 200, 214, 40 } }, { "Red", { 190, 20, 28 } }, { "Orange", { 226, 84, 28 } } })
@@ -479,7 +546,7 @@ local function brio()
 	pair("Tail light", "Block", 0.24, 0.07, 0.07, RED, 0.66, 0.97, r - 0.055)
 	pair("Tail light", "Block", 0.2, 0.06, 0.06, RED, 0.66, 0.71, r - 0.05)
 	add("Spoiler", "Block", 1.1, 0.04, 0.2, nil, 0, 1.45, r - 0.42, 0, 0, 0, "paint")
-	return finish("Brio", "Car", d.W, d.L, d.H, nil, paints, parts)
+	return finish("Brivo", "Car", d.W, d.L, d.H, nil, paints, parts)
 end
 
 -- Suzuki Carry pickup: flat face, short nose, two seats and an open flat bed. Some carry a load.
@@ -654,6 +721,7 @@ return {
 		mesh.Parent = p
 	end,
 	Scoopy2017 = scoopy(),
+	Beat = beat(),
 	Vario125 = vario("Varia 125", {
 		{ Name = "Matte blue", paint = { 34, 50, 88 }, accent = { 24, 24, 27 }, wheel = GOLD },
 		{ Name = "Matte black", paint = { 45, 46, 48 }, accent = { 22, 22, 24 }, wheel = GOLD },

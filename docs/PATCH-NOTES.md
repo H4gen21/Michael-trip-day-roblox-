@@ -21,6 +21,10 @@ Items marked **(not verified)** passed simulated tests at most, or have no Studi
 - The bus you drive ploughs through motorbikes and cars without losing speed, and throws them far: motorbikes go over and their riders are thrown, cars spin out. It also speeds up about 40% quicker to 50 km/h and reaches 102 km/h instead of 80. Timetabled buses are unchanged. **(not verified)**
 - New models for the Scoopy, your own Vario and most cars in traffic. The handlebar of the Scoopy does not turn. Crashes with the new cars are **(not verified)**.
 - Three more motorbikes to pick: N-Maks 155 (NMAX), XSE 155 (XSR 155) and NX-25R (ZX-25R), as quick as the real ones. Their engine sounds and crashes are **(not verified)**.
+- Six cars to drive, each in six colours: Ekspander (Xpander), Zenia (Xenia), Kalya (Calya), Brivo (Brio), Aila (Ayla) and Pajeru Sport (Pajero Sport). The camera follows from behind and above, as in racing games. V gives the driver's seat with a dashboard, C looks back.
+- Three other players can get in your car. **(not verified)**
+- One more motorbike: the Bit Karbu (Honda Beat with a carburettor).
+- Crashed cars no longer have a brown block sticking out of them.
 - Pick a colour for your motorbike in the main menu. Keeping it for the next visit is **(not verified)**.
 - Every avatar is now 1.6 m tall, so it no longer hides the motorbike.
 - Turn signals: Q left, E right, on the motorbikes and the bus, with buttons on phones. **(not verified)**

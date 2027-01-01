@@ -21,6 +21,10 @@ local MASS = { Pajero = 2000, Xpander = 1300, Ayla = 850, Brio = 950 }
 Parts.PLAYER_MASS = PLAYER_MASS
 -- The bus a player can drive: half its length and width in studs, its weight in kg. Nobody flies out of it.
 Parts.BUS = { long = 6 * M, wide = 1.25 * M, mass = 12000 }
+-- A player's car: as big as its hidden box. It bumps into traffic like any other car, and nobody flies out of it either.
+function Parts.carOf(box) return { long = box.Size.Z / 2, wide = box.Size.X / 2, mass = box:GetAttribute("Mass") or CAR_MASS, car = true } end
+-- What the player drives, by its hidden box: nil on a motorbike
+function Parts.bigOf(box) return box and (box.Name == "Shell" and Parts.carOf(box) or Parts.BUS) or nil end
 Parts.BUS_PLOWS = 8 -- km/h: faster than this the driven bus wrecks what it hits and throws it away
 
 -- Where a vehicle hit by the driven bus flies: (vx, vz) in studs/s. going: the bus's velocity, (lx, lz) the way it faces,
@@ -88,12 +92,16 @@ local function dent(v, x, z, nx, nz, force, seed)
 		end
 	end)
 	if v.kind ~= "Car" or hurt.scar then return end
-	-- A dark crumpled patch where it was hit
+	-- A dark crumpled patch where it was hit, on vehicles built from flat parts. The store models are rounded: nothing says where
+	-- their paint is, and a patch on the outline hangs in the air in front of it. There the bent and darkened panels show the hit.
+	for _, p in ipairs(v.big) do
+		if p.ClassName == "MeshPart" then return end
+	end
 	local along = math.abs(nx) > math.abs(nz)
 	local wide = math.clamp(0.4 + deep * 0.7, 0.4, 1.1) * M
 	local scar = Instance.new("Part")
-	scar.Name, scar.Size, scar.Color = "Dent", Vector3.new(along and 0.5 or wide, 0.32 * M, along and wide or 0.5), Color3.fromRGB(38, 38, 41)
-	scar.Material, scar.Transparency = Enum.Material.CorrodedMetal, 0
+	scar.Name, scar.Size, scar.Color = "Dent", Vector3.new(along and 0.2 or wide, 0.32 * M, along and wide or 0.2), Color3.fromRGB(38, 38, 41)
+	scar.Material, scar.Transparency = Enum.Material.Metal, 0
 	scar.Anchored, scar.CanCollide, scar.CanQuery, scar.CanTouch, scar.CastShadow = true, false, false, false, false
 	scar.Parent = v.big[1].Parent
 	hurt.scar = scar
@@ -220,7 +228,7 @@ function Parts.blow(v, going, ox, oz, nx, nz, closing, big)
 	if standing then force = math.min(force, Parts.FALL - 1) end
 	-- Hit by the bus: from a slow roll on, a motorbike goes over and a car is wrecked, however small the closing speed
 	-- (catching up with one that drives the same way). Only a bus that barely moves just bumps.
-	if big and not standing then
+	if big and not big.car and not standing then
 		local busKmh = going.Magnitude / KMH
 		if busKmh > Parts.BUS_PLOWS then force = math.max(force, Parts.WRECK + 5, busKmh)
 		elseif busKmh > 4 then force = math.max(force, Parts.FALL + 2) end

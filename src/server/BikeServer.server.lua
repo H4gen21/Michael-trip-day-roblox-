@@ -1,4 +1,4 @@
--- Gives every player a motorbike at the start of the route and seats them on it. A bus to drive is made here as well.
+-- Gives every player a motorbike at the start of the route and seats them on it. The cars and the bus to drive are made here as well.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Route = require(ReplicatedStorage:WaitForChild("RouteData"))
@@ -152,6 +152,39 @@ local function addPillion(model, owner)
 	seat.Parent = model
 	cabins[model] = { seats = { seat }, prompts = { prompt }, pillion = seat }
 end
+-- The seats beside and behind the driver of a car, each with its own prompt at the door
+local function addSeats(model, owner, car)
+	local root = model.Root
+	root.RootPriority = 100
+	local cabin = { seats = {}, prompts = {}, each = true }
+	for i, at in ipairs(car.seats) do
+		local seat = Instance.new("Seat")
+		seat.Name, seat.Size = "Passenger", Vector3.new(1, 0.4, 1)
+		seat.Transparency, seat.CanCollide, seat.CanQuery, seat.CanTouch, seat.Massless = 1, false, false, false, true
+		weld(root, seat, GROUND * CFrame.new(at) * CFrame.new(0, -0.2, 0))
+		local door = Instance.new("Attachment")
+		door.Name, door.Position = "Door", Vector3.new((at.X < 0 and -1 or 1) * car.width / 2 - at.X, 0.6, 0)
+		door.Parent = seat
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.ActionText, prompt.ObjectText = "Get in", owner.DisplayName .. "'s car"
+		prompt.RequiresLineOfSight, prompt.MaxActivationDistance, prompt.Enabled = false, 9, false
+		prompt.Triggered:Connect(function(player)
+			local humanoid = player.Character and player.Character:FindFirstChild("Humanoid")
+			if not humanoid or humanoid.Health <= 0 or humanoid.SeatPart or not prompt.Enabled then return end
+			local to = player == owner and not model.Seat.Occupant and model.Seat or seat
+			if not to.Occupant then sitDown(model, to, humanoid) end
+		end)
+		prompt.Parent = door
+		seat:GetPropertyChangedSignal("Occupant"):Connect(function()
+			local driver = model:FindFirstChild("Seat") and model.Seat.Occupant
+			local who = driver and Players:GetPlayerFromCharacter(driver.Parent)
+			if who and not root.Anchored then root:SetNetworkOwner(who) end
+		end)
+		seat.Parent = model
+		cabin.seats[i], cabin.prompts[i] = seat, prompt
+	end
+	cabins[model] = cabin
+end
 -- Passengers can only get on while the bus or the motorbike stands still
 task.spawn(function()
 	while task.wait(0.3) do
@@ -159,8 +192,9 @@ task.spawn(function()
 			local root = model.Parent and model:FindFirstChild("Root")
 			if root then
 				local still = not root.Anchored and root.AssemblyLinearVelocity.Magnitude < 1.5 * M and not (cabin.pillion and cabin.pillion.Occupant)
-				for _, prompt in ipairs(cabin.prompts) do
-					if prompt.Enabled ~= still then prompt.Enabled = still end
+				for i, prompt in ipairs(cabin.prompts) do
+					local on = still and not (cabin.each and cabin.seats[i].Occupant)
+					if prompt.Enabled ~= on then prompt.Enabled = on end
 				end
 			else
 				cabins[model] = nil
@@ -182,7 +216,7 @@ local function dress(model, id, player)
 	end
 	looks.Parent = model
 	model.Seat.Hold.C0 = GROUND * Bikes.seat(id) * CFrame.new(0, -0.2, 0)
-	model.Pillion.Hold.C0 = GROUND * Bikes.pillion(id) * CFrame.new(0, -0.2, 0)
+	if model:FindFirstChild("Pillion") then model.Pillion.Hold.C0 = GROUND * Bikes.pillion(id) * CFrame.new(0, -0.2, 0) end
 	model:SetAttribute("Looks", id)
 	Bikes.later(id, function()
 		if model.Parent and model:GetAttribute("Looks") == id then dress(model, id, player) end
@@ -203,10 +237,11 @@ local function buildBike(player, cf)
 	root.Parent = model
 	model.PrimaryPart = root
 
-	-- Two hidden frictionless balls carry the bike, four the bus; the drive script does the rest.
+	-- Two hidden frictionless balls carry the bike, four the car and the bus; the drive script does the rest.
 	local slick = PhysicalProperties.new(1, 0, 0, 100, 100)
-	local bus = Bikes.bus(player:GetAttribute("Bike"))
-	for _, at in ipairs(bus and { { -3.2, -9.3 }, { 3.2, -9.3 }, { -3.2, 12.1 }, { 3.2, 12.1 } } or { { 0, -2 }, { 0, 2 } }) do
+	local bus, car = Bikes.bus(player:GetAttribute("Bike")), Bikes.car(player:GetAttribute("Bike"))
+	local x, z = car and car.width / 2 - 1.2, car and car.axles / 2
+	for _, at in ipairs(car and { { -x, -z }, { x, -z }, { -x, z }, { x, z } } or bus and { { -3.2, -9.3 }, { 3.2, -9.3 }, { -3.2, 12.1 }, { 3.2, 12.1 } } or { { 0, -2 }, { 0, 2 } }) do
 		local ball = Instance.new("Part")
 		ball.Name, ball.Shape, ball.Size = "Contact", Enum.PartType.Ball, Vector3.new(2.2, 2.2, 2.2)
 		ball.Transparency, ball.CanCollide = 1, true
@@ -226,6 +261,19 @@ local function buildBike(player, cf)
 		body.Parent = model
 	end
 
+	if car then
+		-- The same for a car. Traffic and wrecks stop it, as they stop a motorbike
+		local low, high = 0.3 * M, car.height * 0.92
+		local shell = Instance.new("Part")
+		shell.Name, shell.Size = "Shell", Vector3.new(car.width * 0.96, high - low, car.length * 0.98)
+		shell.Transparency, shell.CanCollide, shell.CanQuery = 1, true, false
+		shell.CustomPhysicalProperties = PhysicalProperties.new(0.7, 0, 0, 100, 100)
+		shell.CollisionGroup = "Bike"
+		shell:SetAttribute("Mass", car.mass)
+		weld(root, shell, GROUND * CFrame.new(0, (low + high) / 2, 0))
+		shell.Parent = model
+	end
+
 	local seat = Instance.new("VehicleSeat")
 	seat.Name, seat.Size = "Seat", Vector3.new(1, 0.4, 2)
 	seat.Transparency, seat.CanCollide, seat.Massless = 1, false, true
@@ -236,7 +284,7 @@ local function buildBike(player, cf)
 		addCabin(model, player)
 		seat.Hold.C0 = GROUND * Bikes.seat(player:GetAttribute("Bike"))
 	else
-		addPillion(model, player)
+		if car then addSeats(model, player, car) else addPillion(model, player) end
 		dress(model, player:GetAttribute("Bike") or Bikes.Default, player)
 	end
 	seat.HeadsUpDisplay = false
@@ -256,7 +304,7 @@ local function buildBike(player, cf)
 	ao.Name = "Upright"
 	ao.Mode = Enum.OrientationAlignmentMode.OneAttachment
 	ao.Attachment0 = att
-	ao.MaxTorque = bus and math.huge or 1000000
+	ao.MaxTorque = (bus or car) and math.huge or 1000000
 	ao.Responsiveness = 40
 	ao.CFrame = cf.Rotation
 	ao.Parent = root
@@ -359,7 +407,7 @@ event.OnServerEvent:Connect(function(player, what, x, y, z, yaw)
 	local model = bikes[player]
 	if what == "choose bike" then
 		if not Bikes.valid(x) or player:GetAttribute("Bike") == x then return end
-		local other = Bikes.bus(x) or Bikes.bus(player:GetAttribute("Bike"))
+		local other = Bikes.kind(x) ~= "bike" or Bikes.kind(player:GetAttribute("Bike") or Bikes.Default) ~= "bike"
 		player:SetAttribute("Bike", x)
 		if other then
 			lastAsked[player] = nil -- the player's side asks for the new one at once, with the place for it

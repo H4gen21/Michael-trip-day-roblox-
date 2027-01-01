@@ -13,10 +13,12 @@ local function data() return require(ReplicatedStorage:WaitForChild("BusData")) 
 -- front, back: the height of the road under the axles, or nil. floor: the height to use while the road is still loading.
 -- Returns how fast the bus has to go up or down, in studs per second, or nil when it has to fall.
 local road, whose
-function BusDrive.rise(root, front, back, floor, pitch, speed, dt)
+-- ahead, behind: metres from its middle to the axles, for a car
+function BusDrive.rise(root, front, back, floor, pitch, speed, dt, ahead, behind)
+	ahead, behind = ahead or FRONT, behind or REAR
 	local now = root.Position.Y - ROOT
 	if whose ~= root or not road then road, whose = now, root end
-	local want = front and back and back + (front - back) * REAR / (FRONT + REAR) or front or back or floor
+	local want = front and back and back + (front - back) * behind / (ahead + behind) or front or back or floor
 	if not want or now > want + 3 then -- nothing there, or far above it: it fell off something
 		road = nil
 		return nil
@@ -45,6 +47,17 @@ function BusDrive.outside(model, humanoid, body)
 	local up = humanoid.HipHeight + body.Size.Y / 2 + 0.3 - ROOT
 	return level * (platform and CFrame.new(2.1 * M, up + bus.Floor * M, 0.4 * M) or CFrame.new(-2.2 * M, up, -4.2 * M))
 end
+-- The same for a car: beside the door they sat next to, or on the other side when something is in the way there
+local function besideCar(model, humanoid, body, side)
+	local shell, root = model.Shell, model.Root
+	local look = root.CFrame.LookVector
+	local level = CFrame.new(root.Position) * CFrame.Angles(0, math.atan2(-look.X, -look.Z), 0)
+	local away = shell.Size.X / 2 + 2
+	local ignore = RaycastParams.new()
+	ignore.FilterType, ignore.FilterDescendantsInstances = Enum.RaycastFilterType.Exclude, { model, humanoid.Parent }
+	if workspace:Raycast(level.Position, level.RightVector * side * (away + 1), ignore) then side = -side end
+	return level * CFrame.new(side * away, humanoid.HipHeight + body.Size.Y / 2 + 0.3 - ROOT, 0)
+end
 -- SeatPart is empty a few frames before the weld to the seat is gone. Moving the player in between moves the whole bus.
 local function welded(model, body)
 	for _, seat in ipairs(model:GetChildren()) do
@@ -63,7 +76,7 @@ local function lookAlong(model, spot)
 end
 -- Puts the player there. Done on their own side and for some frames: the box of the bus pushes whoever is inside it out
 -- on any side, and a position from the server would lose against that.
-function BusDrive.getOff(model, humanoid)
+function BusDrive.getOff(model, humanoid, side)
 	task.spawn(function()
 		local spot
 		local body = humanoid.Parent and humanoid.Parent:FindFirstChild("HumanoidRootPart")
@@ -76,7 +89,7 @@ function BusDrive.getOff(model, humanoid)
 			local root, body = model.Parent and model:FindFirstChild("Root"), humanoid.Parent and humanoid.Parent:FindFirstChild("HumanoidRootPart")
 			-- not when they changed seats, got another vehicle or were taken elsewhere
 			if not root or not body or humanoid.SeatPart or humanoid.Health <= 0 or (body.Position - root.Position).Magnitude > 45 then return end
-			spot = spot or BusDrive.outside(model, humanoid, body)
+			spot = spot or (model:FindFirstChild("Shell") and besideCar(model, humanoid, body, side or -1) or BusDrive.outside(model, humanoid, body))
 			body.CFrame = spot
 			lookAlong(model, spot)
 			body.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
