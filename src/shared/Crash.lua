@@ -158,34 +158,14 @@ local function goLimp(character)
 end
 
 local rise -- gets the player back on their feet
-local function throwPlayer(root, bikeVelocity, flight, force, other)
+-- The player flies off what they sit on, and gets up after a while. back(): what happens then, if anything
+local function throwRider(flight, force, back)
 	local character = player.Character
 	local humanoid = character and character:FindFirstChild("Humanoid")
 	local hrp = character and character:FindFirstChild("HumanoidRootPart")
-	if not humanoid or not hrp then return end
+	if not humanoid or not hrp then return false end
 	down, shake = true, nil
 	Crash.lastHit = force
-	-- The bike tumbles on by itself
-	for _, name in ipairs({ "Velocity", "Upright" }) do -- by FindFirstChild: root.Velocity is an old property of parts
-		local drive = root:FindFirstChild(name)
-		if drive then drive.Enabled = false end
-	end
-	for _, p in ipairs(root.Parent:GetChildren()) do
-		if p.Name == "Contact" then p.CustomPhysicalProperties = PhysicalProperties.new(1, 0.15, 0.1, 100, 1) end
-	end
-	root.CanCollide = true
-	root.AssemblyLinearVelocity = bikeVelocity + Vector3.new(0, math.clamp(force * 0.2, 8, 22), 0)
-	local look, way = root.CFrame.LookVector, math.random() < 0.5 and 1 or -1
-	root.AssemblyAngularVelocity = Vector3.new(look.X, 0, look.Z) * (way * 8) + Vector3.new(0, between(-5, 5), 0)
-
-	-- Back a bit before the crash, not in the middle of it
-	local pos, came = root.Position, flat(flight.X, flight.Z)
-	local function before()
-		if came.Magnitude < 1 then return pos end
-		-- What you hit slides on: counted from where it lies now, or you would come back much further away
-		local on = other and other.crash and (flat(other.x - pos.X, other.z - pos.Z)):Dot(came.Unit) or 0
-		return pos + came.Unit * (math.clamp(on, 0, 40 * M) - BACK * M)
-	end
 	local getUp
 	local function mine()
 		rise, down, clearSpot = nil, false, true
@@ -209,14 +189,50 @@ local function throwPlayer(root, bikeVelocity, flight, force, other)
 		humanoid.PlatformStand = true
 		humanoid:ChangeState(Enum.HumanoidStateType.Physics)
 		getUp = goLimp(character)
-		hrp.AssemblyLinearVelocity = flight + Vector3.new(0, math.clamp(18 + force * 0.42, 34, 62), 0)
+		local off, from, since = flight + Vector3.new(0, math.clamp(18 + force * 0.42, 34, 62), 0), hrp.Position, os.clock()
+		hrp.AssemblyLinearVelocity = off
+		-- Who sat behind was moved by the rider's computer until now: a push is lost until their own one has taken over
+		while not back and rise == mine and (hrp.Position - from).Magnitude < 3 and os.clock() - since < 0.8 do
+			task.wait()
+			hrp.AssemblyLinearVelocity = off
+		end
+		if rise ~= mine then return end
 		local spin = math.clamp(force / 10, 4, 10)
 		-- Head over heels in the direction of flight
 		local along = flight.Magnitude > 1 and flight.Unit or Vector3.new(0, 0, -1)
 		hrp.AssemblyAngularVelocity = Vector3.new(along.Z, 0, -along.X) * spin + Vector3.new(0, between(-2, 2), 0)
 		task.wait(DOWN)
-		if rise == mine and mine() and Crash.back then Crash.back(before()) end
+		if rise == mine and mine() and back then back() end
 	end)
+	return true
+end
+-- For who sat behind the rider: they get up where they lie
+function Crash.throwOff(flight, force)
+	if not down then throwRider(flight, force) end
+end
+local function throwPlayer(root, bikeVelocity, flight, force, other)
+	-- Back a bit before the crash, not in the middle of it
+	local pos, came = root.Position, flat(flight.X, flight.Z)
+	local function before()
+		if came.Magnitude < 1 then return pos end
+		-- What you hit slides on: counted from where it lies now, or you would come back much further away
+		local on = other and other.crash and (flat(other.x - pos.X, other.z - pos.Z)):Dot(came.Unit) or 0
+		return pos + came.Unit * (math.clamp(on, 0, 40 * M) - BACK * M)
+	end
+	if not throwRider(flight, force, function() if Crash.back then Crash.back(before()) end end) then return end
+	if Crash.thrown then Crash.thrown(flight, force) end
+	-- The bike tumbles on by itself
+	for _, name in ipairs({ "Velocity", "Upright" }) do -- by FindFirstChild: root.Velocity is an old property of parts
+		local drive = root:FindFirstChild(name)
+		if drive then drive.Enabled = false end
+	end
+	for _, p in ipairs(root.Parent:GetChildren()) do
+		if p.Name == "Contact" then p.CustomPhysicalProperties = PhysicalProperties.new(1, 0.15, 0.1, 100, 1) end
+	end
+	root.CanCollide = true
+	root.AssemblyLinearVelocity = bikeVelocity + Vector3.new(0, math.clamp(force * 0.2, 8, 22), 0)
+	local look, way = root.CFrame.LookVector, math.random() < 0.5 and 1 or -1
+	root.AssemblyAngularVelocity = Vector3.new(look.X, 0, look.Z) * (way * 8) + Vector3.new(0, between(-5, 5), 0)
 end
 -- Gets the player up at once, for when they restart or skip ahead while lying down
 function Crash.standUp() if rise then rise() end end

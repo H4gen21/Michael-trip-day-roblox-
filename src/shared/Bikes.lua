@@ -40,6 +40,12 @@ function Bikes.seat(id)
 	local s = set and set.Seat or VehicleModels[id].Seat
 	return CFrame.new(s.x, s.y, s.z)
 end
+-- Top of the seat behind the rider, for another player: further back and a little higher
+local BEHIND = { Scoopy2017 = { 0.1, 1.3 }, Vario125 = { 0.35, 1.35 } }
+function Bikes.pillion(id)
+	local by = BEHIND[id] or BEHIND[Bikes.Default]
+	return Bikes.seat(id) * CFrame.new(0, by[1], by[2])
+end
 -- Calls back when the store model of a bike arrives after its parts were made: then they have to be made again
 function Bikes.later(id, call) Meshes.later(id, call) end
 -- The paints a player can pick for a motorbike: { Name, paint = { r, g, b } }. None for a bus: it has those of its line.

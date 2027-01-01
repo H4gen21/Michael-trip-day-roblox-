@@ -15,6 +15,7 @@ Items marked **(not verified)** passed simulated tests at most, or have no Studi
 - The mirrors no longer show missing chunks of road. **(not verified)**
 - You can drive the Transjakarta bus on four lines, with doors, horn and a driver's view.
 - Other players can sit in the bus you drive. **(not verified)**
+- Another player can sit behind you on your motorbike: E to get on, jump to get off. Riding with two real players is **(not verified)**.
 - The bus you drive ploughs through motorbikes and cars without losing speed, and throws them far: motorbikes go over and their riders are thrown, cars spin out. It also speeds up about 40% quicker to 50 km/h and reaches 102 km/h instead of 80. Timetabled buses are unchanged. **(not verified)**
 - New models for the Scoopy, your own Vario and most cars in traffic. The handlebar of the Scoopy does not turn. Crashes with the new cars are **(not verified)**.
 - Pick a colour for your motorbike in the main menu. Keeping it for the next visit is **(not verified)**.

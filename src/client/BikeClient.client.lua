@@ -27,6 +27,7 @@ local TurnSignals = require(ReplicatedStorage:WaitForChild("TurnSignals"))
 local Sidewalks = require(ReplicatedStorage:WaitForChild("Sidewalks"))
 local RiderView = require(ReplicatedStorage:WaitForChild("RiderView"))
 local RiderPose = require(ReplicatedStorage:WaitForChild("RiderPose"))
+local Pillion = require(ReplicatedStorage:WaitForChild("Pillion"))
 local VehicleSpecs = require(ReplicatedStorage:WaitForChild("VehicleSpecs"))
 local Riding = require(ReplicatedStorage:WaitForChild("Riding"))
 local event = ReplicatedStorage:WaitForChild("BikeEvent")
@@ -469,11 +470,11 @@ local function parkedAway()
 	local r, body = bike and bike:FindFirstChild("Root"), player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 	return r and body and (r.Position - body.Position).Magnitude or math.huge
 end
--- The bus of another player that the player rides along in, or nil
+-- The bus or motorbike of another player that the player rides along on, or nil
 local function alongIn()
 	local humanoid = player.Character and player.Character:FindFirstChild("Humanoid")
 	local on = humanoid and humanoid.SeatPart
-	return on and on:IsA("Seat") and on.Parent and on.Parent:FindFirstChild("Body") and on.Parent or nil
+	return on and on:IsA("Seat") and on.Parent and (on.Name == "Pillion" or on.Parent:FindFirstChild("Body")) and on.Parent or nil
 end
 local function mount() return bus() and 40 or 30 end -- studs: from this close you can get on
 local function backToRoad()
@@ -703,6 +704,12 @@ event.OnClientEvent:Connect(function(what, who, on)
 	end
 end)
 Players.PlayerRemoving:Connect(function(who) theirs[who] = nil end)
+-- In a crash the rider's side tells who sits behind that they come off as well
+Crash.thrown = function(flight, force) event:FireServer("thrown", flight, force) end
+event.OnClientEvent:Connect(function(what, flight, force)
+	local on = what == "thrown" and alongIn()
+	if on and on:FindFirstChild("Pillion") then Crash.throwOff(flight, force) end
+end)
 UserInputService.InputBegan:Connect(function(input, typing)
 	if not typing and input.KeyCode == Enum.KeyCode.H then honk(true) end
 end)
@@ -809,10 +816,13 @@ local function onCharacter(character)
 	humanoid.Seated:Connect(function(active, seatPart) onSeated(humanoid, active, seatPart) end)
 	-- Seated can fire before the bike has loaded here, with no seat; try again once the seat arrives.
 	local lastBus -- the bus they sit in, as its driver or a passenger
+	local behind -- the motorbike they sit on behind its rider
 	humanoid:GetPropertyChangedSignal("SeatPart"):Connect(function()
 		local on = humanoid.SeatPart and humanoid.SeatPart.Parent
 		if not humanoid.SeatPart and lastBus and lastBus.Parent then BusDrive.getOff(lastBus, humanoid) end
 		lastBus = on and on:FindFirstChild("Body") and on or nil
+		if not humanoid.SeatPart and behind and not Crash.isDown() then Pillion.getOff(behind, humanoid) end
+		behind = on and humanoid.SeatPart.Name == "Pillion" and on or nil
 		PromptService.Enabled = humanoid.SeatPart == nil -- no "Get on" for who already sits in it
 		if humanoid.SeatPart then onSeated(humanoid, true, humanoid.SeatPart) end
 	end)
@@ -944,7 +954,11 @@ RunService.Heartbeat:Connect(function(dt)
 	if not root or not root.Parent then
 		local host = alongIn()
 		if host then
-			local kmh = host.Body.AssemblyLinearVelocity.Magnitude / KMH
+			local kmh = host.Root.AssemblyLinearVelocity.Magnitude / KMH
+			if host:FindFirstChild("Pillion") then
+				status.show(string.format("On the back of a motorbike   %d km/h\nJump to get off", math.floor(kmh + 0.5)))
+				return
+			end
 			status.show(string.format("Passenger in the bus   %d km/h\nJump to get off", math.floor(kmh + 0.5)), nil, { "Next seat", function() event:FireServer("next seat") end })
 			return
 		end

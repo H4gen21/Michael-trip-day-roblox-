@@ -2,7 +2,7 @@
 
 Every bug on record, its fix and whether the fix was seen working. Dates are in Jakarta time (WIB), all 2026. Newest version first, like the [patch notes](PATCH-NOTES.md).
 
-Last updated: 1 January 2027, for the store vehicle models and colours, after a Studio test on PC 2 in a cut-out of the map. No new bugs.
+Last updated: 1 January 2027, for the passenger seat on the motorbikes, after a Studio test on PC 2 in a cut-out of the map. No new bugs.
 
 | Status | Meaning | Bugs |
 | --- | --- | --- |
@@ -27,7 +27,7 @@ No bug is marked "verified by ran" yet, because no such confirmation is on recor
 
 ## Not tested yet
 
-Not bugs: parts of the [store vehicle models and colours](updates/2027-01-01-store-vehicle-models.md) nobody has tried. Take a line out once it is tested, and give what fails an ID below.
+Not bugs: parts of the [store vehicle models and colours](updates/2027-01-01-store-vehicle-models.md) and the [passenger seat](updates/2027-01-01-motorbike-passenger-seat.md) nobody has tried. Take a line out once it is tested, and give what fails an ID below.
 
 | Area | What to try | Status |
 | --- | --- | --- |
@@ -35,6 +35,7 @@ Not bugs: parts of the [store vehicle models and colours](updates/2027-01-01-sto
 | Crashes | A crash with each of the new cars. | untested |
 | Menu | The colour buttons on a phone screen. | untested |
 | Menu | The picked colour is still there on the next visit. Needs the published game. | untested |
+| Motorbike | Two real players on one motorbike: riding, getting off, and a crash. | untested |
 | Tools | The Python checks with the new modules. | untested |
 
 ## Open bugs

@@ -125,13 +125,39 @@ local function addCabin(model, owner)
 	end
 	cabins[model] = cabin
 end
--- Passengers can only get on while the bus stands still
+-- The seat behind the rider of a motorbike, for another player. Its prompt works like those of the bus.
+local function addPillion(model, owner)
+	local root = model.Root
+	root.RootPriority = 100 -- whoever sits behind, the bike stays the rider's to move
+	local seat = Instance.new("Seat")
+	seat.Name, seat.Size = "Pillion", Vector3.new(1, 0.4, 1)
+	seat.Transparency, seat.CanCollide, seat.CanQuery, seat.CanTouch, seat.Massless = 1, false, false, false, true
+	weld(root, seat, CFrame.new(0, 1, 2))
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.ActionText, prompt.ObjectText = "Get on", owner.DisplayName .. "'s motorbike"
+	prompt.RequiresLineOfSight, prompt.MaxActivationDistance, prompt.Enabled = false, 10, false
+	prompt.Triggered:Connect(function(player)
+		local humanoid = player.Character and player.Character:FindFirstChild("Humanoid")
+		if not humanoid or humanoid.Health <= 0 or humanoid.SeatPart or not prompt.Enabled then return end
+		local to = player == owner and not model.Seat.Occupant and model.Seat or seat
+		if not to.Occupant then sitDown(model, to, humanoid) end
+	end)
+	prompt.Parent = seat
+	seat:GetPropertyChangedSignal("Occupant"):Connect(function()
+		local rider = model:FindFirstChild("Seat") and model.Seat.Occupant
+		local who = rider and Players:GetPlayerFromCharacter(rider.Parent)
+		if who and not root.Anchored then root:SetNetworkOwner(who) end
+	end)
+	seat.Parent = model
+	cabins[model] = { seats = { seat }, prompts = { prompt }, pillion = seat }
+end
+-- Passengers can only get on while the bus or the motorbike stands still
 task.spawn(function()
 	while task.wait(0.3) do
 		for model, cabin in pairs(cabins) do
 			local root = model.Parent and model:FindFirstChild("Root")
 			if root then
-				local still = not root.Anchored and root.AssemblyLinearVelocity.Magnitude < 1.5 * M
+				local still = not root.Anchored and root.AssemblyLinearVelocity.Magnitude < 1.5 * M and not (cabin.pillion and cabin.pillion.Occupant)
 				for _, prompt in ipairs(cabin.prompts) do
 					if prompt.Enabled ~= still then prompt.Enabled = still end
 				end
@@ -155,6 +181,7 @@ local function dress(model, id, player)
 	end
 	looks.Parent = model
 	model.Seat.Hold.C0 = GROUND * Bikes.seat(id) * CFrame.new(0, -0.2, 0)
+	model.Pillion.Hold.C0 = GROUND * Bikes.pillion(id) * CFrame.new(0, -0.2, 0)
 	model:SetAttribute("Looks", id)
 	Bikes.later(id, function()
 		if model.Parent and model:GetAttribute("Looks") == id then dress(model, id, player) end
@@ -208,6 +235,7 @@ local function buildBike(player, cf)
 		addCabin(model, player)
 		seat.Hold.C0 = GROUND * Bikes.seat(player:GetAttribute("Bike"))
 	else
+		addPillion(model, player)
 		dress(model, player:GetAttribute("Bike") or Bikes.Default, player)
 	end
 	seat.HeadsUpDisplay = false
@@ -362,6 +390,19 @@ event.OnServerEvent:Connect(function(player, what, x, y, z, yaw)
 			leaveSeat(humanoid)
 			seat:Sit(humanoid)
 		end
+	elseif what == "thrown" then
+		-- the rider came off in a crash: so does who sits behind
+		local seat = model and model.Parent and model:FindFirstChild("Pillion")
+		local behind = seat and seat.Occupant and Players:GetPlayerFromCharacter(seat.Occupant.Parent)
+		if not behind or typeof(x) ~= "Vector3" or type(y) ~= "number" then return end
+		if not (x.Magnitude < 1000 and y >= 0 and y < 1000) then return end -- also false for numbers that are none
+		event:FireClient(behind, "thrown", x, y)
+		local body = behind.Character:FindFirstChild("HumanoidRootPart")
+		for _ = 1, 30 do -- off the seat, they move by themselves again at once
+			if not seat.Parent or not seat:FindFirstChild("SeatWeld") then break end
+			task.wait()
+		end
+		if body and body.Parent and not seat:FindFirstChild("SeatWeld") then pcall(body.SetNetworkOwner, body, behind) end
 	elseif what == "next seat" then
 		-- a passenger goes to the next free seat
 		local humanoid = player.Character and player.Character:FindFirstChild("Humanoid")
