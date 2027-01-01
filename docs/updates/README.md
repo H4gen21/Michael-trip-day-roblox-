@@ -10,6 +10,7 @@ One short file per change to the game, newest first. Dates are in Jakarta time (
 
 | Date | Update | Status |
 | --- | --- | --- |
+| 2027-01-02 | [New main menu: free roam or race, a garage, and a map to pick the start](2027-01-02-new-main-menu.md) | done |
 | 2027-01-02 | [Three more motorbikes: NMAX, XSR 155 and ZX-25R](2027-01-02-more-motorbikes.md) | done |
 | 2027-01-02 | [The handlebar stays in place after getting off](2027-01-02-handlebar-stays-in-place.md) | done |
 | 2027-01-01 | [A passenger seat on the motorbikes](2027-01-01-motorbike-passenger-seat.md) | done |

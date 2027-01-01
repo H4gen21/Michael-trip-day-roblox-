@@ -9,7 +9,9 @@ Items marked **(not verified)** passed simulated tests at most, or have no Studi
 
 ## Driving
 
-- A loading screen and a main menu: pick the vehicle, where to start, and Low or High graphics. Keeping the graphics choice for the next visit is **(not verified)**.
+- Loading screens and a main menu with Play, Settings and Credits. Play has Free roam and Race, then a garage to pick the vehicle and its colour, and a map where you click the road to start there. Phone screens are **(not verified)**.
+- Race picks a route and starts you at its beginning. The clock and the finish are not built yet.
+- Menu sounds, and a volume and sound switch for the game in Settings. Keeping these and the graphics choice for the next visit is **(not verified)**.
 - On High graphics, trees, buildings and sidewalks close to you have much more detail. Low stays as it was.
 - First-person view: V switches to the rider's eyes, with hands, a working speedometer and mirrors. C turns free look on or off.
 - The mirrors no longer show missing chunks of road. **(not verified)**

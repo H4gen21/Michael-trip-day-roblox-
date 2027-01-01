@@ -2,7 +2,7 @@
 
 Every bug on record, its fix and whether the fix was seen working. Dates are in Jakarta time (WIB), all 2026. Newest version first, like the [patch notes](PATCH-NOTES.md).
 
-Last updated: 2 January 2027, for three more motorbikes (no new bugs) and the handlebar that jumped up after getting off (QA-106), after a Studio test on PC 2 in a cut-out of the map.
+Last updated: 2 January 2027, for the new main menu and three more motorbikes (no new bugs) and the handlebar that jumped up after getting off (QA-106), after a Studio test on PC 2 in a cut-out of the map.
 
 | Status | Meaning | Bugs |
 | --- | --- | --- |
@@ -27,13 +27,17 @@ No bug is marked "verified by ran" yet, because no such confirmation is on recor
 
 ## Not tested yet
 
-Not bugs: parts of the [store vehicle models and colours](updates/2027-01-01-store-vehicle-models.md), the [passenger seat](updates/2027-01-01-motorbike-passenger-seat.md) and the [three newer motorbikes](updates/2027-01-02-more-motorbikes.md) nobody has tried. Take a line out once it is tested, and give what fails an ID below.
+Not bugs: parts of the [store vehicle models and colours](updates/2027-01-01-store-vehicle-models.md), the [passenger seat](updates/2027-01-01-motorbike-passenger-seat.md) the [three newer motorbikes](updates/2027-01-02-more-motorbikes.md) and the [new main menu](updates/2027-01-02-new-main-menu.md) nobody has tried. Take a line out once it is tested, and give what fails an ID below.
 
 | Area | What to try | Status |
 | --- | --- | --- |
 | Map | The new vehicles on the full map, and how fast it runs there. | untested |
 | Crashes | A crash with each of the new cars. | untested |
-| Menu | The colour buttons on a phone screen. | untested |
+| Menu | Every screen of the new main menu on a phone, lying and upright: garage, colours, map, settings. | untested |
+| Menu | Drag and two-finger zoom on the start map, and the menu with a gamepad. | untested |
+| Menu | Starting on the bus from the map, and Continue during a ride. | untested |
+| Menu | The hover, choice and swish sounds, by ear. | untested |
+| Menu | The sound settings are still there on the next visit. Needs the published game. | untested |
 | Menu | The picked colour is still there on the next visit. Needs the published game. | untested |
 | Motorbike | Two real players on one motorbike: riding, getting off, and a crash. | untested |
 | Motorbike | The engine sounds and horns of the XSR 155 and ZX-25R, by ear. | untested |
