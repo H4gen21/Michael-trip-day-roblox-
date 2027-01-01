@@ -126,14 +126,37 @@ local function lightAt(path, stop)
 	local at = stop.at or -(hw + 1.7)
 	pole(stop.at and stop.pole or stop.s, at, stop.arm and (two and -hw / 2 or 0) - at or nil)
 end
+-- White arrows in every lane before a light, on the roads that are ridden
+local ARROWS, WHITE = { 9, 32 }, Color3.fromRGB(240, 240, 240) -- metres before the stop line
+local function arrowsBefore(path, stop)
+	for _, before in ipairs(ARROWS) do
+		local s = stop.s - before * M
+		if s > 0 then
+			local _, _, hw, two = pointAt(path, s)
+			local wide = 2 * hw
+			local lanes = two and (wide >= 12.5 and 2 or 1) or wide < 6.5 and 1 or wide < 9.5 and 2 or wide < 13.5 and 3 or 4
+			local lane = (two and hw or wide) / lanes
+			for k = 1, lane >= 2.6 and lanes or 0 do
+				local x, z, dx, dz, y, slope = pose(path, s, (-hw + (k - 0.5) * lane) * M)
+				local group = stand(x, y, z)
+				local flat = CFrame.new(x, y + 0.4, z) * CFrame.Angles(0, math.atan2(-dx, -dz), 0) * CFrame.Angles(math.atan(slope), 0, 0)
+				block("Lane arrow", Vector3.new(0.6, 0.05, 7), WHITE, group).CFrame = flat * CFrame.new(0, 0, 2.5)
+				for side = -1, 1, 2 do -- the head: two flat wedges, back to back
+					block("Lane arrow", Vector3.new(0.05, 1.7, 4.5), WHITE, group, "WedgePart").CFrame = flat * CFrame.new(side * 0.85, 0, -3.25) * CFrame.Angles(0, 0, -side * math.pi / 2)
+				end
+			end
+		end
+	end
+end
 for _, path in ipairs(paths) do
 	for _, stop in ipairs(path.shown) do lightAt(path, stop) end
 	for _, stop in ipairs(path.stops) do
 		lightAt(path, stop)
+		if path.ride then arrowsBefore(path, stop) end
 		local _, _, hw, two = pointAt(path, stop.s)
 		local lx, lz, dx, dz, y, slope = pose(path, stop.s, 0)
 		block("Stop line", Vector3.new((two and hw or 2 * hw) * M, 0.05, 1.4), Color3.fromRGB(240, 240, 240), stand(lx, y, lz)).CFrame =
-			CFrame.new(lx, y + 0.37, lz) * CFrame.Angles(0, math.atan2(-dx, -dz), 0) * CFrame.Angles(math.atan(slope), 0, 0) * CFrame.new(two and -hw * M / 2 or 0, 0, 0)
+			CFrame.new(lx, y + 0.4, lz) * CFrame.Angles(0, math.atan2(-dx, -dz), 0) * CFrame.Angles(math.atan(slope), 0, 0) * CFrame.new(two and -hw * M / 2 or 0, 0, 0)
 	end
 end
 

@@ -46,6 +46,16 @@ for i in root.iter('Item'):
     if nm not in('Ground','Bridge'):PIC.append((MP(q),col))
     if P(i,'CanCollide').text=='true' and nm not in('Ground','Start','Bridge','Speed bump') and g('Y')-tall/2<12+(surface(g('X'),g('Z')) or (0,))[0]:  # higher things pass over the rider
         B.append(Polygon(q));BN.append(nm);DV+=[Polygon(q)] if nm=='Divider' else []
+# the merged map keeps small parts in lists that Scenery.client.lua draws near the player: the blocks and bars before speed bumps are white there too
+WHITE_L=set();SC=[P(i,'Source').text for i in root.iter('Item') if i.get('class')=='ModuleScript' and P(i,'Name').text=='Scenery' and i.getparent().get('class')=='ReplicatedStorage']
+if SC:
+    WHITE_L={str(k+1) for k,c in enumerate(re.findall(r'\{ "\w", (\d+),',SC[0])) if int(c)==0xf4f4f0}
+    for i in root.iter('Item'):
+        if i.get('class')=='ModuleScript' and re.fullmatch(r'Part\d+',P(i,'Name').text):
+            for l in P(i,'Source').text.split('\n'):
+                v=l.split()
+                # blocks are 3 m long and .8 m wide, bars .6 m wide across a lane; the stripes on the bump itself are thinner than both
+                if v and v[0] in WHITE_L and abs(float(v[5])-.012/.28)<.006: BARS['Bump block' if abs(float(v[6])-.8/.28)<.02 else 'Bump bar'].append((float(v[1]),float(v[3])))
 print('bad parts',bad,'solid',len(B));assert not bad,'parts of a size or rotation that Studio changes';T=shapely.STRtree(B)
 src={P(i,'Name').text:P(i,'Source').text for i in root.iter('Item') if i.get('class').endswith('Script')}
 import ctypes,gc;i=cf=g=refs=None;del root;gc.collect()  # the file itself takes gigabytes: give them back before the ride

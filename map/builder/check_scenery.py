@@ -22,6 +22,7 @@ local C={};local function mk(...) return setmetatable({...},C) end
 C.__mul=function(p,q) local o={} for r=0,2 do o[r+1]=p[r+1]+p[4+r*3]*q[1]+p[5+r*3]*q[2]+p[6+r*3]*q[3] for k=0,2 do o[4+r*3+k]=p[4+r*3]*q[4+k]+p[5+r*3]*q[7+k]+p[6+r*3]*q[10+k] end end return mk(table.unpack(o)) end
 local c,s=math.cos,math.sin
 CFrame={new=function(x,y,z) return mk(x,y,z,1,0,0,0,1,0,0,0,1) end,fromOrientation=function(x,y,z) return mk(0,0,0,c(y),0,s(y),0,1,0,-s(y),0,c(y))*mk(0,0,0,1,0,0,0,c(x),-s(x),0,s(x),c(x))*mk(0,0,0,c(z),-s(z),0,s(z),c(z),0,0,0,1) end}
+CFrame.Angles=function(x,y,z) return mk(0,0,0,1,0,0,0,c(x),-s(x),0,s(x),c(x))*mk(0,0,0,c(y),0,s(y),0,1,0,-s(y),0,c(y))*mk(0,0,0,c(z),-s(z),0,s(z),c(z),0,0,0,1) end
 Vector3={new=function(x,y,z) return {X=x,Y=y,Z=z} end};Color3={fromRGB=function(r,g,b) return r*65536+g*256+b end}
 Enum={PartType={Block="B",Ball="S",Cylinder="C"},SurfaceType={},Material={SmoothPlastic=272,GetEnumItems=function() local o={} for i=1,2000 do o[i]={Value=i} end return o end}}
 ALL={};Instance={new=function(k) local o={ClassName=k} if k~="Folder" then ALL[#ALL+1]=o end return o end}

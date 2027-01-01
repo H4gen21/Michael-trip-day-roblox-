@@ -10,6 +10,7 @@ One short file per change to the game, newest first. Dates are in Jakarta time (
 
 | Date | Update | Status |
 | --- | --- | --- |
+| 2027-01-01 | [Asphalt roads, lane arrows, tiled roofs](2027-01-01-road-surfaces-and-roofs.md) | done |
 | 2026-12-27 | [Open Jalan MH. Thamrin / Jalan Gading Utara junction with curved orange barriers](2026-12-27-gading-utara-barrier-curves.md) | done |
 | 2026-12-26 | [Motorbike crash error from the driven-bus change fixed](2026-12-26-motorbike-crash-mass-fix.md) | done |
 | 2026-12-26 | [Rest of the Gading Serpong roads rendered](2026-12-26-gading-serpong-complete-roads.md) | done |

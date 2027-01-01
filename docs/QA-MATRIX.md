@@ -2,13 +2,13 @@
 
 Every bug on record, its fix and whether the fix was seen working. Dates are in Jakarta time (WIB), all 2026. Newest version first, like the [patch notes](PATCH-NOTES.md).
 
-Last updated: 1 January 2027, for main at `5ad5d98`.
+Last updated: 1 January 2027, for main with the road surfaces of 1 January.
 
 | Status | Meaning | Bugs |
 | --- | --- | --- |
-| open | No fix yet. | 9 |
+| open | No fix yet. | 8 |
 | fixed-untested-in-Studio | The fix is on main, but no Studio test of it is on record. Simulated tests do not count. | 34 |
-| fixed | Claude saw the fix working in Studio. For Tools: the script was run. | 60 |
+| fixed | Claude saw the fix working in Studio. For Tools: the script was run. | 61 |
 | verified by ran | ran played it and said it works. | 0 |
 
 No bug is marked "verified by ran" yet, because no such confirmation is on record. ran can change any row to it after a ride.
@@ -30,7 +30,6 @@ No bug is marked "verified by ran" yet, because no such confirmation is on recor
 | ID | Area | Bug | Found | Fix commit | Version fixed | Status | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | QA-095 | Bus | The driven bus sometimes loses 11, 18 or 23 km/h within 0.6 s after a hit (3 simulated runs). | 26 Dec | none | none | open | Cause not found. Driving over a speed bump slows the bus too, so check that first. |
-| QA-096 | Tools | `check.py` stops with "speed bumps without white marks" (427, later 440 bumps). | 25 Dec | none | none | open | Looks like a false alarm. The check only counts real parts, but the merged map draws the marks near the player. In `world.rbxlx` at 5ad5d98, all 440 bumps have white marks in that data. The check needs fixing, not the map. |
 | QA-097 | Traffic | A car brushes the divider at km 25.3, in one spot. | 25 Dec | none | none | open | Seen in Studio. No fix on record. |
 | QA-098 | Traffic | With 3 to 5 times the crowd, Pos Pengumben (km 22 to 25.1) and Jalan KH. Hasyim Ashari (km 14.4 to 15.7) jam and vehicles overlap. | 25 Dec | none | none | open | The extra crowd was left out there. Look at the traffic lights first. |
 | QA-099 | Multiplayer | The other player jumps back and forth by up to 0.8 m in a moving train. | 24 Dec | none | none | open | Seen once in Studio, could not be repeated. |
@@ -39,7 +38,7 @@ No bug is marked "verified by ran" yet, because no such confirmation is on recor
 | QA-102 | Multiplayer | 50 players on one server will not work. | 26 Dec | none | none | open | An estimate from the code: 10 to 15 is best. See [server-capacity.md](server-capacity.md). |
 | QA-103 | Tools | `check_rail.py` on the separate train map fails "cici calls the train behind them". | 25 Dec | none | none | open | Also failed before the glitch fixes. |
 
-## Not released yet: main after `63cc27e`, up to `5ad5d98` (27 Dec)
+## Not released yet: main after `63cc27e`, up to 1 January 2027
 
 No upload of these is on record.
 
@@ -56,6 +55,7 @@ No upload of these is on record.
 | QA-092 | Crashes | A hard motorbike crash stops with a script error ("mass" is nil). Caused by 16da2d9. | 26 Dec | [68ee302](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/68ee302) | main | fixed-untested-in-Studio |
 | QA-093 | Map | One straight barrier row blocks the MH Thamrin / Gading Utara junction. Caused by f2a8ee2. | 27 Dec | [3bf058b](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/3bf058b) | main | fixed-untested-in-Studio |
 | QA-094 | Map | The reopened barriers cut into the medians and hedges at that junction. Caused by 3bf058b. | 27 Dec | [5ad5d98](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/5ad5d98) | main | fixed-untested-in-Studio |
+| QA-096 | Tools | `check.py` stops with "speed bumps without white marks" (440 bumps). False alarm: the merged map draws the marks near the player, and the check only counted real parts. | 25 Dec | see `git log` of [this update](updates/2027-01-01-road-surfaces-and-roofs.md) | main | fixed |
 
 ## v3: uploaded 25 Dec 2026, 22:39 (`63cc27e`)
 

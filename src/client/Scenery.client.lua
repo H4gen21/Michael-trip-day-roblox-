@@ -2,6 +2,10 @@
 -- fittings) near the player, from the lists in ReplicatedStorage.Scenery. The parts are used again as the player
 -- moves on, so a long map costs no more memory than one neighbourhood.
 local FAR, NEAR = 900, 430 -- studs: large things, then small ones
+-- Roads, by colour. Where two pieces lie in one plane their grain would flicker, so they lie a hair apart; paint is higher.
+local TAR = { [5395287] = true, [5790045] = true, [6053217] = true } -- as in map/builder/finish.py
+local PATCH_EVERY = 70 -- studs of tar for each repaired spot or manhole
+local PATCH_COLOR, LID_COLOR = Color3.fromRGB(62, 63, 67), Color3.fromRGB(92, 88, 82)
 local PER_FRAME, SECONDS = 160, 0.003 -- most parts placed in one frame, and most time spent on it
 
 local Players = game:GetService("Players")
@@ -28,16 +32,16 @@ for i, l in ipairs(Scenery.Looks) do
 		clear = l[4],
 		solid = l[5],
 		shadow = l[6],
+		tar = TAR[l[2]] and not l[5],
 	}
 end
 
 local AWAY = CFrame.new(0, 9000, 0)
 local spare = { B = {}, W = {}, S = {}, C = {} }
 local SHAPES = { B = Enum.PartType.Block, S = Enum.PartType.Ball, C = Enum.PartType.Cylinder }
-local function place(line, own)
-	local v = {}
-	for word in line:gmatch("%S+") do v[#v + 1] = tonumber(word) end
-	local look = looks[v[1]]
+local PATCH = { shape = "B", color = PATCH_COLOR, material = Enum.Material.Asphalt, clear = 0, solid = false, shadow = false }
+local LID = { shape = "C", color = LID_COLOR, material = Enum.Material.DiamondPlate, clear = 0, solid = false, shadow = false }
+local function put(look, size, cf, own)
 	local list = spare[look.shape]
 	local p = list[#list]
 	if p then
@@ -52,15 +56,38 @@ local function place(line, own)
 		p.BottomSurface = Enum.SurfaceType.Smooth
 		p.Parent = folder
 	end
-	p.Size = Vector3.new(v[5], v[6], v[7])
+	p.Size = size
 	p.Color = look.color
 	p.Material = look.material
 	p.Transparency = look.clear
 	p.CanCollide = look.solid
 	p.CanQuery = look.solid
 	p.CastShadow = look.shadow
-	p.CFrame = CFrame.new(v[2], v[3], v[4]) * CFrame.fromOrientation(v[9] or 0, v[8], v[10] or 0)
+	p.CFrame = cf
 	own[#own + 1] = p
+end
+-- Repaired spots and manhole lids on a long piece of road. Where they are follows from where the piece lies, so they stay put.
+local function wear(x, z, size, cf, own)
+	local seed = math.floor(math.abs(x * 7 + z * 13))
+	for k = 1, math.min(4, math.floor((size.X + seed % PATCH_EVERY) / PATCH_EVERY)) do
+		local r = seed * 31 + k * 977
+		local along, across = (r % 101 / 100 - 0.5) * (size.X - 16), (r % 89 / 88 - 0.5) * (size.Z - 9)
+		if r % 4 == 0 then
+			put(LID, Vector3.new(0.04, 2.3, 2.3), cf * CFrame.new(along, size.Y / 2 + 0.025, across) * CFrame.Angles(0, 0, math.pi / 2), own)
+		else
+			put(PATCH, Vector3.new(5 + r % 9, 0.04, 3 + r % 5), cf * CFrame.new(along, size.Y / 2 + 0.025, across), own)
+		end
+	end
+end
+local function place(line, own)
+	local v = {}
+	for word in line:gmatch("%S+") do v[#v + 1] = tonumber(word) end
+	local look = looks[v[1]]
+	local size = Vector3.new(v[5], v[6], v[7])
+	local lift = look.tar and math.floor(math.abs(v[2] + v[4])) % 3 * 0.01 or 0
+	local cf = CFrame.new(v[2], v[3] + lift, v[4]) * CFrame.fromOrientation(v[9] or 0, v[8], v[10] or 0)
+	put(look, size, cf, own)
+	if look.tar and look.shape == "B" and v[5] >= 24 and v[7] >= 14 then wear(v[2], v[4], size, cf, own) end
 end
 
 local shown, waiting = {}, {} -- the parts of each list that is drawn; the lists still to draw, nearest last

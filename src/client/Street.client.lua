@@ -25,6 +25,8 @@ local owner -- the list that new parts are added to
 local function rgb(r, g, b) return Color3.fromRGB(r, g, b) end
 local SMOOTH, CONCRETE, GRASS, WOOD = Enum.Material.SmoothPlastic, Enum.Material.Concrete, Enum.Material.Grass, Enum.Material.Wood
 
+-- what a colour is made of, if the part does not say so, and how much of the sky it mirrors
+local MADE, SHINE = {}, {}
 -- sizes in metres, cf in studs
 local function part(shape, cf, x, y, z, colour, material)
 	local list = spare[shape]
@@ -52,7 +54,8 @@ local function part(shape, cf, x, y, z, colour, material)
 	end
 	p.Size = Vector3.new(x * M, y * M, z * M)
 	p.Color = colour
-	p.Material = material or SMOOTH
+	p.Material = material or MADE[colour] or SMOOTH
+	p.Reflectance = SHINE[colour] or 0
 	p.CFrame = cf
 	owner[#owner + 1] = p
 	return p
@@ -118,6 +121,11 @@ local TRIMS = { rgb(240, 238, 232), rgb(206, 202, 194), rgb(150, 148, 146), rgb(
 local LEDGE, RAIL, METER = rgb(214, 210, 202), rgb(58, 58, 62), rgb(232, 232, 230)
 local TANKS = { rgb(232, 122, 36), rgb(40, 96, 168), rgb(214, 214, 208) }
 local PANELS = { rgb(178, 44, 42), rgb(36, 84, 140), rgb(46, 46, 50), rgb(226, 170, 48), rgb(206, 206, 200), rgb(120, 84, 58), rgb(44, 112, 84) }
+
+for _, c in ipairs(ROOFS) do MADE[c] = Enum.Material.ClayRoofTiles end
+MADE[SHUTTER] = Enum.Material.Metal
+SHINE[GLASS] = 0.18
+for _, c in ipairs(OFFICE) do SHINE[c] = 0.25 end
 
 local draw = {}
 
@@ -217,6 +225,7 @@ end
 -- a row of houses behind the first one along the road: one block, one roof
 local WALLS = { rgb(214, 206, 190), rgb(196, 190, 180), rgb(206, 186, 160), rgb(178, 172, 166), rgb(188, 200, 196), rgb(222, 218, 208) }
 local TINS = { rgb(158, 78, 52), rgb(172, 92, 62), rgb(136, 66, 48), rgb(120, 84, 70), rgb(150, 146, 140), rgb(164, 84, 56) }
+for i, c in ipairs(TINS) do MADE[c] = i == 5 and Enum.Material.Metal or Enum.Material.ClayRoofTiles end
 function draw.V(cf, a)
 	local w, d, h, seed = tonumber(a[1]), tonumber(a[2]), tonumber(a[3]), tonumber(a[4])
 	part("Block", off(cf, 0, h / 2 - 0.5, 0), w, h + 1, d, pick(WALLS, seed), CONCRETE)
