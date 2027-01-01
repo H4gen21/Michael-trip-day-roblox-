@@ -31,6 +31,8 @@ Not bugs: parts of the [store vehicle models and colours](updates/2027-01-01-sto
 
 Measured on PC 1 (8 GB) in Studio on 2 January, in heavy traffic, High / Low graphics: Joglo 40 / 39 fps, Ciledug 37 / 40, km 26 39 / 42. With the new bikes: 47 (XSR 155) and 37 to 39 (ZX-25R). All three crash into traffic without a script error (NMAX at 53, XSR 155 at 74, ZX-25R at 126 km/h).
 
+Race mode, seen in Studio on PC 1 on 2 January (Stasiun Palmerah to BINA Syahdan, alone): picked from the main menu, GO, both checkpoints, the finish gate, and the card with the time (2:23.913, on time) and best times. In a second race R put the motorbike back on a road and a crash at 49 km/h did not end the race; it finished late (5:38.450) and kept the best. The long stretches were moved by a script along the route at 72 km/h, so the feel of a hand-ridden race is not judged. On a course this short the status is red from the start, as the "late soon" warning begins 5 minutes before you are late.
+
 | Area | What to try | Status |
 | --- | --- | --- |
 | Crashes | A crash with the Brio and the Calya. Xenia, Xpander, Carry and Angkot were crashed into on 2 Jan. | untested |
@@ -43,9 +45,8 @@ Measured on PC 1 (8 GB) in Studio on 2 January, in heavy traffic, High / Low gra
 | Motorbike | Two real players on one motorbike: riding, getting off, and a crash. | untested |
 | Motorbike | The engine sounds and horns of the XSR 155 and ZX-25R, by ear. | untested |
 | Motorbike | The passenger's place on the NMAX, XSR 155 and ZX-25R. | untested |
-| Race | A whole race alone in Studio: the start, the gates, the finish and the card with the times. | untested |
-| Race | Two players: the invitation, standing side by side, going at the same moment, and places. | untested |
-| Race | A crash, R, and a death during a race: it goes on, and only costs time. | untested |
+| Race | Two players: the invitation, standing side by side, going at the same moment, and places. | untested (needs two players) |
+| Race | A death during a race: it goes on, and only costs time. A crash and R were seen to work on 2 Jan. | untested |
 | Race | Best times are still there on the next visit. Needs the published game. | untested |
 | Race | The status, the countdown and the card on a phone screen. | untested |
 
