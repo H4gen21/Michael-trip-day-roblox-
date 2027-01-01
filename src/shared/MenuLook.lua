@@ -1,37 +1,36 @@
--- How the menus look: a city at night in ink and cobalt, with slanted strips of white paper and street-lamp amber.
--- The loading screen, the main menu, the garage and the map to pick a start are all made of these pieces.
+-- How the menus look: the real street or a lit studio behind, and little on top of it. One narrow font, thin lines, white on ink,
+-- and one accent, the amber of road paint, for what goes on. What is picked is a white bar. Everything keeps to the same margins.
 -- Everything is laid out in units: MenuLook.units() says how many fit on the screen, and a UIScale makes them fill it.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
-local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 local Hud = require(ReplicatedStorage:WaitForChild("Hud"))
 local Sounds = require(ReplicatedStorage:WaitForChild("MenuSounds"))
 local Look = {}
 
 local rgb = Color3.fromRGB
-Look.Ink, Look.Night, Look.Dusk, Look.Cobalt, Look.Sky = rgb(7, 10, 26), rgb(13, 22, 66), rgb(30, 44, 118), rgb(28, 74, 224), rgb(112, 208, 255)
-Look.Paper, Look.Amber, Look.Ember, Look.Mist = rgb(246, 247, 250), rgb(255, 176, 32), rgb(255, 104, 44), rgb(160, 174, 214)
+Look.Ink, Look.Panel, Look.Paper, Look.Mist, Look.Amber = rgb(9, 11, 17), rgb(17, 20, 29), rgb(245, 246, 248), rgb(164, 171, 188), rgb(255, 184, 28)
 local function font(weight, italic)
-	return Font.new("rbxasset://fonts/families/Montserrat.json", weight, italic and Enum.FontStyle.Italic or Enum.FontStyle.Normal)
+	return Font.new("rbxasset://fonts/families/RobotoCondensed.json", weight, italic and Enum.FontStyle.Italic or Enum.FontStyle.Normal)
 end
-Look.Heavy = font(Enum.FontWeight.Heavy, true) -- titles and options
-Look.Bold = font(Enum.FontWeight.Bold, false)
-Look.Plain = font(Enum.FontWeight.Medium, false)
-local LEAN = math.rad(18) -- how far the ends of a strip lean over
+Look.Heavy = font(Enum.FontWeight.ExtraBold) -- titles and options
+Look.Bold = font(Enum.FontWeight.Bold)
+Look.Plain = font(Enum.FontWeight.Regular)
+local LEAN = math.rad(14) -- how far the ends of a slanted bar lean over
 
--- Width and height of the screen in units, and how many pixels one unit is
+-- Width and height of the screen in units, how many pixels one unit is, whether it is upright, and the margin at the sides
 function Look.units()
 	local w, h = Hud.size()
 	local upright = w < h * 0.8
-	local phone = not upright and h < 480 -- fewer units on a phone lying down, so that the words stay large enough to read
-	local unit = upright and math.clamp(w / 540, 0.5, 1.6) or math.clamp(math.min(w / (phone and 1060 or 1120), h / (phone and 540 or 630)), 0.5, 2)
-	return w / unit, h / unit, unit, upright
+	local phone = not upright and h < 400 -- fewer units on a phone lying down, so that the words stay large enough to read
+	local unit = upright and math.clamp(w / 440, 0.5, 2) or math.clamp(math.min(w / (phone and 900 or 1180), h / (phone and 470 or 640)), 0.5, 2.5)
+	return w / unit, h / unit, unit, upright, upright and 24 or phone and 24 or 56
 end
 
-function Look.box(parent, x, y, w, h, colour)
+function Look.box(parent, x, y, w, h, colour, see)
 	local f = Instance.new("Frame")
 	f.Position, f.Size, f.BorderSizePixel = UDim2.fromOffset(x, y), UDim2.fromOffset(w, h), 0
-	f.BackgroundColor3, f.BackgroundTransparency = colour or Look.Ink, colour and 0 or 1
+	f.BackgroundColor3, f.BackgroundTransparency = colour or Look.Ink, colour and (see or 0) or 1
 	f.Parent = parent
 	return f
 end
@@ -47,8 +46,28 @@ function Look.text(parent, words, size, colour, face, side)
 	l.Parent = parent
 	return l
 end
+-- A hairline
+function Look.line(parent, x, y, w)
+	return Look.box(parent, x, y, w, 1.5, Look.Paper, 0.86) -- a whole pixel on a small window too
+end
+-- A thin border around an object. Returns the stroke, to switch it on and off
+function Look.edge(object, thick, colour)
+	local s = Instance.new("UIStroke")
+	s.ApplyStrokeMode, s.LineJoinMode = Enum.ApplyStrokeMode.Border, Enum.LineJoinMode.Miter
+	s.Thickness, s.Color, s.Parent = thick or 2, colour or Look.Paper, object
+	return s
+end
+-- Ink that fades out, from one side of its box to the other. way: degrees, 0 from the left, 90 from the top, 270 from the bottom
+function Look.shade(parent, way, most, least)
+	local f = Look.box(parent, 0, 0, 0, 0, Look.Ink)
+	f.Size = UDim2.fromScale(1, 1)
+	local g = Instance.new("UIGradient")
+	g.Rotation, g.Transparency = way, NumberSequence.new({ NumberSequenceKeypoint.new(0, 1 - most), NumberSequenceKeypoint.new(0.35, 1 - most * 0.72), NumberSequenceKeypoint.new(1, 1 - (least or 0)) })
+	g.Parent = f
+	return f
+end
 
--- Gives a box slanted ends, like a strip cut out of paper. It is drawn by three pieces that take its colour: a plain middle and
+-- Gives a box slanted ends. It is drawn by three pieces that take its colour: a plain middle and
 -- two ends, which are cut from corner to corner by a tilted gradient. One gradient over all of it does not work: Roblox ends
 -- a tilted gradient where it leaves the box, and on a long strip that is far from its ends.
 local HIDDEN = NumberSequence.new(1)
@@ -94,11 +113,6 @@ function Look.slant(object)
 	paint()
 	return object
 end
--- Text over Roblox's limit of 100: drawn this many times larger. Its box has to be that much smaller.
-function Look.enlarge(label, times)
-	local s = label:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
-	s.Scale, s.Parent = times, label
-end
 function Look.strip(parent, x, y, w, h, colour) return Look.slant(Look.box(parent, x, y, w, h, colour)) end
 
 function Look.move(object, seconds, goal, style, direction)
@@ -111,7 +125,7 @@ end
 function Look.button(parent, name, on, press)
 	local b = Instance.new("TextButton")
 	b.Name, b.Text, b.AutoButtonColor, b.BackgroundTransparency, b.BorderSizePixel = name, "", false, 1, 0
-	b.Parent = parent
+	b.Size, b.Parent = UDim2.fromScale(1, 1), parent
 	local lit = false
 	local this = { button = b }
 	function this.light(now, quiet)
@@ -125,128 +139,103 @@ function Look.button(parent, name, on, press)
 	b.Activated:Connect(function() press() end)
 	return this
 end
--- A slanted button with words. look: "main" in amber, or nothing for a dark one. Returns the strip, its label and the button.
+-- A button with words. look: "main" in amber, for the one thing the screen is for, or nothing for a quiet one.
+-- Returns the box, its label and the button.
 function Look.labelled(parent, words, look, press, sound)
 	local main = look == "main"
-	local rest, over = main and Look.Amber or Look.Dusk, Look.Paper
-	local strip = Look.strip(parent, 0, 0, 100, 48, rest)
-	strip.Name = words
-	local label = Look.text(strip, words, 20, main and Look.Ink or Look.Paper, Look.Heavy, Enum.TextXAlignment.Center)
+	local f = Look.box(parent, 0, 0, 100, 44, main and Look.Amber or Look.Paper, main and 0 or 0.9)
+	f.Name = words
+	local label = Look.text(f, words, 19, main and Look.Ink or Look.Paper, Look.Bold, Enum.TextXAlignment.Center)
 	label.Size = UDim2.fromScale(1, 1)
-	local b = Look.button(strip, "Button", function(on)
-		Look.move(strip, 0.12, { BackgroundColor3 = on and over or rest })
+	local b = Look.button(f, "Button", function(on)
+		Look.move(f, 0.12, { BackgroundColor3 = (on or not main) and Look.Paper or Look.Amber, BackgroundTransparency = (on or main) and 0 or 0.9 })
 		label.TextColor3 = (on or main) and Look.Ink or Look.Paper
 	end, function()
 		Sounds.play(sound or "pick")
 		press()
 	end)
-	b.button.Size = UDim2.fromScale(1, 1)
-	return strip, label, b
+	return f, label, b
 end
 
--- The background: a low sun behind a skyline, an elevated line with a train on it, and the road rushing by in front.
--- scene.step(dt) moves it; scene.fit() after the screen changed; scene.busy(part) speeds the road up, for loading
-function Look.scene(parent)
-	local scene, speed = {}, 1
-	local sky = Look.box(parent, 0, 0, 0, 0, Look.Paper)
-	sky.Name, sky.Size, sky.ClipsDescendants = "Scene", UDim2.fromScale(1, 1), true
-	local fade = Instance.new("UIGradient")
-	fade.Rotation = 90
-	fade.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, rgb(9, 14, 44)), ColorSequenceKeypoint.new(0.45, rgb(24, 46, 150)),
-		ColorSequenceKeypoint.new(0.72, rgb(86, 84, 190)), ColorSequenceKeypoint.new(1, rgb(255, 138, 72)),
-	})
-	fade.Parent = sky
-	local far, near, front = Look.box(sky, 0, 0, 0, 0), Look.box(sky, 0, 0, 0, 0), Look.box(sky, 0, 0, 0, 0)
-	for _, layer in ipairs({ far, near, front }) do layer.Size = UDim2.fromScale(1, 1) end
-	local dashes, train, width, high, road = {}, nil, 0, 0, 0
-	function scene.fit()
-		width, high = sky.AbsoluteSize.X, sky.AbsoluteSize.Y
-		if width < 2 then return end
-		for _, layer in ipairs({ far, near, front }) do layer:ClearAllChildren() end
-		dashes = {}
-		local u = high / 630
-		road = high * 0.84
-		-- The sun, with the cuts of a shutter
-		local sun = Look.box(far, width * 0.66, high * 0.3, 250 * u, 250 * u, Look.Amber)
-		Hud.round(sun, 125 * u)
-		local glow = Instance.new("UIGradient")
-		glow.Rotation, glow.Color = 90, ColorSequence.new(rgb(255, 206, 92), rgb(255, 92, 52))
-		glow.Parent = sun
-		-- Two rows of buildings. The same city every time.
-		local chance = Random.new(7)
-		for row = 1, 2 do
-			local layer, x = row == 1 and far or near, -20 * u
-			local colour = row == 1 and rgb(40, 48, 140) or rgb(14, 20, 64)
-			while x < width + 20 * u do
-				local w = chance:NextInteger(38, 92) * u
-				local h = chance:NextInteger(row == 1 and 130 or 70, row == 1 and 270 or 190) * u
-				Look.box(layer, x, road - h, w + 1, h, colour)
-				if chance:NextNumber() < 0.3 then Look.box(layer, x + w * 0.5, road - h - 26 * u, math.max(2 * u, 1), 26 * u, colour) end
-				if row == 2 then
-					for _ = 1, 4 do
-						local lit = Look.box(layer, x + chance:NextInteger(6, math.max(math.floor(w / u) - 12, 7)) * u, road - h + chance:NextInteger(10, 60) * u, 5 * u, 7 * u, Look.Amber)
-						lit.BackgroundTransparency = 0.25
-					end
-				end
-				x = x + w
+-- Where the player is, at the top left: "Play  /  Garage". fit(x, y)
+function Look.header(parent, before, here)
+	local l = Look.text(parent, "", 17, Look.Paper, Look.Bold)
+	l.Name, l.RichText = "Header", true
+	local this = { label = l }
+	function this.set(path, name)
+		l.Text = (path and path ~= "" and '<font color="#A4ABBC">' .. path .. "   /   </font>" or "") .. name
+	end
+	function this.fit(x, y) Look.put(l, x, y, 500, 24) end
+	this.set(before, here)
+	return this
+end
+
+-- The keys at the bottom, each of them a button as well: { { "Enter", "Select", action }, ... }. On a touch screen only those with
+-- touch = true are left, as plain buttons. fit(x, y) puts them in a row from there
+function Look.keys(parent, list)
+	local row = Look.box(parent, 0, 0, 600, 30)
+	row.Name = "Keys"
+	local this = { row = row }
+	local items = {}
+	for i, k in ipairs(list) do
+		local b = Look.box(row, 0, 0, 100, 30)
+		b.Name = k[2]
+		local cap = Look.text(b, k[1], 13, Look.Paper, Look.Bold, Enum.TextXAlignment.Center)
+		local edge = Look.edge(cap, 1, Look.Paper)
+		edge.Transparency = 0.45
+		local label = Look.text(b, k[2], 15, Look.Mist, Look.Plain)
+		if k[3] then
+			Look.button(b, "Button", function(on) label.TextColor3 = on and Look.Paper or Look.Mist end, function()
+				if k.sound ~= false then Sounds.play(k.sound or "pick") end
+				k[3]()
+			end)
+		end
+		items[i] = { box = b, cap = cap, label = label, key = k }
+	end
+	local function width(words, size, bold)
+		local p = Instance.new("GetTextBoundsParams")
+		p.Text, p.Size, p.Font, p.Width = words, size, bold and Look.Bold or Look.Plain, 1000
+		local ok, got = pcall(function() return game:GetService("TextService"):GetTextBoundsAsync(p) end)
+		return ok and math.ceil(got.X) or #words * size * 0.5
+	end
+	function this.fit(x, y)
+		Look.put(row, x, y)
+		local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+		local at = 0
+		for _, k in ipairs(items) do
+			k.box.Visible = not touch or k.key.touch == true
+			if k.box.Visible then
+				local cap, label = width(k.key[1], 13, true) + 14, width(k.key[2], touch and 18 or 15)
+				k.cap.Visible = not touch
+				k.label.TextSize = touch and 18 or 15
+				Look.put(k.cap, 0, 5, cap, 20)
+				Look.put(k.label, touch and 0 or cap + 9, touch and -6 or 0, label + 6, touch and 42 or 30)
+				k.box.Size = UDim2.fromOffset((touch and 30 or cap + 9) + label, 30)
+				Look.put(k.box, at, 0)
+				at = at + (touch and 0 or cap + 9) + label + 28
 			end
 		end
-		-- The elevated line
-		local deck = road - 46 * u
-		Look.box(front, 0, deck, width, 9 * u, Look.Ink)
-		for x = 40 * u, width, 150 * u do Look.box(front, x, deck, 10 * u, road - deck, Look.Ink) end
-		train = Look.box(front, -400 * u, deck - 22 * u, 330 * u, 20 * u, rgb(222, 228, 242))
-		for i = 0, 17 do Look.box(train, (8 + i * 18) * u, 5 * u, 12 * u, 7 * u, rgb(255, 214, 120)) end
-		for i = 1, 2 do Look.box(train, i * 110 * u, 0, 2 * u, 20 * u, Look.Ink) end
-		-- The road, its edge line and its dashes
-		Look.box(front, 0, road, width, high - road + 2, Look.Ink)
-		Look.box(front, 0, road, width, 3 * u, Look.Amber)
-		for i = 1, math.ceil(width / (150 * u)) + 1 do
-			dashes[i] = Look.strip(front, (i - 1) * 150 * u, road + (high - road) * 0.5, 84 * u, 6 * u, Look.Paper)
-			dashes[i].BackgroundTransparency = 0.1
-		end
 	end
-	local at = 0
-	function scene.step(dt)
-		if width < 2 or #dashes == 0 then return end
-		local u = high / 630
-		at = at + dt
-		for i, d in ipairs(dashes) do
-			local x = d.Position.X.Offset - 330 * u * speed * dt
-			if x < -100 * u then x = x + #dashes * 150 * u end
-			d.Position = UDim2.fromOffset(x, d.Position.Y.Offset)
-		end
-		train.Position = UDim2.fromOffset(width + 100 * u - (at * 120 % 2000) / 2000 * (width + 560 * u), train.Position.Y.Offset)
-	end
-	function scene.busy(now) speed = now and 3 or 1 end
-	-- The layers shift a little with the cursor: x, y from -1 to 1
-	function scene.lean(x, y)
-		far.Position, near.Position = UDim2.fromOffset(-x * 5, -y * 2), UDim2.fromOffset(-x * 11, -y * 3)
-	end
-	return scene
+	return this
 end
 
--- Slanted bars that sweep over the screen. half() runs while all is covered; then they leave on the other side.
+-- From one place to another: ink with a thin amber edge runs over the screen. half() runs while all is covered.
 function Look.sweep(parent, half)
 	local layer = Look.box(parent, 0, 0, 0, 0)
 	layer.Name, layer.Size, layer.ZIndex = "Sweep", UDim2.fromScale(1, 1), 50
-	local colours = { Look.Amber, Look.Paper, Look.Cobalt, Look.Ink }
-	local bars = {}
-	for i, colour in ipairs(colours) do
-		local bar = Look.slant(Look.box(layer, 0, 0, 0, 0, colour))
-		bar.Size, bar.Position, bar.ZIndex = UDim2.fromScale(1.8, 1.02), UDim2.fromScale(-2, -0.01), 50 + i
-		bars[i] = bar
-		task.delay((i - 1) * 0.045, function() Look.move(bar, 0.3, { Position = UDim2.fromScale(-0.4, -0.01) }, Enum.EasingStyle.Quad) end)
-	end
+	local edge, ink = Look.slant(Look.box(layer, 0, 0, 0, 0, Look.Amber)), Look.slant(Look.box(layer, 0, 0, 0, 0, Look.Ink))
+	edge.ZIndex, ink.ZIndex = 51, 52
+	local w = math.max(parent.AbsoluteSize.X, 1)
+	for _, b in ipairs({ edge, ink }) do b.Size, b.Position = UDim2.fromScale(1.6, 1.02), UDim2.fromScale(-1.7, -0.01) end
+	edge.Size = UDim2.new(1.6, math.max(w * 0.004, 3), 1.02, 0)
+	for _, b in ipairs({ edge, ink }) do Look.move(b, 0.26, { Position = UDim2.fromScale(-0.3, -0.01) }, Enum.EasingStyle.Quad) end
 	Sounds.play("sweep")
-	task.wait(0.46)
+	task.wait(0.28)
 	half()
-	task.wait(0.05)
-	for i = #bars, 1, -1 do
-		task.delay((#bars - i) * 0.045, function() Look.move(bars[i], 0.32, { Position = UDim2.fromScale(1.4, -0.01) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In) end)
-	end
-	task.delay(0.6, function() layer:Destroy() end)
+	task.wait(0.06)
+	edge.Visible = false
+	Look.move(ink, 0.28, { Position = UDim2.fromScale(1.1, -0.01) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	task.delay(0.32, function() layer:Destroy() end)
 end
 
 return Look

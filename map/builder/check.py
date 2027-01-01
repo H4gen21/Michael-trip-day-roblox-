@@ -171,7 +171,7 @@ local touch=Obj("TouchGui");touch.Parent=gui;local jump=Obj("JumpButton","ImageB
 local M={KeyCode=Enum.KeyCode.M};gui.Hud.Menu.AbsolutePosition={X=0,Y=-50}
 for _,h in ipairs({{375,227},{338,190},{810,542}}) do gui.ScreenSize.Screen.AbsoluteSize={X=900,Y=h[1]-58};jump.AbsolutePosition={X=0,Y=h[2]}
 U.InputBegan:fire(M,false);local high=gui.Hud.Panel.Size[4];assert(-6+high<=h[2]-8 and high>=94,"the menu covers the jump button")
-local G2,n=gui.Hud,0 for _,r in ipairs(HUD.rows) do if r.button.Visible then n=n+1 end end;assert(G2.More.Visible==(high<n*38),"no sign that the menu goes on")
+local G2,n=gui.Hud,0 for _,r in ipairs(HUD.rows) do if r.button.Visible then n=n+1 end end;assert(G2.More.Visible==(high<n*36),"no sign that the menu goes on")
 if G2.More.Visible then for i=1,20 do G2.More.Activated:fire() end;assert(not G2.More.Visible and G2.Panel.CanvasPosition.Y==n*38-high,"the menu does not scroll to its end") end;MENU=(MENU or "")..h[1]..":"..high.." ";U.InputBegan:fire(M,false) end
 -- the credits: open from the menu, name every source, fit on the screen, close again
 local C=gui.CreditsCard.Credits;assert(not C.Visible,"credits open at the start")

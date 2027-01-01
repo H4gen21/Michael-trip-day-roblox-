@@ -6,7 +6,11 @@ local UserInputService = game:GetService("UserInputService")
 local TextService = game:GetService("TextService")
 local Hud = {}
 
-local DARK, LIGHT, ACCENT = Color3.fromRGB(20, 24, 30), Color3.fromRGB(255, 255, 255), Color3.fromRGB(40, 110, 190)
+-- The same colours and narrow letters as in the main menu (MenuLook)
+local DARK, LIGHT, ACCENT = Color3.fromRGB(8, 10, 16), Color3.fromRGB(244, 245, 248), Color3.fromRGB(255, 183, 27)
+local MIST = Color3.fromRGB(160, 166, 184)
+local LETTERS = Font.fromEnum(Enum.Font.RobotoCondensed)
+local BOLD = Font.new(LETTERS.Family, Enum.FontWeight.Bold)
 local ROW = 36 -- height of a button, large enough for a thumb
 local MENU_WIDTH = 240
 
@@ -29,14 +33,14 @@ function Hud.cover(on, but)
 end
 function Hud.round(object, radius)
 	local corner = object:FindFirstChildOfClass("UICorner") or Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, radius or 8)
+	corner.CornerRadius = UDim.new(0, radius or 0)
 	corner.Parent = object
 end
 function Hud.text(class, parent, size, textSize)
 	local l = Instance.new(class)
 	l.Size = size
-	l.BackgroundColor3, l.BackgroundTransparency, l.BorderSizePixel = DARK, 0.35, 0
-	l.TextColor3, l.Font, l.TextSize, l.TextWrapped = LIGHT, Enum.Font.GothamBold, textSize, true
+	l.BackgroundColor3, l.BackgroundTransparency, l.BorderSizePixel = DARK, 0.25, 0
+	l.TextColor3, l.FontFace, l.TextSize, l.TextWrapped = LIGHT, BOLD, math.floor(textSize * 1.2 + 0.5), true -- narrow letters need a little more height
 	Hud.round(l)
 	l.Parent = parent
 	return l
@@ -108,7 +112,7 @@ function Hud.status(name, order, width)
 	local choices = {}
 	for i = 1, 2 do
 		local b = Hud.text("TextButton", row, UDim2.new(1, 0, 1, 0), 13)
-		b.BackgroundColor3, b.Visible = ACCENT, false
+		b.BackgroundColor3, b.BackgroundTransparency, b.TextColor3, b.Visible = ACCENT, 0, DARK, false
 		b.Activated:Connect(function() if choices[i] then choices[i]() end end)
 		chip.buttons[i] = b
 	end
@@ -116,7 +120,7 @@ function Hud.status(name, order, width)
 	-- The heights are set here: Roblox's automatic size kept a wrapped status at one line.
 	local function fit()
 		local wide = box.AbsoluteSize.X > 0 and box.AbsoluteSize.X or width
-		local high = TextService:GetTextSize(label.Text, label.TextSize, label.Font, Vector2.new(wide - 16, 1000)).Y + 12
+		local high = TextService:GetTextSize(label.Text, label.TextSize, Enum.Font.RobotoCondensed, Vector2.new((wide - 16) * 0.93, 1000)).Y + 12
 		label.Size = UDim2.new(1, 0, 0, high)
 		box.Size = UDim2.new(1, 0, 0, high + (row.Visible and ROW + 4 or 0))
 	end
@@ -155,17 +159,17 @@ button.AnchorPoint, button.Position = Vector2.new(1, 0), UDim2.new(1, -8, 0, 8)
 local panel = Instance.new("ScrollingFrame")
 panel.Name = "Panel"
 panel.AnchorPoint, panel.Position = Vector2.new(1, 0), UDim2.new(1, -8, 0, 52)
-panel.BackgroundColor3, panel.BackgroundTransparency, panel.BorderSizePixel = DARK, 0.1, 0
+panel.BackgroundColor3, panel.BackgroundTransparency, panel.BorderSizePixel = DARK, 0.12, 0
 panel.AutomaticCanvasSize, panel.CanvasSize = Enum.AutomaticSize.Y, UDim2.new(0, 0, 0, 0)
-panel.ScrollBarThickness, panel.ZIndex, panel.Visible = 6, 5, false
+panel.ScrollBarThickness, panel.ZIndex, panel.Visible = 2, 5, false
 Hud.round(panel)
-stacked(panel, 2)
+stacked(panel, 0)
 panel.Parent = gui
 -- Over the lower edge of a menu that is longer than the screen has room for, until its end is reached. A tap scrolls on.
 local more = Hud.text("TextButton", gui, UDim2.new(0, MENU_WIDTH, 0, 20), 12)
 more.Name, more.Text = "More", "▼  More"
 more.AnchorPoint, more.BackgroundColor3, more.BackgroundTransparency = Vector2.new(1, 1), ACCENT, 0.1
-more.ZIndex, more.Visible = 7, false
+more.TextColor3, more.ZIndex, more.Visible = DARK, 7, false
 local tall, high = 0, 0 -- the height of all lines, and of the part that shows
 local function showMore() more.Visible = panel.Visible and panel.CanvasPosition.Y + high < tall - 8 end
 panel:GetPropertyChangedSignal("CanvasPosition"):Connect(showMore)
@@ -216,7 +220,7 @@ local function draw()
 			bottom = bottom - (Hud.small() and 88 or 208)
 		end
 	end
-	local step, room = ROW + 2, math.max(bottom - top, 120)
+	local step, room = ROW, math.max(bottom - top, 120)
 	tall = count * step
 	-- Lines that do not all fit end in a half one, so that it shows that there are more
 	high = tall <= room and tall or (math.floor(room / step - 0.5) + 0.5) * step
@@ -237,12 +241,34 @@ local function toggle()
 end
 local function addRow(of, order, text, action)
 	local r = { page = of, shown = true }
-	r.button = Hud.text("TextButton", panel, UDim2.new(1, -8, 0, ROW), 13)
-	r.button.LayoutOrder, r.button.Text, r.button.ZIndex, r.button.Visible = order, text, 6, false
-	r.button.BackgroundTransparency = 0.6
-	r.button.Activated:Connect(action)
+	local b = Hud.text("TextButton", panel, UDim2.new(1, 0, 0, ROW), 14)
+	r.button = b
+	b.LayoutOrder, b.ZIndex, b.Visible, b.AutoButtonColor = order, 6, false, false
+	b.BackgroundColor3, b.BackgroundTransparency, b.TextXAlignment, b.TextWrapped = LIGHT, 1, Enum.TextXAlignment.Left, false
+	b.TextTruncate = Enum.TextTruncate.AtEnd
+	local pad = Instance.new("UIPadding")
+	pad.PaddingLeft, pad.PaddingRight, pad.Parent = UDim.new(0, 14), UDim.new(0, 40), b
+	local side = Hud.text("TextLabel", b, UDim2.new(0, 30, 1, 0), 12) -- the key for it, or that a list follows
+	side.Name, side.Position, side.BackgroundTransparency, side.ZIndex = "Key", UDim2.new(1, -4, 0, 0), 1, 7
+	side.TextColor3, side.TextXAlignment = MIST, Enum.TextXAlignment.Right
+	local line = Instance.new("Frame")
+	line.Name, line.BackgroundColor3, line.BackgroundTransparency, line.BorderSizePixel, line.ZIndex = "Line", LIGHT, 0.88, 0, 7
+	line.Position, line.Size, line.Parent = UDim2.new(0, 0, 1, -1), UDim2.new(1, 26, 0, 1), b
+	local function write(words)
+		local name, key = words:match("^(.-)%s+%(([^()]+)%)$")
+		if not name then name, key = words:match("^(.-)%s+(>)$") end
+		b.Text, side.Text = name or words, key or ""
+	end
+	local function light(on)
+		b.BackgroundTransparency, b.TextColor3, side.TextColor3 = on and 0 or 1, on and DARK or LIGHT, on and DARK or MIST
+	end
+	write(text)
+	b.MouseEnter:Connect(function() light(true) end)
+	b.MouseLeave:Connect(function() light(false) end)
+	b:GetPropertyChangedSignal("Visible"):Connect(function() light(false) end)
+	b.Activated:Connect(action)
 	function r.set(name, shown)
-		r.button.Text = name
+		write(name)
 		if shown ~= nil and shown ~= r.shown then
 			r.shown = shown
 			draw()
@@ -289,14 +315,14 @@ creditsTitle.Position, creditsTitle.BackgroundTransparency, creditsTitle.Text = 
 creditsTitle.TextXAlignment = Enum.TextXAlignment.Left
 local closeCredits = Hud.text("TextButton", credits, UDim2.new(0, 72, 0, ROW), 13)
 closeCredits.AnchorPoint, closeCredits.Position = Vector2.new(1, 0), UDim2.new(1, -8, 0, 6)
-closeCredits.BackgroundColor3, closeCredits.Text = ACCENT, "Close"
+closeCredits.BackgroundColor3, closeCredits.BackgroundTransparency, closeCredits.TextColor3, closeCredits.Text = ACCENT, 0, DARK, "Close"
 closeCredits.Activated:Connect(function() credits.Visible = false end)
 local body = Instance.new("ScrollingFrame")
 body.Name, body.Position, body.Size = "Text", UDim2.new(0, 12, 0, 48), UDim2.new(1, -16, 1, -56)
-body.BackgroundTransparency, body.BorderSizePixel, body.ScrollBarThickness = 1, 0, 6
+body.BackgroundTransparency, body.BorderSizePixel, body.ScrollBarThickness = 1, 0, 2
 body.Parent = credits
 local words = Hud.text("TextLabel", body, UDim2.new(1, -10, 0, 0), 14)
-words.BackgroundTransparency, words.Font, words.Text = 1, Enum.Font.Gotham, ""
+words.BackgroundTransparency, words.Font, words.Text = 1, Enum.Font.RobotoCondensed, ""
 words.TextXAlignment, words.TextYAlignment = Enum.TextXAlignment.Left, Enum.TextYAlignment.Top
 credits.Parent = Hud.gui("CreditsCard")
 credits.Parent.DisplayOrder = 10 -- over the card to pick a motorbike

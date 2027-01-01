@@ -1,6 +1,7 @@
 -- The loading screen and the main menu. Play asks for a mode, then shows the garage (the vehicle and its colour), and then the
 -- map: for free roam to pick where to start, for a race to pick which one. Settings has the graphics and the sound.
--- BikeClient starts it and says what there is to pick; this only draws and asks. All of it covers the whole screen.
+-- Home, the modes, the settings and the credits lie over the real street, with the camera on the player's own vehicle.
+-- BikeClient starts it and says what there is to pick; this only draws and asks.
 -- How it looks comes from MenuLook; the larger screens are in Garage and SpawnMap.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
@@ -14,7 +15,7 @@ local Sounds = require(ReplicatedStorage:WaitForChild("MenuSounds"))
 local Graphics = require(ReplicatedStorage:WaitForChild("Graphics"))
 local MainMenu = {}
 
-local TITLE = { "COMMUTE", "GAME" }
+local TITLE = "COMMUTE GAME"
 local GIVE_UP = 30 -- seconds: after this the loading screen goes away whatever is still missing
 local SETTLE = 1 -- seconds the road has to be there, in which the street is drawn
 local PICTURES = 6 -- seconds at most to wait for the pictures and models that are still on their way after that
@@ -32,11 +33,15 @@ cover.Size, cover.BackgroundColor3, cover.BorderSizePixel = UDim2.fromScale(1, 1
 cover.Parent = back
 local front = gui("MainMenu", 101)
 local top = gui("MainMenuSweep", 102, Enum.ScreenInsets.None)
-local scene = Look.scene(back)
 local root = Look.box(front, 0, 0, 0, 0)
 root.Name = "Units"
 local scaler = Instance.new("UIScale")
 scaler.Parent = root
+-- Ink over the street, so that the words can be read: from the left, and a little from below
+local shades = Look.box(back, 0, 0, 0, 0)
+shades.Name, shades.Size, shades.Visible = "Shades", UDim2.fromScale(1, 1), false
+local sideShade, footShade = Look.shade(shades, 0, 0.92, 0), Look.shade(shades, 270, 0.6, 0)
+footShade.Size, footShade.Position = UDim2.fromScale(1, 0.4), UDim2.fromScale(0, 0.6)
 
 local pages, current, open, busy = {}, nil, false, false
 local options, vehicle, mode, garage, map -- options: what BikeClient gave to start()
@@ -47,64 +52,126 @@ local function page(name)
 	return pages[name], f
 end
 
--- A tall slab of ink on the left that leans like everything else, with an amber edge. It lies behind the page.
-local slab = Look.box(back, 0, 0, 0, 0)
-slab.Name, slab.Size = "Slab", UDim2.fromScale(1, 1)
-local slabEdge, slabBody = Look.slant(Look.box(slab, 0, 0, 0, 0, Look.Amber)), Look.slant(Look.box(slab, 0, 0, 0, 0, Look.Ink))
-local WIDE = { Settings = 0.82, Credits = 1.14 } -- how much of the screen it takes up at the top; 0.56 on the home screen
-local function fitSlab()
-	local w, h = back.AbsoluteSize.X, back.AbsoluteSize.Y
-	local lean = h * 0.325
-	local wide = w < h * 0.8 and w * (current == "Home" and 1.1 or 1.4) or w * (WIDE[current] or 0.56)
-	Look.put(slabBody, -2 * lean, 0, wide + 2 * lean, h)
-	Look.put(slabEdge, -2 * lean, 0, wide + 2 * lean + math.max(w * 0.012, 6), h)
+-- The view behind ---------------------------------------------------------------------------------------
+-- The street in blue and a little darker, so that white and amber stand out
+local tint = Instance.new("ColorCorrectionEffect")
+tint.Name, tint.Enabled = "MenuTint", false
+tint.TintColor, tint.Saturation, tint.Contrast, tint.Brightness = Color3.fromRGB(176, 196, 255), -0.35, 0.1, -0.03
+local lamp = Instance.new("Part") -- lights the vehicle from the side of the camera, also at night
+lamp.Name, lamp.Anchored, lamp.CanCollide, lamp.CanQuery, lamp.CanTouch, lamp.Transparency, lamp.Size = "MenuLamp", true, false, false, false, 1, Vector3.new(0.2, 0.2, 0.2)
+local beam = Instance.new("SpotLight")
+beam.Face, beam.Angle, beam.Brightness, beam.Color, beam.Shadows, beam.Parent = Enum.NormalId.Front, 60, 3, Color3.fromRGB(255, 236, 210), false, lamp
+local was -- the field of view before the menu opened
+local hidden = {} -- names over the street, which would lie behind the menu
+local STREET = { Home = true, Modes = true, Settings = true, Credits = true }
+local clock, reach = 0, nil
+local function filming(on)
+	local camera = workspace.CurrentCamera
+	if on and not was then
+		was = camera.FieldOfView
+		tint.Parent = camera
+	elseif not on and was then
+		camera.FieldOfView, camera.CameraType = was, Enum.CameraType.Custom
+		was, tint.Enabled, lamp.Parent = nil, false, nil
+	end
 end
+local function names(shown)
+	if shown then
+		for g in pairs(hidden) do g.Enabled = true end
+		hidden = {}
+		return
+	end
+	for _, p in ipairs(workspace:GetChildren()) do
+		local g = p:IsA("BasePart") and p:FindFirstChildOfClass("BillboardGui")
+		if g and g.Enabled then
+			g.Enabled, hidden[g] = false, true
+		end
+	end
+end
+-- Slowly from side to side in front of the vehicle, which stands in the right half of the screen
+local function street(dt)
+	local at, half, model = options.body()
+	if not at then return nil end
+	clock = clock + dt
+	local w, h = back.AbsoluteSize.X, math.max(back.AbsoluteSize.Y, 1)
+	local upright = w < h * 0.8
+	local field = upright and 50 or 36
+	local lens = math.tan(math.rad(field / 2))
+	local yaw = math.atan2(-at.LookVector.X, -at.LookVector.Z) + math.rad(38 + math.sin(clock * 0.12) * 12)
+	local away = (half * 1.05 + 1.6) / (lens * (upright and w / h * 0.92 or w / h * 0.46)) * 0.9
+	local target = at.Position + Vector3.new(0, 0.3, 0)
+	local way = Vector3.new(-math.sin(yaw), 0.14, -math.cos(yaw)).Unit
+	local look = RaycastParams.new()
+	look.FilterType = Enum.RaycastFilterType.Exclude
+	look.FilterDescendantsInstances = { model, game:GetService("Players").LocalPlayer.Character }
+	local hit = workspace:Raycast(target + Vector3.new(0, 1, 0), way * away, look)
+	local free = hit and math.max(hit.Distance - 0.6, half + 1) or away
+	reach = reach and reach + (free - reach) * math.min(dt * 3, 1) or free
+	local view = CFrame.lookAt(target + Vector3.new(0, 1, 0) + way * reach, target)
+	lamp.CFrame, beam.Range = CFrame.lookAt(view.Position + view.RightVector * half * 1.2 + Vector3.new(0, half * 0.8, 0), target), math.min(reach * 2.2, 60)
+	local aside, down = upright and 0 or 0.25, upright and -0.22 or 0.04 -- parts of the screen from its middle
+	return view * CFrame.new(-aside * 2 * lens * reach * w / h, down * 2 * lens * reach, 0), field
+end
+RunService:BindToRenderStep("MainMenuCamera", Enum.RenderPriority.Last.Value, function(dt)
+	if not open or not was or not options then return end
+	local at, field
+	if current == "Garage" then at, field = garage.camera() elseif STREET[current] then at, field = street(dt) end
+	if not at then return end
+	local camera = workspace.CurrentCamera
+	if camera.CameraType ~= Enum.CameraType.Scriptable then camera.CameraType = Enum.CameraType.Scriptable end
+	camera.CFrame, camera.FieldOfView = at, field
+end)
 
 -- Loading -------------------------------------------------------------------------------------------
 local loading, loadingFrame = page("Loading")
-local loadWord = Look.text(loadingFrame, "LOADING", 76, Look.Paper, Look.Heavy)
+local loadWord = Look.text(loadingFrame, "", 16, Look.Mist, Look.Plain)
 loadWord.Name = "Word"
-local placeStrip = Look.strip(loadingFrame, 0, 0, 480, 46, Look.Paper)
-local placeName = Look.text(placeStrip, "", 24, Look.Ink, Look.Heavy)
-local percent = Look.text(loadingFrame, "0", 100, Look.Paper, Look.Heavy, Enum.TextXAlignment.Right)
-percent.Name = "Percent"
-Look.enlarge(percent, 1.7)
-local track = Look.strip(loadingFrame, 0, 0, 100, 16, Look.Ink)
-track.BackgroundTransparency = 0.25
-local bar = Look.strip(loadingFrame, 0, 0, 16, 16, Look.Amber)
-bar.Name = "Bar"
-local step = Look.text(loadingFrame, "", 20, Look.Paper, Look.Bold)
+local placeName = Look.text(loadingFrame, "", 44, Look.Paper, Look.Heavy)
+local step = Look.text(loadingFrame, "", 16, Look.Mist, Look.Plain)
 step.Name = "Step"
-local tip = Look.text(loadingFrame, "", 16, Look.Mist, Look.Plain)
+local percent = Look.text(loadingFrame, "0%", 16, Look.Paper, Look.Bold, Enum.TextXAlignment.Right)
+percent.Name = "Percent"
+local track = Look.box(loadingFrame, 0, 0, 100, 2, Look.Paper, 0.84)
+local bar = Look.box(loadingFrame, 0, 0, 1, 2, Look.Amber)
+bar.Name = "Bar"
+local tip = Look.text(loadingFrame, "", 15, Look.Mist, Look.Plain)
 tip.Name, tip.TextWrapped, tip.TextYAlignment = "Tip", true, Enum.TextYAlignment.Top
 local shown = 0
 local function showPart(part)
 	shown = part
-	percent.Text = string.format("%d", math.floor(part * 100 + 0.5))
-	bar.Size = UDim2.fromOffset(math.max(track.Size.X.Offset * part, 24), 16)
+	percent.Text = string.format("%d%%", math.floor(part * 100 + 0.5))
+	bar.Size = UDim2.fromOffset(track.Size.X.Offset * part, 2)
 end
-function loading.fit(w, h, _, upright)
-	Look.put(loadWord, 40, upright and h * 0.16 or h * 0.2, w - 60, 96)
-	loadWord.TextSize = upright and 64 or 84
-	Look.put(placeStrip, 30, loadWord.Position.Y.Offset + 100, math.min(w - 60, 520), 46)
-	Look.put(placeName, 30, 0, math.min(w - 120, 460), 46)
-	Look.put(track, 30, h - 118, w - 60, 16)
-	Look.put(bar, 30, h - 118)
-	Look.put(step, 36, h - 158, w * 0.6, 28)
-	Look.put(tip, 26, h - 88, w - 60, 48)
-	Look.put(percent, w - 380, h - 310, 200, 100)
+function loading.fit(w, h, _, upright, side)
+	local wide = w - 2 * side
+	Look.put(loadWord, side, h - 196, wide, 22)
+	Look.put(placeName, side, h - 174, wide, 54)
+	placeName.TextSize = upright and 34 or 44
+	Look.put(step, side, h - 106, wide - 80, 22)
+	Look.put(percent, side + wide - 80, h - 106, 80, 22)
+	Look.put(track, side, h - 76, wide, 2)
+	Look.put(bar, side, h - 76)
+	Look.put(tip, side, h - 62, wide, 42)
 	showPart(shown)
 end
 
--- Options that lean to the left going down, as the slab does ------------------------------------------
-local function list(frame)
-	local this = { items = {}, at = 0 }
+-- A list of options. The one that is picked has a white bar behind it, which comes from the edge of the screen --------
+local function list(frame, size, high)
+	local this = { items = {}, at = 0, high = high }
+	local bar = Look.strip(frame, 0, 0, 10, high, Look.Paper)
+	bar.Name = "Picked"
+	local function aim(quick)
+		local item = this.items[this.at]
+		bar.Visible = item ~= nil
+		if not item then return end
+		local goal = { Position = UDim2.fromOffset(-400, item.y), Size = UDim2.fromOffset(400 + this.x + item.label.TextBounds.X / math.max(scaler.Scale, 0.01) + 34, high) }
+		if quick then bar.Position, bar.Size = goal.Position, goal.Size else Look.move(bar, 0.16, goal) end
+	end
 	function this.focus(n, quiet)
 		if this.at == n or not this.items[n] then return end
-		local before = this.items[this.at]
 		this.at = n
-		if before then before.mark(false) end
-		this.items[n].mark(true)
+		for i, item in ipairs(this.items) do item.label.TextColor3 = i == n and Look.Ink or Look.Paper end
+		aim(quiet)
 		if not quiet then Sounds.play("hover") end
 		if this.changed then this.changed(this.items[n]) end
 	end
@@ -116,36 +183,15 @@ local function list(frame)
 		end
 		this.focus(n)
 	end
-	function this.add(words, size, press)
-		local item = { words = words, press = press }
+	function this.add(words, press)
 		local n = #this.items + 1
 		local box = Instance.new("TextButton")
-		box.Name, box.Text, box.AutoButtonColor, box.BackgroundTransparency = words, "", false, 1
+		box.Name, box.Text, box.AutoButtonColor, box.BackgroundTransparency, box.ZIndex = words, "", false, 1, 2
 		box.Parent = frame
-		local shade, paper = Look.strip(box, 0, 0, 1, 1, Look.Amber), Look.strip(box, 0, 0, 1, 1, Look.Paper)
-		shade.Visible, paper.Visible = false, false
 		local label = Look.text(box, words, size, Look.Paper, Look.Heavy)
-		label.Name = "Label"
-		item.box, item.label = box, label
-		function item.fit(x, y, w, h)
-			item.wide, item.high = w, h
-			Look.put(box, x, y, w, h)
-			Look.put(label, 26, 0, w - 30, h)
-			item.mark(this.at == n)
-		end
-		function item.mark(on)
-			local h = item.high or 10
-			local reach = math.min(label.TextBounds.X / math.max(scaler.Scale, 0.01) + 92, item.wide or 100)
-			shade.Visible, paper.Visible = on, on
-			label.TextColor3 = on and Look.Ink or Look.Paper
-			if on then
-				Look.put(paper, -30, 3, 40, h - 6)
-				Look.put(shade, -30, 11, 40, h - 6)
-				Look.move(paper, 0.16, { Size = UDim2.fromOffset(reach, h - 6) })
-				Look.move(shade, 0.26, { Size = UDim2.fromOffset(reach + 20, h - 6) })
-			end
-			Look.move(label, 0.16, { Position = UDim2.fromOffset(on and 40 or 26, 0) })
-		end
+		label.Name, label.Size = "Label", UDim2.fromScale(1, 1)
+		label:GetPropertyChangedSignal("TextBounds"):Connect(function() if this.at == n then aim(true) end end)
+		local item = { words = words, press = press, box = box, label = label, y = 0 }
 		box.MouseEnter:Connect(function() if not busy then this.focus(n) end end)
 		box.Activated:Connect(function()
 			if busy then return end
@@ -155,6 +201,22 @@ local function list(frame)
 		this.items[n] = item
 		return item
 	end
+	-- From x on, with the last one ending at the height foot
+	function this.fit(x, foot, wide)
+		this.x = x
+		local count = 0
+		for _, item in ipairs(this.items) do if item.box.Visible then count = count + 1 end end
+		local y = foot - count * high
+		for _, item in ipairs(this.items) do
+			if item.box.Visible then
+				item.y = y
+				Look.put(item.box, x, y, wide, high)
+				y = y + high
+			end
+		end
+		aim(true)
+		return foot - count * high
+	end
 	function this.go()
 		local item = this.items[this.at]
 		if item then item.press(item) end
@@ -163,70 +225,54 @@ local function list(frame)
 end
 
 local show
--- To another screen, behind a sweep. quick: without one
+-- To another screen. Over the same street the words only slide in; to another place the screen is covered for a moment.
 local function turn(name, before, sound)
 	if busy then return end
 	busy = true
 	if sound then Sounds.play(sound) end
-	Look.sweep(top, function()
+	if STREET[name] and STREET[current] then
 		if before then before() end
 		show(name)
-	end)
+		local f = pages[name].frame
+		f.Position = UDim2.fromOffset(-28, 0)
+		Look.move(f, 0.22, { Position = UDim2.new() })
+	else
+		Look.sweep(top, function()
+			if before then before() end
+			show(name)
+		end)
+	end
 	busy = false
 end
 
 -- Home ------------------------------------------------------------------------------------------------
 local home, homeFrame = page("Home")
-local first, second = Look.text(homeFrame, TITLE[1], 88, Look.Paper, Look.Heavy), nil
-first.Name = "Title"
-local badge = Look.strip(homeFrame, 0, 0, 170, 48, Look.Amber)
-second = Look.text(badge, TITLE[2], 36, Look.Ink, Look.Heavy, Enum.TextXAlignment.Center)
-second.Size = UDim2.fromScale(1, 1)
-local about = Look.text(homeFrame, "", 18, Look.Paper, Look.Bold)
-about.Name, about.TextWrapped, about.TextYAlignment = "About", true, Enum.TextYAlignment.Bottom
-local keys = Look.text(homeFrame, "", 14, Look.Mist, Look.Plain)
--- The vehicle of the player, on the road of the scene
-local hero = Instance.new("ViewportFrame")
-hero.Name, hero.BackgroundTransparency, hero.Parent = "Vehicle", 1, homeFrame
-local heroAt = { 0, 0 }
-local choices = list(homeFrame)
+local title = Look.text(homeFrame, TITLE, 30, Look.Paper, Look.Heavy)
+title.Name = "Title"
+local dash = Look.box(homeFrame, 0, 0, 44, 3, Look.Amber)
+local about = Look.text(homeFrame, "", 17, Look.Paper, Look.Plain)
+about.Name = "About"
+local choices = list(homeFrame, 42, 50)
+local homeKeys = Look.keys(homeFrame, { { "Enter", "Select", function() choices.go() end, sound = false }, { "Arrows", "Move" } })
 local resume
 local ABOUT = {
-	CONTINUE = "Back to where you were riding.",
-	PLAY = "Free roam or a race. Then pick your vehicle.",
-	SETTINGS = "Graphics and sound.",
-	CREDITS = "The maps, sounds and models this game is made with.",
+	Continue = "Back to where you were riding",
+	Play = "Free roam or a race",
+	Settings = "Graphics and sound",
+	Credits = "Maps, sounds and models in this game",
 }
 choices.changed = function(item) about.Text = ABOUT[item.words] end
-function home.fit(w, h, _, upright)
-	first.TextSize = upright and 80 or 92
-	Look.put(first, 44, upright and 60 or 28, 560, 104)
-	Look.put(badge, upright and 300 or 352, upright and 156 or 126)
-	local short = not upright and h < 600
-	local y, size = upright and 300 or short and 190 or 236, upright and 74 or short and 62 or 72
-	local n = 0
-	for _, item in ipairs(choices.items) do
-		if item.box.Visible then
-			item.fit((upright and 66 or 92) - n * 22, y + n * size, 430, size - 6)
-			n = n + 1
-		end
-	end
-	Look.put(about, 40, h - 96, upright and w * 0.44 or 300, 50)
-	Look.put(keys, 24, h - 38, 360, 20)
-	heroAt = upright and { w * 0.2, h * 0.58, w * 0.78, h * 0.26 } or { w * 0.5, h * 0.36, w * 0.48, h * 0.56 }
-	Look.put(hero, heroAt[1], heroAt[2], heroAt[3], heroAt[4])
-	if home.aim then home.aim(62, upright and 1.1 or 1, true) end
+function home.fit(w, h, _, upright, side)
+	Look.put(title, side, upright and 40 or 12, 400, 38)
+	Look.put(dash, side, (upright and 40 or 12) + 42)
+	choices.fit(side, h - 104, 300)
+	Look.put(about, side, h - 92, math.min(w - 2 * side, 420), 24)
+	homeKeys.fit(side, h - 42)
 end
 function home.enter()
-	resume.box.Visible = options.riding
+	resume.box.Visible = options.riding == true
 	choices.at = 0
 	choices.focus(options.riding and 1 or 2, true)
-	home.aim = garage.stand(hero, options.vehicles[vehicle], false)
-end
-local clock = 0
-function home.step(dt)
-	clock = clock + dt
-	hero.Position = UDim2.fromOffset(heroAt[1], heroAt[2] + math.sin(clock * 9) * 1.1 + math.sin(clock * 2.3) * 1.4)
 end
 function home.key(way)
 	if way == "up" then choices.step(-1) elseif way == "down" then choices.step(1) elseif way == "go" then choices.go() end
@@ -234,68 +280,63 @@ end
 
 -- The two modes -----------------------------------------------------------------------------------------
 local modes, modesFrame = page("Modes")
-local modesTitle = Look.strip(modesFrame, 0, 0, 290, 48, Look.Paper)
-local modesText = Look.text(modesTitle, "PICK A MODE", 28, Look.Ink, Look.Heavy, Enum.TextXAlignment.Center)
-modesText.Size = UDim2.fromScale(1, 1)
+local modesHeader = Look.header(modesFrame, nil, "Play")
 local MODES = {
-	{ id = "FreeRoam", words = "FREE ROAM", more = "Start anywhere on the map and ride where you like. No clock to beat.", colour = Look.Cobalt },
-	{ id = "Race", words = "RACE", more = "Pick a route and get from the start to the finish as fast as you can.", colour = Look.Ember },
+	{ id = "FreeRoam", words = "Free roam", more = "Start anywhere on the map and ride where you like." },
+	{ id = "Race", words = "Race", more = "Seven routes, against the clock or other players." },
 }
-local tall, lit = {}, 0
+local tiles, lit = {}, 0
 local function light(n, quiet)
 	if lit == n then return end
 	lit = n
 	if not quiet then Sounds.play("hover") end
-	for i, t in ipairs(tall) do t.mark(i == n) end
+	for i, t in ipairs(tiles) do t.mark(i == n) end
 end
 local function pickMode(n)
 	mode = MODES[n].id
 	turn("Garage", nil, "pick")
 end
 for i, m in ipairs(MODES) do
-	local edge, body = Look.strip(modesFrame, 0, 0, 1, 1, Look.Paper), Look.strip(modesFrame, 0, 0, 1, 1, m.colour)
-	body.Name = m.words
-	local number = Look.text(body, tostring(i), 100, Look.Paper, Look.Heavy, Enum.TextXAlignment.Right)
-	number.TextTransparency, number.TextTruncate = 0.82, Enum.TextTruncate.None
-	Look.enlarge(number, 2.8)
-	local words = Look.text(body, m.words, 58, Look.Paper, Look.Heavy)
-	local more = Look.text(body, m.more, 18, Look.Paper, Look.Bold)
-	more.TextWrapped, more.TextYAlignment, more.TextTruncate = true, Enum.TextYAlignment.Top, Enum.TextTruncate.None
+	local f = Look.box(modesFrame, 0, 0, 1, 1, Look.Ink, 0.2)
+	f.Name, f.ClipsDescendants = m.words, true
+	local art = Look.box(f, 0, 0, 0, 0) -- the map of the game, or one of its routes
+	art.Name, art.Size, art.ClipsDescendants = "Art", UDim2.new(1, 0, 1, -84), true
+	local words, more = Look.text(f, m.words, 28, Look.Paper, Look.Heavy), Look.text(f, m.more, 15, Look.Mist, Look.Plain)
+	more.TextWrapped, more.TextYAlignment = true, Enum.TextYAlignment.Top
+	local edge = Look.edge(f, 2)
 	local button = Instance.new("TextButton")
-	button.Name, button.Text, button.BackgroundTransparency, button.AutoButtonColor, button.Size = "Button", "", 1, false, UDim2.fromScale(1, 1)
-	button.Parent = body
+	button.Name, button.Text, button.BackgroundTransparency, button.AutoButtonColor, button.Size, button.ZIndex = "Button", "", 1, false, UDim2.fromScale(1, 1), 20
+	button.Parent = f
 	button.MouseEnter:Connect(function() if not busy then light(i) end end)
 	button.Activated:Connect(function() pickMode(i) end)
-	local t = {}
+	local t = { art = art }
 	function t.fit(x, y, w, h)
-		t.at = { x, y, w, h }
-		local lean = h * 0.325
-		Look.put(number, w - lean * 0.9 - 340, h - 300, 110, 110)
-		Look.put(words, lean * 0.7 + 34, h * 0.22, w - lean, 76)
-		Look.put(more, lean * 0.55 + 34, h * 0.22 + 80, w - lean - 60, 80)
-		t.mark(lit == i)
+		Look.put(f, x, y, w, h)
+		Look.put(words, 18, h - 78, w - 36, 34)
+		Look.put(more, 18, h - 42, w - 36, 36)
+		if t.draw then t.draw(w, h - 84) end
 	end
 	function t.mark(on)
-		local x, y, w, h = t.at[1], t.at[2], t.at[3], t.at[4]
-		local up = on and 14 or 0
-		Look.move(body, 0.18, { Position = UDim2.fromOffset(x, y - up), Size = UDim2.fromOffset(w, h), BackgroundColor3 = on and m.colour or m.colour:Lerp(Look.Ink, 0.55) })
-		Look.move(edge, 0.18, { Position = UDim2.fromOffset(x + (on and 14 or 4), y - up + (on and 14 or 4)), Size = UDim2.fromOffset(w, h) })
-		edge.BackgroundColor3 = on and Look.Amber or Look.Ink
+		edge.Color, edge.Transparency, edge.Thickness = Look.Paper, on and 0 or 0.8, on and 2 or 1
+		Look.move(f, 0.15, { BackgroundTransparency = on and 0.06 or 0.35 })
+		more.TextColor3 = on and Look.Paper or Look.Mist
 	end
-	tall[i] = t
+	tiles[i] = t
 end
-local modesBack = Look.labelled(modesFrame, "BACK", nil, function() turn("Home") end, "back")
-function modes.fit(w, h, _, upright)
-	Look.put(modesTitle, 28, 16)
+local modesKeys = Look.keys(modesFrame, {
+	{ "Enter", "Select", function() pickMode(lit) end, sound = false },
+	{ "Backspace", "Back", function() turn("Home") end, touch = true, sound = "back" },
+})
+function modes.fit(w, h, _, upright, side)
+	modesHeader.fit(side, 12)
 	if upright then
-		local each = (h - 220) / 2
-		for i, t in ipairs(tall) do t.fit(20, 90 + (i - 1) * (each + 24), w - 50, each) end
+		local each = math.min((h - 130) / 2, 230)
+		for i, t in ipairs(tiles) do t.fit(side, h - 60 - (3 - i) * (each + 12), w - 2 * side, each) end
 	else
-		local lean = (h - 190) * 0.325
-		local wide = (w - 80 + lean) / 2
-		for i, t in ipairs(tall) do t.fit(30 + (i - 1) * (wide - lean + 22), 92, wide - 10, h - 190) end
+		local wide, high = math.min((w - 2 * side - 16) / 2, 340), math.min(h - 120, 250)
+		for i, t in ipairs(tiles) do t.fit(side + (i - 1) * (wide + 16), h - 64 - high, wide, high) end
 	end
-	Look.put(modesBack, 24, h - 66, 190, 48)
+	modesKeys.fit(side, h - 42)
 end
 function modes.enter()
 	lit = 0
@@ -307,52 +348,94 @@ end
 
 -- Settings ----------------------------------------------------------------------------------------------
 local settings, settingsFrame = page("Settings")
-local settingsTitle = Look.text(settingsFrame, "SETTINGS", 72, Look.Paper, Look.Heavy)
+local settingsHeader = Look.header(settingsFrame, nil, "Settings")
 local rows, row = {}, 1
+local LINE = 52
+-- names: what to pick from. Without names it is a slider from 0 to 10
 local function setting(words, names, get, set)
-	local r = { buttons = {} }
-	local mark = Look.strip(settingsFrame, 0, 0, 10, 54, Look.Cobalt)
-	local label = Look.text(settingsFrame, words, 26, Look.Paper, Look.Heavy)
-	local n = #rows + 1
-	for i, name in ipairs(names) do
-		local b = { }
-		b.strip = Look.strip(settingsFrame, 0, 0, 10, 10, Look.Night)
-		b.strip.Name = words .. " " .. name
-		b.label = Look.text(b.strip, name, 20, Look.Paper, Look.Heavy, Enum.TextXAlignment.Center)
-		b.label.Size = UDim2.fromScale(1, 1)
-		local button = Look.button(b.strip, "Button", function(on)
-			if on then settings.at(n) end
-			b.over = on
-			r.paint()
-		end, function()
-			Sounds.play("pick")
-			set(i)
+	local r, n = { parts = {} }, #rows + 1
+	local f = Look.box(settingsFrame, 0, 0, 100, LINE, Look.Paper, 1)
+	f.Name = words
+	local hover = Look.button(f, "Row", function(on) if on then settings.at(n) end end, function() end)
+	hover.button.Selectable = false
+	local label = Look.text(f, words, 19, Look.Paper, Look.Plain)
+	local line = Look.line(f, 0, LINE - 1, 100)
+	local value, track, fill, knob, pad
+	if names then
+		for i, name in ipairs(names) do
+			local b = Look.box(f, 0, 0, 72, 30)
+			b.Name = words .. " " .. name
+			local l = Look.text(b, name, 17, Look.Mist, Look.Plain, Enum.TextXAlignment.Center)
+			l.Size = UDim2.fromScale(1, 1)
+			r.parts[i] = { box = b, label = l }
+			Look.button(b, "Button", function(on)
+				if on then settings.at(n) end
+				r.parts[i].over = on
+				r.paint()
+			end, function()
+				Sounds.play("pick")
+				set(i)
+			end)
+		end
+	else
+		value = Look.text(f, "", 17, Look.Paper, Look.Bold, Enum.TextXAlignment.Right)
+		track = Look.box(f, 0, 0, 150, 2, Look.Paper, 0.7)
+		fill = Look.box(track, 0, 0, 0, 2, Look.Paper)
+		knob = Look.box(track, 0, 0, 4, 16, Look.Paper)
+		knob.AnchorPoint = Vector2.new(0.5, 0.5)
+		pad = Instance.new("TextButton")
+		pad.Name, pad.Text, pad.BackgroundTransparency, pad.Parent = "Slide", "", 1, f
+		local held
+		local function slide(x)
+			local part = (x - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1)
+			local to = math.clamp(math.floor(part * 10 + 0.5), 0, 10)
+			if to ~= get() then
+				set(to)
+				Sounds.play("hover")
+			end
+		end
+		pad.InputBegan:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				held = input.UserInputType
+				settings.at(n)
+				slide(input.Position.X)
+			end
 		end)
-		button.button.Size = UDim2.fromScale(1, 1)
-		r.buttons[i] = b
+		UserInputService.InputChanged:Connect(function(input)
+			if held and (input.UserInputType == held or held == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseMovement) then slide(input.Position.X) end
+		end)
+		UserInputService.InputEnded:Connect(function(input) if input.UserInputType == held then held = nil end end)
 	end
 	function r.paint()
 		local now = get()
-		for i, b in ipairs(r.buttons) do
-			local on = r.upTo and i <= now or not r.upTo and i == now
-			b.strip.BackgroundColor3 = b.over and Look.Paper or on and Look.Amber or Look.Night
-			b.label.TextColor3 = (b.over or on) and Look.Ink or Look.Paper
+		f.BackgroundTransparency = row == n and 0.92 or 1
+		label.FontFace = row == n and Look.Bold or Look.Plain
+		for i, b in ipairs(r.parts) do
+			b.box.BackgroundColor3, b.box.BackgroundTransparency = Look.Paper, i == now and 0 or b.over and 0.85 or 1
+			b.label.TextColor3, b.label.FontFace = i == now and Look.Ink or b.over and Look.Paper or Look.Mist, i == now and Look.Bold or Look.Plain
 		end
-		mark.Visible = row == n
+		if track then
+			value.Text = tostring(now)
+			fill.Size, knob.Position = UDim2.new(now / 10, 0, 0, 2), UDim2.new(now / 10, 0, 0.5, 0)
+		end
 	end
 	function r.step(by)
-		local to = math.clamp(get() + by, r.upTo and 0 or 1, #names)
+		local to = math.clamp(get() + by, names and 1 or 0, names and #names or 10)
 		if to == get() then return end
 		set(to)
 		Sounds.play("hover")
 	end
-	function r.fit(x, y, w, upright)
-		Look.put(mark, x - 14, y, upright and w + 20 or 250, 54)
-		Look.put(label, x + 16, y, 240, 54)
-		local from, line = upright and x or x + 262, upright and y + 62 or y
-		local each = (upright and w or w - 262) / #names
-		local gap = r.upTo and 2 or -4
-		for i, b in ipairs(r.buttons) do Look.put(b.strip, from + (i - 1) * each, line, each + (r.upTo and 6 or 0) - gap, 54) end
+	function r.fit(x, y, w)
+		Look.put(f, x, y, w, LINE)
+		Look.put(label, 12, 0, 140, LINE)
+		Look.put(line, 0, LINE - 1, w, 1)
+		for i, b in ipairs(r.parts) do Look.put(b.box, w - 12 - (#r.parts - i + 1) * 72, 11) end
+		if track then
+			Look.put(value, w - 42, 0, 30, LINE)
+			Look.put(track, w - 206, LINE / 2 - 1, 150, 2)
+			Look.put(pad, w - 216, 0, 170, LINE)
+			pad.ZIndex = 3
+		end
 	end
 	rows[n] = r
 	return r
@@ -361,21 +444,22 @@ function settings.at(n)
 	row = n
 	for _, r in ipairs(rows) do r.paint() end
 end
-setting("GRAPHICS", { "LOW", "HIGH" }, function() return table.find(Graphics.Levels, Graphics.get()) end, function(n) Graphics.set(Graphics.Levels[n]) end)
-setting("SOUND", { "OFF", "ON" }, function() return Sounds.muted() and 1 or 2 end, function(n) Sounds.set(Sounds.loudness(), n == 1) end)
-local loud = setting("VOLUME", { "", "", "", "", "", "", "", "", "", "" }, function() return Sounds.muted() and 0 or Sounds.loudness() end, function(n) Sounds.set(n, n == 0) end)
-loud.upTo = true
-for i, b in ipairs(loud.buttons) do b.strip.Name = "VOLUME " .. i end
-local settingsNote = Look.text(settingsFrame, "", 16, Look.Mist, Look.Plain)
-settingsNote.Text = "Low graphics runs smoother on a weak PC or phone. The volume is that of this game only."
+setting("Graphics", { "Low", "High" }, function() return table.find(Graphics.Levels, Graphics.get()) end, function(n) Graphics.set(Graphics.Levels[n]) end)
+setting("Sound", { "Off", "On" }, function() return Sounds.muted() and 1 or 2 end, function(n) Sounds.set(Sounds.loudness(), n == 1) end)
+setting("Volume", nil, function() return Sounds.muted() and 0 or Sounds.loudness() end, function(n) Sounds.set(n, n == 0) end)
+local settingsNote = Look.text(settingsFrame, "Low runs smoother on a weak PC or phone. The volume is only that of this game.", 15, Look.Mist, Look.Plain)
 settingsNote.TextWrapped, settingsNote.TextYAlignment = true, Enum.TextYAlignment.Top
-local settingsBack = Look.labelled(settingsFrame, "BACK", nil, function() turn("Home") end, "back")
-function settings.fit(w, h, _, upright)
-	Look.put(settingsTitle, 44, upright and 50 or 30, 500, 90)
-	local wide = upright and w - 70 or 640
-	for i, r in ipairs(rows) do r.fit((upright and 30 or 74) - (upright and 0 or (i - 1) * 24), (upright and 180 or 160) + (i - 1) * (upright and 150 or 82), wide, upright) end
-	Look.put(settingsNote, 36, upright and 640 or 396, math.min(w - 60, 430), 60)
-	Look.put(settingsBack, 24, h - 74, 190, 52)
+local settingsKeys = Look.keys(settingsFrame, {
+	{ "Backspace", "Back", function() turn("Home") end, touch = true, sound = "back" },
+	{ "Arrows", "Move and change" },
+})
+function settings.fit(w, h, _, _, side)
+	settingsHeader.fit(side, 12)
+	local wide = math.min(w - 2 * side, 440)
+	local y = math.max(h - 64 - 56 - #rows * LINE, 60)
+	for i, r in ipairs(rows) do r.fit(side, y + (i - 1) * LINE, wide) end
+	Look.put(settingsNote, side + 12, y + #rows * LINE + 12, wide - 24, 40)
+	settingsKeys.fit(side, h - 42)
 end
 function settings.enter() settings.at(1) end
 function settings.key(way)
@@ -391,27 +475,30 @@ end
 
 -- Credits -------------------------------------------------------------------------------------------------
 local credits, creditsFrame = page("Credits")
-local creditsTitle = Look.text(creditsFrame, "CREDITS", 72, Look.Paper, Look.Heavy)
+local creditsHeader = Look.header(creditsFrame, nil, "Credits")
 local sheet = Instance.new("ScrollingFrame")
-sheet.Name, sheet.BackgroundColor3, sheet.BackgroundTransparency, sheet.BorderSizePixel = "Text", Look.Ink, 0.12, 0
-sheet.ScrollBarThickness, sheet.ScrollBarImageColor3, sheet.Parent = 6, Look.Amber, creditsFrame
+sheet.Name, sheet.BackgroundTransparency, sheet.BorderSizePixel = "Text", 1, 0
+sheet.ScrollBarThickness, sheet.ScrollBarImageColor3, sheet.Parent = 2, Look.Paper, creditsFrame
 sheet.ScrollingDirection, sheet.AutomaticCanvasSize, sheet.CanvasSize = Enum.ScrollingDirection.Y, Enum.AutomaticSize.None, UDim2.new()
-local sheetText = Look.text(sheet, "", 17, Look.Paper, Look.Plain)
-sheetText.TextWrapped, sheetText.TextYAlignment, sheetText.TextTruncate = true, Enum.TextYAlignment.Top, Enum.TextTruncate.None
-local creditsBack = Look.labelled(creditsFrame, "BACK", nil, function() turn("Home") end, "back")
+local sheetText = Look.text(sheet, "", 16, Look.Paper, Look.Plain)
+sheetText.TextWrapped, sheetText.TextYAlignment, sheetText.TextTruncate, sheetText.LineHeight = true, Enum.TextYAlignment.Top, Enum.TextTruncate.None, 1.15
+local creditsKeys = Look.keys(creditsFrame, {
+	{ "Backspace", "Back", function() turn("Home") end, touch = true, sound = "back" },
+	{ "Arrows", "Scroll" },
+})
 local function fitText()
 	local unit = math.max(scaler.Scale, 0.01)
 	local high = sheetText.TextBounds.Y / unit + 30
 	sheetText.Size = UDim2.fromOffset(sheetText.Size.X.Offset, math.max(high, 100))
 	sheet.CanvasSize = UDim2.fromOffset(0, high + 20)
 end
-function credits.fit(w, h)
-	Look.put(creditsTitle, 44, 30, 500, 90)
-	local wide = math.min(w - 60, 900)
-	Look.put(sheet, 34, 136, wide, h - 230)
-	sheetText.Position, sheetText.Size = UDim2.fromOffset(22, 16), UDim2.fromOffset(wide - 50, 5000)
+function credits.fit(w, h, _, _, side)
+	creditsHeader.fit(side, 12)
+	local wide = math.min(w - 2 * side, 520)
+	Look.put(sheet, side, 56, wide, h - 116)
+	sheetText.Position, sheetText.Size = UDim2.fromOffset(0, 0), UDim2.fromOffset(wide - 20, 5000)
 	task.defer(fitText)
-	Look.put(creditsBack, 24, h - 74, 190, 52)
+	creditsKeys.fit(side, h - 42)
 end
 function credits.enter()
 	sheetText.Text = require(ReplicatedStorage:WaitForChild("Credits"))
@@ -424,35 +511,38 @@ function credits.key(way)
 end
 
 -- The list on the home screen
-resume = choices.add("CONTINUE", 50, function() MainMenu.close() end)
-choices.add("PLAY", 50, function() turn("Modes", nil, "pick") end)
-choices.add("SETTINGS", 50, function() turn("Settings", nil, "pick") end)
-choices.add("CREDITS", 50, function() turn("Credits", nil, "pick") end)
+resume = choices.add("Continue", function() MainMenu.close() end)
+choices.add("Play", function() turn("Modes", nil, "pick") end)
+choices.add("Settings", function() turn("Settings", nil, "pick") end)
+choices.add("Credits", function() turn("Credits", nil, "pick") end)
 
 -- Around them all -----------------------------------------------------------------------------------------
-local BEHIND = { Home = "slab", Settings = "slab", Credits = "slab", Loading = "scene", Modes = "scene" } -- the others bring their own
+local SHADE = { Home = 0.62, Modes = 0.8, Settings = 0.75, Credits = 0.95 } -- how far the ink reaches from the left
 local lastFit
 local function fit(force)
-	local w, h, unit, upright = Look.units()
+	local w, h, unit, upright, side = Look.units()
 	local key = table.concat({ w, h, unit, back.AbsoluteSize.X, back.AbsoluteSize.Y }, " ")
 	if not force and key == lastFit then return end
-	local changed = key ~= lastFit
 	lastFit = key
 	root.Size, scaler.Scale = UDim2.fromOffset(w, h), unit
-	if changed then
-		scene.fit()
-	end
-	fitSlab()
-	if current and pages[current].fit then pages[current].fit(w, h, unit, upright) end
+	sideShade.Size = UDim2.fromScale(upright and 1.3 or SHADE[current] or 0.6, 1)
+	footShade.Size, footShade.Position = UDim2.fromScale(1, upright and 0.75 or 0.4), UDim2.fromScale(0, upright and 0.25 or 0.6)
+	if current and pages[current].fit then pages[current].fit(w, h, unit, upright, side) end
 end
 function show(name)
 	for other, p in pairs(pages) do
 		p.frame.Visible = other == name
 		if p.leave and other == current and other ~= name then p.leave() end
 	end
+	pages[name].frame.Position = UDim2.new()
 	current = name
-	slab.Visible = BEHIND[name] == "slab"
-	back.Scene.Visible = BEHIND[name] ~= nil
+	local behind = STREET[name] == true
+	local seen = behind and options ~= nil and options.body() ~= nil
+	shades.Visible, tint.Enabled, lamp.Parent = behind, behind, seen and workspace or nil
+	cover.BackgroundTransparency = (seen or name == "Garage") and 1 or 0
+	filming(name ~= "Loading" and name ~= "Map")
+	names(not behind)
+	reach = nil
 	fit(true)
 	if pages[name].enter then
 		pages[name].enter()
@@ -474,15 +564,7 @@ UserInputService.InputBegan:Connect(function(input)
 	if way and pages[current].key then pages[current].key(way) end
 end)
 RunService.RenderStepped:Connect(function(dt)
-	if not open or not current then return end
-	if back.Scene.Visible then
-		scene.step(dt)
-		if current ~= "Loading" and UserInputService.MouseEnabled then
-			local at, size = UserInputService:GetMouseLocation(), back.AbsoluteSize
-			scene.lean(math.clamp(at.X / math.max(size.X, 1) * 2 - 1, -1, 1), math.clamp(at.Y / math.max(size.Y, 1) * 2 - 1, -1, 1))
-		end
-	end
-	if pages[current].step then pages[current].step(dt) end
+	if open and current and pages[current].step then pages[current].step(dt) end
 end)
 local function hold(on)
 	if on == open then return end
@@ -503,8 +585,10 @@ function MainMenu.close()
 	busy = true
 	Look.sweep(top, function()
 		for _, g in ipairs({ back, front }) do g.Enabled = false end
+		filming(false)
+		names(true)
 	end)
-	task.wait(0.5) -- the bars leave over the game
+	task.wait(0.34) -- the ink leaves over the game
 	hold(false)
 	busy = false
 end
@@ -513,10 +597,7 @@ end
 function MainMenu.loading(place)
 	hold(true)
 	show("Loading")
-	scene.busy(true)
-	scene.lean(0, 0)
-	loadWord.Text = place and "ON THE WAY" or "LOADING"
-	placeStrip.Visible, placeName.Text = true, place or "The road to campus"
+	loadWord.Text, placeName.Text = place and "On the way to" or "Loading", place or TITLE
 	step.Text = "Loading the map"
 	showPart(0)
 	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
@@ -546,12 +627,12 @@ local function wait(state)
 end
 function MainMenu.show()
 	hold(true)
-	scene.busy(false)
 	show("Home")
 end
 
--- given.vehicles: { id, name, engine (its id in VehicleSpecs), long (a car or a bus), top (km/h, if the game lets it go less fast), build() -> its parts where they
+-- given.vehicles: { id, name, kind (in words), engine (its id in VehicleSpecs), long (a car or a bus), top (km/h, if the game lets it go less fast), build() -> its parts where they
 --   belong, later(call) when they change, starts = { { name, to, ride, point, ... } }, paints = { { Name, paint } }, painted(), paint(number) }
+-- given.body(): where the vehicle of the player stands, half its length, and its model; nil when there is none
 -- given.state: see wait. given.go(vehicle, start, mode) puts the player there. mode: "FreeRoam" or "Race".
 function MainMenu.start(given)
 	options, vehicle = given, 1
@@ -566,7 +647,6 @@ function MainMenu.start(given)
 		end,
 		back = function() turn("Modes") end,
 	})
-	garage.stand = Garage.stand
 	garage.fill(given.vehicles)
 	for i, v in ipairs(given.vehicles) do if v.id == given.now then vehicle = i end end
 	garage.picked = vehicle
@@ -585,15 +665,31 @@ function MainMenu.start(given)
 			wait(given.state)
 			busy = false
 			given.riding = true
-			scene.busy(false)
 			MainMenu.close()
 		end,
 		back = function() turn("Garage") end,
 	})
 	mapPage.fit, mapPage.step, mapPage.key = map.fit, map.step, map.key
 
+	-- The pictures on the two modes: the roads of the whole map, and one route
+	local RoadMap = require(ReplicatedStorage:WaitForChild("RoadMap"))
+	for i, t in ipairs(tiles) do
+		local view = RoadMap.view(t.art, 260, false, { road = Color3.fromRGB(52, 60, 82), big = Color3.fromRGB(70, 80, 108), ride = i == 2 and Look.Amber or Color3.fromRGB(150, 164, 200), thin = true })
+		local ride = given.vehicles[1].starts[1].ride
+		local x, u, z, v = math.huge, -math.huge, math.huge, -math.huge
+		for _, p in ipairs(ride.points) do x, u, z, v = math.min(x, p.x), math.max(u, p.x), math.min(z, p.z), math.max(v, p.z) end
+		local last = ride.points[#ride.points]
+		local drawn
+		function t.draw(w, h)
+			if drawn == w * 10000 + h then return end
+			drawn = w * 10000 + h
+			view.width, view.height = w, h
+			local scale = math.max((u - x) / (w - 50), (v - z) / (h - 30)) * (i == 1 and 0.55 or 1)
+			view.draw((x + u) / 2, (z + v) / 2, scale, ride, i == 2 and { { "", ride.points[1].x, ride.points[1].z, Look.Paper }, { "", last.x, last.z, Look.Amber } } or {})
+			view.point({ 1e9, 1e9, 0 }, 0, 0, 1)
+		end
+	end
 	local function hints()
-		keys.Text = UserInputService.PreferredInput == Enum.PreferredInput.Touch and "" or "Arrow keys: move.   Enter: pick.   Backspace: back."
 		fit(true)
 	end
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(hints)

@@ -177,7 +177,7 @@ if #busRides > 0 then Hud.item(3, "Drive the bus", function() openPicker(true) e
 local function showBike()
 	bikeItem.set((Bikes.kind(currentBike()) ~= "bike" and "You drive: " or "Motorbike: ") .. Bikes.name(currentBike()) .. Hud.key("B"))
 	for id, tile in pairs(tiles) do
-		tile.BackgroundColor3 = (id == currentBike() or id == "Bus" and bus()) and Color3.fromRGB(40, 110, 190) or Color3.fromRGB(60, 66, 76)
+		tile.BackgroundColor3 = (id == currentBike() or id == "Bus" and bus()) and Color3.fromRGB(176, 122, 14) or Color3.fromRGB(46, 51, 66)
 	end
 end
 -- What was picked. Only from one motorbike to another no new vehicle is needed; `arrive` puts the player on it (set further down).
@@ -247,7 +247,7 @@ if #busRides > 0 then
 	linePage.Position, linePage.Size = UDim2.new(0, 8, 0, 28), UDim2.new(1, -16, 1, -28)
 	for i, r in ipairs(busRides) do
 		local b = Hud.text("TextButton", linePage, UDim2.new(1, 0, 0, 34), 13)
-		b.Position, b.Text, b.BackgroundColor3 = UDim2.new(0, 0, 0, (i - 1) * 36), r.name, Color3.fromRGB(40, 110, 190)
+		b.Position, b.Text, b.BackgroundColor3 = UDim2.new(0, 0, 0, (i - 1) * 36), r.name, Color3.fromRGB(58, 64, 82)
 		b.Activated:Connect(function() choose("Bus/" .. r.line.id) end)
 	end
 	linePage.Parent = picker
@@ -1259,7 +1259,7 @@ local function partsOf(id)
 end
 for _, id in ipairs(shownTiles) do
 	table.insert(vehicles, {
-		id = id, name = id == "Bus" and "Transjakarta bus" or Bikes.name(id), engine = id, long = id == "Bus" or Bikes.kind(id) == "car", top = id == "Bus" and BUS.top or nil,
+		id = id, name = id == "Bus" and "Transjakarta bus" or Bikes.name(id), kind = id == "Bus" and "Bus" or Bikes.kind(id) == "car" and "Car" or "Motorbike", engine = id, long = id == "Bus" or Bikes.kind(id) == "car", top = id == "Bus" and BUS.top or nil,
 		starts = id == "Bus" and stops or starts, build = function() return partsOf(id) end,
 		later = function(call) if id ~= "Bus" then Bikes.later(id, call) end end,
 		paints = id == "Bus" and {} or Bikes.paints(id),
@@ -1272,6 +1272,12 @@ for _, id in ipairs(shownTiles) do
 end
 local shown = MainMenu.start({
 	vehicles = vehicles, now = bus() and "Bus" or currentBike(),
+	-- Where the vehicle is, for the view behind the menu, and half its length in studs
+	body = function()
+		if not root or not root.Parent then return nil end
+		local big, car = bus(), Bikes.car(currentBike())
+		return root.CFrame, big and 21 or car and car.length / 2 or 3.6, root.Parent
+	end,
 	state = function()
 		local character = player.Character
 		if not character or not character:FindFirstChild("HumanoidRootPart") then return 0.2, "Loading your character" end

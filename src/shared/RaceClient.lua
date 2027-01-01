@@ -127,7 +127,7 @@ heading.Name, heading.Position, heading.BackgroundTransparency = "Heading", UDim
 heading.TextXAlignment = Enum.TextXAlignment.Left
 local shut = Hud.text("TextButton", card, UDim2.new(0, 72, 0, 36), 13)
 shut.Name, shut.Text, shut.AnchorPoint, shut.Position = "Close", "Close", Vector2.new(1, 0), UDim2.new(1, -8, 0, 6)
-shut.BackgroundColor3 = Color3.fromRGB(40, 110, 190)
+shut.BackgroundColor3, shut.BackgroundTransparency, shut.TextColor3 = Color3.fromRGB(255, 183, 27), 0, Color3.fromRGB(8, 10, 16)
 shut.Activated:Connect(function() card.Visible = false end)
 local lines = Instance.new("ScrollingFrame")
 lines.Name, lines.Position, lines.Size = "Lines", UDim2.new(0, 12, 0, 50), UDim2.new(1, -16, 1, -58)
@@ -138,7 +138,7 @@ local right = Hud.text("TextLabel", lines, UDim2.new(0, 96, 0, 0), 15)
 left.Name, right.Name = "Names", "Clocks"
 right.AnchorPoint, right.Position = Vector2.new(1, 0), UDim2.new(1, -10, 0, 0)
 for label, side in pairs({ [left] = "Left", [right] = "Right" }) do
-	label.BackgroundTransparency, label.Font, label.TextWrapped = 1, Enum.Font.Gotham, false
+	label.BackgroundTransparency, label.Font, label.TextWrapped = 1, Enum.Font.RobotoCondensed, false
 	label.TextXAlignment, label.TextYAlignment = Enum.TextXAlignment[side], Enum.TextYAlignment.Top
 end
 card.Parent = Hud.gui("RaceTimes")

@@ -71,7 +71,9 @@ end
 RoadMap.clip = clip
 
 -- A map in a box: view.draw(x, z, scale) shows the surroundings of a spot. look: other colours than usual, { road, big, ride }
+-- look.font: another font for the names, look.thin: thinner rides and smaller dots
 local function newView(box, most, names, look)
+	local thin = look ~= nil and look.thin == true
 	local ROAD, BIG, RIDE = look and look.road or ROAD, look and look.big or BIG, look and look.ride or RIDE
 	local view = { width = 10, height = 10 }
 	local lines, used = {}, 0
@@ -122,6 +124,8 @@ local function newView(box, most, names, look)
 			w.label = Hud.text("TextLabel", box, UDim2.new(0, 150, 0, 16), 11)
 			w.label.BackgroundTransparency, w.label.TextWrapped, w.label.TextStrokeTransparency = 1, false, 0.3
 			w.label.ZIndex = 7
+			if thin then w.dot.Size, w.label.TextSize = UDim2.new(0, 6, 0, 6), 13 end
+			if look and look.font then w.label.FontFace = look.font end
 			words[said] = w
 		end
 		w.dot.Visible, w.label.Visible = dot == true, room == true
@@ -174,7 +178,7 @@ local function newView(box, most, names, look)
 		for _, points in ipairs(others) do
 			if points ~= ride.points then path(points, x, z, scale, 2, BIG, 3) end
 		end
-		path(ride.points, x, z, scale, names and 4 or 3, RIDE, 4)
+		path(ride.points, x, z, scale, names and not thin and 4 or 3, RIDE, 4)
 		for _, m in ipairs(marks) do say(m[1], (m[2] - x) / scale, (m[3] - z) / scale, m[4], true) end
 		if names then
 			local order = {}
@@ -234,7 +238,7 @@ function RoadMap.start(get)
 	local function button(name, text, right, wide, action)
 		local b = Hud.text("TextButton", card, UDim2.new(0, wide, 0, 36), 14)
 		b.Name, b.Text, b.AnchorPoint, b.Position = name, text, Vector2.new(1, 0), UDim2.new(1, -right, 0, 6)
-		b.BackgroundColor3 = Color3.fromRGB(40, 110, 190)
+		b.BackgroundColor3, b.BackgroundTransparency = Color3.fromRGB(58, 64, 82), 0
 		b.Activated:Connect(action)
 	end
 	button("Close", "Close", 6, 64, function() card.Visible = false end)

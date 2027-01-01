@@ -15,18 +15,19 @@ local MOST = 700 -- lines on the map at once
 local NEAR = 90 -- units from the cursor to a ride that still count
 local STOP = 13 -- this close to a known place it goes there
 local CLOSEST, WIDEST = 3, 260 -- studs per unit
-local LIST = 320 -- width of the list
+local LIST = 300 -- width of the list
+local ROW = 44 -- height of a line in it
 local REDRAW = 0.08
 
 -- hooks.go(start), hooks.back()
 function SpawnMap.new(page, hooks)
 	local this = {}
 	local area = Instance.new("TextButton")
-	area.Name, area.Text, area.AutoButtonColor, area.BackgroundColor3, area.BorderSizePixel = "Map", "", false, Color3.fromRGB(11, 17, 48), 0
+	area.Name, area.Text, area.AutoButtonColor, area.BackgroundColor3, area.BorderSizePixel = "Map", "", false, Color3.fromRGB(13, 15, 22), 0
 	area.ClipsDescendants, area.Parent = true, page
 	local canvas = Look.box(area, 0, 0, 0, 0)
 	canvas.Size = UDim2.fromScale(1, 1)
-	local map = RoadMap.view(canvas, MOST, true, { road = Color3.fromRGB(44, 58, 122), big = Color3.fromRGB(86, 106, 190), ride = Look.Amber })
+	local map = RoadMap.view(canvas, MOST, true, { road = Color3.fromRGB(38, 42, 54), big = Color3.fromRGB(70, 76, 94), ride = Look.Amber, font = Look.Bold, thin = true })
 
 	-- The marker under the cursor, and the pin where it was clicked
 	local function marker(colour, size)
@@ -34,26 +35,24 @@ function SpawnMap.new(page, hooks)
 		m.AnchorPoint, m.ZIndex, m.Visible = Vector2.new(0.5, 0.5), 12, false
 		Hud.round(m, size)
 		local edge = Instance.new("UIStroke")
-		edge.Thickness, edge.Color, edge.Parent = 3, Look.Ink, m
+		edge.Thickness, edge.Color, edge.Parent = 2, Look.Ink, m
 		return m
 	end
 	local ring = marker(Look.Amber, 18)
 	ring.BackgroundTransparency, ring.ZIndex = 1, 11
 	ring.UIStroke.Color = Look.Amber
-	local hover, pin = marker(Look.Paper, 16), marker(Look.Amber, 22)
+	local hover, pin = marker(Look.Paper, 12), marker(Look.Amber, 16)
 	pin.ZIndex = 13
-	local tag = Look.strip(canvas, 0, 0, 240, 50, Look.Paper)
+	local tag = Look.box(canvas, 0, 0, 200, 46, Look.Paper)
 	tag.Name, tag.ZIndex, tag.Visible = "Tag", 14, false
-	local tagName, tagMore = Look.text(tag, "", 17, Look.Ink, Look.Heavy), Look.text(tag, "", 14, Look.Ink, Look.Plain)
-	Look.put(tagName, 24, 5, 200, 22)
-	Look.put(tagMore, 18, 26, 200, 18)
+	local tagName, tagMore = Look.text(tag, "", 16, Look.Ink, Look.Bold), Look.text(tag, "", 14, Look.Ink, Look.Plain)
+	Look.put(tagName, 12, 4, 180, 20)
+	Look.put(tagMore, 12, 23, 180, 18)
 	tagName.ZIndex, tagMore.ZIndex = 15, 15
 
-	local panel = Look.box(page, 0, 0, LIST, 100, Look.Ink)
-	panel.BackgroundTransparency, panel.Active = 0.06, true
-	local title = Look.strip(page, 0, 0, 270, 44, Look.Paper)
-	local titleText = Look.text(title, "WHERE TO START", 24, Look.Ink, Look.Heavy, Enum.TextXAlignment.Center)
-	titleText.Size = UDim2.fromScale(1, 1)
+	local panel = Look.box(page, 0, 0, LIST, 100, Look.Ink, 0.04)
+	panel.Active = true
+	local header = Look.header(page, "Play", "Start")
 	local rides = Instance.new("ScrollingFrame")
 	rides.Name, rides.Parent = "Rides", page
 	local stops = Instance.new("ScrollingFrame")
@@ -62,18 +61,18 @@ function SpawnMap.new(page, hooks)
 		s.BackgroundTransparency, s.BorderSizePixel, s.ScrollBarThickness, s.ScrollBarImageColor3 = 1, 0, 4, Look.Amber
 		s.ScrollingDirection, s.CanvasSize = Enum.ScrollingDirection.Y, UDim2.new()
 	end
-	local ridesTitle, stopsTitle = Look.text(page, "RIDE", 15, Look.Mist, Look.Heavy), Look.text(page, "START", 15, Look.Mist, Look.Heavy)
+	local ridesTitle, stopsTitle = Look.text(page, "Ride", 15, Look.Mist, Look.Plain), Look.text(page, "Start", 15, Look.Mist, Look.Plain)
 
 	-- What is picked, at the bottom right
-	local card = Look.strip(page, 0, 0, 460, 74, Look.Ink)
+	local card = Look.box(page, 0, 0, 460, 70, Look.Ink, 0.04)
 	card.Active = true
-	local cardName, cardMore = Look.text(card, "", 24, Look.Paper, Look.Heavy), Look.text(card, "", 15, Look.Mist, Look.Plain)
-	Look.put(cardName, 34, 12, 390, 30)
-	Look.put(cardMore, 26, 42, 400, 20)
-	local go = Look.labelled(page, "GO", "main", function() if this.start then hooks.go(this.start) end end)
-	local back = Look.labelled(page, "BACK", nil, function() hooks.back() end, "back")
-	local hint = Look.text(page, "", 14, Look.Paper, Look.Bold, Enum.TextXAlignment.Right)
-	hint.TextStrokeTransparency, hint.TextStrokeColor3 = 0.4, Look.Ink
+	local cardName, cardMore = Look.text(card, "", 24, Look.Paper, Look.Bold), Look.text(card, "", 15, Look.Mist, Look.Plain)
+	local go, goLabel = Look.labelled(card, "Start here", "main", function() if this.start then hooks.go(this.start) end end)
+	local keys = Look.keys(page, {
+		{ "Enter", "Start", function() if this.start then hooks.go(this.start) end end },
+		{ "Backspace", "Back", function() hooks.back() end, touch = true, sound = "back" },
+	})
+	local hint = Look.text(page, "", 15, Look.Mist, Look.Plain, Enum.TextXAlignment.Right)
 
 	local racing = false -- whether a race is picked: then the whole ride, from its first start
 	local lines, line = {}, 1 -- the rides to pick from: { ride, to, stops = starts, along, total }; the number of the one in use
@@ -107,10 +106,10 @@ function SpawnMap.new(page, hooks)
 	local function marks()
 		local l, list = lines[line], {}
 		local last = l.ride.points[#l.ride.points]
-		list[1] = { l.ride.finish, last.x, last.z, Look.Ember }
+		list[1] = { l.ride.finish, last.x, last.z, Look.Paper }
 		for _, s in ipairs(l.stops) do
 			local p = l.ride.points[s.point]
-			list[#list + 1] = { s.name, p.x, p.z, Look.Sky }
+			list[#list + 1] = { s.name, p.x, p.z, Look.Mist }
 		end
 		return list
 	end
@@ -134,10 +133,8 @@ function SpawnMap.new(page, hooks)
 		local s = this.start
 		if racing then
 			cardName.Text, cardMore.Text = "To " .. s.ride.finish, left(lines[line], s.point):match("^%S+ km") .. " from " .. s.name
-			cardName.TextSize = #cardName.Text > 26 and 18 or 24
 			return
 		end
-		cardName.TextSize = s and #s.name > 26 and 18 or 24
 		cardName.Text = s and s.name or "Point at the road"
 		cardMore.Text = s and left(lines[line], s.point) or "Then click where you want to start"
 		for i, r in ipairs(rows) do r.mark(s ~= nil and lines[line].stops[i].point == s.point) end
@@ -147,8 +144,8 @@ function SpawnMap.new(page, hooks)
 		this.start = start
 		showCard()
 		place()
-		pin.Size = UDim2.fromOffset(44, 44)
-		Look.move(pin, 0.3, { Size = UDim2.fromOffset(22, 22) }, Enum.EasingStyle.Back)
+		pin.Size = UDim2.fromOffset(32, 32)
+		Look.move(pin, 0.3, { Size = UDim2.fromOffset(16, 16) }, Enum.EasingStyle.Back)
 		hover.Visible, tag.Visible = false, false
 	end
 	local function look(start) -- brings a start from the list into view
@@ -160,19 +157,19 @@ function SpawnMap.new(page, hooks)
 		end
 	end
 
-	local function option(list, y, h, words, more, press)
-		local strip = Look.strip(list, 0, y, LIST - 44, h, Look.Dusk)
-		strip.Name = words
-		local a = Look.text(strip, words, 16, Look.Paper, Look.Heavy)
-		Look.put(a, 20, more and 4 or (h - 22) / 2, LIST - 84, 22)
-		local b = more and Look.text(strip, more, 14, Look.Mist, Look.Plain)
-		if b then Look.put(b, 15, 24, LIST - 80, 18) end
-		local o, on = { strip = strip, y = y, h = h }, false
+	local function option(list, n, words, more, press)
+		local wide = this.rowWide or LIST - 32
+		local box = Look.box(list, 0, (n - 1) * ROW, wide, ROW, Look.Paper)
+		box.Name, box.BackgroundTransparency = words, 1
+		local a = Look.text(box, words, 16, Look.Paper, Look.Plain)
+		Look.put(a, 12, 0, wide - 84, ROW)
+		local b = Look.text(box, more, 14, Look.Mist, Look.Plain, Enum.TextXAlignment.Right)
+		Look.put(b, wide - 90, 0, 80, ROW)
+		Look.line(box, 0, ROW - 1, wide)
+		local o, on = { strip = box }, false
 		local function show(lit)
-			local bright = on or lit
-			Look.move(strip, 0.12, { BackgroundColor3 = on and Look.Amber or lit and Look.Paper or Look.Dusk, Position = UDim2.fromOffset(bright and 8 or 0, y) })
-			a.TextColor3 = bright and Look.Ink or Look.Paper
-			if b then b.TextColor3 = bright and Look.Ink or Look.Mist end
+			box.BackgroundTransparency = on and 0 or lit and 0.9 or 1
+			a.TextColor3, a.FontFace, b.TextColor3 = on and Look.Ink or Look.Paper, on and Look.Bold or Look.Plain, on and Look.Ink or Look.Mist
 		end
 		function o.mark(now)
 			if on ~= now then
@@ -180,11 +177,10 @@ function SpawnMap.new(page, hooks)
 				show(false)
 			end
 		end
-		local button = Look.button(strip, "Button", show, function()
+		Look.button(box, "Button", show, function()
 			Sounds.play("pick")
 			press()
 		end)
-		button.button.Size = UDim2.fromScale(1, 1)
 		return o
 	end
 	function pickLine(n, keep)
@@ -194,12 +190,12 @@ function SpawnMap.new(page, hooks)
 		for _, r in ipairs(rows) do r.strip:Destroy() end
 		rows = {}
 		for i, s in ipairs(racing and {} or lines[n].stops) do
-			rows[i] = option(stops, (i - 1) * 50, 46, s.name, left(lines[n], s.point), function()
+			rows[i] = option(stops, i, s.name, left(lines[n], s.point):match("^%S+ km"), function()
 				choose(s)
 				look(s)
 			end)
 		end
-		stops.CanvasSize, stops.CanvasPosition = UDim2.fromOffset(0, #rows * 50), Vector2.new()
+		stops.CanvasSize, stops.CanvasPosition = UDim2.fromOffset(0, #rows * ROW), Vector2.new()
 		if not keep then
 			this.start = lines[n].stops[1]
 			whole()
@@ -210,7 +206,10 @@ function SpawnMap.new(page, hooks)
 
 	function this.open(vehicle, mode)
 		racing, lines = mode == "Race", {}
-		titleText.Text, ridesTitle.Text, stopsTitle.Text = racing and "PICK A RACE" or "WHERE TO START", racing and "ROUTE" or "RIDE", racing and "" or "START"
+		this.vehicle, this.built = vehicle, this.rowWide
+		header.set("Play   /   " .. (racing and "Race" or "Free roam"), racing and "Route" or "Start")
+		ridesTitle.Text, stopsTitle.Text = racing and "Route" or "Ride", racing and "" or "Start from"
+		goLabel.Text = racing and "Go to the start" or "Start here"
 		local known = {}
 		for _, s in ipairs(vehicle.starts) do
 			if not known[s.ride] then
@@ -223,52 +222,67 @@ function SpawnMap.new(page, hooks)
 		chips = {}
 		for i, l in ipairs(lines) do
 			local words = l.ride.line and l.ride.line.route .. " to " .. l.ride.line.to or "To " .. l.ride.finish
-			chips[i] = option(rides, (i - 1) * 50, 46, words, racing and left(l, l.stops[1].point):match("^%S+ km") .. " from " .. l.stops[1].name or "from " .. l.stops[1].name, function() pickLine(i) end)
+			chips[i] = option(rides, i, words, left(l, l.stops[1].point):match("^%S+ km"), function() pickLine(i) end)
 		end
-		rides.CanvasSize = UDim2.fromOffset(0, #chips * 50)
+		rides.CanvasSize = UDim2.fromOffset(0, #chips * ROW)
 		-- The same ride as last time, if this vehicle has it
 		local same = 1
 		for i, l in ipairs(lines) do if this.last == l.ride then same = i end end
 		pickLine(same)
 	end
 
-	function this.fit(w, h, unit, upright)
+	function this.fit(w, h, unit, upright, side)
 		this.unit = unit
 		local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
 		local stopsOnly = #lines > 0 and lines[1].ride.line ~= nil -- a bus
-		local spot = stopsOnly and "a stop" or "the road"
+		local what = racing and "a route" or stopsOnly and "a stop" or "the road"
 		hint.Visible = not upright
-		hint.Text = racing and (touch and "Tap a route to pick it. Drag to move the map." or "Click a route to pick it.   Drag: move.   Wheel: zoom.   Enter: go.") or touch and "Tap " .. spot .. " to start there. Drag to move the map." or "Click " .. spot .. " to start there.   Drag: move.   Wheel: zoom.   Enter: go."
-		Look.put(title, 20, 14)
+		hint.Text = (touch and "Tap " or "Click ") .. what .. (racing and " to pick it" or " to start there") .. (touch and ".  Drag to move the map." or ".  Drag to move, wheel to zoom.")
+		header.fit(side, 12)
+		for _, s in ipairs({ rides, stops }) do s.ScrollBarThickness = 2 end
 		if upright then
-			local top = h * 0.46
-			Look.put(area, 0, 70, w, top - 70)
+			local top, half = h * 0.42, (w - 2 * side - 12) / 2
+			Look.put(area, 0, 44, w, top - 44)
 			Look.put(panel, 0, top, w, h - top)
-			Look.put(ridesTitle, 24, top + 10, 100, 20)
-			Look.put(rides, 16, top + 34, w / 2 - 20, h - top - 200)
-			Look.put(stopsTitle, w / 2 + 10, top + 10, 100, 20)
-			Look.put(stops, w / 2 + 2, top + 34, w / 2 - 20, h - top - 200)
-			Look.put(card, 10, h - 152, w - 20, 74)
-			Look.put(back, 10, h - 66, 150, 52)
-			Look.put(go, 170, h - 66, w - 184, 52)
-			size = { w, top - 70 }
+			Look.put(ridesTitle, side, top + 10, 100, 20)
+			Look.put(rides, side, top + 34, racing and w - 2 * side or half, h - top - 176)
+			Look.put(stopsTitle, side + half + 12, top + 10, 100, 20)
+			Look.put(stops, side + half + 12, top + 34, half, h - top - 176)
+			Look.put(card, 0, h - 138, w, 92)
+			Look.put(cardName, side, 0, w - 2 * side - 150, 30)
+			Look.put(cardMore, side, 28, w - 2 * side - 150, 20)
+			Look.put(go, w - side - 140, 4, 140, 46)
+			size = { w, top - 44 }
+			this.rowWide = racing and w - 2 * side or half
 		else
 			local strip = GuiService:GetGuiInset().Y / unit -- under Roblox's buttons as well
-			Look.put(area, LIST, -strip, w - LIST, h + strip)
-			Look.put(panel, 0, -strip, LIST, h + strip)
-			Look.put(ridesTitle, 30, 72, 100, 20)
-			local high = math.min(#lines * 50, (h - 190) * (racing and 1 or 0.42))
-			Look.put(rides, 22, 96, LIST - 30, high)
-			Look.put(stopsTitle, 30, 106 + high, 100, 20)
-			Look.put(stops, 22, 130 + high, LIST - 30, h - 130 - high - 74)
-			Look.put(back, 16, h - 62, LIST - 40, 46)
-			Look.put(hint, LIST + 20, 16, w - LIST - 40, 20)
-			Look.put(card, w - 660, h - 92, 460, 74)
-			Look.put(go, w - 206, h - 92, 190, 74)
-			size = { w - LIST, h + strip }
+			local wide = LIST + side
+			Look.put(area, wide, -strip, w - wide, h + strip)
+			Look.put(panel, -200, -strip, wide + 200, h + strip) -- to the edge of the screen, past a notch
+			Look.put(ridesTitle, side, 52, 100, 20)
+			local high = racing and h - 76 - 60 or math.min(#lines * ROW, (h - 190) * 0.42)
+			Look.put(rides, side, 76, LIST - 24, high)
+			Look.put(stopsTitle, side, 100 + high, 100, 20)
+			Look.put(stops, side, 124 + high, LIST - 24, h - 124 - high - 60)
+			Look.put(hint, wide + 20, 12, w - wide - 20 - math.min(side, 40), 24)
+			local across = math.min(w - wide - 40, 540)
+			Look.put(card, w - across - 20, h - 90, across, 70)
+			Look.put(cardName, 18, 10, across - 190, 30)
+			Look.put(cardMore, 18, 39, across - 190, 20)
+			Look.put(go, across - 162, 12, 150, 46)
+			size = { w - wide, h + strip }
+			this.rowWide = LIST - 28
 		end
+		keys.fit(side, h - 42)
 		map.width, map.height = size[1], size[2]
-		if #lines > 0 then whole() end
+		if #lines > 0 then
+			if this.built ~= this.rowWide then -- the lines of the lists have another width now
+				local start = this.start
+				this.open(this.vehicle, racing and "Race" or "FreeRoam")
+				if start and not racing then choose(start) end
+			end
+			whole()
+		end
 	end
 
 	-- The start closest to the cursor: a known place, or any point of a ride
@@ -322,7 +336,7 @@ function SpawnMap.new(page, hooks)
 		if not start then return end
 		local sx, sy = spot(start.ride, start.point)
 		putAt(hover, sx, sy)
-		putAt(tag, math.clamp(sx + 18, -size[1] / 2 + 4, size[1] / 2 - 246), math.clamp(sy - 64, -size[2] / 2 + 44, size[2] / 2 - 60))
+		putAt(tag, math.clamp(sx + 18, -size[1] / 2 + 4, size[1] / 2 - 206), math.clamp(sy - 58, -size[2] / 2 + 44, size[2] / 2 - 60))
 	end
 
 	local held, moved, cursor
@@ -405,7 +419,7 @@ function SpawnMap.new(page, hooks)
 			hoverAt(units(cursor))
 		end
 		beat = (beat + dt) % 1.4
-		ring.Size = UDim2.fromOffset(22 + beat * 34, 22 + beat * 34)
+		ring.Size = UDim2.fromOffset(16 + beat * 24, 16 + beat * 24)
 		ring.UIStroke.Transparency = math.min(beat / 1.4, 1)
 	end
 	function this.key(way)
@@ -426,7 +440,7 @@ function SpawnMap.new(page, hooks)
 			Sounds.play("hover")
 			choose(list[at])
 			look(list[at])
-			stops.CanvasPosition = Vector2.new(0, math.max((at - 2) * 50, 0) * this.unit)
+			stops.CanvasPosition = Vector2.new(0, math.max((at - 2) * ROW, 0) * this.unit)
 		end
 	end
 	return this
