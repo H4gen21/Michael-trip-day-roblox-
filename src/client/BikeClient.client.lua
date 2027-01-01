@@ -16,6 +16,7 @@ MainMenu.loading() -- before the map's data, which takes a while to read
 local Graphics = require(ReplicatedStorage:WaitForChild("Graphics"))
 local Route = require(ReplicatedStorage:WaitForChild("RouteData"))
 local Bikes = require(ReplicatedStorage:WaitForChild("Bikes"))
+local Keys = require(ReplicatedStorage:WaitForChild("Keys"))
 local Hud = require(ReplicatedStorage:WaitForChild("Hud"))
 local Crash = require(ReplicatedStorage:WaitForChild("Crash"))
 local BusDrive = require(ReplicatedStorage:WaitForChild("BusDrive"))
@@ -32,6 +33,7 @@ local VehicleSpecs = require(ReplicatedStorage:WaitForChild("VehicleSpecs"))
 local Riding = require(ReplicatedStorage:WaitForChild("Riding"))
 local RaceClient = require(ReplicatedStorage:WaitForChild("RaceClient"))
 local Driving = require(ReplicatedStorage:WaitForChild("Driving"))
+local Gearbox = require(ReplicatedStorage:WaitForChild("Gearbox"))
 local CarView = require(ReplicatedStorage:WaitForChild("CarView"))
 local event = ReplicatedStorage:WaitForChild("BikeEvent")
 local player = Players.LocalPlayer
@@ -157,7 +159,7 @@ end
 
 local status = Hud.status("Bike", 9, 210) -- under that of a station or a bus stop
 
--- The card to change the motorbike or the bus during a ride, from the menu or with B. At the start MainMenu asks.
+-- The card to change the motorbike or the bus during a ride, from the menu or with its key. At the start MainMenu asks.
 local picker = Instance.new("Frame")
 picker.Name = "Pick a bike"
 picker.AnchorPoint, picker.Position, picker.Size = Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, 6), UDim2.new(0, 324, 0, 178)
@@ -175,7 +177,7 @@ end
 local bikeItem = Hud.item(3, "", function() openPicker(false) end)
 if #busRides > 0 then Hud.item(3, "Drive the bus", function() openPicker(true) end) end
 local function showBike()
-	bikeItem.set((Bikes.kind(currentBike()) ~= "bike" and "You drive: " or "Motorbike: ") .. Bikes.name(currentBike()) .. Hud.key("B"))
+	bikeItem.set((Bikes.kind(currentBike()) ~= "bike" and "You drive: " or "Motorbike: ") .. Bikes.name(currentBike()) .. Hud.key("Vehicle"))
 	for id, tile in pairs(tiles) do
 		tile.BackgroundColor3 = (id == currentBike() or id == "Bus" and bus()) and Color3.fromRGB(40, 110, 190) or Color3.fromRGB(60, 66, 76)
 	end
@@ -260,6 +262,7 @@ local seat, root, lv, ao
 local speed, yaw, lean, pitch = 0, 0, 0, 0
 local bike = Riding.new() -- the lean, the front wheel and the hands on the gas of the motorbike
 local wagon = Driving.new() -- the same of a car
+local gearbox = Gearbox.new() -- automatic or manual, for the vehicles that have gears
 local startedAt, finishedIn
 local skipped = false
 local started = false -- whether this body has been on the road yet
@@ -366,6 +369,7 @@ local function placeAt(x, y, z, heading, parked)
 	speed, lean, pitch, stuckFor, wheels = 0, 0, 0, 0, 0
 	bike:rest()
 	wagon:rest()
+	gearbox:fit(currentBike(), 0)
 	if doorSide ~= 0 then
 		doorSide = 0
 		event:FireServer("doors", 0)
@@ -505,7 +509,7 @@ local function startOver()
 	table.clear(served)
 	place(points[1].x, points[1].y, points[1].z, 1)
 end
-Hud.item(1, "Back to road" .. Hud.key("R"), backToRoad)
+local roadItem = Hud.item(1, "Back to road" .. Hud.key("Road"), backToRoad)
 Hud.item(2, "Restart ride", function() if not RaceClient.again() then startOver() end end)
 if #rides > 1 then
 	local names = {}
@@ -576,8 +580,8 @@ end)
 skip.set("Skip ahead", #sections > 1)
 UserInputService.InputBegan:Connect(function(input, typing)
 	if typing then return end
-	if input.KeyCode == Enum.KeyCode.R then backToRoad() end
-	if input.KeyCode == Enum.KeyCode.B then
+	if Keys.is(input, "Road") then backToRoad() end
+	if Keys.is(input, "Vehicle") then
 		if picker.Visible then picker.Visible = false else openPicker(false) end
 	end
 end)
@@ -668,8 +672,58 @@ RiderView.start(function() return root and root.Parent and not driving() and not
 CarView.start(function() return shell() and root or nil end, MainMenu.isOpen)
 UserInputService.InputBegan:Connect(function(input, typing)
 	if typing then return end
-	if input.KeyCode == Enum.KeyCode.F then useDoors() end
-	if input.KeyCode == Enum.KeyCode.V then switchView() end
+	if Keys.is(input, "Doors") then useDoors() end
+	if Keys.is(input, "View") then switchView() end
+end)
+
+-- Automatic or manual (M), and the gears up and down (E and Q), for a car and for a motorbike with a clutch
+local gearItem
+local notice, noticeUntil = "", 0
+local function tell(text) notice, noticeUntil = text, os.clock() + 2 end
+local function seated() return root ~= nil and root.Parent ~= nil and not driving() and not Crash.isDown() end
+local function showGearbox()
+	gearItem.set("Gearbox: " .. (gearbox.manual and "manual" or "automatic") .. Hud.key("Manual"), not UserInputService.TouchEnabled and seated() and Gearbox.has(currentBike()))
+end
+local function switchGearbox()
+	if not seated() then return end
+	if gearbox:toggle(currentBike(), speed / KMH) then
+		tell(gearbox.manual and string.format("Manual: %s up, %s down", Keys.label("GearUp"), Keys.label("GearDown")) or "Automatic")
+	else
+		tell("This one has no gears")
+	end
+	showGearbox()
+end
+gearItem = Hud.item(6, "", switchGearbox)
+showGearbox()
+local function shift(by)
+	if not seated() or not Gearbox.has(currentBike()) then return end
+	if not gearbox.manual then
+		tell(string.format("Press %s for manual", Keys.label("Manual")))
+	elseif not gearbox:shift(currentBike(), speed / KMH, by) and by < 0 and gearbox.gear > 1 then
+		tell("Too fast for gear " .. gearbox.gear - 1)
+	end
+end
+-- For the status: the gear, with an arrow when it is time to change
+local function gearText()
+	local id, text = currentBike(), ""
+	if gearbox:on(id) and seated() then
+		local hint = gearbox:hint(id, speed / KMH)
+		text = "   " .. (speed < -0.3 and "R" or "gear " .. gearbox.gear) .. (hint > 0 and " ▲" or hint < 0 and " ▼" or "")
+	end
+	return os.clock() < noticeUntil and text .. "\n" .. notice or text
+end
+UserInputService.InputBegan:Connect(function(input, typing)
+	if typing then return end
+	if Keys.is(input, "Manual") then switchGearbox() end
+	if Keys.is(input, "GearUp") then shift(1) end
+	if Keys.is(input, "GearDown") then shift(-1) end
+end)
+local function showView() viewItem.set(((driving() or shell()) and "Driver's view" or "Rider's view") .. Hud.key("View"), root ~= nil) end
+Keys.onChange(function()
+	roadItem.set("Back to road" .. Hud.key("Road"))
+	showBike()
+	showView()
+	showGearbox()
 end)
 
 -- The horn: H, or the round button on a touch screen. Held it is one long honk, tapped it beeps as fast as you can tap.
@@ -697,6 +751,8 @@ local function honk(on)
 end
 player:GetAttributeChangedSignal("Bike"):Connect(function()
 	honk(false)
+	gearbox:fit(currentBike(), speed / KMH) -- another motorbike under the rider
+	showGearbox()
 	readyHorn()
 end)
 task.spawn(readyHorn)
@@ -727,10 +783,10 @@ event.OnClientEvent:Connect(function(what, flight, force)
 	if on and on:FindFirstChild("Pillion") then Crash.throwOff(flight, force) end
 end)
 UserInputService.InputBegan:Connect(function(input, typing)
-	if not typing and input.KeyCode == Enum.KeyCode.H then honk(true) end
+	if not typing and Keys.is(input, "Horn") then honk(true) end
 end)
 UserInputService.InputEnded:Connect(function(input)
-	if input.KeyCode == Enum.KeyCode.H then honk(false) end
+	if Keys.is(input, "Horn") then honk(false) end
 end)
 UserInputService.WindowFocusReleased:Connect(function() honk(false) end)
 local hornButton
@@ -806,7 +862,9 @@ local function onSeated(humanoid, active, seatPart)
 		doorSide = 0
 		if driving() then event:FireServer("doors", 0) end -- as they may have been left open
 		if driving() or shell() then BusDrive.balls(r.Parent, false) end
-		viewItem.set(((driving() or shell()) and "Driver's view" or "Rider's view") .. Hud.key("V"), true)
+		showView()
+		gearbox:fit(currentBike(), 0)
+		showGearbox()
 		if driving() or busView then setView(false) end
 		while r.Parent and r.Anchored do
 			if groundUnder(r.Position) then event:FireServer("ground ready") end
@@ -821,6 +879,7 @@ local function onSeated(humanoid, active, seatPart)
 		end
 		viewItem.set("Driver's view", false)
 		seat, root, lv, ao = nil, nil, nil, nil
+		showGearbox()
 		if busView then setView(false) end -- after root is empty: on foot now
 	end
 end
@@ -859,7 +918,7 @@ if player.Character then task.spawn(onCharacter, player.Character) end
 local function showLine(done, side, stuck)
 	local kmh = math.floor(math.abs(speed) / KMH + 0.5)
 	local still = math.abs(speed) <= 0.6 * M
-	local doors = (doorSide ~= 0 or still) and { (doorSide ~= 0 and "Close doors" or "Open doors") .. Hud.key("F"), useDoors } or nil
+	local doors = (doorSide ~= 0 or still) and { (doorSide ~= 0 and "Close doors" or "Open doors") .. Hud.key("Doors"), useDoors } or nil
 	local count = 0
 	for _ in pairs(served) do count = count + 1 end
 	local stops = string.format("%d of %d stops served", count, #ride.sections)
@@ -961,7 +1020,9 @@ local lookedAt = 0 -- when the ground under a player on foot was last looked for
 RunService.Heartbeat:Connect(function(dt)
 	-- The engine runs while you sit on the bike and dies when you fall
 	local on = root ~= nil and root.Parent ~= nil and not Crash.isDown() and not MainMenu.isOpen()
-	runEngine(dt, Bikes.engine(currentBike()), on and speed / KMH or 0, on and not root.Anchored and math.max(seat.ThrottleFloat, 0) or 0, on, player:GetAttribute("Horn"))
+	local held = on and gearbox:on(currentBike()) and gearbox.gear or nil
+	local revs, gear = runEngine(dt, Bikes.engine(currentBike()), on and speed / KMH or 0, on and not root.Anchored and math.max((Keys.drive(seat.ThrottleFloat, 0)), 0) or 0, on, player:GetAttribute("Horn"), held)
+	if on and shell() then CarView.engine(revs, gear, held ~= nil) end
 	if hornButton then hornButton.Visible = root ~= nil and root.Parent ~= nil end
 	if flying and fly(dt) then return end
 	if Crash.isDown() then
@@ -989,7 +1050,7 @@ RunService.Heartbeat:Connect(function(dt)
 		end
 		local away, what = parkedAway(), Bikes.word(currentBike())
 		local parked = away < 400 and string.format("Your %s is parked %d m away", what, math.floor(away / Route.StudsPerMetre + 0.5))
-		local action = (away < mount() and "Get on" or "Get my " .. what) .. Hud.key("R")
+		local action = (away < mount() and "Get on" or "Get my " .. what) .. Hud.key("Road")
 		if Hud.busy() and walker and walker.SeatPart then
 			status.show(nil) -- on a seat in a train or a bus
 		elseif Hud.busy() and not UserInputService.TouchEnabled then
@@ -1030,7 +1091,7 @@ RunService.Heartbeat:Connect(function(dt)
 		if v.Y > climb then root.AssemblyLinearVelocity = Vector3.new(v.X, climb, v.Z) end
 	end
 	local big = driving()
-	local throttle, steer = Riding.stick(seat.ThrottleFloat, seat.SteerFloat)
+	local throttle, steer = Riding.stick(Keys.drive(seat.ThrottleFloat, seat.SteerFloat))
 	local model = Bikes.engine(currentBike())
 	if big then
 		-- Pressing the gas closes the doors first
@@ -1073,7 +1134,7 @@ RunService.Heartbeat:Connect(function(dt)
 			speed = math.min(speed + BUS.coasting * dt, 0)
 		end
 	else
-		speed = (box and wagon or bike):drive(dt, model, speed / M, throttle, pitch) * M
+		speed = (box and wagon or bike):drive(dt, model, speed / M, throttle, pitch, gearbox) * M
 		speed = RaceClient.ride(speed, VehicleSpecs.of(model).top * KMH, throttle, dt) -- the item boxes of a race
 		if throttle > 0 and not startedAt and not finishedIn then startedAt = os.clock() end
 	end
@@ -1139,7 +1200,7 @@ RunService.Heartbeat:Connect(function(dt)
 	ao.CFrame = CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch + (big and 0 or box and wagon.nose + Sidewalks.shake() * 0.5 or bike.nose + Sidewalks.shake()) + jolt + rumble(root.Position), 0, hit and lean + hit.lean or lean)
 
 	if box then
-		CarView.ride(speed, wagon.wheel, wagon.hands, wagon.gas, wagon.brake, hit and hit.speed and 0.7 or nil)
+		CarView.ride(speed, wagon.wheel, wagon.hands, wagon.gas, wagon.brake, hit and (hit.speed and 0.7 or hit.bump and 0.45) or nil)
 	elseif not big then
 		-- At speed the front wheel hardly turns; the handlebar shows it larger than it is
 		RiderView.ride(speed, math.clamp(bike.wheel * 2.5, -0.5, 0.5), hit and lean + hit.lean or lean, bike.gas, bike.brake)
@@ -1150,7 +1211,7 @@ RunService.Heartbeat:Connect(function(dt)
 	if ride.line then
 		local following = nextSection()
 		skip.set(following and "Skip to " .. following.name or "Skip ahead", true)
-		showLine(done, side, stuckFor > 1.5 and { "Back to road" .. Hud.key("R"), backToRoad } or nil)
+		showLine(done, side, stuckFor > 1.5 and { "Back to road" .. Hud.key("Road"), backToRoad } or nil)
 		return
 	end
 	if startedAt and not finishedIn and left < 25 and side < 40 then finishedIn = os.clock() - startedAt end
@@ -1158,20 +1219,21 @@ RunService.Heartbeat:Connect(function(dt)
 	local clock = string.format("%d:%02d", math.floor(t / 60), math.floor(t % 60))
 	local line, li = onShortcut(root.Position, side)
 	local road = line and line[li].name or sideStreet(root.Position, points[i].name, side) or points[i].name
+	if box then CarView.road(road) end
 	local following = nextSection()
 	skip.set(following and "Skip to " .. following.name or "Skip ahead", #sections > 1 and not RaceClient.active())
 	if RaceClient.active() then
 		-- The race has its own status with the clock and the way left
-		status.show(string.format("%s\n%d km/h", road, math.floor(math.abs(speed) / KMH + 0.5)), nil, stuckFor > 1.5 and { "Back to road" .. Hud.key("R"), backToRoad } or nil)
+		status.show(string.format("%s\n%d km/h%s", road, math.floor(math.abs(speed) / KMH + 0.5), gearText()), nil, stuckFor > 1.5 and { "Back to road" .. Hud.key("Road"), backToRoad } or nil)
 	elseif finishedIn and side > 100 then
 		-- Riding on after the end
-		status.show(string.format("%s\n%d km/h", road, math.floor(math.abs(speed) / KMH + 0.5)), nil, stuckFor > 1.5 and { "Back to road" .. Hud.key("R"), backToRoad } or nil)
+		status.show(string.format("%s\n%d km/h%s", road, math.floor(math.abs(speed) / KMH + 0.5), gearText()), nil, stuckFor > 1.5 and { "Back to road" .. Hud.key("Road"), backToRoad } or nil)
 	elseif finishedIn then
 		status.show("You reached " .. ride.finish .. " in " .. clock .. (skipped and " (skipped ahead)" or ""), nil, { "Ride again", startOver })
 	else
-		status.show(string.format("%s\n%d km/h   %s   %.1f km", road, math.floor(math.abs(speed) / KMH + 0.5), clock, left / Route.StudsPerMetre / 1000),
-			nil, stuckFor > 1.5 and { "Back to road" .. Hud.key("R"), backToRoad }
-			or big and (doorSide ~= 0 or math.abs(speed) <= 0.6 * M) and { (doorSide ~= 0 and "Close doors" or "Open doors") .. Hud.key("F"), useDoors } or nil)
+		status.show(string.format("%s\n%d km/h   %s   %.1f km%s", road, math.floor(math.abs(speed) / KMH + 0.5), clock, left / Route.StudsPerMetre / 1000, gearText()),
+			nil, stuckFor > 1.5 and { "Back to road" .. Hud.key("Road"), backToRoad }
+			or big and (doorSide ~= 0 or math.abs(speed) <= 0.6 * M) and { (doorSide ~= 0 and "Close doors" or "Open doors") .. Hud.key("Doors"), useDoors } or nil)
 	end
 end)
 

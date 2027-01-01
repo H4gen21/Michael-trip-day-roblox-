@@ -248,14 +248,17 @@ local function hit(v, root, going, nx, nz, closing, ox, oz, big)
 	event:FireServer("hit", v.id, v.life, going, pos.X - v.x, pos.Z - v.z, look.X, look.Z, nx, nz)
 	local _, _, wx, wz = Parts.spotOn(v, pos.X + look.X * 2.5, pos.Z + look.Z * 2.5)
 	impact(Vector3.new(v.x + wx, pos.Y, v.z + wz), force, sliding > closing * 3)
-	if big and not big.car then
+	local plows = Parts.plows(big, v, going.Magnitude)
+	if big and (plows or not big.car) then
 		-- The bus ploughs on at its speed; the vehicle is drawn flying off until the server says where it went
 		if not v.crash and force > FALL then
 			local flatLook = math.max(math.sqrt(look.X * look.X + look.Z * look.Z), 0.001)
 			local lx, lz = look.X / flatLook, look.Z / flatLook
-			local kx, kz = Parts.busThrow(going, lx, lz, nx, nz, Parts.busSide(v, pos.X, pos.Z, lx, lz))
+			local kx, kz = Parts.busThrow(going, lx, lz, nx, nz, Parts.busSide(v, pos.X, pos.Z, lx, lz), big.car and Parts.CAR_THROW)
 			v.knock = { left = KNOCK, x = kx, z = kz }
 		end
+		-- A car shakes from it, but goes on as fast as it went
+		if big.car then shake = { age = 0, push = Vector3.new(0, 0, 0), lean = math.rad(math.clamp(force * 0.03, 0.5, 2)), force = force, way = math.random() < 0.5 and 1 or -1, bump = true } end
 		return nil
 	end
 	if not v.crash and force > FALL then
@@ -288,7 +291,7 @@ function Crash.ride(dt, root, going, big)
 		lastRoot, shake, safeUntil = root, nil, clock + 2
 		for _, p in ipairs(root.Parent:GetChildren()) do
 			-- The driven bus rolls through traffic and wrecks: see BikeServer
-			if p.Name == "Contact" then p.CollisionGroup = root.Parent:FindFirstChild("Body") and "DrivenBus" or "Bike" end
+			if p.Name == "Contact" then p.CollisionGroup = root.Parent:FindFirstChild("Body") and "DrivenBus" or root.Parent:FindFirstChild("Shell") and "DrivenCar" or "Bike" end
 		end
 		if (clearSpot or big) and event then -- back after a crash: nobody stands where the bike comes down
 			event:FireServer("clear")
@@ -334,12 +337,14 @@ function Crash.ride(dt, root, going, big)
 	if big and not big.car then return speed and { speed = speed, held = held, push = Vector3.new(0, 0, 0), lean = 0 } or nil end
 	if not shake then return nil end
 	shake.age = shake.age + dt
+	local bump = shake.bump
+	shake.bump = nil
 	local left = 1 - shake.age / 1.1
 	if left <= 0 then
 		shake = nil
 		return nil
 	end
-	return { speed = speed, push = shake.push * (left * left), lean = shake.way * shake.lean * left * math.sin(shake.age * 17) }
+	return { speed = speed, push = shake.push * (left * left), lean = shake.way * shake.lean * left * math.sin(shake.age * 17), bump = bump }
 end
 
 -- Traffic ---------------------------------------------------------------------------

@@ -5,6 +5,7 @@ local Route = require(ReplicatedStorage:WaitForChild("RouteData"))
 local Bikes = require(ReplicatedStorage:WaitForChild("Bikes"))
 local RiderSize = require(ReplicatedStorage:WaitForChild("RiderSize"))
 local Graphics = require(ReplicatedStorage:WaitForChild("Graphics"))
+local Keys = require(ReplicatedStorage:WaitForChild("Keys"))
 local Race = require(ReplicatedStorage:WaitForChild("RaceServer"))
 -- Bikes roll through what lies on the road after a crash: a small part under a wheel would throw them into the air.
 local PhysicsService = game:GetService("PhysicsService")
@@ -17,6 +18,10 @@ PhysicsService:RegisterCollisionGroup("DrivenBus")
 PhysicsService:RegisterCollisionGroup("TrafficSolid")
 PhysicsService:RegisterCollisionGroup("Wreck") -- may not be there yet: CrashServer makes it too
 for _, other in ipairs({ "TrafficSolid", "Wreck", "Wreckage" }) do PhysicsService:CollisionGroupSetCollidable("DrivenBus", other, false) end
+-- A player's car ploughs through motorbikes the same way; cars, buses and their wrecks still stop it
+PhysicsService:RegisterCollisionGroup("DrivenCar")
+PhysicsService:RegisterCollisionGroup("TrafficBike")
+for _, pair in ipairs({ { "DrivenCar", "TrafficBike" }, { "DrivenCar", "Wreckage" }, { "DrivenBus", "TrafficBike" } }) do PhysicsService:CollisionGroupSetCollidable(pair[1], pair[2], false) end
 local BusSeats = require(ReplicatedStorage:WaitForChild("BusSeats"))
 local GROUND = CFrame.new(0, -1.7, 0) -- the ground, from the middle of the bike's root
 local bikes = {}
@@ -247,7 +252,7 @@ local function buildBike(player, cf)
 		ball.Transparency, ball.CanCollide = 1, true
 		ball.CustomPhysicalProperties = slick
 		weld(root, ball, CFrame.new(at[1], -0.6, at[2]))
-		if bus then ball.CollisionGroup = "DrivenBus" end
+		if bus then ball.CollisionGroup = "DrivenBus" elseif car then ball.CollisionGroup = "DrivenCar" end
 		ball.Parent = model
 	end
 	if bus then
@@ -262,13 +267,13 @@ local function buildBike(player, cf)
 	end
 
 	if car then
-		-- The same for a car. Traffic and wrecks stop it, as they stop a motorbike
+		-- The same for a car. Other cars and their wrecks stop it, motorbikes do not
 		local low, high = 0.3 * M, car.height * 0.92
 		local shell = Instance.new("Part")
 		shell.Name, shell.Size = "Shell", Vector3.new(car.width * 0.96, high - low, car.length * 0.98)
 		shell.Transparency, shell.CanCollide, shell.CanQuery = 1, true, false
 		shell.CustomPhysicalProperties = PhysicalProperties.new(0.7, 0, 0, 100, 100)
-		shell.CollisionGroup = "Bike"
+		shell.CollisionGroup = "DrivenCar"
 		shell:SetAttribute("Mass", car.mass)
 		weld(root, shell, GROUND * CFrame.new(0, (low + high) / 2, 0))
 		shell.Parent = model
@@ -420,6 +425,8 @@ event.OnServerEvent:Connect(function(player, what, x, y, z, yaw)
 		Graphics.choose(player, x)
 	elseif what == "sound" then
 		Graphics.sound(player, x, y)
+	elseif what == "key" then
+		if Keys.valid(x, y) then Graphics.key(player, x, y) end
 	elseif what == "doors" then
 		if model and model.Parent and (x == 1 or x == -1 or x == 0) then moveDoors(model, x) end
 	elseif what == "signal" then

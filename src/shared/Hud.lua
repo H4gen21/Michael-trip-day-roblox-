@@ -4,6 +4,7 @@
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local TextService = game:GetService("TextService")
+local Keys = require(game:GetService("ReplicatedStorage"):WaitForChild("Keys"))
 local Hud = {}
 
 local DARK, LIGHT, ACCENT = Color3.fromRGB(20, 24, 30), Color3.fromRGB(255, 255, 255), Color3.fromRGB(40, 110, 190)
@@ -187,8 +188,8 @@ function Hud.onScreen(action)
 	screen:GetPropertyChangedSignal("AbsoluteSize"):Connect(action)
 	action()
 end
--- The key for something, for a button's text; nothing on a touch screen
-function Hud.key(name) return UserInputService.TouchEnabled and "" or "  (" .. name .. ")" end
+-- The key for something (its id in Keys), for a button's text; nothing on a touch screen
+function Hud.key(id) return UserInputService.TouchEnabled and "" or "  (" .. Keys.label(id) .. ")" end
 
 local rows, page = {}, nil -- page: the list that is open, nil for the first page
 Hud.rows = rows
@@ -228,10 +229,12 @@ end
 -- Whether the menu or the credits are open, so that the mouse is needed
 function Hud.open() return panel.Visible or Hud.credits.Visible end
 function Hud.closeMenu()
+	Keys.cancel()
 	panel.Visible, page = false, nil
 	draw()
 end
 local function toggle()
+	Keys.cancel()
 	panel.Visible, page = not panel.Visible, nil
 	draw()
 end
@@ -275,6 +278,38 @@ function Hud.list(order, title, names, pick)
 			pick(i)
 		end)
 	end
+end
+-- The page to change the keys: pick a line, then press the new key. Only with a keyboard
+if UserInputService.KeyboardEnabled ~= false then
+	local id, lines = {}, {}
+	local function paint()
+		for of, r in pairs(lines) do
+			local waits = Keys.asking() == of.id
+			r.set(waits and of.name .. ":  press a key" or of.name .. ":  " .. Keys.label(of.id))
+			r.button.BackgroundColor3 = waits and ACCENT or DARK
+		end
+	end
+	addRow(nil, 11, "Change the keys  >", function()
+		page = id
+		draw()
+	end)
+	addRow(id, 0, "<  Back", function()
+		Keys.cancel()
+		page = nil
+		draw()
+	end)
+	for i, k in ipairs(Keys.List) do
+		lines[k] = addRow(id, i, "", function()
+			if Keys.asking() == k.id then Keys.cancel() else Keys.ask(k.id, paint) end
+			paint()
+		end)
+	end
+	addRow(id, #Keys.List + 1, "All keys as they were", function()
+		Keys.cancel()
+		Keys.reset()
+	end)
+	Keys.onChange(paint)
+	paint()
 end
 -- The credits, over the middle of the screen until they are closed
 local credits = Instance.new("Frame")
@@ -322,7 +357,7 @@ end)
 Hud.onScreen(fitCredits)
 button.Activated:Connect(toggle)
 UserInputService.InputBegan:Connect(function(input, typing)
-	if not typing and input.KeyCode == Enum.KeyCode.M then toggle() end
+	if not typing and Keys.is(input, "Menu") then toggle() end
 end)
 Hud.onScreen(draw)
 

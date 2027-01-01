@@ -13,7 +13,8 @@ local GRIP = 8.8 -- m/s2 the tyres hold in all, for braking and turning together
 local ROLL_SLOW, ROLL_FAST = math.rad(105), math.rad(55) -- how fast it leans over, per second, in town and at 100 km/h: the weight
 local CALM = 0.55 -- how much of the lean is shown up to 15 km/h, growing to all of it at 45
 local HANDS = 5.5 -- how quickly the rider's hands follow the keys: higher is twitchier
-local TWIST, SQUEEZE = 4, 6 -- the same for the gas and for the brakes: a full pull takes about 1/4 and 1/6 s
+local TWIST, SQUEEZE = 4, 9 -- the same for the gas and for the brakes: a full pull takes about 1/4 and 1/9 s
+local BRAKED = 0.8 -- the part of the grip that full braking takes away from the turning
 local WALK = 1.6 -- backwards, with the feet
 local DIVE, SQUAT = math.rad(2.2), math.rad(1.1) -- the nose under full braking and at full gas
 
@@ -42,23 +43,24 @@ end
 
 local function toward(now, goal, step) return now + math.clamp(goal - now, -step, step) end
 
--- The new speed. slope: how much the road rises ahead, in radians
-function Riding:drive(dt, id, speed, throttle, slope)
-	local spec = VehicleSpecs.of(id)
+-- The new speed. slope: how much the road rises ahead, in radians. box: its Gearbox
+function Riding:drive(dt, id, speed, throttle, slope, box)
+	local spec, brakes = VehicleSpecs.of(id), VehicleSpecs.stop(id)
+	local kmh = speed * 3.6
 	local braking = speed > 0 and throttle < 0
 	self.gas = toward(self.gas, throttle > 0 and throttle or 0, (throttle > 0 and TWIST or 10) * dt)
 	self.brake = toward(self.brake, braking and -throttle or 0, SQUEEZE * dt)
 	local change = 0
 	if braking then
-		change = -spec.brakes * self.brake
+		change = -brakes * self.brake
 	elseif throttle > 0 then
-		change = speed < 0 and spec.brakes or VehicleSpecs.pull(id, speed * 3.6) * self.gas
+		change = speed < 0 and brakes or (box and box:pull(id, kmh) or VehicleSpecs.pull(id, kmh)) * self.gas
 	elseif throttle < 0 then
 		return math.max(speed + throttle * 2 * dt, -WALK)
 	elseif speed < 0 then
 		return math.min(speed + 3 * dt, 0)
 	end
-	if speed > 0 and throttle <= 0 then change = change - 0.5 - 0.0012 * speed * speed end -- the engine and the wind hold it back
+	if speed > 0 and throttle <= 0 then change = change - 0.5 - 0.0012 * speed * speed - (box and not braking and box:hold(id, kmh) or 0) end -- the engine and the wind hold it back
 	if speed > 1 or throttle > 0 then change = change - G * math.sin(math.clamp(slope, -0.2, 0.2)) end
 	local new = speed + change * dt
 	if speed >= 0 and throttle <= 0 then new = math.max(new, 0) end -- stands still, also on a hill
@@ -72,7 +74,7 @@ function Riding:steer(dt, id, speed, steer)
 	local v2 = math.max(speed * speed, 0.01)
 	self.hands = self.hands + (-steer - self.hands) * math.min(HANDS * dt, 1)
 	-- The tightest turn: what the handlebar allows, and what leaning and the grip left over by the brakes hold
-	local held = spec.brakes * self.brake
+	local held = GRIP * BRAKED * self.brake
 	local t = math.clamp((math.abs(speed) * 3.6 - LEAN_FROM) / (LEAN_TO - LEAN_FROM), 0, 1)
 	local maxLean = LEAN + (LEAN_FAST - LEAN) * (t * t * (3 - 2 * t))
 	local side = math.min(G * math.tan(maxLean), math.sqrt(math.max(GRIP * GRIP - held * held, 9)))

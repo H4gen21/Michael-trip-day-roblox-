@@ -209,11 +209,11 @@ function Garage.new(back, page, hooks)
 			Look.move(view, 0.35, { Position = UDim2.fromOffset(home[1], home[2]), ImageTransparency = 0 })
 			angle, rested = FACING, 0
 		end
-		local top, time, brakes = v.top or VehicleSpecs.of(v.engine).top, seconds(v.engine, 60), VehicleSpecs.of(v.engine).brakes
+		local top, time, brakes = v.top or VehicleSpecs.of(v.engine).top, seconds(v.engine, 60), VehicleSpecs.stop(v.engine)
 		for k, now in ipairs({
 			{ string.format("%d km/h", math.floor(top + 0.5)), top / 200 },
 			{ string.format("%.1f s", time), 1 - (time - 1.5) / 14 },
-			{ string.format("%.1f m/s²", brakes), brakes / 10 },
+			{ string.format("%.1f m/s²", brakes), brakes / 12 },
 		}) do
 			lines[k].value.Text = now[1]
 			Look.move(lines[k].bar, 0.4, { Size = UDim2.fromOffset(290 * math.clamp(now[2], 0.08, 1), 14) })

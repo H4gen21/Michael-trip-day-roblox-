@@ -221,7 +221,7 @@ for kind in('Car','Motorbike'):
     say(got and any(q[0] for q in got) and not any(q[1] for q in got) and all(q[4] and (not q[0] or q[3]<15) for q in got),f'drives at {len(got)} of kind {kind} at 75 km/h: {sum(q[0] for q in got)} wrecks, {sum(q[1] for q in got)} driven through; their km/h, km/h the bus lost in the hit, m ahead, m aside, hits:',[tuple(round(v,1) for v in(q[2],q[3],q[5],q[6],q[7])) for q in got])
 # the signals, on a new bus: the stand-in does not move welded parts along
 L.execute('NOW=NOW+3');pick(G.require('Bikes').name('Scoopy2017'));G.grab();L.execute('NOW=NOW+3');pick('Drive the bus');line(1);G.grab();G.step(1/20,0,0)
-L.execute('''SIDES={};for _,k in ipairs({{"Q",-1},{"E",1}}) do S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode[k[1]]},false);NOW=NOW+0.1;S.RunService.Heartbeat:fire(0.1);local n,far=0,0
+L.execute('''SIDES={};for _,k in ipairs({{"Z",-1},{"X",1}}) do S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode[k[1]]},false);NOW=NOW+0.1;S.RunService.Heartbeat:fire(0.1);local n,far=0,0
 local m=workspace["ran_Motor"];for _,p in ipairs(m.Looks._c) do for _,g in ipairs(p._c) do if g.Name=="Turn signal" then n=n+1;local at=m.Root.CFrame:PointToObjectSpace(p.Position);if at.X*k[2]<=0 or at.Y>4.3 then far=far+1 end end end end
 SIDES[#SIDES+1]=n;SIDES[#SIDES+1]=far;S.UserInputService.InputBegan:fire({KeyCode=Enum.KeyCode[k[1]]},false) end''');q_=list(G.SIDES.values());say(q_[0]==q_[2]==5 and q_[1]==q_[3]==0,'turn signals of the bus: lamps left',q_[0],'right',q_[2],', on the wrong side or too high',q_[1]+q_[3])
 # off the bus: the camera comes back to the usual distance, and after that the player zooms freely

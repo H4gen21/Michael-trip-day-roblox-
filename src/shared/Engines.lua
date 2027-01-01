@@ -33,14 +33,15 @@ local CLIPS = {
 }
 -- How the kinds of engine work. idle: revs when standing.
 local SCOOTER = { idle = 1700, clip = "Scooter", idleClip = "ScooterIdle" }
+-- redline: the most revs, for the ones a player can change gear in (Gearbox); a guess for most of them.
 -- gears: km/h per 1000 revs in each gear. up and down: where it changes gear on a gentle throttle; full throttle adds pull
-local CAR = { idle = 800, clip = "Car", idleClip = "CarIdle", gears = { 7, 13, 20, 28, 37 }, up = 2300, down = 1300, pull = 1900 }
-local DIESEL = { idle = 750, clip = "Diesel", idleClip = "DieselIdle", gears = { 8, 15, 24, 34, 46 }, up = 1900, down = 1100, pull = 1200 }
+local CAR = { idle = 800, clip = "Car", idleClip = "CarIdle", gears = { 7, 13, 20, 28, 37 }, up = 2300, down = 1300, pull = 1900, redline = 6200 }
+local DIESEL = { idle = 750, clip = "Diesel", idleClip = "DieselIdle", gears = { 8, 15, 24, 34, 46 }, up = 1900, down = 1100, pull = 1200, redline = 4400 }
 local BUS = { idle = 650, clip = "Diesel", idleClip = "DieselIdle", gears = { 7, 12, 19, 29, 42 }, up = 1700, down = 1000, pull = 700 }
 -- Motorbikes with a gearbox play the scooter's clip: one cylinder for the XSR; four cylinders fire four times as often, so there
 -- the clip runs much faster (pitch), up to `most` times its own speed
-local SINGLE = { idle = 1400, clip = "Scooter", idleClip = "ScooterIdle", gears = { 4.6, 7.2, 9.6, 11.6, 13, 14.2 }, up = 5000, down = 2800, pull = 4500 }
-local FOUR = { idle = 1500, clip = "Scooter", idleClip = "ScooterIdle", gears = { 5.4, 7.6, 9.3, 10.6, 11.6, 12.4 }, up = 7000, down = 4000, pull = 8500, most = 4.5 }
+local SINGLE = { idle = 1400, clip = "Scooter", idleClip = "ScooterIdle", gears = { 4.6, 7.2, 9.6, 11.6, 13, 14.2 }, up = 5000, down = 2800, pull = 4500, redline = 11000 }
+local FOUR = { idle = 1500, clip = "Scooter", idleClip = "ScooterIdle", gears = { 5.4, 7.6, 9.3, 10.6, 11.6, 12.4 }, up = 7000, down = 4000, pull = 8500, most = 4.5, redline = 17000 }
 -- No recording of an electric bus: a soft hum that rises with the speed, made of a car's clip
 local ELECTRIC = { idle = 400, clip = "Car", gears = { 26 }, up = math.huge, down = 0, pull = 0 }
 -- pitch: a small engine sounds higher than a big one at the same revs. The differences between models are a guess.
@@ -97,9 +98,18 @@ task.spawn(function()
 	end
 end)
 
--- The revs an engine should have. throttle: 0 to 1. gear: the one it is in
-local function wantedRevs(kind, kmh, throttle, gear)
+-- The gears of a vehicle a player can change them in, or nil: { gears, redline }
+function Engines.gears(id)
+	local model = MODELS[id]
+	return model and model.kind.redline and model.kind or nil
+end
+
+-- The revs an engine should have. throttle: 0 to 1. gear: the one it is in. held: the player picked that one
+local function wantedRevs(kind, kmh, throttle, gear, held)
 	kmh = math.abs(kmh)
+	if held and kind.gears then
+		return math.clamp(kmh / kind.gears[gear] * 1000, kind.idle + throttle * (gear == 1 and 1600 or 900), kind.redline or math.huge), gear
+	end
 	if not kind.gears then
 		-- Automatic with a belt: under way it holds the revs where it pulls best, and only near the top they rise
 		local pulling = 5600 + math.max(kmh - 45, 0) * 48
@@ -196,12 +206,12 @@ function Engines.new(parent)
 		end
 		sounds[name].set(dt, volume, revs, pitch, most)
 	end
-	-- on: false lets it die away
-	function engine.run(dt, id, kmh, throttle, on, volume, pitch)
+	-- on: false lets it die away. held: the gear, if the player picks it. Returns the revs and the gear.
+	function engine.run(dt, id, kmh, throttle, on, volume, pitch, held)
 		local model = MODELS[id] or MODELS.Motorbike
 		local kind = model.kind
 		local want
-		want, gear = wantedRevs(kind, kmh, throttle, math.min(gear, kind.gears and #kind.gears or 1))
+		want, gear = wantedRevs(kind, kmh, throttle, math.min(held or gear, kind.gears and #kind.gears or 1), held ~= nil)
 		if revs == 0 then revs = want end
 		revs = revs + (want - revs) * math.min(dt * (want > revs and 7 or 3.5), 1)
 		load = load + (throttle - load) * math.min(dt * 8, 1)
@@ -216,6 +226,7 @@ function Engines.new(parent)
 		local strength = 0.4 + 0.35 * load + 0.25 * math.clamp(math.abs(kmh) / 80, 0, 1)
 		play(dt, kind.clip, loud * strength * math.sqrt(1 - rest), pitch, kind.most)
 		engine.revs = revs
+		return revs, gear
 	end
 	-- For another vehicle: starts afresh
 	function engine.reset() revs, load, gear, level = 0, 0, 1, 0 end
@@ -230,9 +241,9 @@ end
 function Engines.own()
 	local engine = Engines.new(game:GetService("SoundService"))
 	local quiet = 1
-	return function(dt, id, kmh, throttle, on, honking)
+	return function(dt, id, kmh, throttle, on, honking, held)
 		quiet = quiet + ((honking and WITH_HORN or 1) - quiet) * math.min(dt * 12, 1)
-		engine.run(dt, id, kmh, throttle, on, OWN * quiet)
+		return engine.run(dt, id, kmh, throttle, on, OWN * quiet, nil, held)
 	end
 end
 

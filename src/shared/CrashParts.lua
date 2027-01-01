@@ -26,22 +26,32 @@ function Parts.carOf(box) return { long = box.Size.Z / 2, wide = box.Size.X / 2,
 -- What the player drives, by its hidden box: nil on a motorbike
 function Parts.bigOf(box) return box and (box.Name == "Shell" and Parts.carOf(box) or Parts.BUS) or nil end
 Parts.BUS_PLOWS = 8 -- km/h: faster than this the driven bus wrecks what it hits and throws it away
+Parts.CAR_PLOWS = 4 -- km/h: faster than this a player's car knocks over the motorbikes it hits, and keeps its speed
+Parts.CAR_THROW = 0.45 -- how hard it throws them, of what the bus does
+-- Whether what the player drives ploughs on through v: the bus through everything, a car through motorbikes. speed: studs/s
+function Parts.plows(big, v, speed)
+	if not big then return false end
+	if big.car then return v.kind == "Motorbike" and speed > Parts.CAR_PLOWS * KMH end
+	return speed > math.max(Parts.BUS_PLOWS, Parts.STANDING) * KMH
+end
 
 -- Where a vehicle hit by the driven bus flies: (vx, vz) in studs/s. going: the bus's velocity, (lx, lz) the way it faces,
 -- (nx, nz) the direction of the hit from the bus to the vehicle, side: 1 if the vehicle is on the right of the bus, -1 left.
 -- It goes the way the bus goes and out to that side, faster than the bus, so the bus does not catch it again. Faster with
 -- the bus, and capped so that nothing is shot off.
-function Parts.busThrow(going, lx, lz, nx, nz, side)
+-- part: of that extra speed, for a car.
+function Parts.busThrow(going, lx, lz, nx, nz, side, part)
+	part = part or 1
 	local bus = math.max(going.X * lx + going.Z * lz, 0)
 	local kmh = bus / KMH
-	local push = math.clamp(8 + kmh * 0.25, 9, 26) * M -- on top of the bus's speed
-	local away = math.clamp(5 + kmh * 0.18, 6, 16) * M
+	local push = math.clamp(8 + kmh * 0.25, 9, 26) * M * part -- on top of the bus's speed
+	local away = math.clamp(5 + kmh * 0.18, 6, 16) * M * part
 	local len = math.sqrt(nx * nx + nz * nz)
 	local dx, dz = len > 0.1 and nx / len or lx, len > 0.1 and nz / len or lz
 	local rx, rz = -lz, lx
 	local vx = dx * (bus * 0.55 + push) + lx * bus * 0.45 + rx * side * away
 	local vz = dz * (bus * 0.55 + push) + lz * bus * 0.45 + rz * side * away
-	local speed, cap = math.sqrt(vx * vx + vz * vz), 36 * M
+	local speed, cap = math.sqrt(vx * vx + vz * vz), math.max(36 * M, bus * 1.08)
 	if speed > cap then vx, vz = vx * cap / speed, vz * cap / speed end
 	return vx, vz
 end
@@ -224,7 +234,8 @@ function Parts.blow(v, going, ox, oz, nx, nz, closing, big)
 	local force = kmh + SCRAPE * sliding / KMH
 	if kmh < 2 or force < Parts.TOUCH then return nil end
 	-- Someone who drives into you while you stand still slams on the brakes: that is never more than a bump
-	local standing = going.Magnitude < Parts.STANDING * KMH
+	local plows = Parts.plows(big, v, going.Magnitude)
+	local standing = not plows and going.Magnitude < Parts.STANDING * KMH
 	if standing then force = math.min(force, Parts.FALL - 1) end
 	-- Hit by the bus: from a slow roll on, a motorbike goes over and a car is wrecked, however small the closing speed
 	-- (catching up with one that drives the same way). Only a bus that barely moves just bumps.
@@ -233,6 +244,8 @@ function Parts.blow(v, going, ox, oz, nx, nz, closing, big)
 		if busKmh > Parts.BUS_PLOWS then force = math.max(force, Parts.WRECK + 5, busKmh)
 		elseif busKmh > 4 then force = math.max(force, Parts.FALL + 2) end
 	end
+	-- A motorbike hit by a car goes over, and is a wreck from 60 km/h on
+	if plows and big.car then force = math.max(force, Parts.FALL + 2, going.Magnitude / KMH) end
 	local other = massOf(v)
 	local push = (1 + Parts.BOUNCE) * closing * mass * other / (mass + other)
 	local grip = sliding > 0.1 and math.min(SLIDE * push, sliding * math.min(mass, other) * 0.5) / sliding or 0

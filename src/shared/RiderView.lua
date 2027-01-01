@@ -28,6 +28,7 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Keys = require(ReplicatedStorage:WaitForChild("Keys"))
 local Hud = require(ReplicatedStorage:WaitForChild("Hud"))
 local Crash = require(ReplicatedStorage:WaitForChild("Crash"))
 local player = Players.LocalPlayer
@@ -744,7 +745,7 @@ local hintUntil, hiddenAt = 0, 0
 local function freeLook(on)
 	free = on
 	if not on then UserInputService.MouseBehavior = Enum.MouseBehavior.Default end
-	if lookItem then lookItem.set((on and "Look ahead" or "Look around") .. Hud.key("C"), active) end
+	if lookItem then lookItem.set((on and "Look ahead" or "Look around") .. Hud.key("Look"), active) end
 	if lookButton then lookButton.BackgroundColor3 = on and Color3.fromRGB(40, 110, 190) or Color3.fromRGB(60, 66, 76) end
 end
 -- The line in the menu, there while the view is on
@@ -812,7 +813,7 @@ function RiderView.start(riding, covered)
 		end)
 	end
 	UserInputService.InputBegan:Connect(function(input, typing)
-		if not typing and input.KeyCode == Enum.KeyCode.C and active then freeLook(not free) end
+		if not typing and Keys.is(input, "Look") and active then freeLook(not free) end
 	end)
 	-- On a touch screen a finger on the right half turns the head. The left half has Roblox's stick.
 	local finger, last
