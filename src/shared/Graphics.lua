@@ -1,6 +1,6 @@
 -- The Low and High graphics of a player. The choice is the attribute "Graphics" on the player: Street and Scenery draw less
 -- on Low, and here the shadows and light effects go off. The server keeps it for the next visit,
--- together with the colours of the player's motorbikes: attributes that start with "Paint_".
+-- together with the loudness of the game and the colours of the player's motorbikes: attributes that start with "Paint_".
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Lighting = game:GetService("Lighting")
@@ -49,6 +49,8 @@ function Graphics.load(player)
 	for name, number in pairs(type(saved.paints) == "table" and saved.paints or {}) do
 		if type(name) == "string" and name:find("^Paint_%w+$") and type(number) == "number" then player:SetAttribute(name, number) end
 	end
+	if type(saved.loudness) == "number" then player:SetAttribute("Loudness", math.clamp(saved.loudness, 0, 10)) end
+	if type(saved.muted) == "boolean" then player:SetAttribute("Muted", saved.muted) end
 end
 function Graphics.choose(player, level)
 	if not valid(level) then return end
@@ -59,10 +61,18 @@ function Graphics.paint(player, name, number)
 	unsaved[player] = true
 	player:SetAttribute(name, number)
 end
+-- The loudness of the game, 0 to 10, and whether it is off: MenuSounds uses them
+function Graphics.sound(player, loudness, muted)
+	if type(loudness) ~= "number" or loudness ~= loudness or type(muted) ~= "boolean" then return end
+	unsaved[player] = true
+	player:SetAttribute("Loudness", math.clamp(math.floor(loudness), 0, 10))
+	player:SetAttribute("Muted", muted)
+end
 function Graphics.save(player)
 	if not unsaved[player] then return end
 	unsaved[player] = nil
 	local level, paints = player:GetAttribute("Graphics"), {}
+	local loudness, muted = player:GetAttribute("Loudness"), player:GetAttribute("Muted")
 	if not store then return end
 	for name, value in pairs(player:GetAttributes()) do
 		if name:find("^Paint_") then paints[name] = value end
@@ -71,6 +81,7 @@ function Graphics.save(player)
 		store:UpdateAsync(key(player), function(old)
 			old = type(old) == "table" and old or {}
 			old.graphics = level or old.graphics
+			if loudness ~= nil then old.loudness, old.muted = loudness, muted end
 			old.paints = old.paints or {}
 			for name, number in pairs(paints) do old.paints[name] = number end
 			return old, { player.UserId }

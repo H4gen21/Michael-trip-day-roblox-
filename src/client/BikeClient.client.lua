@@ -1204,9 +1204,30 @@ for _, r in ipairs(busRides) do
 		table.insert(stops, { name = s.name, to = r.line.route .. " to " .. r.line.to, ride = r, point = s.point, id = "Bus/" .. r.line.id })
 	end
 end
+-- New parts of a vehicle, standing where they belong, for the garage
+local function partsOf(id)
+	local list = {}
+	if id == "Bus" then
+		local Model = require(ReplicatedStorage:WaitForChild("BusModel"))
+		local set = Model.new(Model.Shape, "Bus")
+		Model.paint(set, busRides[1].line)
+		for k, p in ipairs(set.parts) do
+			p.CFrame = Model.spot(set.list[k], 0, 0)
+			list[k] = p
+		end
+		return list
+	end
+	for k, made in ipairs(Bikes.parts(id, Bikes.paint(player, id))) do
+		made[1].CFrame = made[2]
+		list[k] = made[1]
+	end
+	return list
+end
 for _, id in ipairs(shownTiles) do
 	table.insert(vehicles, {
-		id = id, starts = id == "Bus" and stops or starts, draw = function(tile) drawVehicle(tile, id) end,
+		id = id, name = id == "Bus" and "Transjakarta bus" or Bikes.name(id), engine = id, top = id == "Bus" and BUS.top or nil,
+		starts = id == "Bus" and stops or starts, build = function() return partsOf(id) end,
+		later = function(call) if id ~= "Bus" then Bikes.later(id, call) end end,
 		paints = id == "Bus" and {} or Bikes.paints(id),
 		painted = function() return Bikes.paint(player, id) end,
 		paint = function(number)
@@ -1216,7 +1237,7 @@ for _, id in ipairs(shownTiles) do
 	})
 end
 local shown = MainMenu.start({
-	vehicles = vehicles,
+	vehicles = vehicles, now = bus() and "Bus" or currentBike(),
 	state = function()
 		local character = player.Character
 		if not character or not character:FindFirstChild("HumanoidRootPart") then return 0.2, "Loading your character" end
@@ -1225,7 +1246,9 @@ local shown = MainMenu.start({
 		if root.Anchored and not RaceClient.held() or not groundUnder(root.Position) then return 0.7, "Loading the road" end
 		return 1, "Drawing the street"
 	end,
-	go = function(vehicle, start)
+	-- The mode is the attribute "Mode" of the player, "FreeRoam" or "Race", and "RaceRide" the name of the ride that is raced
+	go = function(vehicle, start, mode)
+		event:FireServer("mode", mode, mode == "Race" and start.ride.name or nil)
 		local id, p = start.id or vehicle.id, start.ride.points[start.point]
 		goal, going = Vector3.new(p.x, p.y, p.z), start
 		choose(id)

@@ -8,7 +8,7 @@ A Roblox game about riding a motorbike from Gading Serpong to BINUS Anggrek befo
 | --- | --- |
 | `src/server/` | Motorbikes and driven buses (`BikeServer`), the traffic and its crashes (`TrafficServer`), and the shared timetables of trains and buses (`RailServer`, `BusServer`) |
 | `src/client/` | Bike controls and on-screen display (`BikeClient`), what the traffic (`Traffic`), the commuter trains (`Trains`) and the Transjakarta buses (`Bus`) look and sound like, small things of the merged map near the player (`Scenery`) |
-| `src/shared/` | Used by the other scripts: the strip at the top of the screen and its menu (`Hud`), the loading screen and the main menu (`MainMenu`), Low and High graphics (`Graphics`), the motorbikes to pick from (`Bikes`), the race mode (`RaceCourses`, `RaceServer`, `RaceClient`), what vehicles look like (`VehicleModels`, the store models that replace some of them in `VehicleMeshes` and `VehicleMeshSets`, and `BusModel` for the bus), the seats of the bus (`BusSeats`) |
+| `src/shared/` | Used by the other scripts: the strip at the top of the screen and its menu (`Hud`), the loading screen and the main menu (`MainMenu`, with `MenuLook`, `MenuSounds`, `Garage` and `SpawnMap`), Low and High graphics (`Graphics`), the motorbikes to pick from (`Bikes`), the race mode (`RaceCourses`, `RaceServer`, `RaceClient`), what vehicles look like (`VehicleModels`, the store models that replace some of them in `VehicleMeshes` and `VehicleMeshSets`, and `BusModel` for the bus), the seats of the bus (`BusSeats`) |
 | `places/` | Ready-made maps to open in Roblox Studio |
 | `map/route.json` | The whole route, in five sections |
 | `map/builder/` | Python code and map data that generate the maps |

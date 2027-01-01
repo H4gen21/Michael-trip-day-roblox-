@@ -13,10 +13,10 @@ for _,i in ET.iterparse(sys.argv[1],tag='Item',huge_tree=True):
     i.clear()
 for f in glob.glob(HERE+'/../../src/*/*.lua'): src[re.sub(r'(\.client|\.server)?\.lua$','',os.path.basename(f))]=open(f,encoding='utf-8').read()
 STAND_IN=re.search(r"L\.execute\(r'''(.*?)'''\)",open(HERE+'/check.py',encoding='utf-8').read(),re.S)[1]
-def world(menu):
+def world():
     L=lupa.LuaRuntime(unpack_returned_tuples=True);G=L.globals();G.ACROSS=lambda *a:False;G.RAY=lambda x,z,top:(top-8.7,0.,1.,0.)  # the ground is always right under the motorbike
     L.execute(STAND_IN);L.execute(mock_net.LUA);s=dict(src)
-    if not menu: s['MainMenu']='return {loading=function() end,start=function() return false end,isOpen=function() return false end}'
+    s['MainMenu']='return {loading=function() end,start=function(g) GIVEN=g return false end,isOpen=function() return MENUOPEN==true end}'  # the main menu, as far as the race sees it
     G.SRC=L.table_from(s)
     L.execute(r'''
 script={WaitForChild=function(_,k) return k end};READY={};require=function(m) local n=type(m)=="string" and m or m.Name if READY[n]==nil then READY[n]=assert(load(assert(SRC[n],"no module "..tostring(n)),n))() end return READY[n] end
@@ -30,8 +30,9 @@ game:GetService("DataStoreService").GetOrderedDataStore=function(_,n) return sto
 S.Players.GetNameFromUserIdAsync=function(_,id) return "user"..id end
 ''')
     return L,G
+
 # 1. The rules, with motorbikes that only exist as positions
-L,G=world(False)
+L,G=world()
 L.execute(r'''
 for i in ipairs(S.Players._c) do S.Players._c[i]=nil end
 LOG={};do local I=getmetatable(workspace);local old=I.__index;I.__index=function(o,k) if k=="FireClient" then return function(_,p,...) LOG[#LOG+1]={p.Name,...} end elseif k=="FireAllClients" then return function(_,...) LOG[#LOG+1]={"all",...} end elseif k=="SetNetworkOwner" then return function() end end return old(o,k) end end
@@ -96,7 +97,7 @@ say(G.MODE=='Race,'+G.A.name and G.GR and G.M2=='FreeRoam' and G.GR2 is None,'th
 L.execute('''BROKEN=true;warn=function(w) WARNED=w end;clear();begin("citra",A);run(A.length/(50/3.6)+3,rider("citra",A,50,2*M));BB=last("citra","board")''')
 say(G.BB and G.BB[5] and len(list(G.BB[4].values()))>=2 and G.WARNED and not G.R.saving(),'without a data store the times of this visit still show')
 # 2. One race through the scripts of both sides, started from the menu of the ride
-L,G=world(False);L.execute(mock_net.TASKS)
+L,G=world();L.execute(mock_net.TASKS)
 L.execute(r'''
 GROUND=Obj('Ground');GROUND.Parent=workspace;player._p.Parent=nil
 assert(load(SRC.BikeServer,"server"))();assert(load(SRC.BikeClient,"client"))()
@@ -123,4 +124,13 @@ say(G.ST3=='run' and not G.HELD3 and G.GATE==3 and not G.SKIP and G.LEAVE,'it go
 print('     on the way:',repr(G.T3),repr(G.B3),repr(G.T4));print('     at the end:',repr(G.T5),repr(G.NAMES),repr(G.CL))
 say(G.ST5=='finished' and G.CV and '(you)' in G.NAMES and 'On time' in G.T5 and 'first time' in G.T5 and G.G5 is None,'the finish shows the time and the best times')
 say(G.ST6 in('open','loading','count') and not G.CV2 and G.ST7=='count' and G.ST8 is None and not G.HELD8 and G.MODE=='FreeRoam' and not G.T8 and not G.SKIP8,'again, and then left: back to free roam with a motorbike that rides')
+# the same from the main menu, with another motorbike: the race waits until the menu is gone
+L.execute(r'''
+MENUOPEN=true;local v for _,q in ipairs(GIVEN.vehicles) do if q.id=="Vario125" then v=q end end
+local s for _,q in ipairs(v.starts) do if q.ride.name=="Sumarekan Mall to BINA Alam Sutera by the small road" and q.point==1 then s=q end end
+task.spawn(GIVEN.go,v,s,"Race");run(3);N1,L1=RC.state,GIVEN.state();W=player:GetAttribute("RaceRide");local p=s.ride.points[1];N2=(bike().Root.Position-Vector3.new(p.x,p.y,p.z)).Magnitude*.28;LK=bike():GetAttribute("Looks")
+run(5);N3=RC.state;MENUOPEN=false;run(6);N4=RC.state;N5=bike().Root.Anchored
+MENUOPEN=true;task.spawn(GIVEN.go,v,s,"FreeRoam");run(2);N6=RC.state;N7=player:GetAttribute("Mode")''')
+say(G.N1=='loading' and G.L1==1 and G.N2<8 and G.LK=='Vario125' and 'small road' in G.W,f'from the main menu: a {G.LK} {G.N2:.1f} m from the start, and the loading screen can end')
+say(G.N3=='loading' and G.N4=='run' and not G.N5 and G.N6 is None and G.N7=='FreeRoam','it starts only after the menu has closed, and free roam in the menu ends it')
 print('ALL OK' if ok else 'SOMETHING FAILED');sys.exit(not ok)

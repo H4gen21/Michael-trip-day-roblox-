@@ -31,17 +31,22 @@ local function streetsIn(key)
 	return list
 end
 local mains
-local function mainRoads()
+local function mainRoads(rest) -- rest: called after every few cells, to spread the work
 	if not mains then
-		mains = {}
+		local found, done = {}, 0
 		for _, c in pairs(Route.Street or {}) do
 			for x, z, u, v, half, name in string.gmatch(c[2] or "", "Q (%S+) %S+ (%S+) (%S+) (%S+) (%S+) |([^\n]*)") do
-				if tonumber(half) >= MAIN then mains[#mains + 1] = { tonumber(x), tonumber(z), tonumber(u), tonumber(v), tonumber(half), name } end
+				if tonumber(half) >= MAIN then found[#found + 1] = { tonumber(x), tonumber(z), tonumber(u), tonumber(v), tonumber(half), name } end
 			end
+			done = done + 1
+			if rest and done % 25 == 0 then rest() end
 		end
+		mains = found
 	end
 	return mains
 end
+-- Reads the large roads while a loading screen is up, so that the first map that is zoomed out opens at once
+function RoadMap.prepare() mainRoads(task.wait) end
 
 local others = { Route.Points }
 for _, r in ipairs(Route.Rides or {}) do others[#others + 1] = r.points end
@@ -65,8 +70,9 @@ local function clip(x, y, u, v, w, h)
 end
 RoadMap.clip = clip
 
--- A map in a box: view.draw(x, z, scale) shows the surroundings of a spot
-local function newView(box, most, names)
+-- A map in a box: view.draw(x, z, scale) shows the surroundings of a spot. look: other colours than usual, { road, big, ride }
+local function newView(box, most, names, look)
+	local ROAD, BIG, RIDE = look and look.road or ROAD, look and look.big or BIG, look and look.ride or RIDE
 	local view = { width = 10, height = 10 }
 	local lines, used = {}, 0
 	local words, said = {}, 0
@@ -139,7 +145,7 @@ local function newView(box, most, names)
 		table.clear(taken)
 		local w, h = view.width / 2 * scale, view.height / 2 * scale
 		local seen = {}
-		local function look(list)
+		local function find(list)
 			for _, s in ipairs(list) do
 				if math.max(s[1], s[3]) > x - w and math.min(s[1], s[3]) < x + w and math.max(s[2], s[4]) > z - h and math.min(s[2], s[4]) < z + h then
 					seen[#seen + 1] = s
@@ -147,10 +153,10 @@ local function newView(box, most, names)
 			end
 		end
 		if scale >= ZOOMED_OUT or not cell then
-			look(mainRoads())
+			find(mainRoads())
 		else
 			for i = math.floor((x - w) / cell) - 1, math.floor((x + w) / cell) + 1 do
-				for j = math.floor((z - h) / cell) - 1, math.floor((z + h) / cell) + 1 do look(streetsIn(i .. "," .. j)) end
+				for j = math.floor((z - h) / cell) - 1, math.floor((z + h) / cell) + 1 do find(streetsIn(i .. "," .. j)) end
 			end
 		end
 		if #seen > most then table.sort(seen, function(a, b) return a[5] > b[5] end) end
@@ -185,6 +191,7 @@ local function newView(box, most, names)
 	end
 	return view
 end
+RoadMap.view = newView
 
 -- get() returns the ride in use, its sections, where the player is ({ x, z, yaw }, nil before the start) and where the
 -- parked bike is ({ x, z }, or nil)

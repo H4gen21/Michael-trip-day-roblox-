@@ -370,6 +370,13 @@ event.OnServerEvent:Connect(function(player, what, x, y, z, yaw)
 		if table.find(Bikes.Order, x) and type(y) == "number" and Bikes.paints(x)[y] then Graphics.paint(player, Bikes.paintKey(x), y) end
 	elseif what == "graphics" then
 		Graphics.choose(player, x)
+	elseif what == "sound" then
+		Graphics.sound(player, x, y)
+	elseif what == "mode" then -- from the main menu: the mode, and the name of the ride that is raced
+		if (x == "FreeRoam" or x == "Race") and (y == nil or type(y) == "string" and #y < 200) then
+			player:SetAttribute("RaceRide", x == "Race" and y or nil)
+			player:SetAttribute("Mode", x)
+		end
 	elseif what == "doors" then
 		if model and model.Parent and (x == 1 or x == -1 or x == 0) then moveDoors(model, x) end
 	elseif what == "signal" then
