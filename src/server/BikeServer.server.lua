@@ -420,11 +420,6 @@ event.OnServerEvent:Connect(function(player, what, x, y, z, yaw)
 		Graphics.choose(player, x)
 	elseif what == "sound" then
 		Graphics.sound(player, x, y)
-	elseif what == "mode" then -- from the main menu: the mode, and the name of the ride that is raced
-		if (x == "FreeRoam" or x == "Race") and (y == nil or type(y) == "string" and #y < 200) then
-			player:SetAttribute("RaceRide", x == "Race" and y or nil)
-			player:SetAttribute("Mode", x)
-		end
 	elseif what == "doors" then
 		if model and model.Parent and (x == 1 or x == -1 or x == 0) then moveDoors(model, x) end
 	elseif what == "signal" then
@@ -478,7 +473,9 @@ event.OnServerEvent:Connect(function(player, what, x, y, z, yaw)
 	end
 end)
 
-Race.start({ event = event, bike = function(player) return bikes[player] end, give = giveBike })
+local lent = { event = event, bike = function(player) return bikes[player] end, give = giveBike }
+Race.start(lent)
+require(ReplicatedStorage:WaitForChild("RaceLobby")).start(Race, lent)
 
 -- Who may use the fly mode for testing (G): anyone testing in Studio, and in the live game only the account that owns it
 local function isDev(player)

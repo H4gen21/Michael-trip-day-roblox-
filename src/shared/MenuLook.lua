@@ -144,6 +144,102 @@ function Look.labelled(parent, words, look, press, sound)
 	return strip, label, b
 end
 
+-- Rows of choices, each with a name on the left: of the settings, and of a race lobby. The keys go through them.
+function Look.form(parent)
+	local form, rows, row = { rows = {} }, nil, 1
+	rows = form.rows
+	-- get() is the number of the choice in use, set(number) another one
+	function form.add(words, names, get, set)
+		local r = { buttons = {} }
+		local mark = Look.strip(parent, 0, 0, 10, 54, Look.Cobalt)
+		local label = Look.text(parent, words, 26, Look.Paper, Look.Heavy)
+		local n = #rows + 1
+		for i, name in ipairs(names) do
+			local b = { }
+			b.strip = Look.strip(parent, 0, 0, 10, 10, Look.Night)
+			b.strip.Name = words .. " " .. name
+			b.label = Look.text(b.strip, name, 20, Look.Paper, Look.Heavy, Enum.TextXAlignment.Center)
+			b.label.Size = UDim2.fromScale(1, 1)
+			local button = Look.button(b.strip, "Button", function(on)
+				if on then form.at(n) end
+				b.over = on
+				r.paint()
+			end, function()
+				Sounds.play("pick")
+				set(i)
+			end)
+			button.button.Size = UDim2.fromScale(1, 1)
+			r.buttons[i] = b
+		end
+		function r.paint()
+			local now = get()
+			for i, b in ipairs(r.buttons) do
+				local on = r.upTo and i <= now or not r.upTo and i == now
+				b.strip.BackgroundColor3 = b.over and Look.Paper or on and Look.Amber or Look.Night
+				b.label.TextColor3 = (b.over or on) and Look.Ink or Look.Paper
+			end
+			mark.Visible = row == n
+		end
+		function r.step(by)
+			local to = math.clamp(get() + by, r.upTo and 0 or 1, #names)
+			if to == get() then return end
+			set(to)
+			Sounds.play("hover")
+		end
+		function r.fit(x, y, w, upright)
+			Look.put(mark, x - 14, y, upright and w + 20 or 250, 54)
+			Look.put(label, x + 16, y, 240, 54)
+			local from, line = upright and x or x + 262, upright and y + 62 or y
+			local each = (upright and w or w - 262) / #names
+			local gap = r.upTo and 2 or -4
+			for i, b in ipairs(r.buttons) do Look.put(b.strip, from + (i - 1) * each, line, each + (r.upTo and 6 or 0) - gap, 54) end
+		end
+		rows[n] = r
+		return r
+	end
+	-- A row with one long value: its ends step to another one, step(-1) or step(1), and the middle runs press()
+	function form.pick(words, get, step, press)
+		local r = form.add(words, { "<", "", ">" }, function() return 2 end, function(i)
+			if i == 2 then press() else step(i - 2) end
+			form.at(row)
+		end)
+		local paint = r.paint
+		function r.paint()
+			r.buttons[2].label.Text = get()
+			paint()
+		end
+		function r.step(by)
+			Sounds.play("hover")
+			step(by)
+			form.at(row)
+		end
+		r.press = press
+		local fit = r.fit
+		function r.fit(x, y, w, upright)
+			fit(x, y, w, upright)
+			local from, line, wide = upright and x or x + 262, upright and y + 62 or y, upright and w or w - 262
+			Look.put(r.buttons[1].strip, from, line, 62, 54)
+			Look.put(r.buttons[2].strip, from + 48, line, wide - 96, 54)
+			Look.put(r.buttons[3].strip, from + wide - 62, line, 62, 54)
+		end
+		return r
+	end
+	function form.at(n)
+		row = n
+		for _, r in ipairs(rows) do r.paint() end
+	end
+	function form.now() return rows[row], row end
+	function form.key(way)
+		if way == "up" or way == "down" then
+			Sounds.play("hover")
+			form.at((row - 1 + (way == "down" and 1 or -1)) % #rows + 1)
+		elseif way == "left" or way == "right" then
+			rows[row].step(way == "right" and 1 or -1)
+		end
+	end
+	return form
+end
+
 -- The background: a low sun behind a skyline, an elevated line with a train on it, and the road rushing by in front.
 -- scene.step(dt) moves it; scene.fit() after the screen changed; scene.busy(part) speeds the road up, for loading
 function Look.scene(parent)

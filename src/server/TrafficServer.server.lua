@@ -1292,14 +1292,26 @@ local function step(dt)
 	end
 	Crash.step(dt, clock, watch)
 
+	-- In a race lobby without traffic the roads are empty (RaceLobby sets this). What was there goes at once.
+	local wanted = false
+	for _, p in ipairs(watch) do
+		p.empty = p.player:GetAttribute("NoTraffic") == true
+		if p.empty then p.fill = 3 else wanted = true end
+	end
+	for _, set in ipairs(sets) do
+		if set.owner and set.owner.empty or not wanted then
+			for _, v in ipairs(set) do if v.active and not v.crash then retire(v) end end
+		end
+	end
+
 	rows, merged, squares, joined = {}, {}, {}, {}
 	for _, v in ipairs(vehicles) do if v.active then add(v) end end
 	count()
 	for _, p in ipairs(watch) do
-		if not p.set then p.set = takeSet(p) end
+		if not p.set and not p.empty then p.set = takeSet(p) end
 		local tries = p.fill > 0 and math.huge or SPAWN_TRIES
 		-- goes on where it stopped the last time, or those at the end of the list would hardly ever come out
-		for _ = 1, #p.set do
+		for _ = 1, p.empty and 0 or #p.set do
 			if tries < 1 then break end
 			p.upNext = (p.upNext or 0) % #p.set + 1
 			local v = p.set[p.upNext]
@@ -1315,7 +1327,7 @@ local function step(dt)
 				end
 			end
 		end
-		p.fill = p.fill - 1
+		if not p.empty then p.fill = p.fill - 1 end
 	end
 
 	for i, path in ipairs(paths) do

@@ -3,12 +3,19 @@
 --
 -- For a menu:
 --   RaceClient.courses()          every course: { id, name, from, to, ride, length (metres), late, record (seconds) }
---   RaceClient.join(key, alone)   key: an id, or the name of a ride. alone: a time trial, nobody else can join
---   RaceClient.leave()            back to free roam, on the spot
---   RaceClient.again()            the same course once more; false when there is none
---   RaceClient.times(key, call)   the best times: call(rows, mine), rows = { { name, ms, user } }, mine in milliseconds or nil
---   RaceClient.state              nil, or "open" "loading" "count" "run" "finished" "out"
+--   RaceClient.state              nil, or "loading" "count" "run" "finished" "out"
 --   RaceClient.onChange(call)     runs after every change of it
+--   RaceClient.leave()            out of the race, on the spot. Still in the lobby
+--   RaceClient.again()            for R: alone in a lobby the race starts once more; false when there is no race
+--   RaceClient.times(key, clear, call)   the best times on full or on clear roads: call(rows, mine), rows = { { name, ms, user } },
+--                                 mine in milliseconds or nil
+-- The lobbies, see RaceLobby:
+--   RaceClient.room               the one the player is in, or nil: { id, host (user id), course (id), max, npc, items, count, racing, members = { { user, name } } }
+--   RaceClient.onRoom(call)       runs after every change of it
+--   RaceClient.onLobbies(call)    call(rows, broken) when the list arrives: rows like a room, with the name of the host and without members
+--   RaceClient.onTravel(call)     call(name) when another server is on its way, call(nil, problem) when that or something else failed
+--   RaceClient.lobby(what, ...)   asks the server: "list", "create" settings vehicle, "enter" id vehicle, "vehicle" id, "settings" settings,
+--                                 "start", "stop", "exit"
 local LATE_SOON = 300 -- seconds before you are late in which the status counts down in red
 
 local Players = game:GetService("Players")
@@ -20,7 +27,7 @@ local M = require(ReplicatedStorage:WaitForChild("RouteData")).StudsPerMetre
 local player = Players.LocalPlayer
 local Race = { state = nil, course = nil }
 
-local given, event -- given by BikeClient: ride(number, point), ready(), spot()
+local given, event -- given by BikeClient: ride(number, point), ready(), spot(), menu()
 local function now() return workspace:GetServerTimeNow() end
 local clock = Courses.clock
 local function exact(seconds) return string.format("%d:%06.3f", seconds // 60, seconds % 60) end
@@ -29,30 +36,26 @@ local function th(n)
 	return n .. ((n % 100 < 11 or n % 100 > 13) and ({ "st", "nd", "rd" })[last] or "th")
 end
 
-local lobby = {} -- count, ends, opener
 local goAt, nextCheck, place, of = 0, 1, nil, nil
 local result -- { time, place, of, best, before } or the reason it is over
-local invite -- { id, who, ends }
-local changed = {}
+local changed, rooms, lists, travels = {}, {}, {}, {}
+local function call(all, ...) for _, f in ipairs(all) do task.spawn(f, ...) end end
 local function set(state)
 	Race.state = state
-	for _, call in ipairs(changed) do task.spawn(call, state) end
+	call(changed, state)
 end
-function Race.onChange(call) table.insert(changed, call) end
+function Race.onChange(f) table.insert(changed, f) end
+function Race.onRoom(f) table.insert(rooms, f) end
+function Race.onLobbies(f) table.insert(lists, f) end
+function Race.onTravel(f) table.insert(travels, f) end
+function Race.lobby(what, ...) event:FireServer(what, ...) end
+function Race.host() return Race.room ~= nil and Race.room.host == player.UserId end
 -- On a course, or looking at how it ended
 function Race.active() return Race.state ~= nil end
 -- At the start, where the motorbike has to stand still
-function Race.held() return Race.state == "open" or Race.state == "loading" or Race.state == "count" end
+function Race.held() return Race.state == "loading" or Race.state == "count" end
 
 function Race.courses() return Courses.list() end
-function Race.join(key, alone)
-	local course = Courses.get(key)
-	if course and event then
-		Race.alone = alone == true
-		event:FireServer("join", course.id, Race.alone)
-	end
-	return course ~= nil
-end
 function Race.leave()
 	if not Race.state then return end
 	Race.course = nil
@@ -60,17 +63,24 @@ function Race.leave()
 	event:FireServer("leave")
 end
 function Race.again()
-	if not Race.course then return false end
-	event:FireServer("join", Race.course.id, Race.alone == true)
+	if not Race.state then return false end
+	if Race.room and #Race.room.members == 1 then event:FireServer("start") end
 	return true
 end
-local waiting = {} -- by course id: who wants to know the best times
-function Race.times(key, call)
+-- To the lobby screen, out of the race
+local function toLobby()
+	Race.leave()
+	given.menu()
+end
+local waiting = {} -- by list, see RaceServer: who wants to know the best times
+local function listOf(course, clear) return course.id .. (clear and "_clear" or "") end
+function Race.times(key, clear, f)
 	local course = Courses.get(key)
 	if not course or not event then return end
-	waiting[course.id] = waiting[course.id] or {}
-	table.insert(waiting[course.id], call)
-	event:FireServer("board", course.id)
+	local list = listOf(course, clear)
+	waiting[list] = waiting[list] or {}
+	table.insert(waiting[list], f)
+	event:FireServer("board", course.id, clear == true)
 end
 
 -- The gate at the next checkpoint --------------------------------------------------------------------
@@ -148,7 +158,8 @@ local function fitCard()
 	local wide, tall = Hud.size()
 	card.Size = UDim2.new(0, math.min(wide - 24, 380), 0, math.min(tall - 24, 66 + shownRows * 20))
 end
-local function showTimes(course, rows, mine)
+Race.exact, Race.clock = exact, clock
+local function showTimes(course, clear, rows, mine)
 	local a, b = {}, {}
 	for i, row in ipairs(rows) do
 		a[i] = i .. ".  " .. row.name .. (row.user == player.UserId and "  (you)" or "")
@@ -160,16 +171,12 @@ local function showTimes(course, rows, mine)
 		table.insert(b, exact(mine / 1000))
 	end
 	shownRows = #a
-	heading.Text = "Best times\n" .. course.name
+	heading.Text = (clear and "Best times, no traffic\n" or "Best times\n") .. course.name
 	left.Text, right.Text = table.concat(a, "\n"), table.concat(b, "\n")
 	local high = shownRows * 20
 	left.Size, right.Size, lines.CanvasSize = UDim2.new(1, -110, 0, high), UDim2.new(0, 96, 0, high), UDim2.new(0, 0, 0, high)
 	fitCard()
 	card.Visible = true
-end
-function Race.showTimes(key)
-	local course = Courses.get(key)
-	if course then Race.times(key, function(rows, mine) showTimes(course, rows, mine) end) end
 end
 
 -- The status ------------------------------------------------------------------------------------------
@@ -178,6 +185,7 @@ local OVER = {
 	vehicle = "You changed vehicle, so this race is over",
 	load = "You were not on your motorbike at the start",
 	forever = "Time is up, this race is over",
+	ended = "The host ended this race",
 }
 local WHITE, RED = Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 120, 110)
 local status, leaveItem
@@ -188,25 +196,17 @@ local function draw()
 	big.Visible = count ~= nil and count <= 3
 	if count then big.Text = count > 0 and tostring(count) or "GO" end
 	if not state then
-		if invite and t < invite.ends then
-			local id = invite.id
-			status.show(string.format("%s starts a race\n%s\n%d s left to join", invite.who, Courses.get(id).name, math.ceil(invite.ends - t)), { below = true },
-				{ "Join", function()
-					invite = nil
-					Race.join(id)
-				end }, { "No", function() invite = nil end })
+		local room = Race.room
+		if room then
+			status.show(string.format("Race lobby, %d of %d riders\n%s", #room.members, room.max, room.racing and "They are racing" or Race.host() and "You can start the race" or "Waiting for the host"),
+				{ below = true }, { "Open lobby", given.menu })
 		else
-			invite = nil
 			status.show(nil)
 		end
 		return
 	end
-	local options, leave = { below = true }, { "Leave", Race.leave }
-	if state == "open" then
-		local riders = lobby.count == 1 and "only you so far" or (lobby.count or 1) .. " riders"
-		local text = string.format("Race: %s\nStarts in %d s, %s", course.name, math.max(math.ceil((lobby.ends or t) - t), 0), riders)
-		if lobby.opener == player then status.show(text, options, { "Start now", function() event:FireServer("start") end }, leave) else status.show(text, options, leave) end
-	elseif state == "loading" or state == "count" then
+	local options, leave = { below = true }, { "Leave", toLobby }
+	if state == "loading" or state == "count" then
 		status.show("Race: " .. course.name .. "\n" .. (state == "count" and "Get ready" or "Waiting until the road is there for everyone"), options, state == "loading" and leave or nil)
 	elseif state == "run" then
 		local checks, time = Courses.checks(course), t - goAt
@@ -224,14 +224,20 @@ local function draw()
 			local spare = course.late - result.time
 			text = string.format("%s in %s\n%s", course.to, exact(result.time), spare >= 0 and "On time, " .. clock(spare) .. " early" or "Late by " .. clock(-spare))
 			if result.of > 1 then text = text .. string.format("\n%s of %d", th(result.place), result.of) end
-			if result.time < course.record then text = text .. "\nFaster than a 39 minute commute" end
+			if result.time < course.record then text = text .. "\nFaster than the pace of a 39 minute commute" end
 			if result.best then
 				text = text .. (not result.before and "\nYour first time here" or result.best < result.before and "\nNew best, it was " .. exact(result.before / 1000) or "\nYour best is " .. exact(result.best / 1000))
 			end
+			if Race.items then text = text .. "\nNo best times with item boxes" end
 		else
 			text = OVER[result] or "This race is over"
 		end
-		status.show(text, options, { "Race again", Race.again }, { "Done", Race.leave })
+		local room = Race.room
+		if Race.host() and not room.racing then
+			status.show(text, options, { "Race again", function() event:FireServer("start") end }, { "Lobby", toLobby })
+		else
+			status.show(text .. (room and room.racing and "\nOthers are still riding" or ""), options, { "Lobby", toLobby })
+		end
 	end
 end
 
@@ -239,31 +245,33 @@ local function hear(what, a, b, c, d)
 	local course = Race.course
 	if what == "grid" then
 		course = Courses.get(a)
-		Race.course, lobby, nextCheck, place, result, invite = course, {}, 1, nil, nil, nil
+		Race.course, Race.clear, Race.items, nextCheck, place, result = course, b, c, 1, nil, nil
 		card.Visible = false
 		given.ride(course.ride, course.first)
-		set("open")
-	elseif what == "open" then
-		if b ~= player then invite = { id = a, who = b.DisplayName or b.Name, ends = c } end
-	elseif what == "closed" then
-		if invite and invite.id == a then invite = nil end
+		set("loading")
+	elseif what == "room" then
+		Race.room = a
+		if not a and Race.state then -- to free roam
+			Race.course = nil
+			set(nil)
+		end
+		call(rooms, a)
+	elseif what == "lobbies" then
+		call(lists, a, b)
+	elseif what == "going" then
+		call(travels, a)
+	elseif what == "failed" then
+		call(travels, nil, a)
 	elseif what == "board" then
 		local calls = waiting[a] or {}
 		waiting[a] = nil
-		for _, call in ipairs(calls) do task.spawn(call, b, c) end
-		if Race.state == "finished" and course.id == a and not result.best then
+		call(calls, b, c)
+		if Race.state == "finished" and listOf(course, Race.clear) == a and not result.best then
 			result.best, result.before = c, d
-			showTimes(course, b, c)
+			showTimes(course, Race.clear, b, c)
 		end
-	elseif what == "left" then -- the main menu went to free roam
-		Race.course = nil
-		if Race.state then set(nil) end
 	elseif not course then
 		return -- left already
-	elseif what == "lobby" then
-		lobby = { count = a, ends = b, opener = c }
-	elseif what == "loading" then
-		set("loading")
 	elseif what == "count" then
 		goAt = a
 		set("count")
@@ -285,10 +293,8 @@ function Race.start(lent)
 	given = lent
 	event = ReplicatedStorage:WaitForChild("RaceEvent")
 	status = Hud.status("Race", 8, 230)
-	local names, courses = {}, Courses.list()
-	for i, course in ipairs(courses) do names[i] = string.format("%s, %.1f km", course.name, course.length / 1000) end
-	Hud.list(4, "Race", names, function(i) Race.join(courses[i].id) end)
-	leaveItem = Hud.item(1, "Leave the race", Race.leave)
+	Hud.item(4, "Race lobbies", function() given.menu() end)
+	leaveItem = Hud.item(1, "Leave the race", toLobby)
 	leaveItem.set("Leave the race", false)
 	Race.onChange(function(state) leaveItem.set("Leave the race", state ~= nil) end)
 	Hud.onScreen(fitCard)

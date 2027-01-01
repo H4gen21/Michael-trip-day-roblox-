@@ -163,8 +163,11 @@ function Garage.new(back, page, hooks)
 		Look.enlarge(ghost, times)
 		ghost.Size = UDim2.fromScale(1.2 / times, 0.5 / times)
 	end
+	local nextWords = "CHOOSE START"
+	function this.say(words) nextLabel.Text = words end -- until another vehicle is picked
 	function this.pick(i, quiet)
 		if not vehicles[i] then return end
+		nextLabel.Text = nextWords
 		local before = this.picked
 		this.picked = i
 		local v = vehicles[i]
@@ -339,7 +342,8 @@ function Garage.new(back, page, hooks)
 	end
 	function this.show(on, mode)
 		wall.Visible = on
-		nextLabel.Text = mode == "Race" and "CHOOSE RACE" or "CHOOSE START"
+		nextWords = mode == "Race" and "TO THE LOBBY" or "CHOOSE START"
+		nextLabel.Text = nextWords
 		if not on then
 			held = nil
 			return

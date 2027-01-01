@@ -1,13 +1,11 @@
 -- The server side of the race mode. Everything that counts is decided here: who is at the start, when it goes, which
--- checkpoints were passed, the time and the saved best times. A player's side only asks to join, start, leave or see times,
--- and says when its road has loaded. BikeServer starts this and lends it the motorbikes.
+-- checkpoints were passed, the time and the saved best times. A player's side only asks to leave or see times, and says when
+-- its road has loaded. RaceLobby says who races which course, and when. BikeServer starts this and lends it the motorbikes.
 --
 -- Against cheating: the server follows every motorbike and looks at how far it moves. More than its top speed allows ends the
 -- race, so "Skip ahead", the fly mode and teleports do not count. Checkpoints count in order and in the right direction only.
-local WAIT = 20 -- seconds others have to join, when there are others on the server
 local LOAD = 45 -- the most seconds to wait until the road has loaded for everyone at the start
 local COUNT = 4 -- seconds from "all here" to go: 3, 2, 1 and a moment before it
-local MOST = 10 -- riders in one race
 local REACH, FINISH_REACH = 25, 15 -- metres around a checkpoint and the finish that count
 local HIGH = 12 -- and metres above or below it
 local FASTER = 1.15 -- this much above the top speed is still fine: downhill, and positions that arrive late
@@ -27,19 +25,21 @@ local Race = {}
 
 local given -- from BikeServer: bike(player), give(player, place)
 local event
-local heats = {} -- the races that are on: { course, riders, state = "open" "loading" "count" "run", ends, go, results }
+local heats = {} -- the races that are on: { course, list, riders, state = "loading" "count" "run", ends, go, results, over }
 local riders = {} -- by player: { player, heat, slot, ready, next, at, pos, room, vehicle }
 local function now() return workspace:GetServerTimeNow() end
 local function tell(heat, ...) for _, r in ipairs(heat.riders) do event:FireClient(r.player, ...) end end
 
 -- Best times ------------------------------------------------------------------------------------------
--- Saved in an ordered data store for each course, in milliseconds. Without one, as in a place that is not published, the
--- times last as long as the server.
-local visits = {} -- by course id: { [user id] = milliseconds }, the best ones of this server
+-- Saved in an ordered data store for each list, in milliseconds. Every course has two lists: its id for races in traffic, and
+-- that with "_clear" for races on empty roads. Without a store, as in a place that is not published, the times last as long
+-- as the server.
+local function listOf(course, clear) return course.id .. (clear and "_clear" or "") end
+local visits = {} -- by list: { [user id] = milliseconds }, the best ones of this server
 local names = {} -- by user id
-local boards = {} -- by course id: { at, rows = { { user, ms } } }
+local boards = {} -- by list: { at, rows = { { user, ms } } }
 local saving = 0
-local function store(course) return game:GetService("DataStoreService"):GetOrderedDataStore(STORE .. course.id) end
+local function store(list) return game:GetService("DataStoreService"):GetOrderedDataStore(STORE .. list) end
 local function nameOf(user)
 	if not names[user] then
 		local ok, name = pcall(function() return Players:GetNameFromUserIdAsync(user) end)
@@ -49,19 +49,19 @@ local function nameOf(user)
 	return names[user]
 end
 -- The best time a player had, or nil
-local function bestOf(course, user)
-	local here = visits[course.id] and visits[course.id][user]
-	local ok, saved = pcall(function() return store(course):GetAsync(tostring(user)) end)
+local function bestOf(list, user)
+	local here = visits[list] and visits[list][user]
+	local ok, saved = pcall(function() return store(list):GetAsync(tostring(user)) end)
 	saved = ok and type(saved) == "number" and saved or nil
 	return here and saved and math.min(here, saved) or here or saved
 end
-local function keep(course, user, ms)
-	visits[course.id] = visits[course.id] or {}
-	visits[course.id][user] = math.min(ms, visits[course.id][user] or ms)
+local function keep(list, user, ms)
+	visits[list] = visits[list] or {}
+	visits[list][user] = math.min(ms, visits[list][user] or ms)
 	saving = saving + 1
 	for try = 1, 3 do
 		local ok, problem = pcall(function()
-			store(course):UpdateAsync(tostring(user), function(old)
+			store(list):UpdateAsync(tostring(user), function(old)
 				if type(old) == "number" and old <= ms then return nil end -- leaves what is there
 				return ms
 			end)
@@ -76,21 +76,21 @@ local function keep(course, user, ms)
 	saving = saving - 1
 end
 -- The ten best: { name, ms, user }
-local function board(course)
-	local kept = boards[course.id]
+local function board(list)
+	local kept = boards[list]
 	if not kept or os.clock() - kept.at > KEEP then
 		local rows = {}
 		local ok = pcall(function()
-			for _, entry in ipairs(store(course):GetSortedAsync(true, 10):GetCurrentPage()) do
+			for _, entry in ipairs(store(list):GetSortedAsync(true, 10):GetCurrentPage()) do
 				table.insert(rows, { user = tonumber(entry.key), ms = entry.value })
 			end
 		end)
 		kept = { at = os.clock(), rows = ok and rows or kept and kept.rows or {} }
-		boards[course.id] = kept
+		boards[list] = kept
 	end
 	local best, all = {}, {}
 	for _, row in ipairs(kept.rows) do best[row.user] = row.ms end
-	for user, ms in pairs(visits[course.id] or {}) do best[user] = math.min(ms, best[user] or ms) end
+	for user, ms in pairs(visits[list] or {}) do best[user] = math.min(ms, best[user] or ms) end
 	for user, ms in pairs(best) do table.insert(all, { user = user, ms = ms }) end
 	table.sort(all, function(a, b) return a.ms < b.ms or a.ms == b.ms and a.user < b.user end)
 	local rows = {}
@@ -99,12 +99,6 @@ local function board(course)
 end
 
 -- Who is in which race --------------------------------------------------------------------------------
-local function close(heat)
-	if heat.state ~= "open" then return end
-	heat.state, heat.ends = "loading", now() + LOAD
-	event:FireAllClients("closed", heat.course.id)
-	tell(heat, "loading")
-end
 -- Takes a player out of their race. why: what their side is told, nil for nothing
 local function drop(player, why)
 	local r = riders[player]
@@ -113,11 +107,8 @@ local function drop(player, why)
 	local heat = r.heat
 	table.remove(heat.riders, table.find(heat.riders, r))
 	if #heat.riders == 0 then
-		if heat.state == "open" then event:FireAllClients("closed", heat.course.id) end
 		table.remove(heats, table.find(heats, heat))
-	elseif heat.state == "open" then
-		heat.opener = heat.riders[1].player
-		tell(heat, "lobby", #heat.riders, heat.ends, heat.opener)
+		heat.over()
 	end
 	if why then event:FireClient(player, "out", why) end
 end
@@ -126,10 +117,10 @@ local function mode(player, course)
 	player:SetAttribute("RaceRide", course and course.name or nil)
 end
 
--- Two columns at the start, the first rows in front
-local function place(course, slot)
-	local at = Courses.at(course, (2 + (slot - 1) // 2 * 3) * M)
-	local side = (slot % 2 == 1 and -0.9 or 0.9) * M -- metres to the right
+-- Two columns at the start, the first rows in front. wide: there are cars, which need more room
+local function place(course, slot, wide)
+	local at = Courses.at(course, (2 + (slot - 1) // 2 * (wide and 5.5 or 3)) * M)
+	local side = (slot % 2 == 1 and -1 or 1) * (wide and 1.3 or 0.9) * M -- metres to the right
 	local pos = Vector3.new(at.x - at.dz * side, at.y + 2.4, at.z + at.dx * side)
 	return CFrame.lookAt(pos, pos + Vector3.new(at.dx, 0, at.dz))
 end
@@ -147,39 +138,31 @@ local function freeSlot(course)
 	return slot
 end
 
--- key: the id of a course or the name of a ride. alone: nobody else can join, and it starts at once
-function Race.join(player, key, alone)
-	local course = type(key) == "string" and Courses.get(key)
-	if not course then return false end
-	drop(player)
-	local heat
-	for _, h in ipairs(heats) do
-		if h.course == course and h.state == "open" and not alone and #h.riders < MOST then heat = h end
+-- Puts these players at the start of a course; it goes when the road has loaded for all of them.
+-- rules: clear (no traffic: another list of best times), items (item boxes: no best times), over() runs when nobody rides any more
+function Race.begin(players, course, rules)
+	for _, player in ipairs(players) do drop(player) end
+	local heat = { course = course, list = not rules.items and listOf(course, rules.clear) or nil, riders = {}, state = "loading", ends = now() + LOAD, results = {}, over = rules.over }
+	table.insert(heats, heat)
+	local wide = false
+	for _, player in ipairs(players) do
+		if Bikes.bus(player:GetAttribute("Bike")) then player:SetAttribute("Bike", Bikes.Default) end
+		if Bikes.kind(player:GetAttribute("Bike") or Bikes.Default) == "car" then wide = true end
 	end
-	local new = heat == nil
-	if new then
-		heat = { course = course, riders = {}, state = "open", ends = now() + WAIT, results = {}, opener = player, alone = alone == true }
-		table.insert(heats, heat)
+	for _, player in ipairs(players) do
+		local r = { player = player, heat = heat, slot = freeSlot(course), ready = false }
+		r.place = place(course, r.slot, wide)
+		table.insert(heat.riders, r)
+		riders[player] = r
+		mode(player, course)
+		event:FireClient(player, "grid", course.id, rules.clear == true, rules.items == true)
 	end
-	local r = { player = player, heat = heat, slot = freeSlot(course), ready = false }
-	r.place = place(course, r.slot)
-	table.insert(heat.riders, r)
-	riders[player] = r
-	mode(player, course)
-	if Bikes.bus(player:GetAttribute("Bike")) then player:SetAttribute("Bike", Bikes.Default) end
-	event:FireClient(player, "grid", course.id)
-	if heat.alone then
-		close(heat)
-	else
-		tell(heat, "lobby", #heat.riders, heat.ends, heat.opener)
-		if new then
-			for _, other in ipairs(Players:GetPlayers()) do
-				if not riders[other] then event:FireClient(other, "open", course.id, player, heat.ends) end
-			end
-		end
-	end
-	task.spawn(given.give, player, r.place)
-	return true
+	for _, r in ipairs(table.clone(heat.riders)) do task.spawn(given.give, r.player, r.place) end
+	return heat
+end
+-- Ends a race for everyone who still rides
+function Race.stop(heat)
+	for _, r in ipairs(table.clone(heat.riders)) do drop(r.player, "ended") end
 end
 function Race.leave(player)
 	drop(player)
@@ -221,12 +204,14 @@ local function finish(r, time)
 	for i, result in ipairs(heat.results) do if result.player == player then place = i end end
 	event:FireClient(player, "finish", time, place, heat.size)
 	drop(player)
+	local list = heat.list
+	if not list then return end
 	task.spawn(function()
-		local course, user = heat.course, player.UserId
+		local user = player.UserId
 		names[user] = names[user] or player.Name
-		local before = bestOf(course, user)
-		keep(course, user, ms)
-		event:FireClient(player, "board", course.id, board(course), math.min(before or ms, ms), before)
+		local before = bestOf(list, user)
+		keep(list, user, ms)
+		event:FireClient(player, "board", list, board(list), math.min(before or ms, ms), before)
 	end)
 end
 local function follow(r, t)
@@ -294,7 +279,6 @@ end
 local function step()
 	local t = now()
 	for _, heat in ipairs(table.clone(heats)) do
-		if heat.state == "open" and (t >= heat.ends or #heat.riders >= math.min(#Players:GetPlayers(), MOST)) then close(heat) end
 		if heat.state == "loading" then
 			local all = true
 			for _, r in ipairs(table.clone(heat.riders)) do
@@ -323,42 +307,25 @@ function Race.start(lent)
 	event = Instance.new("RemoteEvent")
 	event.Name = "RaceEvent"
 	event.Parent = ReplicatedStorage
-	local asked, looked = {}, {}
-	local function tooSoon(list, player, seconds)
-		if list[player] and os.clock() - list[player] < seconds then return true end
-		list[player] = os.clock()
-		return false
-	end
-	event.OnServerEvent:Connect(function(player, what, key, alone)
+	Race.event = event -- also for RaceLobby
+	local looked = {}
+	event.OnServerEvent:Connect(function(player, what, key, clear)
 		local r = riders[player]
-		if what == "join" then
-			if not tooSoon(asked, player, 1) then Race.join(player, key, alone == true) end
-		elseif what == "leave" then
+		if what == "leave" then
 			Race.leave(player)
-		elseif what == "start" then
-			if r and r.heat.opener == player then close(r.heat) end
 		elseif what == "ready" then
 			if r and r.heat.state ~= "run" and ridden(player) then r.ready = true end
 		elseif what == "board" then
 			local course = type(key) == "string" and Courses.get(key)
-			if not course or tooSoon(looked, player, 0.5) then return end
-			task.spawn(function() event:FireClient(player, "board", course.id, board(course), bestOf(course, player.UserId)) end)
-		end
-	end)
-	-- The main menu says which mode was picked and the name of the ride. A ride that is no course, as a bus line, is no race.
-	given.event.OnServerEvent:Connect(function(player, what, which, ride)
-		if what ~= "mode" then return end
-		if which ~= "Race" then
-			Race.leave(player)
-			event:FireClient(player, "left")
-		elseif not Race.join(player, ride) then
-			drop(player)
-			event:FireClient(player, "left")
+			if not course or looked[player] and os.clock() - looked[player] < 0.5 then return end
+			looked[player] = os.clock()
+			local list = listOf(course, clear == true)
+			task.spawn(function() event:FireClient(player, "board", list, board(list), bestOf(list, player.UserId)) end)
 		end
 	end)
 	Players.PlayerRemoving:Connect(function(player)
 		drop(player)
-		asked[player], looked[player] = nil, nil
+		looked[player] = nil
 	end)
 	RunService.Heartbeat:Connect(step)
 end

@@ -1,7 +1,7 @@
--- The loading screen and the main menu. Play asks for a mode, then shows the garage (the vehicle and its colour), and then the
--- map: for free roam to pick where to start, for a race to pick which one. Settings has the graphics and the sound.
+-- The loading screen and the main menu. Play asks for a mode, then shows the garage (the vehicle and its colour), and then for
+-- free roam the map to pick where to start, for a race the lobbies (LobbyMenu). Settings has the graphics and the sound.
 -- BikeClient starts it and says what there is to pick; this only draws and asks. All of it covers the whole screen.
--- How it looks comes from MenuLook; the larger screens are in Garage and SpawnMap.
+-- How it looks comes from MenuLook; the larger screens are in Garage, SpawnMap and LobbyMenu.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local ContextActionService = game:GetService("ContextActionService")
@@ -12,6 +12,7 @@ local Hud = require(ReplicatedStorage:WaitForChild("Hud"))
 local Look = require(ReplicatedStorage:WaitForChild("MenuLook"))
 local Sounds = require(ReplicatedStorage:WaitForChild("MenuSounds"))
 local Graphics = require(ReplicatedStorage:WaitForChild("Graphics"))
+local RaceClient -- read in start(): it needs the data of the map, and the loading screen has to come first
 local MainMenu = {}
 
 local TITLE = { "COMMUTE", "GAME" }
@@ -39,7 +40,7 @@ local scaler = Instance.new("UIScale")
 scaler.Parent = root
 
 local pages, current, open, busy = {}, nil, false, false
-local options, vehicle, mode, garage, map -- options: what BikeClient gave to start()
+local options, vehicle, mode, garage, map, lobby -- options: what BikeClient gave to start()
 local function page(name)
 	local f = Look.box(root, 0, 0, 0, 0)
 	f.Name, f.Size, f.Visible = name, UDim2.fromScale(1, 1), false
@@ -239,7 +240,7 @@ local modesText = Look.text(modesTitle, "PICK A MODE", 28, Look.Ink, Look.Heavy,
 modesText.Size = UDim2.fromScale(1, 1)
 local MODES = {
 	{ id = "FreeRoam", words = "FREE ROAM", more = "Start anywhere on the map and ride where you like. No clock to beat.", colour = Look.Cobalt },
-	{ id = "Race", words = "RACE", more = "Pick a route and get from the start to the finish as fast as you can.", colour = Look.Ember },
+	{ id = "Race", words = "RACE", more = "Join a lobby or create your own, and be the first at the finish.", colour = Look.Ember },
 }
 local tall, lit = {}, 0
 local function light(n, quiet)
@@ -308,59 +309,8 @@ end
 -- Settings ----------------------------------------------------------------------------------------------
 local settings, settingsFrame = page("Settings")
 local settingsTitle = Look.text(settingsFrame, "SETTINGS", 72, Look.Paper, Look.Heavy)
-local rows, row = {}, 1
-local function setting(words, names, get, set)
-	local r = { buttons = {} }
-	local mark = Look.strip(settingsFrame, 0, 0, 10, 54, Look.Cobalt)
-	local label = Look.text(settingsFrame, words, 26, Look.Paper, Look.Heavy)
-	local n = #rows + 1
-	for i, name in ipairs(names) do
-		local b = { }
-		b.strip = Look.strip(settingsFrame, 0, 0, 10, 10, Look.Night)
-		b.strip.Name = words .. " " .. name
-		b.label = Look.text(b.strip, name, 20, Look.Paper, Look.Heavy, Enum.TextXAlignment.Center)
-		b.label.Size = UDim2.fromScale(1, 1)
-		local button = Look.button(b.strip, "Button", function(on)
-			if on then settings.at(n) end
-			b.over = on
-			r.paint()
-		end, function()
-			Sounds.play("pick")
-			set(i)
-		end)
-		button.button.Size = UDim2.fromScale(1, 1)
-		r.buttons[i] = b
-	end
-	function r.paint()
-		local now = get()
-		for i, b in ipairs(r.buttons) do
-			local on = r.upTo and i <= now or not r.upTo and i == now
-			b.strip.BackgroundColor3 = b.over and Look.Paper or on and Look.Amber or Look.Night
-			b.label.TextColor3 = (b.over or on) and Look.Ink or Look.Paper
-		end
-		mark.Visible = row == n
-	end
-	function r.step(by)
-		local to = math.clamp(get() + by, r.upTo and 0 or 1, #names)
-		if to == get() then return end
-		set(to)
-		Sounds.play("hover")
-	end
-	function r.fit(x, y, w, upright)
-		Look.put(mark, x - 14, y, upright and w + 20 or 250, 54)
-		Look.put(label, x + 16, y, 240, 54)
-		local from, line = upright and x or x + 262, upright and y + 62 or y
-		local each = (upright and w or w - 262) / #names
-		local gap = r.upTo and 2 or -4
-		for i, b in ipairs(r.buttons) do Look.put(b.strip, from + (i - 1) * each, line, each + (r.upTo and 6 or 0) - gap, 54) end
-	end
-	rows[n] = r
-	return r
-end
-function settings.at(n)
-	row = n
-	for _, r in ipairs(rows) do r.paint() end
-end
+local form = Look.form(settingsFrame)
+local rows, setting = form.rows, form.add
 setting("GRAPHICS", { "LOW", "HIGH" }, function() return table.find(Graphics.Levels, Graphics.get()) end, function(n) Graphics.set(Graphics.Levels[n]) end)
 setting("SOUND", { "OFF", "ON" }, function() return Sounds.muted() and 1 or 2 end, function(n) Sounds.set(Sounds.loudness(), n == 1) end)
 local loud = setting("VOLUME", { "", "", "", "", "", "", "", "", "", "" }, function() return Sounds.muted() and 0 or Sounds.loudness() end, function(n) Sounds.set(n, n == 0) end)
@@ -377,16 +327,9 @@ function settings.fit(w, h, _, upright)
 	Look.put(settingsNote, 36, upright and 640 or 396, math.min(w - 60, 430), 60)
 	Look.put(settingsBack, 24, h - 74, 190, 52)
 end
-function settings.enter() settings.at(1) end
+function settings.enter() form.at(1) end
 function settings.key(way)
-	if way == "up" or way == "down" then
-		Sounds.play("hover")
-		settings.at((row - 1 + (way == "down" and 1 or -1)) % #rows + 1)
-	elseif way == "left" or way == "right" then
-		rows[row].step(way == "right" and 1 or -1)
-	elseif way == "back" then
-		turn("Home", nil, "back")
-	end
+	if way == "back" then turn("Home", nil, "back") else form.key(way) end
 end
 
 -- Credits -------------------------------------------------------------------------------------------------
@@ -425,12 +368,12 @@ end
 
 -- The list on the home screen
 resume = choices.add("CONTINUE", 50, function() MainMenu.close() end)
-choices.add("PLAY", 50, function() turn("Modes", nil, "pick") end)
+choices.add("PLAY", 50, function() turn(RaceClient.room and "Room" or "Modes", nil, "pick") end)
 choices.add("SETTINGS", 50, function() turn("Settings", nil, "pick") end)
 choices.add("CREDITS", 50, function() turn("Credits", nil, "pick") end)
 
 -- Around them all -----------------------------------------------------------------------------------------
-local BEHIND = { Home = "slab", Settings = "slab", Credits = "slab", Loading = "scene", Modes = "scene" } -- the others bring their own
+local BEHIND = { Home = "slab", Settings = "slab", Credits = "slab", Loading = "scene", Modes = "scene", Lobbies = "scene", LobbyForm = "scene", Room = "scene" } -- the others bring their own
 local lastFit
 local function fit(force)
 	local w, h, unit, upright = Look.units()
@@ -545,16 +488,26 @@ local function wait(state)
 	warn("The loading screen gave up waiting: " .. step.Text)
 end
 function MainMenu.show()
+	if busy then return end
 	hold(true)
 	scene.busy(false)
-	show("Home")
+	show(RaceClient.room and "Room" or "Home")
+end
+-- To the lobbies, or the one the player is in
+function MainMenu.race()
+	if busy then return end
+	mode = "Race"
+	hold(true)
+	scene.busy(false)
+	show(RaceClient.room and "Room" or "Lobbies")
 end
 
 -- given.vehicles: { id, name, engine (its id in VehicleSpecs), long (a car or a bus), top (km/h, if the game lets it go less fast), build() -> its parts where they
 --   belong, later(call) when they change, starts = { { name, to, ride, point, ... } }, paints = { { Name, paint } }, painted(), paint(number) }
--- given.state: see wait. given.go(vehicle, start, mode) puts the player there. mode: "FreeRoam" or "Race".
+-- given.state: see wait. given.go(vehicle, start) puts the player there, in free roam.
 function MainMenu.start(given)
 	options, vehicle = given, 1
+	RaceClient = require(ReplicatedStorage:WaitForChild("RaceClient"))
 	local Garage = require(ReplicatedStorage:WaitForChild("Garage"))
 	local SpawnMap = require(ReplicatedStorage:WaitForChild("SpawnMap"))
 	local garagePage, garageFrame = page("Garage")
@@ -562,9 +515,16 @@ function MainMenu.start(given)
 	garage = Garage.new(back, garageFrame, {
 		next = function(n)
 			vehicle = n
-			turn("Map", function() map.open(given.vehicles[n], mode) end)
+			if mode ~= "Race" then
+				turn("Map", function() map.open(given.vehicles[n], mode) end)
+			elseif given.vehicles[n].id == "Bus" then
+				garage.say("NO BUSES IN RACES")
+			else
+				if RaceClient.room then RaceClient.lobby("vehicle", given.vehicles[n].id) end
+				turn(RaceClient.room and "Room" or "Lobbies")
+			end
 		end,
-		back = function() turn("Modes") end,
+		back = function() turn(RaceClient.room and "Room" or "Modes") end,
 	})
 	garage.stand = Garage.stand
 	garage.fill(given.vehicles)
@@ -578,18 +538,83 @@ function MainMenu.start(given)
 	map = SpawnMap.new(mapFrame, {
 		go = function(start)
 			if busy then return end
+			if mode == "Race" then return turn("LobbyForm", function() lobby.route(start.ride.name) end) end
 			local v = given.vehicles[vehicle]
 			busy = true
 			Look.sweep(top, function() MainMenu.loading(start.name) end)
-			given.go(v, start, mode)
+			given.go(v, start)
 			wait(given.state)
 			busy = false
 			given.riding = true
 			scene.busy(false)
 			MainMenu.close()
 		end,
-		back = function() turn("Garage") end,
+		back = function() turn(mode == "Race" and "LobbyForm" or "Garage") end,
 	})
+	lobby = require(ReplicatedStorage:WaitForChild("LobbyMenu")).new({
+		page = page, turn = turn,
+		vehicle = function() return given.vehicles[vehicle].id end,
+		pickRoute = function()
+			turn("Map", function()
+				-- a vehicle of the rides: a bus has only its own lines
+				for _, v in ipairs(given.vehicles) do if v.id ~= "Bus" then return map.open(v, "Race") end end
+			end)
+		end,
+	})
+	local booting, travelling = true, 0
+	local function free() while busy do task.wait(0.05) end end
+	RaceClient.onRoom(function(room)
+		if booting or not open then return end
+		free()
+		mode = "Race"
+		if room and current == "Room" then
+			lobby.draw()
+		elseif room and (current == "Lobbies" or current == "LobbyForm" and room.host ~= game:GetService("Players").LocalPlayer.UserId) then
+			turn("Room")
+		elseif room and current == "LobbyForm" and not lobby.editing() then
+			turn("Room")
+		elseif not room and (current == "Room" or current == "LobbyForm") then
+			turn("Lobbies")
+		end
+	end)
+	-- A race begins: the road there has to load
+	RaceClient.onChange(function(state)
+		if state ~= "loading" or booting or not open then return end
+		free()
+		if not open or not RaceClient.held() then return end
+		busy = true
+		Look.sweep(top, function() MainMenu.loading(RaceClient.course.from) end)
+		wait(given.state)
+		busy = false
+		given.riding = true
+		scene.busy(false)
+		MainMenu.close()
+	end)
+	-- To another server and its failures
+	RaceClient.onTravel(function(name, problem)
+		free()
+		travelling = travelling + 1
+		if not name then
+			hold(true)
+			scene.busy(false)
+			mode = "Race"
+			lobby.say(problem)
+			if current ~= "Lobbies" then turn(RaceClient.room and "Room" or "Lobbies") end
+			lobby.say(problem)
+			return
+		end
+		local mine = travelling
+		MainMenu.loading(name)
+		step.Text = "Taking you to another server"
+		for i = 1, 400 do -- 40 seconds; the teleport ends this script
+			task.wait(0.1)
+			if travelling ~= mine then return end
+			showPart(0.9 * (1 - 0.97 ^ i))
+		end
+		scene.busy(false)
+		turn(RaceClient.room and "Room" or "Lobbies")
+		lobby.say("That took too long. Try again.")
+	end)
 	mapPage.fit, mapPage.step, mapPage.key = map.fit, map.step, map.key
 
 	local function hints()
@@ -616,9 +641,19 @@ function MainMenu.start(given)
 			if far >= 1 and not read then return 0.9, "Reading the map of the city" end
 			return far, text
 		end)
+		booting = false
+		given.riding = RaceClient.room ~= nil
+		if RaceClient.active() then return MainMenu.close() end -- the race began meanwhile
+		local notice -- from the race server that sent the player back
+		pcall(function() notice = game:GetService("TeleportService"):GetLocalPlayerTeleportData().notice end)
 		busy = true
-		Look.sweep(top, MainMenu.show)
+		Look.sweep(top, function()
+			busy = false
+			if type(notice) == "string" then MainMenu.race() else MainMenu.show() end
+			busy = true
+		end)
 		busy = false
+		if type(notice) == "string" then lobby.say(notice) end
 	end)
 	return true
 end
