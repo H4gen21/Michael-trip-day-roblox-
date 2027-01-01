@@ -1074,6 +1074,7 @@ RunService.Heartbeat:Connect(function(dt)
 		end
 	else
 		speed = (box and wagon or bike):drive(dt, model, speed / M, throttle, pitch) * M
+		speed = RaceClient.ride(speed, VehicleSpecs.of(model).top * KMH, throttle, dt) -- the item boxes of a race
 		if throttle > 0 and not startedAt and not finishedIn then startedAt = os.clock() end
 	end
 

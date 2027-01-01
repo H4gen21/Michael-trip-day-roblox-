@@ -149,13 +149,14 @@ function LobbyMenu.new(menu)
 	local form = Look.form(frame)
 	local short = 1 -- to begin with the shortest whole ride
 	for i, c in ipairs(courses) do if c.first == 1 and c.last == #c.points and c.length < courses[short].length then short = i end end
-	local want, old = { course = courses[short].id, max = 4, npc = true, items = false }, nil -- old: the lobby that is changed
+	local want, old = { course = courses[short].id, max = 4, npc = true, items = true }, nil -- old: the lobby that is changed
 	local function course() return courses[byId[want.course]] end
 	local note = Look.text(frame, "", 16, Look.Mist, Look.Plain)
 	note.TextWrapped, note.TextYAlignment = true, Enum.TextYAlignment.Top
 	local function tellForm()
-		note.Text = string.format("%s, %s.  Late after %s.\n%s", course().name, km(course()), RaceClient.clock(course().late),
-			want.npc and "With the cars and motorbikes of the city." or "No cars or motorbikes of the city. Buses and trains keep running. It has its own best times.")
+		note.Text = string.format("%s, %s.  Late after %s.\n%s%s", course().name, km(course()), RaceClient.clock(course().late),
+			want.npc and "With the cars and motorbikes of the city." or "No cars or motorbikes of the city. Buses and trains keep running." .. (want.items and "" or " It has its own best times."),
+			want.items and " Random items on the way, so no best times." or "")
 	end
 	local function set(key)
 		return function(value)
@@ -167,6 +168,7 @@ function LobbyMenu.new(menu)
 	form.pick("ROUTE", function() return course().name end, function(by) set("course")(courses[(byId[want.course] - 1 + by) % #courses + 1].id) end, menu.pickRoute)
 	form.add("MAX PLAYERS", { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10" }, function() return want.max end, function(n) set("max")(math.max(n, old and #old.members or 1)) end)
 	form.add("NPC TRAFFIC", { "OFF", "ON" }, function() return want.npc and 2 or 1 end, function(n) set("npc")(n == 2) end)
+	form.add("ITEM BOXES", { "OFF", "ON" }, function() return want.items and 2 or 1 end, function(n) set("items")(n == 2) end)
 	local function done()
 		if old then
 			RaceClient.lobby("settings", want)

@@ -23,6 +23,7 @@ local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Hud = require(ReplicatedStorage:WaitForChild("Hud"))
 local Courses = require(ReplicatedStorage:WaitForChild("RaceCourses"))
+local Items = require(ReplicatedStorage:WaitForChild("RaceItemClient"))
 local M = require(ReplicatedStorage:WaitForChild("RouteData")).StudsPerMetre
 local player = Players.LocalPlayer
 local Race = { state = nil, course = nil }
@@ -42,6 +43,7 @@ local changed, rooms, lists, travels = {}, {}, {}, {}
 local function call(all, ...) for _, f in ipairs(all) do task.spawn(f, ...) end end
 local function set(state)
 	Race.state = state
+	if state ~= "run" then Items.clear() end
 	call(changed, state)
 end
 function Race.onChange(f) table.insert(changed, f) end
@@ -52,6 +54,8 @@ function Race.lobby(what, ...) event:FireServer(what, ...) end
 function Race.host() return Race.room ~= nil and Race.room.host == player.UserId end
 -- On a course, or looking at how it ended
 function Race.active() return Race.state ~= nil end
+-- What the item boxes do to the speed, see RaceItemClient
+function Race.ride(speed, top, throttle, dt) return Race.state == "run" and Race.items and Items.ride(speed, top, throttle, dt) or speed end
 -- At the start, where the motorbike has to stand still
 function Race.held() return Race.state == "loading" or Race.state == "count" end
 
@@ -241,6 +245,7 @@ local function draw()
 	end
 end
 
+local ITEMS = { boxes = true, box = true, item = true, used = true, slowed = true, blocked = true, trap = true, untrap = true }
 local function hear(what, a, b, c, d)
 	local course = Race.course
 	if what == "grid" then
@@ -279,6 +284,8 @@ local function hear(what, a, b, c, d)
 		nextCheck = a
 	elseif what == "place" then
 		place, of = a, b
+	elseif ITEMS[what] then
+		Items.hear(what, a, b, c)
 	elseif what == "finish" then
 		result = { time = a, place = b, of = c }
 		set("finished")
@@ -300,8 +307,10 @@ function Race.start(lent)
 	Hud.onScreen(fitCard)
 	event.OnClientEvent:Connect(hear)
 	local drawn, asked = 0, 0
-	RunService.Heartbeat:Connect(function()
+	Items.start(function() event:FireServer("use") end)
+	RunService.Heartbeat:Connect(function(dt)
 		local t = now()
+		if Race.state == "run" and Race.items then Items.step(dt, given.spot()) end
 		if Race.state == "count" and t >= goAt then
 			set("run")
 			showGate()

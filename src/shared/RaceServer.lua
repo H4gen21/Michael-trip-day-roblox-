@@ -19,6 +19,7 @@ local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Courses = require(ReplicatedStorage:WaitForChild("RaceCourses"))
 local Bikes = require(ReplicatedStorage:WaitForChild("Bikes"))
+local ItemServer = require(ReplicatedStorage:WaitForChild("RaceItemServer"))
 local VehicleSpecs = require(ReplicatedStorage:WaitForChild("VehicleSpecs"))
 local M = require(ReplicatedStorage:WaitForChild("RouteData")).StudsPerMetre
 local Race = {}
@@ -142,7 +143,7 @@ end
 -- rules: clear (no traffic: another list of best times), items (item boxes: no best times), over() runs when nobody rides any more
 function Race.begin(players, course, rules)
 	for _, player in ipairs(players) do drop(player) end
-	local heat = { course = course, list = not rules.items and listOf(course, rules.clear) or nil, riders = {}, state = "loading", ends = now() + LOAD, results = {}, over = rules.over }
+	local heat = { course = course, list = not rules.items and listOf(course, rules.clear) or nil, riders = {}, state = "loading", ends = now() + LOAD, results = {}, over = rules.over, items = rules.items == true }
 	table.insert(heats, heat)
 	local wide = false
 	for _, player in ipairs(players) do
@@ -233,6 +234,7 @@ local function follow(r, t)
 	r.room = r.room - moved
 	local checks, from, last = Courses.checks(r.heat.course), r.at, 0
 	r.pos, r.at = b, t
+	if r.heat.boxes then r.heat.boxes:moved(r, a, b, t) end
 	while true do
 		local check = checks[r.next]
 		local part = touch(a, b, check, (check.finish and FINISH_REACH or REACH) * M)
@@ -254,7 +256,10 @@ local function places(heat)
 		table.insert(order, { r = r, next = r.next, left = (r.pos.X - check.x) ^ 2 + (r.pos.Z - check.z) ^ 2 })
 	end
 	table.sort(order, function(a, b) return a.next > b.next or a.next == b.next and a.left < b.left end)
-	for i, o in ipairs(order) do event:FireClient(o.r.player, "place", #heat.results + i, heat.size) end
+	for i, o in ipairs(order) do
+		o.r.rank = #heat.results + i
+		event:FireClient(o.r.player, "place", o.r.rank, heat.size)
+	end
 end
 local function go(heat)
 	heat.state, heat.size, heat.told = "run", #heat.riders, heat.go
@@ -275,6 +280,7 @@ local function go(heat)
 			end
 		end
 	end
+	if heat.items and heat.riders[1] then heat.boxes = ItemServer.new(heat, event, touch) end
 end
 local function step()
 	local t = now()
@@ -315,6 +321,9 @@ function Race.start(lent)
 			Race.leave(player)
 		elseif what == "ready" then
 			if r and r.heat.state ~= "run" and ridden(player) then r.ready = true end
+		elseif what == "use" then
+			local root = r and r.heat.boxes and ridden(player)
+			if root then r.heat.boxes:use(r, root, now()) end
 		elseif what == "board" then
 			local course = type(key) == "string" and Courses.get(key)
 			if not course or looked[player] and os.clock() - looked[player] < 0.5 then return end

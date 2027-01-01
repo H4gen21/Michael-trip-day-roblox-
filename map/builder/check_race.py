@@ -98,6 +98,22 @@ say(G.W1>2.3 and G.W2>5 and G.O5=='ended',f'with a car in it they stand {G.W1:.1
 L.execute('''clear();local n=0 for _ in pairs(SAVED) do n=n+1 end;begin("ana",A,{items=true});run(A.length/(50/3.6)+3,rider("ana",A,50,2*M));I1,I2=last("ana","finish"),last("ana","board");begin("ana",A,{clear=true});run(A.length/(50/3.6)+3,rider("ana",A,50,2*M));I3=last("ana","board");local m=0 for _ in pairs(SAVED) do m=m+1 end;I4=m-n
  for _,junk in ipairs({5,{},"x",true,0/0}) do ask("ana",junk);ask("ana","board",junk);NOW=NOW+2 end''')
 say(G.I1 and not G.I2 and G.I3 and G.I3[3]==G.A.id+'_clear' and G.I3[6] is None and G.I4==1,'no best time with items, and a list of its own for empty roads')
+# item boxes
+L.execute('''clear();math.randomseed(5);grid(B,{items=true},"ana","budi","citra");ready("ana","budi","citra");run(4.2);BX=last("ana","boxes")[3];NB=#BX;CLOSE=math.huge;SIDE=0
+ for _,p in ipairs(BX) do for _,e in ipairs({0,B.length*M}) do local a=C.at(B,e);CLOSE=math.min(CLOSE,(Vector3.new(a.x,a.y,a.z)-p).Magnitude/M) end end
+ local a=rider("ana",B,50,2*M,0);run(150,function(dt) a(dt) end);GOT=0;for _,l in ipairs(LOG) do if l[1]=="ana" and l[2]=="item" and l[3] then GOT=GOT+1 end end;H1=HEAT.riders[1];HAS=H1.item;BOXED=last("budi","box")
+ ask("ana","use");USED=last("budi","used");ask("ana","use");N=0;for _,l in ipairs(LOG) do if l[1]=="budi" and l[2]=="used" then N=N+1 end end''')
+say(G.NB>20 and G.CLOSE>100 and G.GOT==1 and G.HAS and G.BOXED,f'{G.NB} item boxes on {G.B.length/1000:.1f} km, none within {G.CLOSE:.0f} m of the start or finish; a rider who holds an item takes no second one')
+say(G.USED[3].Name=='ana' and G.USED[4]==G.HAS and G.N==1,'an item works once, and everyone is told')
+L.execute('''function use(name,id) local r for _,q in ipairs(HEAT.riders) do if q.player==P[name] then r=q end end;r.item=id;ask(name,"use") end;function slowed(name) local l=last(name,"slowed") return l and l[3] end
+ clear();run(1);use("budi","Rain");RA,RB,RC_=slowed("ana"),slowed("budi"),slowed("citra");use("ana","Helmet");use("budi","Rain");BL=last("ana","blocked");clear();use("budi","Rain");AG=slowed("ana")
+ clear();use("budi","Horn");HA,HC=slowed("ana"),slowed("citra")
+ clear();use("ana","Bump");TR=last("ana","trap");local t=TR[4];local d=C.at(B,2100*M);run(1);OWN=slowed("ana");P.budi.Character=P.budi.Character;local q=HEAT.riders[2];q.pos=Vector3.new(t.X-10,t.Y,t.Z);BIKE[P.budi].Root.Position=Vector3.new(t.X+10,t.Y,t.Z);run(.1);HB,GONE_=slowed("budi"),last("ana","untrap")
+ R.stop(HEAT);local c={Fuel=0,Helmet=0,Bump=0,Horn=0,Rain=0};local function odds(rank,n) local out={} for k in pairs(c) do out[k]=0 end;local h={riders={},results={}};for i=1,n do h.riders[i]={rank=i} end;for i=1,2000 do local k=require("RaceItemServer").pick({heat=h},h.riders[rank]);out[k]=out[k]+1 end return out end;O1,O5,OA=odds(1,5),odds(5,5),odds(1,1)''')
+say(G.RA=='Rain' and not G.RB and G.RC_ is None and G.BL and G.BL[3]=='Rain' and G.AG=='Rain','rain hits only who is ahead, and a helmet blocks it once')
+say(G.HA is None and G.HC=='Horn','the horn reaches who is close, not who is far away')
+say(G.TR and not G.OWN and G.HB=='Bump' and G.GONE_,'the speed bump hits the next one over it, not who dropped it, and is gone then')
+say(G.O1.Rain==0 and G.O5.Rain>300 and G.O5.Fuel>2*G.O1.Fuel and G.OA.Fuel==2000,f'the last one gets more speed: {dict(G.O1)} for the first, {dict(G.O5)} for the last')
 L.execute('''BROKEN=true;warn=function(w) WARNED=w end;clear();begin("citra",A);run(A.length/(50/3.6)+3,rider("citra",A,50,2*M));BB=last("citra","board")''')
 say(G.BB and G.BB[5] and len(list(G.BB[4].values()))>=2 and G.WARNED and not G.R.saving(),'without a data store the times of this visit still show')
 # 2. Lobbies over several servers
@@ -188,5 +204,12 @@ run(5);N3=RC.state;MENUOPEN=false;run(6);N4=RC.state;N5=bike().Root.Anchored
 local v for _,q in ipairs(GIVEN.vehicles) do if q.id=="Vario125" then v=q end end
 MENUOPEN=true;task.spawn(GIVEN.go,v,v.starts[1]);run(2);N6=RC.state;N7=player:GetAttribute("Mode");N8=RC.room''')
 say(G.N1=='loading' and G.L1==1 and G.N2<8 and G.LK=='Vario125' and 'small road' in G.W and G.NT,f'started from the lobby screen: a {G.LK} {G.N2:.1f} m from the start, and the loading screen can end')
+L.execute(r'''
+MENUOPEN=false;RC.lobby("create",{course=A.id,max=1,npc=false,items=true},"Scoopy");run(.5);RC.lobby("start");run(8);I1=RC.state;local s=150*M;run(3,function(dt) s=s+14*M*dt;local a=C.at(A,s);local r=bike().Root;r.Position=Vector3.new(a.x,a.y+1.7,a.z);HRP.Position=r.Position;r.CFrame=CFrame.new(a.x,a.y+1.7,a.z);r.AssemblyLinearVelocity=Vector3.new(a.dx*14*M,0,a.dz*14*M) end)
+I2=0;for _,p in ipairs(workspace._c) do if p.Name=="Parcel" and p.Parent then I2=I2+1 end end;V=require("RaceItemClient");SL=player.PlayerGui.RaceItems.Item
+V.hear("item","Fuel");I3=SL.Visible and SL.Text;V.hear("used",player,"Fuel");local top=100;local v=90;for i=1,60 do v=RC.ride(v,top,1,.05) end;I4=v;NOW=NOW+5;V.hear("item",nil);V.hear("slowed","Bump",player);for i=1,20 do v=RC.ride(v,top,1,.05) end;I5=v;NOW=NOW+2;I6=RC.ride(50,top,1,.05);V.hear("slowed","Rain",player);run(.1);I7=player.PlayerGui.RaceItems.Rain.Visible;V.hear("trap",1,Vector3.new(0,0,0),Vector3.new(0,0,1));I8=workspace["Polisi tidur"]~=nil
+RC.leave();run(.5);I9=SL.Visible or player.PlayerGui.RaceItems.Rain.Visible or workspace["Polisi tidur"] and workspace["Polisi tidur"].Parent~=nil;I10=RC.ride(200,top,1,.05)''')
+say(G.I1=='run' and G.I2>0 and 'FULL TANK' in G.I3,f'{G.I2} parcels are drawn near the rider, and the item shows: {G.I3!r}')
+say(abs(G.I4-135)<1 and G.I5<30 and G.I6==50 and G.I7 and G.I8 and not G.I9 and G.I10==200,f'full tank: {G.I4:.0f} % of the top speed, a speed bump: {G.I5:.0f} %; all of it is gone after the race')
 say(G.N3=='loading' and G.N4=='run' and not G.N5 and G.N6 is None and G.N7=='FreeRoam' and G.N8 is None,'it starts only after the menu has closed, and free roam in the menu ends it')
 print('ALL OK' if ok else 'SOMETHING FAILED');sys.exit(not ok)
