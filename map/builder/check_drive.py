@@ -157,7 +157,7 @@ eyes=[tuple(map(float,e.split())) for e in G.EYES.values()];say(all(abs(x)>1.6 f
 # the driver's view: a tall player's eye ends up at the same spot behind the glass
 L.execute(r"""local BD=require("BusDrive");local CF=getmetatable(CFrame.new(0,0,0));CF.VectorToObjectSpace=CF.VectorToObjectSpace or function(c,v) return CFrame.Angles(0,-c.yaw,0):PointToWorldSpace(v) end;local V3=getmetatable(Vector3.new())
 SUBJ=hum.SeatPart;workspace.CurrentCamera.CameraSubject=SUBJ;hum.CameraOffset=Vector3.new();local cam=workspace.CurrentCamera;local function look() local o=cam.CameraSubject==hum and hum.CameraOffset or Vector3.new();cam.CFrame=R.CFrame*CFrame.new(2.7+o.X,6.5+o.Y,-18+o.Z);cam.Focus=cam.CFrame end
-BD.view(B,hum,true);for i=1,30 do look();S.RunService.PreRender:fire() end;local q=R.CFrame:PointToObjectSpace(cam.CFrame.p);EYE=string.format("%.2f %.2f %.2f",q.X*.28,(q.Y+1.7)*.28,-q.Z*.28);GLASS=nil;for _,p in ipairs(B.Looks._c) do if p.Name=="Windscreen" then GLASS=p.LocalTransparencyModifier end end
+BD.view(B,hum,true);for i=1,30 do look();S.RunService.PreRender:fire(1/60) end;local q=R.CFrame:PointToObjectSpace(cam.CFrame.p);EYE=string.format("%.2f %.2f %.2f",q.X*.28,(q.Y+1.7)*.28,-q.Z*.28);GLASS=nil;for _,p in ipairs(B.Looks._c) do if p.Name=="Windscreen" then GLASS=p.LocalTransparencyModifier end end
 BD.view(B,hum,false);BACK=hum.CameraOffset.Magnitude+(cam.CameraSubject==SUBJ and SUBJ and 0 or 1)""");say(max(abs(float(a)-b) for a,b in zip(G.EYE.split(),(.45,2.19,5.5)))<.03 and G.GLASS==1 and G.BACK==0,"driver's eye, metres right, up and ahead:",G.EYE)
 # hits, off the road and back
 L.execute('NOW=NOW+3');G.press('R');G.step(1/20,0,0);say('Drive again' in G.buttons(),'after R at the last stop:',repr(G.text()),G.buttons())

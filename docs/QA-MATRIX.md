@@ -2,7 +2,7 @@
 
 Every bug on record, its fix and whether the fix was seen working. Dates are in Jakarta time (WIB), all 2026. Newest version first, like the [patch notes](PATCH-NOTES.md).
 
-Last updated: 2 January 2027, for the traffic at the orange barriers (QA-085 fixed), for the feet and the lean on the ZX-25R (QA-110 and QA-111), for a Studio test on PC 1 of the cars and the Python checks (QA-107 fixed, QA-109 found; its fix was run, QA-110 found, its fix was run and two cases still fail; QA-111 found on the store ZX-25R), for the cars to drive and the Beat (QA-108 fixed), for a Studio test on PC 1 of the older fixes, the store vehicles and the new bikes (QA-085 reopened, QA-108), and for the race mode (QA-107, found on the way), the new main menu, three more motorbikes (no new bugs) and the handlebar that jumped up after getting off (QA-106), after a Studio test on PC 2 in a cut-out of the map.
+Last updated: 2 January 2027, for the race lobbies and item boxes (no bug), for the traffic at the orange barriers (QA-085 fixed), for the feet and the lean on the ZX-25R (QA-110 and QA-111), for a Studio test on PC 1 of the cars and the Python checks (QA-107 fixed, QA-109 found; its fix was run, QA-110 found, its fix was run and two cases still fail; QA-111 found on the store ZX-25R), for the cars to drive and the Beat (QA-108 fixed), for a Studio test on PC 1 of the older fixes, the store vehicles and the new bikes (QA-085 reopened, QA-108), and for the race mode (QA-107, found on the way), the new main menu, three more motorbikes (no new bugs) and the handlebar that jumped up after getting off (QA-106), after a Studio test on PC 2 in a cut-out of the map.
 
 | Status | Meaning | Bugs |
 | --- | --- | --- |
@@ -50,7 +50,11 @@ Cars, seen in Studio on PC 1 on 2 January (full map, High graphics, main at `97c
 | Motorbike | Two real players on one motorbike: riding, getting off, and a crash. | untested |
 | Motorbike | The engine sounds and horns of the XSR 155 and ZX-25R, by ear. | untested |
 | Motorbike | The passenger's place on the NMAX, XSR 155 and ZX-25R. | untested |
-| Race | Two players: the invitation, standing side by side, going at the same moment, and places. | untested (needs two players) |
+| Race | Lobbies in the published game: creating one moves you to its own server, a second account sees and joins it, leaving goes back. | untested (needs the published game) |
+| Race | The lobby screens in Studio, on a PC and a phone: list, new lobby, lobby. | untested |
+| Race | Item boxes: the parcels, each of the five items, the T key and the tap on a phone. Alone only the full tank comes up. | untested (the others need two players) |
+| Race | A race with NPC traffic off: empty roads, and its own best times. | untested |
+| Race | Two players: standing side by side, going at the same moment, and places. | untested (needs two players) |
 | Race | A death during a race: it goes on, and only costs time. A crash and R were seen to work on 2 Jan. | untested |
 | Race | Best times are still there on the next visit. Needs the published game. | untested |
 | Race | The status, the countdown and the card on a phone screen. | untested |

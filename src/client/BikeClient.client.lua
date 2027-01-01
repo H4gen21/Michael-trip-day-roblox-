@@ -1074,6 +1074,7 @@ RunService.Heartbeat:Connect(function(dt)
 		end
 	else
 		speed = (box and wagon or bike):drive(dt, model, speed / M, throttle, pitch) * M
+		speed = RaceClient.ride(speed, VehicleSpecs.of(model).top * KMH, throttle, dt) -- the item boxes of a race
 		if throttle > 0 and not startedAt and not finishedIn then startedAt = os.clock() end
 	end
 
@@ -1209,12 +1210,16 @@ for _, s in ipairs(Route.Labels) do
 end
 
 -- The race mode: RaceServer puts the motorbike at the start, this makes the ride and the map fit
+local goal -- where the player was sent from the menu, or by a race
 RaceClient.start({
+	menu = function() MainMenu.race() end,
 	ride = function(number, point)
 		Crash.standUp()
 		picker.Visible = false
 		chosen = number
 		useRide(rides[number])
+		local p = points[point]
+		goal, going = Vector3.new(p.x, p.y, p.z), nil
 		startedAt, finishedIn, skipped, lastSegment = nil, nil, false, point
 	end,
 	ready = function() return root ~= nil and root.Parent ~= nil and root.Anchored and not MainMenu.isOpen() and groundUnder(root.Position) ~= nil end,
@@ -1225,7 +1230,6 @@ RaceClient.start({
 })
 
 -- The main menu: every vehicle with the places it can start from
-local goal -- where the player was sent from the menu
 local vehicles, starts, stops = {}, {}, {}
 for n, r in ipairs(rides) do
 	local list = Places.sections(r.points, r.sections or {})
@@ -1286,9 +1290,9 @@ local shown = MainMenu.start({
 		if root.Anchored and not RaceClient.held() or not groundUnder(root.Position) then return 0.7, "Loading the road" end
 		return 1, "Drawing the street"
 	end,
-	-- The mode is the attribute "Mode" of the player, "FreeRoam" or "Race", and "RaceRide" the name of the ride that is raced
-	go = function(vehicle, start, mode)
-		event:FireServer("mode", mode, mode == "Race" and start.ride.name or nil)
+	-- To free roam. The mode is the attribute "Mode" of the player: "FreeRoam", or "Race" from the start of a race to its end
+	go = function(vehicle, start)
+		event:FireServer("mode", "FreeRoam")
 		local id, p = start.id or vehicle.id, start.ride.points[start.point]
 		goal, going = Vector3.new(p.x, p.y, p.z), start
 		choose(id)

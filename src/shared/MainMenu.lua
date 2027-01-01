@@ -1,8 +1,8 @@
--- The loading screen and the main menu. Play asks for a mode, then shows the garage (the vehicle and its colour), and then the
--- map: for free roam to pick where to start, for a race to pick which one. Settings has the graphics and the sound.
+-- The loading screen and the main menu. Play asks for a mode, then shows the garage (the vehicle and its colour), and then for
+-- free roam the map to pick where to start, for a race the lobbies (LobbyMenu). Settings has the graphics and the sound.
 -- Home, the modes, the settings and the credits lie over the real street, with the camera on the player's own vehicle.
 -- BikeClient starts it and says what there is to pick; this only draws and asks.
--- How it looks comes from MenuLook; the larger screens are in Garage and SpawnMap.
+-- How it looks comes from MenuLook; the larger screens are in Garage, SpawnMap and LobbyMenu.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local ContextActionService = game:GetService("ContextActionService")
@@ -13,6 +13,7 @@ local Hud = require(ReplicatedStorage:WaitForChild("Hud"))
 local Look = require(ReplicatedStorage:WaitForChild("MenuLook"))
 local Sounds = require(ReplicatedStorage:WaitForChild("MenuSounds"))
 local Graphics = require(ReplicatedStorage:WaitForChild("Graphics"))
+local RaceClient -- read in start(): it needs the data of the map, and the loading screen has to come first
 local MainMenu = {}
 
 local TITLE = "COMMUTE GAME"
@@ -32,6 +33,7 @@ cover.Name, cover.Text, cover.AutoButtonColor, cover.Modal = "Cover", "", false,
 cover.Size, cover.BackgroundColor3, cover.BorderSizePixel = UDim2.fromScale(1, 1), Look.Ink, 0
 cover.Parent = back
 local front = gui("MainMenu", 101)
+front.ClipToDeviceSafeArea = false -- the white bar comes from the very edge, also beside a notch
 local top = gui("MainMenuSweep", 102, Enum.ScreenInsets.None)
 local root = Look.box(front, 0, 0, 0, 0)
 root.Name = "Units"
@@ -44,7 +46,7 @@ local sideShade, footShade = Look.shade(shades, 0, 0.92, 0), Look.shade(shades, 
 footShade.Size, footShade.Position = UDim2.fromScale(1, 0.4), UDim2.fromScale(0, 0.6)
 
 local pages, current, open, busy = {}, nil, false, false
-local options, vehicle, mode, garage, map -- options: what BikeClient gave to start()
+local options, vehicle, mode, garage, map, lobby -- options: what BikeClient gave to start()
 local function page(name)
 	local f = Look.box(root, 0, 0, 0, 0)
 	f.Name, f.Size, f.Visible = name, UDim2.fromScale(1, 1), false
@@ -63,7 +65,7 @@ local beam = Instance.new("SpotLight")
 beam.Face, beam.Angle, beam.Brightness, beam.Color, beam.Shadows, beam.Parent = Enum.NormalId.Front, 60, 3, Color3.fromRGB(255, 236, 210), false, lamp
 local was -- the field of view before the menu opened
 local hidden = {} -- names over the street, which would lie behind the menu
-local STREET = { Home = true, Modes = true, Settings = true, Credits = true }
+local STREET = { Home = true, Modes = true, Settings = true, Credits = true, Lobbies = true, LobbyForm = true, Room = true }
 local clock, reach = 0, nil
 local function filming(on)
 	local camera = workspace.CurrentCamera
@@ -109,7 +111,7 @@ local function street(dt)
 	reach = reach and reach + (free - reach) * math.min(dt * 3, 1) or free
 	local view = CFrame.lookAt(target + Vector3.new(0, 1, 0) + way * reach, target)
 	lamp.CFrame, beam.Range = CFrame.lookAt(view.Position + view.RightVector * half * 1.2 + Vector3.new(0, half * 0.8, 0), target), math.min(reach * 2.2, 60)
-	local aside, down = upright and 0 or 0.25, upright and -0.22 or 0.04 -- parts of the screen from its middle
+	local aside, down = upright and 0 or 0.25, upright and (current == "Home" and -0.08 or -0.2) or 0.04 -- parts of the screen from its middle
 	return view * CFrame.new(-aside * 2 * lens * reach * w / h, down * 2 * lens * reach, 0), field
 end
 RunService:BindToRenderStep("MainMenuCamera", Enum.RenderPriority.Last.Value, function(dt)
@@ -271,8 +273,9 @@ function home.fit(w, h, _, upright, side)
 end
 function home.enter()
 	resume.box.Visible = options.riding == true
+	local last = choices.at
 	choices.at = 0
-	choices.focus(options.riding and 1 or 2, true)
+	choices.focus(last > (options.riding and 0 or 1) and last or options.riding and 1 or 2, true)
 end
 function home.key(way)
 	if way == "up" then choices.step(-1) elseif way == "down" then choices.step(1) elseif way == "go" then choices.go() end
@@ -283,7 +286,7 @@ local modes, modesFrame = page("Modes")
 local modesHeader = Look.header(modesFrame, nil, "Play")
 local MODES = {
 	{ id = "FreeRoam", words = "Free roam", more = "Start anywhere on the map and ride where you like." },
-	{ id = "Race", words = "Race", more = "Seven routes, against the clock or other players." },
+	{ id = "Race", words = "Race", more = "Seven routes. Join a lobby or create your own." },
 }
 local tiles, lit = {}, 0
 local function light(n, quiet)
@@ -349,104 +352,10 @@ end
 -- Settings ----------------------------------------------------------------------------------------------
 local settings, settingsFrame = page("Settings")
 local settingsHeader = Look.header(settingsFrame, nil, "Settings")
-local rows, row = {}, 1
-local LINE = 52
--- names: what to pick from. Without names it is a slider from 0 to 10
-local function setting(words, names, get, set)
-	local r, n = { parts = {} }, #rows + 1
-	local f = Look.box(settingsFrame, 0, 0, 100, LINE, Look.Paper, 1)
-	f.Name = words
-	local hover = Look.button(f, "Row", function(on) if on then settings.at(n) end end, function() end)
-	hover.button.Selectable = false
-	local label = Look.text(f, words, 19, Look.Paper, Look.Plain)
-	local line = Look.line(f, 0, LINE - 1, 100)
-	local value, track, fill, knob, pad
-	if names then
-		for i, name in ipairs(names) do
-			local b = Look.box(f, 0, 0, 72, 30)
-			b.Name = words .. " " .. name
-			local l = Look.text(b, name, 17, Look.Mist, Look.Plain, Enum.TextXAlignment.Center)
-			l.Size = UDim2.fromScale(1, 1)
-			r.parts[i] = { box = b, label = l }
-			Look.button(b, "Button", function(on)
-				if on then settings.at(n) end
-				r.parts[i].over = on
-				r.paint()
-			end, function()
-				Sounds.play("pick")
-				set(i)
-			end)
-		end
-	else
-		value = Look.text(f, "", 17, Look.Paper, Look.Bold, Enum.TextXAlignment.Right)
-		track = Look.box(f, 0, 0, 150, 2, Look.Paper, 0.7)
-		fill = Look.box(track, 0, 0, 0, 2, Look.Paper)
-		knob = Look.box(track, 0, 0, 4, 16, Look.Paper)
-		knob.AnchorPoint = Vector2.new(0.5, 0.5)
-		pad = Instance.new("TextButton")
-		pad.Name, pad.Text, pad.BackgroundTransparency, pad.Parent = "Slide", "", 1, f
-		local held
-		local function slide(x)
-			local part = (x - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1)
-			local to = math.clamp(math.floor(part * 10 + 0.5), 0, 10)
-			if to ~= get() then
-				set(to)
-				Sounds.play("hover")
-			end
-		end
-		pad.InputBegan:Connect(function(input)
-			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-				held = input.UserInputType
-				settings.at(n)
-				slide(input.Position.X)
-			end
-		end)
-		UserInputService.InputChanged:Connect(function(input)
-			if held and (input.UserInputType == held or held == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseMovement) then slide(input.Position.X) end
-		end)
-		UserInputService.InputEnded:Connect(function(input) if input.UserInputType == held then held = nil end end)
-	end
-	function r.paint()
-		local now = get()
-		f.BackgroundTransparency = row == n and 0.92 or 1
-		label.FontFace = row == n and Look.Bold or Look.Plain
-		for i, b in ipairs(r.parts) do
-			b.box.BackgroundColor3, b.box.BackgroundTransparency = Look.Paper, i == now and 0 or b.over and 0.85 or 1
-			b.label.TextColor3, b.label.FontFace = i == now and Look.Ink or b.over and Look.Paper or Look.Mist, i == now and Look.Bold or Look.Plain
-		end
-		if track then
-			value.Text = tostring(now)
-			fill.Size, knob.Position = UDim2.new(now / 10, 0, 0, 2), UDim2.new(now / 10, 0, 0.5, 0)
-		end
-	end
-	function r.step(by)
-		local to = math.clamp(get() + by, names and 1 or 0, names and #names or 10)
-		if to == get() then return end
-		set(to)
-		Sounds.play("hover")
-	end
-	function r.fit(x, y, w)
-		Look.put(f, x, y, w, LINE)
-		Look.put(label, 12, 0, 140, LINE)
-		Look.put(line, 0, LINE - 1, w, 1)
-		for i, b in ipairs(r.parts) do Look.put(b.box, w - 12 - (#r.parts - i + 1) * 72, 11) end
-		if track then
-			Look.put(value, w - 42, 0, 30, LINE)
-			Look.put(track, w - 206, LINE / 2 - 1, 150, 2)
-			Look.put(pad, w - 216, 0, 170, LINE)
-			pad.ZIndex = 3
-		end
-	end
-	rows[n] = r
-	return r
-end
-function settings.at(n)
-	row = n
-	for _, r in ipairs(rows) do r.paint() end
-end
-setting("Graphics", { "Low", "High" }, function() return table.find(Graphics.Levels, Graphics.get()) end, function(n) Graphics.set(Graphics.Levels[n]) end)
-setting("Sound", { "Off", "On" }, function() return Sounds.muted() and 1 or 2 end, function(n) Sounds.set(Sounds.loudness(), n == 1) end)
-setting("Volume", nil, function() return Sounds.muted() and 0 or Sounds.loudness() end, function(n) Sounds.set(n, n == 0) end)
+local form = Look.form(settingsFrame)
+form.add("Graphics", { "Low", "High" }, function() return table.find(Graphics.Levels, Graphics.get()) end, function(n) Graphics.set(Graphics.Levels[n]) end)
+form.add("Sound", { "Off", "On" }, function() return Sounds.muted() and 1 or 2 end, function(n) Sounds.set(Sounds.loudness(), n == 1) end)
+form.slide("Volume", function() return Sounds.muted() and 0 or Sounds.loudness() end, function(n) Sounds.set(n, n == 0) end)
 local settingsNote = Look.text(settingsFrame, "Low runs smoother on a weak PC or phone. The volume is only that of this game.", 15, Look.Mist, Look.Plain)
 settingsNote.TextWrapped, settingsNote.TextYAlignment = true, Enum.TextYAlignment.Top
 local settingsKeys = Look.keys(settingsFrame, {
@@ -456,21 +365,13 @@ local settingsKeys = Look.keys(settingsFrame, {
 function settings.fit(w, h, _, _, side)
 	settingsHeader.fit(side, 12)
 	local wide = math.min(w - 2 * side, 440)
-	local y = math.max(h - 64 - 56 - #rows * LINE, 60)
-	for i, r in ipairs(rows) do r.fit(side, y + (i - 1) * LINE, wide) end
-	Look.put(settingsNote, side + 12, y + #rows * LINE + 12, wide - 24, 40)
+	local y = form.fit(side, math.max(h - 120 - #form.rows * Look.ROW, 50), wide)
+	Look.put(settingsNote, side + 12, y + 12, wide - 24, 40)
 	settingsKeys.fit(side, h - 42)
 end
-function settings.enter() settings.at(1) end
+function settings.enter() form.at(1) end
 function settings.key(way)
-	if way == "up" or way == "down" then
-		Sounds.play("hover")
-		settings.at((row - 1 + (way == "down" and 1 or -1)) % #rows + 1)
-	elseif way == "left" or way == "right" then
-		rows[row].step(way == "right" and 1 or -1)
-	elseif way == "back" then
-		turn("Home", nil, "back")
-	end
+	if way == "back" then turn("Home", nil, "back") else form.key(way) end
 end
 
 -- Credits -------------------------------------------------------------------------------------------------
@@ -512,12 +413,12 @@ end
 
 -- The list on the home screen
 resume = choices.add("Continue", function() MainMenu.close() end)
-choices.add("Play", function() turn("Modes", nil, "pick") end)
+choices.add("Play", function() turn(RaceClient.room and "Room" or "Modes", nil, "pick") end)
 choices.add("Settings", function() turn("Settings", nil, "pick") end)
 choices.add("Credits", function() turn("Credits", nil, "pick") end)
 
 -- Around them all -----------------------------------------------------------------------------------------
-local SHADE = { Home = 0.62, Modes = 0.8, Settings = 0.75, Credits = 0.95 } -- how far the ink reaches from the left
+local SHADE = { Home = 0.62, Modes = 0.8, Settings = 0.75, Credits = 0.95, Lobbies = 1, LobbyForm = 1, Room = 1.35 } -- how far the ink reaches from the left
 local lastFit
 local function fit(force)
 	local w, h, unit, upright, side = Look.units()
@@ -527,6 +428,8 @@ local function fit(force)
 	root.Size, scaler.Scale = UDim2.fromOffset(w, h), unit
 	sideShade.Size = UDim2.fromScale(upright and 1.3 or SHADE[current] or 0.6, 1)
 	footShade.Size, footShade.Position = UDim2.fromScale(1, upright and 0.75 or 0.4), UDim2.fromScale(0, upright and 0.25 or 0.6)
+	-- On an upright screen the words lie over the vehicle itself
+	if STREET[current] and cover.BackgroundTransparency > 0 then cover.BackgroundTransparency = upright and current ~= "Home" and 0.35 or 1 end
 	if current and pages[current].fit then pages[current].fit(w, h, unit, upright, side) end
 end
 function show(name)
@@ -539,6 +442,7 @@ function show(name)
 	local behind = STREET[name] == true
 	local seen = behind and options ~= nil and options.body() ~= nil
 	shades.Visible, tint.Enabled, lamp.Parent = behind, behind, seen and workspace or nil
+	cover.BackgroundColor3 = name == "Map" and Color3.fromRGB(13, 15, 22) or Look.Ink
 	cover.BackgroundTransparency = (seen or name == "Garage") and 1 or 0
 	filming(name ~= "Loading" and name ~= "Map")
 	names(not behind)
@@ -626,16 +530,25 @@ local function wait(state)
 	warn("The loading screen gave up waiting: " .. step.Text)
 end
 function MainMenu.show()
+	if busy then return end
 	hold(true)
-	show("Home")
+	show(RaceClient.room and "Room" or "Home")
+end
+-- To the lobbies, or the one the player is in
+function MainMenu.race()
+	if busy then return end
+	mode = "Race"
+	hold(true)
+	show(RaceClient.room and "Room" or "Lobbies")
 end
 
 -- given.vehicles: { id, name, kind (in words), engine (its id in VehicleSpecs), long (a car or a bus), top (km/h, if the game lets it go less fast), build() -> its parts where they
 --   belong, later(call) when they change, starts = { { name, to, ride, point, ... } }, paints = { { Name, paint } }, painted(), paint(number) }
 -- given.body(): where the vehicle of the player stands, half its length, and its model; nil when there is none
--- given.state: see wait. given.go(vehicle, start, mode) puts the player there. mode: "FreeRoam" or "Race".
+-- given.state: see wait. given.go(vehicle, start) puts the player there, in free roam.
 function MainMenu.start(given)
 	options, vehicle = given, 1
+	RaceClient = require(ReplicatedStorage:WaitForChild("RaceClient"))
 	local Garage = require(ReplicatedStorage:WaitForChild("Garage"))
 	local SpawnMap = require(ReplicatedStorage:WaitForChild("SpawnMap"))
 	local garagePage, garageFrame = page("Garage")
@@ -643,9 +556,16 @@ function MainMenu.start(given)
 	garage = Garage.new(back, garageFrame, {
 		next = function(n)
 			vehicle = n
-			turn("Map", function() map.open(given.vehicles[n], mode) end)
+			if mode ~= "Race" then
+				turn("Map", function() map.open(given.vehicles[n], mode) end)
+			elseif given.vehicles[n].id == "Bus" then
+				garage.say("No buses in races")
+			else
+				if RaceClient.room then RaceClient.lobby("vehicle", given.vehicles[n].id) end
+				turn(RaceClient.room and "Room" or "Lobbies")
+			end
 		end,
-		back = function() turn("Modes") end,
+		back = function() turn(RaceClient.room and "Room" or "Modes") end,
 	})
 	garage.fill(given.vehicles)
 	for i, v in ipairs(given.vehicles) do if v.id == given.now then vehicle = i end end
@@ -658,17 +578,79 @@ function MainMenu.start(given)
 	map = SpawnMap.new(mapFrame, {
 		go = function(start)
 			if busy then return end
+			if mode == "Race" then return turn("LobbyForm", function() lobby.route(start.ride.name) end) end
 			local v = given.vehicles[vehicle]
 			busy = true
 			Look.sweep(top, function() MainMenu.loading(start.name) end)
-			given.go(v, start, mode)
+			given.go(v, start)
 			wait(given.state)
 			busy = false
 			given.riding = true
 			MainMenu.close()
 		end,
-		back = function() turn("Garage") end,
+		back = function() turn(mode == "Race" and "LobbyForm" or "Garage") end,
 	})
+	lobby = require(ReplicatedStorage:WaitForChild("LobbyMenu")).new({
+		page = page, turn = turn,
+		vehicle = function() return given.vehicles[vehicle].id end,
+		pickRoute = function()
+			turn("Map", function()
+				-- a vehicle of the rides: a bus has only its own lines
+				for _, v in ipairs(given.vehicles) do if v.id ~= "Bus" then return map.open(v, "Race") end end
+			end)
+		end,
+	})
+	local booting, travelling = true, 0
+	local function free() while busy do task.wait(0.05) end end
+	RaceClient.onRoom(function(room)
+		if booting or not open then return end
+		free()
+		mode = "Race"
+		if room and current == "Room" then
+			lobby.draw()
+		elseif room and (current == "Lobbies" or current == "LobbyForm" and room.host ~= game:GetService("Players").LocalPlayer.UserId) then
+			turn("Room")
+		elseif room and current == "LobbyForm" and not lobby.editing() then
+			turn("Room")
+		elseif not room and (current == "Room" or current == "LobbyForm") then
+			turn("Lobbies")
+		end
+	end)
+	-- A race begins: the road there has to load
+	RaceClient.onChange(function(state)
+		if state ~= "loading" or booting or not open then return end
+		free()
+		if not open or not RaceClient.held() then return end
+		busy = true
+		Look.sweep(top, function() MainMenu.loading(RaceClient.course.from) end)
+		wait(given.state)
+		busy = false
+		given.riding = true
+		MainMenu.close()
+	end)
+	-- To another server and its failures
+	RaceClient.onTravel(function(name, problem)
+		free()
+		travelling = travelling + 1
+		if not name then
+			hold(true)
+			mode = "Race"
+			lobby.say(problem)
+			if current ~= "Lobbies" then turn(RaceClient.room and "Room" or "Lobbies") end
+			lobby.say(problem)
+			return
+		end
+		local mine = travelling
+		MainMenu.loading(name)
+		step.Text = "Taking you to another server"
+		for i = 1, 400 do -- 40 seconds; the teleport ends this script
+			task.wait(0.1)
+			if travelling ~= mine then return end
+			showPart(0.9 * (1 - 0.97 ^ i))
+		end
+		turn(RaceClient.room and "Room" or "Lobbies")
+		lobby.say("That took too long. Try again.")
+	end)
 	mapPage.fit, mapPage.step, mapPage.key = map.fit, map.step, map.key
 
 	-- The pictures on the two modes: the roads of the whole map, and one route
@@ -694,11 +676,11 @@ function MainMenu.start(given)
 	end
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(hints)
 	hints()
-	Graphics.onChange(function() rows[1].paint() end)
+	Graphics.onChange(function() form.rows[1].paint() end)
 	Sounds.start()
 	Sounds.onChange(function()
-		rows[2].paint()
-		rows[3].paint()
+		form.rows[2].paint()
+		form.rows[3].paint()
 	end)
 	task.spawn(function()
 		MainMenu.loading()
@@ -712,9 +694,19 @@ function MainMenu.start(given)
 			if far >= 1 and not read then return 0.9, "Reading the map of the city" end
 			return far, text
 		end)
+		booting = false
+		given.riding = RaceClient.room ~= nil
+		if RaceClient.active() then return MainMenu.close() end -- the race began meanwhile
+		local notice -- from the race server that sent the player back
+		pcall(function() notice = game:GetService("TeleportService"):GetLocalPlayerTeleportData().notice end)
 		busy = true
-		Look.sweep(top, MainMenu.show)
+		Look.sweep(top, function()
+			busy = false
+			if type(notice) == "string" then MainMenu.race() else MainMenu.show() end
+			busy = true
+		end)
 		busy = false
+		if type(notice) == "string" then lobby.say(notice) end
 	end)
 	return true
 end

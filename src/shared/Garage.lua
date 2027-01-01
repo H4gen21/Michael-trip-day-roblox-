@@ -84,14 +84,15 @@ local function studio()
 		local r = math.max(flat, 3)
 		local function at(p, x, y, z, w, h, d) p.Size, p.CFrame = Vector3.new(w, h, d), CFrame.new(STUDIO + Vector3.new(x, y, z)) end
 		at(wall, 0, r * 3, r * 2.6, r * 16, r * 7, 1)
-		at(roof, 0, r * 6.5, 0, r * 16, 1, r * 16)
-		at(front, 0, r * 3, -r * 8, r * 16, r * 7, 1)
-		at(left, -r * 8, r * 3, 0, 1, r * 7, r * 16)
-		at(right, r * 8, r * 3, 0, 1, r * 7, r * 16)
+		-- Long towards the camera, which stands far away on a small screen
+		at(roof, 0, r * 6.5, -r * 12, r * 16, 1, r * 30)
+		at(front, 0, r * 3, -r * 27, r * 16, r * 7, 1)
+		at(left, -r * 8, r * 3, -r * 12, 1, r * 7, r * 30)
+		at(right, r * 8, r * 3, -r * 12, 1, r * 7, r * 30)
 		-- A cylinder lies on its side, so it is turned up; the vehicle stands at the height 0
 		local across, thick = flat * 2.25, math.max(flat * 0.05, 0.12)
 		local up = CFrame.Angles(0, 0, math.pi / 2)
-		at(floor, 0, -0.5 - thick, 0, r * 16, 1, r * 16)
+		at(floor, 0, -0.5 - thick, -r * 12, r * 16, 1, r * 30)
 		stand.Size, stand.CFrame = Vector3.new(thick, across, across), CFrame.new(STUDIO - Vector3.new(0, thick / 2, 0)) * up
 		ring.Size, ring.CFrame = Vector3.new(thick * 0.3, across * 1.012, across * 1.012), CFrame.new(STUDIO - Vector3.new(0, thick * 0.55, 0)) * up
 		for _, l in ipairs(lamps) do
@@ -142,22 +143,35 @@ function Garage.new(back, page, hooks)
 	local kind = Look.text(panel, "", 15, Look.Mist, Look.Plain)
 	local name = Look.text(panel, "", 40, Look.Paper, Look.Heavy)
 	name.Name = "Name"
-	Look.put(kind, 0, 0, PANEL, 20)
-	Look.put(name, 0, 18, PANEL, 46)
 	local lines = {}
 	for i, label in ipairs({ "Top speed", "0 to 60 km/h", "Braking" }) do
-		local y = 78 + (i - 1) * 42
-		Look.put(Look.text(panel, label, 16, Look.Mist, Look.Plain), 0, y, 160, 22)
 		local value = Look.text(panel, "", 18, Look.Paper, Look.Bold, Enum.TextXAlignment.Right)
-		Look.put(value, 120, y, PANEL - 120, 22)
-		Look.box(panel, 0, y + 27, PANEL, 2, Look.Paper, 0.84)
-		lines[i] = { value = value, bar = Look.box(panel, 0, y + 27, 10, 2, Look.Paper) }
+		lines[i] = { label = Look.text(panel, label, 16, Look.Mist, Look.Plain), value = value, track = Look.box(panel, 0, 0, PANEL, 2, Look.Paper, 0.84), part = 0.05 }
+		lines[i].bar = Look.box(lines[i].track, 0, 0, 0, 2, Look.Paper)
 	end
 	local colourTitle, colourName = Look.text(panel, "Colour", 16, Look.Mist, Look.Plain), Look.text(panel, "", 16, Look.Paper, Look.Bold, Enum.TextXAlignment.Right)
 	colourName.Name = "Colour"
-	Look.put(colourTitle, 0, 208, 80, 22)
-	Look.put(colourName, 80, 208, PANEL - 80, 22)
 	local nextBox, nextLabel = Look.labelled(panel, "Choose start", "main", function() hooks.next(this.picked) end)
+	local dabs, paintsAt = {}, 238 -- the colours, and their height
+	-- tight: closer together, for a phone. Returns where it ends
+	local function lay(wide, tight)
+		local step, y = tight and 34 or 42, tight and 66 or 78
+		Look.put(kind, 0, 0, wide, 20)
+		Look.put(name, 0, 18, wide, 46)
+		for _, l in ipairs(lines) do
+			Look.put(l.label, 0, y, 160, 22)
+			Look.put(l.value, 120, y, wide - 120, 22)
+			Look.put(l.track, 0, y + 25, wide, 2)
+			y = y + step
+		end
+		Look.put(colourTitle, 0, y, 80, 22)
+		Look.put(colourName, 80, y, wide - 80, 22)
+		paintsAt = y + (tight and 24 or 30)
+		for _, d in ipairs(dabs) do d.box.Position = UDim2.fromOffset(d.box.Position.X.Offset, paintsAt) end
+		local foot = paintsAt + (tight and 40 or 56)
+		Look.put(nextBox, 0, foot, wide, tight and 42 or 46)
+		return foot + (tight and 42 or 46)
+	end
 
 	local row = Instance.new("ScrollingFrame")
 	row.Name, row.BackgroundTransparency, row.BorderSizePixel, row.ScrollBarThickness = "Vehicles", 1, 0, 0
@@ -169,7 +183,7 @@ function Garage.new(back, page, hooks)
 		{ "Arrows", "Vehicle and colour" },
 		{ "Drag", "Turn it" },
 	})
-	local cards, dabs = {}, {}
+	local cards = {}
 
 	local angle, rested, dirty, size, flat = FACING, 0, false, Vector3.new(4, 4, 8), 4
 	local function stand()
@@ -194,8 +208,11 @@ function Garage.new(back, page, hooks)
 		this.card(this.picked)
 	end
 
+	local nextWords = "Choose start"
+	function this.say(words) nextLabel.Text = words end -- until another vehicle is picked
 	function this.pick(i, quiet)
 		if not vehicles[i] then return end
+		nextLabel.Text = nextWords
 		local before = this.picked
 		this.picked = i
 		local v = vehicles[i]
@@ -205,7 +222,7 @@ function Garage.new(back, page, hooks)
 		for _, d in ipairs(dabs) do d.box:Destroy() end
 		dabs = {}
 		for k, p in ipairs(v.paints) do
-			local b = Look.box(panel, (k - 1) * 40, 238, 30, 30, Color3.fromRGB(p.paint[1], p.paint[2], p.paint[3]))
+			local b = Look.box(panel, (k - 1) * 40, paintsAt, 30, 30, Color3.fromRGB(p.paint[1], p.paint[2], p.paint[3]))
 			b.Name = "Colour " .. p.Name
 			local edge, on = Look.edge(b, 1), false
 			local d = { box = b }
@@ -234,7 +251,7 @@ function Garage.new(back, page, hooks)
 			{ string.format("%.1f m/s²", brakes), brakes / 12 },
 		}) do
 			lines[k].value.Text = now[1]
-			Look.move(lines[k].bar, 0.35, { Size = UDim2.fromOffset(PANEL * math.clamp(now[2], 0.05, 1), 2) })
+			Look.move(lines[k].bar, 0.35, { Size = UDim2.new(math.clamp(now[2], 0.05, 1), 0, 0, 2) })
 		end
 		local x, unit = (i - 1) * (CARD_W + GAP), this.unit or 1
 		local wide = row.Size.X.Offset
@@ -288,17 +305,18 @@ function Garage.new(back, page, hooks)
 		local foot = h - 52 - CARD_H
 		shade.Visible = false
 		if upright then
-			panel.Position = UDim2.fromOffset(side, h * 0.4)
-			Look.put(nextBox, 0, 290, w - 2 * side, 48)
+			local high = lay(w - 2 * side, true)
+			panel.Position = UDim2.fromOffset(side, foot - 22 - high)
 			Look.put(row, side, foot - 6, w - 2 * side, CARD_H + 4)
-			free = { 0, 40, w, h * 0.4 - 50 }
+			free = { 0, 44, w, foot - 22 - high - 60 }
 		else
 			local low = h < 560
 			panel.Position = UDim2.fromOffset(w - side - PANEL, low and 8 or 44)
-			Look.put(nextBox, 0, low and 284 or 296, PANEL, 46)
+			lay(PANEL, low)
 			Look.put(row, side - 2, foot - 2, w - 2 * side + 4, CARD_H + 4)
 			free = { side, 40, w - 2 * side - PANEL - 20, foot - 60 }
 		end
+		count.Visible = not upright
 		Look.put(count, w - side - 100, h - 38, 100, 22)
 		keys.fit(side, h - 42)
 		Look.put(touchpad, free[1], free[2], free[3], free[4])
@@ -335,18 +353,19 @@ function Garage.new(back, page, hooks)
 	end
 	-- Where the camera of the game stands while the garage is open: so that the vehicle fills its part of the screen
 	function this.camera()
-		local screen, top = back.AbsoluteSize, back.AbsoluteSize.Y - page.AbsoluteSize.Y
+		local screen, top = back.AbsoluteSize, page.AbsolutePosition - back.AbsolutePosition
 		local unit, lens = this.unit or 1, math.tan(math.rad(FIELD / 2))
 		local each = math.min(free[3] * unit / (flat * 2.05), free[4] * unit / (size.Y + flat * 0.55)) -- pixels per stud
 		local away = screen.Y / (2 * lens * each)
-		local x, y = (free[1] + free[3] / 2) * unit - screen.X / 2, top + (free[2] + free[4] / 2) * unit - screen.Y / 2
+		local x, y = top.X + (free[1] + free[3] / 2) * unit - screen.X / 2, top.Y + (free[2] + free[4] / 2) * unit - screen.Y / 2
 		local aim = CFrame.lookAt(STUDIO + Vector3.new(0, size.Y / 2 + away * 0.11, -away), STUDIO + Vector3.new(0, size.Y / 2, 0))
 		return aim * CFrame.new(-x / each, y / each, 0), FIELD
 	end
 	function this.show(on, mode)
 		this.open = on
 		room.show(on)
-		nextLabel.Text = mode == "Race" and "Choose race" or "Choose start"
+		nextWords = mode == "Race" and "To the lobbies" or "Choose start"
+		nextLabel.Text = nextWords
 		header.set("Play   /   " .. (mode == "Race" and "Race" or "Free roam"), "Garage")
 		if not on then
 			held = nil

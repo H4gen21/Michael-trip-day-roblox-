@@ -47,8 +47,13 @@ function Look.text(parent, words, size, colour, face, side)
 	return l
 end
 -- A hairline
-function Look.line(parent, x, y, w)
-	return Look.box(parent, x, y, w, 1.5, Look.Paper, 0.86) -- a whole pixel on a small window too
+function Look.line(parent) -- along the bottom of a box, always one pixel high
+	local f = Look.box(parent, 0, 0, 0, 0, Look.Paper, 0.86)
+	f.Name, f.AnchorPoint, f.Position = "Line", Vector2.new(0, 1), UDim2.fromScale(0, 1)
+	local function fit() f.Size = UDim2.fromScale(1, 1 / math.max(parent.AbsoluteSize.Y, 1)) end
+	parent:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
+	fit()
+	return f
 end
 -- A thin border around an object. Returns the stroke, to switch it on and off
 function Look.edge(object, thick, colour)
@@ -155,6 +160,170 @@ function Look.labelled(parent, words, look, press, sound)
 		press()
 	end)
 	return f, label, b
+end
+
+-- Rows with a name on the left and a choice on the right: of the settings, and of a race lobby. The keys go through them.
+Look.ROW = 52
+function Look.form(parent)
+	local form, row = { rows = {} }, 1
+	local rows = form.rows
+	local function add(words, step)
+		local n = #rows + 1
+		local f = Look.box(parent, 0, 0, 100, Look.ROW, Look.Paper, 1)
+		f.Name = words
+		Look.button(f, "Row", function(on) if on then form.at(n) end end, function() end).button.Selectable = false
+		local label = Look.text(f, words, 19, Look.Paper, Look.Plain)
+		Look.line(f)
+		local r = { box = f, step = step }
+		function r.paint()
+			f.BackgroundTransparency = row == n and 0.92 or 1
+			label.FontFace = row == n and Look.Bold or Look.Plain
+			r.draw()
+		end
+		function r.fit(x, y, w)
+			Look.put(f, x, y, w, Look.ROW)
+			Look.put(label, 12, 0, 120, Look.ROW)
+			r.place(w)
+		end
+		rows[n] = r
+		return r, f, n
+	end
+	-- get() is the number of the choice in use, set(number) another one
+	function form.add(words, names, get, set)
+		local parts = {}
+		local r, f, n = add(words, function(by)
+			local to = math.clamp(get() + by, 1, #names)
+			if to == get() then return end
+			set(to)
+			Sounds.play("hover")
+		end)
+		function r.draw()
+			local now = get()
+			for i, b in ipairs(parts) do
+				b.box.BackgroundTransparency = i == now and 0 or b.over and 0.85 or 1
+				b.label.TextColor3, b.label.FontFace = i == now and Look.Ink or b.over and Look.Paper or Look.Mist, i == now and Look.Bold or Look.Plain
+			end
+		end
+		function r.place(w)
+			local each = math.floor(math.min(72, (w - 140) / #names))
+			for i, b in ipairs(parts) do Look.put(b.box, w - 12 - (#names - i + 1) * each, 11, each, 30) end
+		end
+		for i, name in ipairs(names) do
+			local b = Look.box(f, 0, 0, 72, 30, Look.Paper, 1)
+			b.Name = words .. " " .. name
+			local l = Look.text(b, name, 17, Look.Mist, Look.Plain, Enum.TextXAlignment.Center)
+			l.Size = UDim2.fromScale(1, 1)
+			parts[i] = { box = b, label = l }
+			Look.button(b, "Button", function(on)
+				if on then form.at(n) end
+				parts[i].over = on
+				r.paint()
+			end, function()
+				Sounds.play("pick")
+				set(i)
+			end)
+		end
+		return r
+	end
+	-- A slider from 0 to 10
+	function form.slide(words, get, set)
+		local r, f, n = add(words, function(by)
+			local to = math.clamp(get() + by, 0, 10)
+			if to == get() then return end
+			set(to)
+			Sounds.play("hover")
+		end)
+		local value = Look.text(f, "", 17, Look.Paper, Look.Bold, Enum.TextXAlignment.Right)
+		local track = Look.box(f, 0, 0, 150, 2, Look.Paper, 0.7)
+		local fill, knob = Look.box(track, 0, 0, 0, 2, Look.Paper), Look.box(track, 0, 0, 4, 16, Look.Paper)
+		knob.AnchorPoint = Vector2.new(0.5, 0.5)
+		local pad = Instance.new("TextButton")
+		pad.Name, pad.Text, pad.BackgroundTransparency, pad.ZIndex, pad.Parent = "Slide", "", 1, 3, f
+		local held
+		local function slide(x)
+			local part = (x - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1)
+			local to = math.clamp(math.floor(part * 10 + 0.5), 0, 10)
+			if to == get() then return end
+			set(to)
+			Sounds.play("hover")
+		end
+		pad.InputBegan:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				held = input.UserInputType
+				form.at(n)
+				slide(input.Position.X)
+			end
+		end)
+		UserInputService.InputChanged:Connect(function(input)
+			if held and (input.UserInputType == held or held == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseMovement) then slide(input.Position.X) end
+		end)
+		UserInputService.InputEnded:Connect(function(input) if input.UserInputType == held then held = nil end end)
+		function r.draw()
+			local now = get()
+			value.Text = tostring(now)
+			fill.Size, knob.Position = UDim2.new(now / 10, 0, 0, 2), UDim2.new(now / 10, 0, 0.5, 0)
+		end
+		function r.place(w)
+			Look.put(value, w - 42, 0, 30, Look.ROW)
+			Look.put(track, w - 206, Look.ROW / 2 - 1, 150, 2)
+			Look.put(pad, w - 216, 0, 170, Look.ROW)
+		end
+		return r
+	end
+	-- One long value between two arrows: step(-1) and step(1) go to another one, and the value itself runs press()
+	function form.pick(words, get, step, press)
+		local parts = {}
+		local function to(by)
+			Sounds.play("hover")
+			step(by)
+			form.at(row)
+		end
+		local r, f, n = add(words, to)
+		for i, name in ipairs({ "<", "", ">" }) do
+			local b = Look.box(f, 0, 0, 30, 30, Look.Paper, 1)
+			b.Name = words .. " " .. i
+			local l = Look.text(b, name, 17, Look.Paper, Look.Bold, Enum.TextXAlignment.Center)
+			l.Size = UDim2.fromScale(1, 1)
+			Look.button(b, "Button", function(on)
+				if on then form.at(n) end
+				b.BackgroundTransparency = on and 0.85 or 1
+			end, function()
+				if i == 2 then
+					Sounds.play("pick")
+					press()
+				else
+					to(i - 2)
+				end
+			end)
+			parts[i] = { box = b, label = l }
+		end
+		function r.draw() parts[2].label.Text = get() end
+		function r.place(w)
+			local from = 132
+			Look.put(parts[1].box, from, 11, 30, 30)
+			Look.put(parts[2].box, from + 34, 11, w - from - 80, 30)
+			Look.put(parts[3].box, w - 42, 11, 30, 30)
+		end
+		return r
+	end
+	function form.fit(x, y, w)
+		for i, r in ipairs(rows) do r.fit(x, y + (i - 1) * Look.ROW, w) end
+		return y + #rows * Look.ROW
+	end
+	function form.at(n)
+		row = n
+		for _, r in ipairs(rows) do r.paint() end
+	end
+	function form.now() return rows[row], row end
+	function form.key(way)
+		if way == "up" or way == "down" then
+			Sounds.play("hover")
+			form.at((row - 1 + (way == "down" and 1 or -1)) % #rows + 1)
+		elseif way == "left" or way == "right" then
+			rows[row].step(way == "right" and 1 or -1)
+		end
+	end
+	return form
 end
 
 -- Where the player is, at the top left: "Play  /  Garage". fit(x, y)

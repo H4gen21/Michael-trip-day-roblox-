@@ -24,6 +24,7 @@ function SpawnMap.new(page, hooks)
 	local this = {}
 	local area = Instance.new("TextButton")
 	area.Name, area.Text, area.AutoButtonColor, area.BackgroundColor3, area.BorderSizePixel = "Map", "", false, Color3.fromRGB(13, 15, 22), 0
+	area.BackgroundTransparency = 1 -- the ink behind the page is the land
 	area.ClipsDescendants, area.Parent = true, page
 	local canvas = Look.box(area, 0, 0, 0, 0)
 	canvas.Size = UDim2.fromScale(1, 1)
@@ -69,7 +70,7 @@ function SpawnMap.new(page, hooks)
 	local cardName, cardMore = Look.text(card, "", 24, Look.Paper, Look.Bold), Look.text(card, "", 15, Look.Mist, Look.Plain)
 	local go, goLabel = Look.labelled(card, "Start here", "main", function() if this.start then hooks.go(this.start) end end)
 	local keys = Look.keys(page, {
-		{ "Enter", "Start", function() if this.start then hooks.go(this.start) end end },
+		{ "Enter", "Select", function() if this.start then hooks.go(this.start) end end },
 		{ "Backspace", "Back", function() hooks.back() end, touch = true, sound = "back" },
 	})
 	local hint = Look.text(page, "", 15, Look.Mist, Look.Plain, Enum.TextXAlignment.Right)
@@ -157,19 +158,22 @@ function SpawnMap.new(page, hooks)
 		end
 	end
 
-	local function option(list, n, words, more, press)
+	local function option(list, n, words, more, press, from)
 		local wide = this.rowWide or LIST - 32
 		local box = Look.box(list, 0, (n - 1) * ROW, wide, ROW, Look.Paper)
 		box.Name, box.BackgroundTransparency = words, 1
 		local a = Look.text(box, words, 16, Look.Paper, Look.Plain)
-		Look.put(a, 12, 0, wide - 84, ROW)
+		Look.put(a, 12, 0, wide - 84, from and 27 or ROW)
+		local c = from and Look.text(box, "From " .. from, 13, Look.Mist, Look.Plain)
+		if c then Look.put(c, 12, 23, wide - 84, 17) end
 		local b = Look.text(box, more, 14, Look.Mist, Look.Plain, Enum.TextXAlignment.Right)
 		Look.put(b, wide - 90, 0, 80, ROW)
-		Look.line(box, 0, ROW - 1, wide)
+		Look.line(box)
 		local o, on = { strip = box }, false
 		local function show(lit)
 			box.BackgroundTransparency = on and 0 or lit and 0.9 or 1
 			a.TextColor3, a.FontFace, b.TextColor3 = on and Look.Ink or Look.Paper, on and Look.Bold or Look.Plain, on and Look.Ink or Look.Mist
+			if c then c.TextColor3 = b.TextColor3 end
 		end
 		function o.mark(now)
 			if on ~= now then
@@ -209,7 +213,7 @@ function SpawnMap.new(page, hooks)
 		this.vehicle, this.built = vehicle, this.rowWide
 		header.set("Play   /   " .. (racing and "Race" or "Free roam"), racing and "Route" or "Start")
 		ridesTitle.Text, stopsTitle.Text = racing and "Route" or "Ride", racing and "" or "Start from"
-		goLabel.Text = racing and "Go to the start" or "Start here"
+		goLabel.Text = racing and "Pick this route" or "Start here"
 		local known = {}
 		for _, s in ipairs(vehicle.starts) do
 			if not known[s.ride] then
@@ -222,7 +226,7 @@ function SpawnMap.new(page, hooks)
 		chips = {}
 		for i, l in ipairs(lines) do
 			local words = l.ride.line and l.ride.line.route .. " to " .. l.ride.line.to or "To " .. l.ride.finish
-			chips[i] = option(rides, i, words, left(l, l.stops[1].point):match("^%S+ km"), function() pickLine(i) end)
+			chips[i] = option(rides, i, words, left(l, l.stops[1].point):match("^%S+ km"), function() pickLine(i) end, not l.ride.line and l.stops[1].name or nil)
 		end
 		rides.CanvasSize = UDim2.fromOffset(0, #chips * ROW)
 		-- The same ride as last time, if this vehicle has it
@@ -245,9 +249,9 @@ function SpawnMap.new(page, hooks)
 			Look.put(area, 0, 44, w, top - 44)
 			Look.put(panel, 0, top, w, h - top)
 			Look.put(ridesTitle, side, top + 10, 100, 20)
-			Look.put(rides, side, top + 34, racing and w - 2 * side or half, h - top - 176)
+			Look.put(rides, side, top + 34, racing and w - 2 * side or half, h - top - 190)
 			Look.put(stopsTitle, side + half + 12, top + 10, 100, 20)
-			Look.put(stops, side + half + 12, top + 34, half, h - top - 176)
+			Look.put(stops, side + half + 12, top + 34, half, h - top - 190)
 			Look.put(card, 0, h - 138, w, 92)
 			Look.put(cardName, side, 0, w - 2 * side - 150, 30)
 			Look.put(cardMore, side, 28, w - 2 * side - 150, 20)

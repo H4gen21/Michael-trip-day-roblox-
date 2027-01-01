@@ -116,4 +116,6 @@ for _ in range(4):  # horns are rare: listens on in the jam until there were a f
     budi.stands=True;L.execute('run(15,function() listen(people.budi) end)')
 n,all_=G.heard();say(all_>0 and n>=.9*all_,f'horns near budi: the server let {all_} honk, {n} of them sound for budi')
 G.leave(ana);G.run(8);n,miss,mean,most=G.off(budi,budi.root.Position,100);say(n>0 and miss<=1,f'ana leaves: budi still has {n} vehicles around, {miss} missing')
+L.execute('function out() local n=0 for _,v in ipairs(vehicles) do if v.active and not v.crash then n=n+1 end end return n end;people.budi.player:SetAttribute("NoTraffic",true)')
+G.run(1);a=G.out();G.run(5);b=G.out();L.execute('people.budi.player:SetAttribute("NoTraffic",nil)');G.run(10);say(a==b==0 and G.out()>20,f'a race lobby without traffic: {a} vehicles after 1 s, {b} after 6 s, and {G.out()} once it is on again')
 print('ALL OK' if ok else 'SOMETHING FAILED');sys.exit(not ok)
