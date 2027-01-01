@@ -7,8 +7,8 @@ Last updated: 2 January 2027, for the feet and the lean on the ZX-25R (QA-110 an
 | Status | Meaning | Bugs |
 | --- | --- | --- |
 | open | No fix yet. | 8 |
-| fixed-untested-in-Studio | The fix is on main, but no Studio test of it is on record. Simulated tests do not count. | 12 |
-| fixed | Claude saw the fix working in Studio. For Tools: the script was run. | 91 |
+| fixed-untested-in-Studio | The fix is on main, but no Studio test of it is on record. Simulated tests do not count. | 11 |
+| fixed | Claude saw the fix working in Studio. For Tools: the script was run. | 92 |
 | verified by ran | ran played it and said it works. | 0 |
 
 No bug is marked "verified by ran" yet, because no such confirmation is on record. ran can change any row to it after a ride.
@@ -75,7 +75,7 @@ No upload of these is on record.
 | ID | Area | Bug | Found | Fix commit | Version fixed | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | QA-111 | Bike | On the store ZX-25R, which players see, the rider's soles sit about 5 cm above the footpegs. The bike model has no rider footpeg on the left: what is there is the gear lever and the side stand, lower down. It has footpegs under both soles now, and the seat is 2 cm lower for riders with short legs. Seen on PC 2. | 2 Jan | [2027-01-02 cars to drive](updates/2027-01-02-cars-to-drive.md) | main | fixed |
-| QA-110 | Bike | `check_pose.py` fails the rider's pose on the part-built NMAX and ZX-25R: feet above the footboard (fixed in `22a9e9a`, run on PC 1), and the standard rider on the ZX-25R leans 37 degrees with the bar turned (limit 36). Its handlebar is 5 cm higher now: the pose code, run in Studio with the riders of the check, gives 30 degrees. The check itself has not been run since. | 2 Jan | [2027-01-02 cars to drive](updates/2027-01-02-cars-to-drive.md) | main | fixed-untested-in-Studio |
+| QA-110 | Bike | `check_pose.py` fails the rider's pose on the part-built NMAX and ZX-25R: feet above the footboard (fixed in `22a9e9a`, run on PC 1), and the standard rider on the ZX-25R leans 37 degrees with the bar turned (limit 36). Its handlebar is 5 cm higher now: the pose code, run in Studio with the riders of the check, gives 30 degrees. Run on 2 Jan on PC 1 (`fbe2457`): `check_pose.py` and `check_view.py` are both all OK. | 2 Jan | [2027-01-02 cars to drive](updates/2027-01-02-cars-to-drive.md) | main | fixed |
 | QA-109 | Tools | `check_pose.py` stops at the NMAX ("attempt to index a nil value (local 'floor')"): it measures the feet from a part called "Floor", and the footboard of the plain NMAX had another name. It is called "Floor" now. Run on 2 Jan on PC 1 (`33d6368`): it gets through all six motorbikes. What it then reports is QA-110. | 2 Jan | [2027-01-02 cars to drive](updates/2027-01-02-cars-to-drive.md) | main | fixed |
 | QA-108 | Crashes | The dent on a store-model vehicle is a rust-brown block that sticks out of the bumper or body. | 2 Jan | [2027-01-02 cars to drive](updates/2027-01-02-cars-to-drive.md) | main | fixed |
 | QA-107 | Tools | `check_view.py` stops with an error at the speedometer of the NMAX, so the newest three motorbikes are not checked. | 2 Jan | [2027-01-02 cars to drive](updates/2027-01-02-cars-to-drive.md) | main | fixed (run 2 Jan on PC 1: `check_view.py` all OK, and `check.py` on a short stretch exits 0; `check_pose.py` is now QA-109) |
