@@ -1,9 +1,10 @@
 -- Trees, lamp posts, cables, kerbs, shop fronts, windows and signs near the rider.
 -- What stands where comes from RouteData (map/builder/street.py). The parts are used again as the rider moves on,
 -- so the whole route costs no more memory than one neighbourhood.
--- studs: trees and buildings, then the small things, then the details of the buildings (none on Low)
-local REACH = { High = { 760, 380, 300 }, Low = { 480, 220, 0 } }
-local FAR, NEAR, FRONTS = table.unpack(REACH.High)
+-- studs: trees and buildings, then the small things, then the details of the buildings, then the finest details of
+-- trees and buildings. None of the last two on Low
+local REACH = { High = { 760, 380, 300, 200 }, Low = { 480, 220, 0, 0 } }
+local FAR, NEAR, FRONTS, FINE = table.unpack(REACH.High)
 local level = "High" -- the player's graphics, see Graphics
 local PER_FRAME = 45 -- objects drawn each frame
 
@@ -59,6 +60,7 @@ local function part(shape, cf, x, y, z, colour, material)
 	p.Color = colour
 	p.Material = material or MADE[colour] or SMOOTH
 	p.Reflectance = SHINE[colour] or 0
+	p.CastShadow = false
 	p.CFrame = cf
 	owner[#owner + 1] = p
 	return p
@@ -445,7 +447,143 @@ local function nearRow(cf, a)
 	end
 	part("Block", off(cf, 0, 1.05, 0), 0.95, 2.1, d + 0.14, seed % 2 == 0 and rgb(104, 68, 44) or SHUTTER)
 end
-local function show(line, close)
+
+-- The finest details, only on High and close by: leaves in clumps on branches, roof ridges, gutters, pipes, window bars
+local LIGHT = { rgb(96, 128, 60), rgb(84, 118, 54), rgb(74, 108, 56) }
+local RIDGE, PLINTH, PIPE, UNIT = rgb(122, 64, 46), rgb(112, 108, 102), rgb(196, 194, 188), rgb(176, 178, 180)
+local function clump(cf, x, y, z, wide, high, colour)
+	part("Crown", off(cf, x, y, z), wide, high, wide * 0.92, colour, GRASS).CastShadow = true
+end
+local function branch(cf, x, y, z, x2, y2, z2, thick)
+	local from, to = off(cf, x, y, z).Position, off(cf, x2, y2, z2).Position
+	part("Cylinder", CFrame.lookAt((from + to) / 2, to) * CFrame.Angles(0, math.pi / 2, 0), (to - from).Magnitude / M, thick, thick, BARK, WOOD)
+end
+-- the ridge, and a gutter along both low edges, of a tiled roof; c is the middle of the top of the walls
+local function ridge(c, long, short, high)
+	part("Block", off(c, 0, high + 0.02, 0), long, 0.16, 0.36, RIDGE, CONCRETE)
+	for e = -1, 1, 2 do part("Block", off(c, 0, 0.02, e * (short / 2 + 0.24)), long, 0.14, 0.16, PIPE) end
+end
+local fine = {}
+function fine.T(cf, a)
+	local s, seed = tonumber(a[1]), tonumber(a[2])
+	local c = off(cf, 0, math.max(0, 3.3 - 4.1 * s), 0) * CFrame.Angles(0, seed, 0)
+	part("Cylinder", off(cf, 0, 0.05, 0) * UP, 0.3, 0.58 * s, 0.58 * s, BARK, WOOD) -- the foot of the trunk
+	for k = 1, 3 do
+		local turn = k * 2.1
+		branch(c, 0, 3.3 * s, 0, math.cos(turn) * 2.3 * s, 5.1 * s, math.sin(turn) * 2 * s, 0.19 * s)
+	end
+	for k = 1, 8 do -- round the edge of the crown
+		local turn, more = k * math.pi / 4, (seed + k * 5) % 4 * 0.14
+		clump(c, math.cos(turn) * (3.5 - more) * s, (5.3 + more * 2) * s, math.sin(turn) * (3.1 - more) * s, (2.5 + more) * s, 1.7 * s, pick(k % 3 == 0 and LIGHT or GREENS, seed + k))
+	end
+	for k = 1, 4 do -- on top
+		local turn = k * math.pi / 2 + 0.5
+		clump(c, math.cos(turn) * 1.7 * s, 7.1 * s, math.sin(turn) * 1.5 * s, 2.7 * s, 1.5 * s, pick(LIGHT, seed + k))
+	end
+end
+function fine.C(cf, a)
+	local s, seed = tonumber(a[1]), tonumber(a[2])
+	for k = 0, 6 do -- wound round the column
+		local turn = k * 2.4 + seed
+		clump(cf, math.cos(turn) * 0.42 * s, (1.7 + k * 0.88) * s, math.sin(turn) * 0.42 * s, (1.35 - k * 0.09) * s, 1.3 * s, pick(k % 2 == 0 and LIGHT or GREENS, seed + k))
+	end
+end
+function fine.P(cf, a)
+	local s, seed = tonumber(a[1]), tonumber(a[2])
+	local h = 9 * s
+	for k = 1, 5 do part("Cylinder", off(cf, 0, h * k / 6, 0) * UP, 0.07, 0.42, 0.42, BARK, CONCRETE) end -- rings round the trunk
+	for k = 1, 7 do -- the tips of the leaves hang down
+		local leaf = off(cf, 0, h, 0) * CFrame.Angles(0, seed + (k + 0.5) * math.pi * 2 / 7, 0) * CFrame.Angles(-0.1, 0, 0)
+		part("Block", off(leaf, 0, 0.15, -1.1), 0.5, 0.06, 2.2, pick(LIGHT, seed + k), GRASS)
+		part("Block", off(leaf, 0, -0.1, -2.6) * CFrame.Angles(-0.7, 0, 0), 0.38, 0.05, 1.5, pick(GREENS, seed + k), GRASS)
+	end
+	for k = 1, 3 do part("Crown", off(cf, math.cos(k * 2.1) * 0.3, h - 0.25, math.sin(k * 2.1) * 0.3), 0.32, 0.36, 0.32, rgb(112, 120, 52)) end
+end
+function fine.W(cf, a)
+	local r, seed = tonumber(a[1]), tonumber(a[2])
+	for k = 1, 6 do
+		local turn = k * math.pi / 3 + seed
+		clump(cf, math.cos(turn) * r * 0.66, r * (0.88 + k % 2 * 0.22), math.sin(turn) * r * 0.6, r * 0.72, r * 0.56, pick(k % 2 == 0 and LIGHT or GREENS, seed + k))
+	end
+	clump(cf, 0, r * 1.42, 0, r * 0.95, r * 0.5, pick(LIGHT, seed))
+end
+function fine.V(cf, a)
+	local w, d, h, seed = tonumber(a[1]), tonumber(a[2]), tonumber(a[3]), tonumber(a[4])
+	if h < 9 and d < 16 then ridge(off(cf, 0, h, 0), w + 0.5, d, math.min(d * 0.26, 2.4)) end
+	local floors = math.clamp(math.floor(h / 3.4 + 0.3), 1, 3)
+	for k = 0, floors - 1 do -- a bar down the middle of the windows, and a sill under them
+		for e = -1, 1, 2 do
+			part("Block", off(cf, e * w * 0.24, k * h / floors + 1.7, 0), 0.08, 1.14, d + 0.18, FRAME)
+			part("Block", off(cf, e * w * 0.24, k * h / floors + 1.1, 0), math.min(w * 0.26, 3) + 0.2, 0.1, d + 0.34, LEDGE, CONCRETE)
+		end
+	end
+end
+function fine.B(cf, a)
+	local w, d, h, kind, seed = tonumber(a[1]), tonumber(a[2]), tonumber(a[3]), a[4], tonumber(a[5])
+	if a[6] == "0" or a[7] then return end
+	local floors = math.max(1, math.floor(h / 3.4 + 0.3))
+	local tall = h / floors
+	local front = -d / 2
+	if kind == "o" or kind == "m" then
+		if kind == "o" then -- thin bars between the windows, front and back; a frame round the glass of the entrance
+			local bars = math.clamp(math.floor(w / 2.4), 3, 16)
+			for k = 1, bars - 1 do part("Block", off(cf, (k / bars - 0.5) * w, h / 2, 0), 0.09, h - 0.4, d + 0.22, FRAME) end
+			for k = -1, 1 do part("Block", off(cf, k * 1.5, 1.45, front - 0.12), 0.12, 2.7, 0.14, STEEL) end
+			part("Block", off(cf, 0, 2.85, front - 0.12), 3.12, 0.14, 0.14, STEEL)
+		else
+			for k = 0, 3 do part("Cylinder", off(cf, (k / 4 - 0.375) * w * 0.68 + 0.3, 1.2, front - 0.2) * UP, 0.8, 0.06, 0.06, STEEL) end -- door handles
+		end
+		for k = 1, 3 do -- cooling units on the roof
+			local c = off(cf, (k / 4 - 0.5) * w * 0.8, h + 0.75, d * 0.28)
+			part("Block", c, 1.9, 1.3, 1.5, UNIT, Enum.Material.Metal)
+			part("Cylinder", off(c, 0, 0.67, 0) * UP, 0.06, 1.1, 1.1, RAIL)
+		end
+		return
+	end
+	local tiled = kind == "h" or seed % 5 < 2 and h < 9
+	part("Block", off(cf, 0, 0.25, 0), w + 0.08, 0.5, d + 0.08, PLINTH, CONCRETE)
+	for e = -1, 1, 2 do part("Cylinder", off(cf, e * (w / 2 + 0.06), h / 2, front + 0.35) * UP, h, 0.11, 0.11, PIPE) end -- rain pipes
+	if tiled then
+		local long, short, c = w, d, off(cf, 0, h, 0)
+		if d > w then long, short, c = d, w, c * CFrame.Angles(0, math.pi / 2, 0) end
+		ridge(c, long + 0.7, short, math.min(short * 0.28, 2.6))
+	else
+		local x = (seed % 2 == 0 and -0.25 or 0.25) * w
+		part("Cylinder", off(cf, x, h + 1.3, d * 0.3) * UP, 2.4, 0.05, 0.05, STEEL) -- an aerial
+		for k = 0, 2 do part("Block", off(cf, x, h + 1.8 + k * 0.3, d * 0.3), 0.9 - k * 0.2, 0.04, 0.04, STEEL) end
+	end
+	if kind == "s" then
+		local bays = math.clamp(math.floor(w / 4.2 + 0.5), 1, 6)
+		for k = 1, floors - 1 do -- window bars and a sill on the upper floors
+			if (k + 1) * tall > 5.4 then
+				local y, high = math.max((k + 0.55) * tall, 5.3), tall * 0.42
+				for j = 1, bays * 2 - 1 do part("Block", off(cf, (j / bays / 2 - 0.5) * w * 0.8, y, front - 0.03), 0.08, high, 0.14, FRAME) end
+				part("Block", off(cf, 0, y + high * 0.16, front - 0.03), w * 0.8, 0.07, 0.13, FRAME)
+				part("Block", off(cf, 0, y - high / 2 - 0.05, front - 0.1), w * 0.82, 0.1, 0.26, LEDGE, CONCRETE)
+			end
+		end
+		for k = 0, bays - 1 do -- slats of the shutters
+			if (seed + k) % 3 == 0 then
+				local x = ((k + 0.5) / bays - 0.5) * w
+				for j = 1, 5 do part("Block", off(cf, x, j * 0.45, front - 0.08), w / bays * 0.82, 0.04, 0.08, TRIMS[3]) end
+			end
+		end
+		part("Block", off(cf, 0, 4.43, front - 0.1), w * 0.97, 0.07, 0.2, FRAME) -- the edge of the sign board
+		part("Block", off(cf, 0, 3.27, front - 0.1), w * 0.97, 0.07, 0.2, FRAME)
+		return
+	end
+	-- a house: the door in a frame, bars in the windows
+	local x = w * 0.22
+	for e = -1, 1, 2 do part("Block", off(cf, x + e * 0.53, 1.1, front - 0.03), 0.12, 2.24, 0.16, FRAME, WOOD) end
+	part("Block", off(cf, x, 2.24, front - 0.03), 1.18, 0.12, 0.16, FRAME, WOOD)
+	part("Block", off(cf, x + 0.34, 1.05, front - 0.1), 0.06, 0.22, 0.08, STEEL)
+	local win = math.min(w * 0.4, 2.4)
+	for k = 0, floors - 1 do
+		for e = -1, 1 do if e ~= 0 then part("Block", off(cf, -w * 0.18 + e * win * 0.25, k * tall + 1.6, front - 0.03), 0.05, 1.1, 0.1, FRAME) end end
+		part("Block", off(cf, -w * 0.18, k * tall + 1.85, front - 0.03), win, 0.05, 0.1, FRAME)
+	end
+end
+local function show(line, close, finest)
 	local text = line:match("|(.*)$")
 	local words = {}
 	for word in line:gsub(" |.*$", ""):gmatch("%S+") do words[#words + 1] = word end
@@ -456,7 +594,7 @@ local function show(line, close)
 	local yaw = YAW[code]
 	if yaw == nil then yaw = 1 end
 	if yaw then cf = cf * CFrame.Angles(0, tonumber(table.remove(a, yaw)), 0) end
-	if close then (code == "V" and nearRow or near)(cf, a) elseif draw[code] then draw[code](cf, a, text) end
+	if finest then fine[code](cf, a) elseif close then (code == "V" and nearRow or near)(cf, a) elseif draw[code] then draw[code](cf, a, text) end
 end
 
 local shown, waiting = {}, {} -- "cell/level" to its parts; what still has to be drawn
@@ -480,7 +618,7 @@ local function look(x, z)
 	for key in pairs(shown) do
 		local i, j, level = key:match("(-?%d+),(-?%d+)/(%d)")
 		local dx, dz = (tonumber(i) + 0.5) * CELL - x, (tonumber(j) + 0.5) * CELL - z
-		if math.sqrt(dx * dx + dz * dz) > (level == "1" and FAR + 180 * slack or level == "2" and NEAR + 180 * slack or FRONTS + 120 * slack) then hide(key) end
+		if math.sqrt(dx * dx + dz * dz) > (level == "1" and FAR + 180 * slack or level == "2" and NEAR + 180 * slack or level == "3" and FRONTS + 120 * slack or FINE + 80 * slack) then hide(key) end
 	end
 	local r = math.ceil(FAR / CELL)
 	local ci, cj = math.floor(x / CELL), math.floor(z / CELL)
@@ -491,10 +629,10 @@ local function look(x, z)
 			if cells[name] then
 				local dx, dz = (i + 0.5) * CELL - x, (j + 0.5) * CELL - z
 				local d = math.sqrt(dx * dx + dz * dz)
-				for level, reach in ipairs({ FAR, NEAR, FRONTS }) do -- the third list: the buildings of the first one again, from close by
+				for level, reach in ipairs({ FAR, NEAR, FRONTS, FINE }) do -- the last two: what is in the first one again, from close by
 					local key = name .. "/" .. level
 					if d < reach and not (shown[key] and shown[key].done) then
-						waiting[#waiting + 1] = { key = key, d = d + level, text = cells[name][level == 3 and 1 or level], close = level == 3 }
+						waiting[#waiting + 1] = { key = key, d = d + level, text = cells[name][level > 2 and 1 or level], close = level == 3, finest = level == 4 }
 					end
 				end
 			end
@@ -511,7 +649,7 @@ RunService.Heartbeat:Connect(function()
 	local wanted = player:GetAttribute("Graphics") or "High"
 	if wanted ~= level then
 		level, checked, lastX = wanted, 0, nil -- look again now
-		FAR, NEAR, FRONTS = table.unpack(REACH[level])
+		FAR, NEAR, FRONTS, FINE = table.unpack(REACH[level])
 		slack = 0
 	end
 	if os.clock() - checked > 0.5 and (not lastX or math.abs(x - lastX) + math.abs(z - lastZ) > 30) then
@@ -534,7 +672,12 @@ RunService.Heartbeat:Connect(function()
 				list.done = true
 				break
 			end
-			if not cell.close then
+			if cell.finest then
+				if cell.text:find("^[BVTCPW] ", list.at) then
+					show(cell.text:sub(list.at, stop - 1), false, true)
+					left = left - 4
+				end
+			elseif not cell.close then
 				if stop > list.at then show(cell.text:sub(list.at, stop - 1)) end
 				left = left - 1
 			elseif cell.text:find("^[BV] ", list.at) then

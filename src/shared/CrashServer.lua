@@ -52,7 +52,7 @@ for _, other in ipairs({ "Default", "Bike", "Wreck floor" }) do PhysicsService:C
 PhysicsService:CollisionGroupSetCollidable("Bike", "Wreckage", false)
 PhysicsService:RegisterCollisionGroup("DrivenBus")
 PhysicsService:RegisterCollisionGroup("TrafficSolid")
-for _, other in ipairs({ "TrafficSolid", "Wreck", "Wreckage" }) do PhysicsService:CollisionGroupSetCollidable("DrivenBus", other, false) end
+for _, other in ipairs({ "TrafficSolid", "Wreck", "Wreckage", "Wreck floor" }) do PhysicsService:CollisionGroupSetCollidable("DrivenBus", other, false) end
 local folder = Instance.new("Folder")
 folder.Name = "Wrecks"
 folder.Parent = workspace

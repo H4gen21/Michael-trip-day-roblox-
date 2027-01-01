@@ -10,6 +10,7 @@ One short file per change to the game, newest first. Dates are in Jakarta time (
 
 | Date | Update | Status |
 | --- | --- | --- |
+| 2027-01-01 | [More detail on High graphics, sidewalk gaps closed](2027-01-01-high-detail-and-sidewalk-gaps.md) | done |
 | 2027-01-01 | [Loading screen, main menu, and Low or High graphics](2027-01-01-main-menu-and-graphics.md) | done |
 | 2027-01-01 | [Asphalt roads, lane arrows, tiled roofs](2027-01-01-road-surfaces-and-roofs.md) | done |
 | 2026-12-27 | [Open Jalan MH. Thamrin / Jalan Gading Utara junction with curved orange barriers](2026-12-27-gading-utara-barrier-curves.md) | done |

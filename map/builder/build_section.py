@@ -849,6 +849,14 @@ print('loose grass: paved',len(loose),'islands with a kerb',len(cores),'left',le
 lane_=shapely.union_all([g.buffer(w/2-.5,cap_style='flat') for w,g,_ in allr]+[mfill.buffer(-.5)]+[Point(q[:2]).buffer(q[2]+RINGW(q)/2-.6).difference(Point(q[:2]).buffer(q[2]-RINGW(q)/2+.6)) for q in rings]);shapely.prepare(lane_)
 clear_=lambda L_:[k for g in L_ for h in [g.difference(lane_) if lane_.intersects(g) else g] for k in getattr(h,'geoms',[h]) if k.geom_type=='LineString' and k.length>(3 if h is not g else .5)]
 kerbs,walks=clear_(kerbs),clear_(walks)
+# The road gets narrower in steps, so the sidewalk beside it came out in loose pieces: one short piece closes each gap
+for (x0_,y0_),(x1_,y1_),_,tap_ in NARROW_STRETCHES:
+    near_=LineString([((x0_-cx)*LS,(y0_-cy)*LS),((x1_-cx)*LS,(y1_-cy)*LS)]).buffer((tap_+10)*LS);ends_=[(Point(c),i) for i,g in enumerate(walks) if g.intersects(near_) for c in(g.coords[0],g.coords[-1]) if near_.contains(Point(c))];used_=set()
+    for d_,i,j in sorted((a.distance(b),i,j) for i,(a,m) in enumerate(ends_) for j,(b,n) in enumerate(ends_) if i<j and m!=n):
+        # up to 1.7 m; more only where the road bulges out between its steps, and not at a side street
+        if i in used_ or j in used_ or d_>1.7*LS and not(d_<11*LS and all(min(math.dist((ends_[q][0].x/LS+cx,ends_[q][0].y/LS+cy),b) for b in((1256.7,984.3),(1264.1,990.7)))<1.5 for q in(i,j))): continue
+        used_|={i,j}
+        if d_>.1: walks.append(LineString([ends_[i][0],ends_[j][0]]))
 if WHOLE and LS==1:  # Jalan Pos Pengumben at Jalan Panjang: no loose strips of sidewalk inside the crossing
     strips=shapely.union_all([Point(16303-cx,2650-cy).buffer(6.5),Point(16324-cx,2635.5-cy).buffer(8)]);walks=[q for g in walks for q in getattr(g.difference(strips),'geoms',[g.difference(strips)]) if q.length>1.5]
 if WHOLE and LS==1: kerbs=[k for g in kerbs for h in [g.difference(GS.court)] for k in getattr(h,'geoms',[h]) if k.geom_type=='LineString' and k.length>.5]

@@ -5,8 +5,15 @@
 local TAR = { [5395287] = true, [5790045] = true, [6053217] = true } -- as in map/builder/finish.py
 local PATCH_EVERY = 70 -- studs of tar for each repaired spot or manhole
 local PATCH_COLOR, LID_COLOR = Color3.fromRGB(62, 63, 67), Color3.fromRGB(92, 88, 82)
-local REACH = { High = { 900, 430 }, Low = { 640, 260 } } -- studs: large things, then small ones
-local FAR, NEAR = table.unpack(REACH.High)
+-- Sidewalks as the builder colours them, and what they are paved with on High: plain, red, and the worn ones at Joglo
+local PAVED = {
+	[11315360] = { color = Color3.fromRGB(168, 164, 156), material = Enum.Material.Pavement, guide = true },
+	[10378318] = { color = Color3.fromRGB(158, 92, 78), material = Enum.Material.Brick, guide = true },
+	[8420468] = { color = Color3.fromRGB(128, 124, 116), material = Enum.Material.Pavement },
+}
+-- studs: large things, then small ones, then the paving of the sidewalks (none on Low)
+local REACH = { High = { 900, 430, 260 }, Low = { 640, 260, 0 } }
+local FAR, NEAR, FINE = table.unpack(REACH.High)
 local level = "High" -- the player's graphics, see Graphics
 local PER_FRAME, SECONDS = 160, 0.003 -- most parts placed in one frame, and most time spent on it
 
@@ -35,6 +42,7 @@ for i, l in ipairs(Scenery.Looks) do
 		solid = l[5],
 		shadow = l[6],
 		tar = TAR[l[2]] and not l[5],
+		paved = l[1] == "B" and not l[5] and PAVED[l[2]] or nil,
 	}
 end
 
@@ -91,6 +99,23 @@ local function place(line, own)
 	put(look, size, cf, own)
 	if look.tar and look.shape == "B" and v[5] >= 24 and v[7] >= 14 then wear(v[2], v[4], size, cf, own) end
 end
+-- High: paving stones on a sidewalk, a pale kerb stone along both edges, and the yellow guide strip for the blind
+local function plain(color, material) return { shape = "B", color = color, material = material, clear = 0, solid = false, shadow = false } end
+for _, l in pairs(PAVED) do l.look = plain(l.color, l.material) end
+local EDGE, GUIDE = plain(Color3.fromRGB(198, 196, 188), Enum.Material.Concrete), plain(Color3.fromRGB(206, 168, 52), Enum.Material.Pavement)
+local function pave(line, own)
+	local look = looks[tonumber(line:match("^%S+"))]
+	if not look.paved then return end
+	local v = {}
+	for word in line:gmatch("%S+") do v[#v + 1] = tonumber(word) end
+	local long, wide = v[5], v[7]
+	if long < 1.5 or wide < 3 or wide > 9 then return end
+	local lift = math.floor(math.abs(v[2] * 3 + v[4])) % 4 * 0.008 -- where two pieces meet they lie a hair apart
+	local cf = CFrame.new(v[2], v[3] + v[6] / 2 + lift, v[4]) * CFrame.fromOrientation(v[9] or 0, v[8], v[10] or 0)
+	put(look.paved.look, Vector3.new(long, 0.05, wide), cf * CFrame.new(0, 0.02, 0), own)
+	for e = -1, 1, 2 do put(EDGE, Vector3.new(long, 0.1, 0.5), cf * CFrame.new(0, 0.03, e * (wide / 2 - 0.25)), own) end
+	if look.paved.guide and long > 8 then put(GUIDE, Vector3.new(long - 0.6, 0.06, 1.05), cf * CFrame.new(0, 0.035, 0), own) end
+end
 
 local shown, waiting = {}, {} -- the parts of each list that is drawn; the lists still to draw, nearest last
 local function hide(key)
@@ -105,7 +130,7 @@ local slack = 1 -- what is drawn stays a little longer than it takes to appear; 
 local function look(x, z)
 	for key, list in pairs(shown) do
 		local dx, dz = (list.i + 0.5) * CELL - x, (list.j + 0.5) * CELL - z
-		if math.sqrt(dx * dx + dz * dz) > (list.level == 1 and FAR or NEAR) + 200 * slack then hide(key) end
+		if math.sqrt(dx * dx + dz * dz) > (list.level == 1 and FAR + 200 * slack or list.level == 2 and NEAR + 200 * slack or FINE + 80 * slack) then hide(key) end
 	end
 	waiting = {}
 	local r = math.ceil(FAR / CELL)
@@ -118,6 +143,9 @@ local function look(x, z)
 				local key = i .. "," .. j .. "/" .. level
 				while d < reach and cells[key] do -- a crowded cell goes on in a list with a + behind its name
 					if not (shown[key] and shown[key].done) then waiting[#waiting + 1] = { key = key, d = d + level, i = i, j = j, level = level } end
+					-- the same list once more for what is only drawn on High, close by
+					local again = key .. "*"
+					if d < FINE and not (shown[again] and shown[again].done) then waiting[#waiting + 1] = { key = again, from = key, d = d + 3, i = i, j = j, level = 3 } end
 					key = key .. "+"
 				end
 			end
@@ -135,7 +163,7 @@ RunService.Heartbeat:Connect(function()
 	local wanted = player:GetAttribute("Graphics") or "High"
 	if wanted ~= level then
 		level, lastX = wanted, nil -- look again now
-		FAR, NEAR = table.unpack(REACH[level])
+		FAR, NEAR, FINE = table.unpack(REACH[level])
 		slack = 0
 	end
 	if not lastX or math.abs(x - lastX) + math.abs(z - lastZ) > 40 then
@@ -151,10 +179,10 @@ RunService.Heartbeat:Connect(function()
 			list = { at = 1, parts = {}, i = cell.i, j = cell.j, level = cell.level }
 			shown[cell.key] = list
 		end
-		local text = cells[cell.key]
+		local text = cells[cell.from or cell.key]
 		local stop = text:find("\n", list.at, true)
 		if stop then
-			if stop > list.at then place(text:sub(list.at, stop - 1), list.parts) end
+			if stop > list.at then (cell.from and pave or place)(text:sub(list.at, stop - 1), list.parts) end
 			list.at = stop + 1
 			left = left - 1
 		else

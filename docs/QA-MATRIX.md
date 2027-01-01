@@ -2,13 +2,13 @@
 
 Every bug on record, its fix and whether the fix was seen working. Dates are in Jakarta time (WIB), all 2026. Newest version first, like the [patch notes](PATCH-NOTES.md).
 
-Last updated: 1 January 2027, for main with the road surfaces of 1 January.
+Last updated: 1 January 2027, for main with the detailed High graphics, after a Studio playtest on PC 1.
 
 | Status | Meaning | Bugs |
 | --- | --- | --- |
-| open | No fix yet. | 8 |
-| fixed-untested-in-Studio | The fix is on main, but no Studio test of it is on record. Simulated tests do not count. | 34 |
-| fixed | Claude saw the fix working in Studio. For Tools: the script was run. | 61 |
+| open | No fix yet. | 7 |
+| fixed-untested-in-Studio | The fix is on main, but no Studio test of it is on record. Simulated tests do not count. | 24 |
+| fixed | Claude saw the fix working in Studio. For Tools: the script was run. | 74 |
 | verified by ran | ran played it and said it works. | 0 |
 
 No bug is marked "verified by ran" yet, because no such confirmation is on record. ran can change any row to it after a ride.
@@ -29,7 +29,6 @@ No bug is marked "verified by ran" yet, because no such confirmation is on recor
 
 | ID | Area | Bug | Found | Fix commit | Version fixed | Status | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| QA-095 | Bus | The driven bus sometimes loses 11, 18 or 23 km/h within 0.6 s after a hit (3 simulated runs). | 26 Dec | none | none | open | Cause not found. Driving over a speed bump slows the bus too, so check that first. |
 | QA-097 | Traffic | A car brushes the divider at km 25.3, in one spot. | 25 Dec | none | none | open | Seen in Studio. No fix on record. |
 | QA-098 | Traffic | With 3 to 5 times the crowd, Pos Pengumben (km 22 to 25.1) and Jalan KH. Hasyim Ashari (km 14.4 to 15.7) jam and vehicles overlap. | 25 Dec | none | none | open | The extra crowd was left out there. Look at the traffic lights first. |
 | QA-099 | Multiplayer | The other player jumps back and forth by up to 0.8 m in a moving train. | 24 Dec | none | none | open | Seen once in Studio, could not be repeated. |
@@ -44,18 +43,21 @@ No upload of these is on record.
 
 | ID | Area | Bug | Found | Fix commit | Version fixed | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| QA-084 | Map | The orange barrier rows at Gading Utara cross each other and a light pole. | 25 Dec | [f2a8ee2](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/f2a8ee2) | main | fixed-untested-in-Studio |
+| QA-084 | Map | The orange barrier rows at Gading Utara cross each other and a light pole. | 25 Dec | [f2a8ee2](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/f2a8ee2) | main | fixed |
 | QA-085 | Traffic | NPCs drive through the orange barriers at km 3.7 to 3.8 (57 vehicles in one simulated ride). | 25 Dec | [f2a8ee2](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/f2a8ee2), [a3ca47e](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/a3ca47e), [79ccf27](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/79ccf27) | main | fixed-untested-in-Studio |
 | QA-086 | Traffic | Crowds look thinner after the spawn distance fix. | 26 Dec | [ef5ebf7](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/ef5ebf7) | main | fixed-untested-in-Studio |
-| QA-087 | Bike | Fly mode: looking straight up or down teleports you, Space throws you off the bike, and gravity pulls you down. | 26 Dec | [14368cb](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/14368cb) | main | fixed-untested-in-Studio |
+| QA-087 | Bike | Fly mode: looking straight up or down teleports you, Space throws you off the bike, and gravity pulls you down. | 26 Dec | [14368cb](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/14368cb) | main | fixed |
 | QA-088 | Bike | The bike feels stiff above 50 km/h. The first fix (3a3f84a) made turns wider, the wrong way. | 26 Dec | [45cd56a](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/45cd56a) | main | fixed-untested-in-Studio |
-| QA-089 | Map | Jalan Gading Utara is too wide from km 2.3 to 2.5. | 26 Dec | [fb17a69](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/fb17a69) | main | fixed-untested-in-Studio |
-| QA-090 | Bus | The driven bus loses 3 to 8 km/h when it hits a car, and stops against vehicles below 20 km/h. | 26 Dec | [16da2d9](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/16da2d9) | main | fixed-untested-in-Studio |
+| QA-089 | Map | Jalan Gading Utara is too wide from km 2.3 to 2.5. | 26 Dec | [fb17a69](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/fb17a69) | main | fixed |
+| QA-090 | Bus | The driven bus loses 3 to 8 km/h when it hits a car, and stops against vehicles below 20 km/h. | 26 Dec | [16da2d9](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/16da2d9) | main | fixed |
 | QA-091 | Map | 44.5 km of Gading Serpong roads are missing or cut off. | 26 Dec | [01510d7](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/01510d7) | main | fixed-untested-in-Studio |
 | QA-092 | Crashes | A hard motorbike crash stops with a script error ("mass" is nil). Caused by 16da2d9. | 26 Dec | [68ee302](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/68ee302) | main | fixed-untested-in-Studio |
-| QA-093 | Map | One straight barrier row blocks the MH Thamrin / Gading Utara junction. Caused by f2a8ee2. | 27 Dec | [3bf058b](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/3bf058b) | main | fixed-untested-in-Studio |
-| QA-094 | Map | The reopened barriers cut into the medians and hedges at that junction. Caused by 3bf058b. | 27 Dec | [5ad5d98](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/5ad5d98) | main | fixed-untested-in-Studio |
+| QA-093 | Map | One straight barrier row blocks the MH Thamrin / Gading Utara junction. Caused by f2a8ee2. | 27 Dec | [3bf058b](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/3bf058b) | main | fixed |
+| QA-094 | Map | The reopened barriers cut into the medians and hedges at that junction. Caused by 3bf058b. | 27 Dec | [5ad5d98](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/5ad5d98) | main | fixed |
 | QA-096 | Tools | `check.py` stops with "speed bumps without white marks" (440 bumps). False alarm: the merged map draws the marks near the player, and the check only counted real parts. | 25 Dec | see `git log` of [this update](updates/2027-01-01-road-surfaces-and-roofs.md) | main | fixed |
+| QA-095 | Bus | The driven bus sometimes loses 11, 18 or 23 km/h within 0.6 s after a hit. Not a bug: it was a speed bump on the spot, which slows the bus as it slows a motorbike (seen in Studio: 59 to 36 km/h on the bump near km 5, no loss in five crashes beside it). | 26 Dec | none needed | main | fixed |
+| QA-104 | Map | The sidewalk makes steps with gaps where Jalan Gading Utara gets narrower, km 2.3 to 2.5. Caused by fb17a69. | 1 Jan 2027 | see [update](updates/2027-01-01-high-detail-and-sidewalk-gaps.md) | main | fixed |
+| QA-105 | Bike | "Back to road" (R) no longer finds small streets that are not on a ride, since the asphalt has a new colour. Caused by cac41e6. In Studio the streets are found again; R from deep inside such a street was not tried. | 1 Jan 2027 | see [update](updates/2027-01-01-high-detail-and-sidewalk-gaps.md) | main | fixed-untested-in-Studio |
 
 ## v3: uploaded 25 Dec 2026, 22:39 (`63cc27e`)
 
@@ -126,7 +128,7 @@ Studio found some of these in maps that were never uploaded.
 | QA-079 | Bike | The ground behind the sidewalk is still fast, an easy way round a queue. | 25 Dec | [a23a0b4](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/a23a0b4) | v2 | fixed-untested-in-Studio |
 | QA-080 | Bike | The mirrors show missing chunks of road. | 25 Dec | [db78160](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/db78160) | v2 | fixed-untested-in-Studio |
 | QA-081 | Crashes | Vehicles near a crash pass through each other. | 25 Dec | [34aba82](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/34aba82) | v2 | fixed-untested-in-Studio |
-| QA-082 | Map | The road beside the Ciledug underpass lacks its second lane, striped kerb and wall. | 25 Dec | [ed8acf5](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/ed8acf5) | v2 | fixed-untested-in-Studio |
+| QA-082 | Map | The road beside the Ciledug underpass lacks its second lane, striped kerb and wall. | 25 Dec | [ed8acf5](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/ed8acf5) | v2 | fixed |
 
 ## v1: uploaded 23 Dec 2026, 21:43 (`4b3de19`)
 
@@ -139,14 +141,14 @@ The first upload. These bugs were found and fixed before it.
 | QA-003 | Map | The Cisadane river, its bridges, Tugu Rotunda and the footbridge at Mall SMS are missing. | 22 Dec | [2867b34](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/2867b34) | v1 | fixed |
 | QA-004 | Map | Hole in the road at km 8.87: Studio cuts parts longer than 2048 studs. | 23 Dec | [0b68f7b](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/0b68f7b) | v1 | fixed |
 | QA-005 | Bike | A rider who falls off the map never comes back. | 23 Dec | [0b68f7b](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/0b68f7b) | v1 | fixed |
-| QA-006 | Map | A 30 cm hump across Jalan Bhayangkara Raya, km 8.86. | 23 Dec | [77c37c0](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/77c37c0) | v1 | fixed-untested-in-Studio |
-| QA-007 | Map | The edge of a side-street bridge sticks out of the road at km 21.46. | 23 Dec | [9256dfa](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/9256dfa) | v1 | fixed-untested-in-Studio |
-| QA-008 | UI | The menu stays open after you choose something. | 23 Dec | [9256dfa](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/9256dfa) | v1 | fixed-untested-in-Studio |
+| QA-006 | Map | A 30 cm hump across Jalan Bhayangkara Raya, km 8.86. | 23 Dec | [77c37c0](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/77c37c0) | v1 | fixed |
+| QA-007 | Map | The edge of a side-street bridge sticks out of the road at km 21.46. | 23 Dec | [9256dfa](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/9256dfa) | v1 | fixed |
+| QA-008 | UI | The menu stays open after you choose something. | 23 Dec | [9256dfa](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/9256dfa) | v1 | fixed |
 | QA-009 | Map | Landmark names cannot be read from the road. | 23 Dec | [fbceac9](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/fbceac9), [c698d38](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/c698d38) | v1 | fixed |
 | QA-010 | Map | The commute takes wrong turns and rides two stretches twice. | 23 Dec | [c6b10fb](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/c6b10fb) | v1 | fixed |
 | QA-011 | Trains | The camera inside the train jams, platform boards are wrong, and free memory falls to 302 MB. | 23 Dec | [c926a2f](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/c926a2f) | v1 | fixed |
 | QA-012 | Bus | Gaps in the ground and road on the Transjakarta map. | 23 Dec | [417acd5](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/417acd5), [d648520](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/d648520), [d0eb1aa](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/d0eb1aa) | v1 | fixed |
-| QA-013 | UI | The status box is too small, so speed, time and distance are cut off. | 23 Dec | [98b0c43](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/98b0c43) | v1 | fixed-untested-in-Studio |
+| QA-013 | UI | The status box is too small, so speed, time and distance are cut off. | 23 Dec | [98b0c43](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/98b0c43) | v1 | fixed |
 | QA-014 | Map | At high speed the ground loads too late (seen at km 1.58). | 23 Dec | [5fa195a](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/5fa195a) | v1 | fixed |
 | QA-015 | Map | Strips and patches of grass between roads and beside dividers. | 23 Dec | [c85ec82](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/c85ec82), [97ea517](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/97ea517), [834480b](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/834480b) | v1 | fixed |
 | QA-016 | Map | Invented signs beside the road. | 23 Dec | [d42b0c9](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/d42b0c9) | v1 | fixed-untested-in-Studio |

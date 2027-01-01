@@ -10,6 +10,7 @@ Items marked **(not verified)** passed simulated tests at most, or have no Studi
 ## Driving
 
 - A loading screen and a main menu: pick the vehicle, where to start, and Low or High graphics. Keeping the graphics choice for the next visit is **(not verified)**.
+- On High graphics, trees, buildings and sidewalks close to you have much more detail. Low stays as it was.
 - First-person view: V switches to the rider's eyes, with hands, a working speedometer and mirrors. C turns free look on or off.
 - The mirrors no longer show missing chunks of road. **(not verified)**
 - You can drive the Transjakarta bus on four lines, with doors, horn and a driver's view.
