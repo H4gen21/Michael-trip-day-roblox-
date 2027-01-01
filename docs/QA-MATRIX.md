@@ -2,13 +2,13 @@
 
 Every bug on record, its fix and whether the fix was seen working. Dates are in Jakarta time (WIB), all 2026. Newest version first, like the [patch notes](PATCH-NOTES.md).
 
-Last updated: 2 January 2027, for the feet and the lean on the ZX-25R (QA-110 and QA-111), for a Studio test on PC 1 of the cars and the Python checks (QA-107 fixed, QA-109 found; its fix was run, QA-110 found, its fix was run and two cases still fail; QA-111 found on the store ZX-25R), for the cars to drive and the Beat (QA-108 fixed), for a Studio test on PC 1 of the older fixes, the store vehicles and the new bikes (QA-085 reopened, QA-108), and for the race mode (QA-107, found on the way), the new main menu, three more motorbikes (no new bugs) and the handlebar that jumped up after getting off (QA-106), after a Studio test on PC 2 in a cut-out of the map.
+Last updated: 2 January 2027, for the traffic at the orange barriers (QA-085 fixed), for the feet and the lean on the ZX-25R (QA-110 and QA-111), for a Studio test on PC 1 of the cars and the Python checks (QA-107 fixed, QA-109 found; its fix was run, QA-110 found, its fix was run and two cases still fail; QA-111 found on the store ZX-25R), for the cars to drive and the Beat (QA-108 fixed), for a Studio test on PC 1 of the older fixes, the store vehicles and the new bikes (QA-085 reopened, QA-108), and for the race mode (QA-107, found on the way), the new main menu, three more motorbikes (no new bugs) and the handlebar that jumped up after getting off (QA-106), after a Studio test on PC 2 in a cut-out of the map.
 
 | Status | Meaning | Bugs |
 | --- | --- | --- |
-| open | No fix yet. | 8 |
+| open | No fix yet. | 7 |
 | fixed-untested-in-Studio | The fix is on main, but no Studio test of it is on record. Simulated tests do not count. | 11 |
-| fixed | Claude saw the fix working in Studio. For Tools: the script was run. | 92 |
+| fixed | Claude saw the fix working in Studio. For Tools: the script was run. | 93 |
 | verified by ran | ran played it and said it works. | 0 |
 
 No bug is marked "verified by ran" yet, because no such confirmation is on record. ran can change any row to it after a ride.
@@ -59,7 +59,6 @@ Cars, seen in Studio on PC 1 on 2 January (full map, High graphics, main at `97c
 
 | ID | Area | Bug | Found | Fix commit | Version fixed | Status | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| QA-085 | Traffic | NPCs drive through the orange barriers at km 3.7 to 3.8 (57 vehicles in one simulated ride). | 25 Dec | [f2a8ee2](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/f2a8ee2), [a3ca47e](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/a3ca47e), [79ccf27](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/79ccf27) | main | open | Reopened 2 Jan. At km 3.7, studs (-25000, 92, -11162), a motorbike stood in the orange barrier row in all 150 samples over 30 s, and riders cross the row there. |
 | QA-097 | Traffic | A car brushes the divider at km 25.3, in one spot. | 25 Dec | none | none | open | Seen in Studio. No fix on record. |
 | QA-098 | Traffic | With 3 to 5 times the crowd, Pos Pengumben (km 22 to 25.1) and Jalan KH. Hasyim Ashari (km 14.4 to 15.7) jam and vehicles overlap. | 25 Dec | none | none | open | The extra crowd was left out there. Look at the traffic lights first. |
 | QA-099 | Multiplayer | The other player jumps back and forth by up to 0.8 m in a moving train. | 24 Dec | none | none | open | Seen once in Studio, could not be repeated. |
@@ -74,6 +73,7 @@ No upload of these is on record.
 
 | ID | Area | Bug | Found | Fix commit | Version fixed | Status |
 | --- | --- | --- | --- | --- | --- | --- |
+| QA-085 | Traffic | NPCs drive through the orange barriers at km 3.7 to 3.8 (57 vehicles in one simulated ride). | 25 Dec | [f2a8ee2](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/f2a8ee2), [a3ca47e](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/a3ca47e), [79ccf27](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/79ccf27), see [update](updates/2027-01-02-traffic-keeps-left-of-barriers.md) | main | fixed (seen 2 Jan: 51 vehicles passed the row in 2 minutes, none touched it) |
 | QA-111 | Bike | On the store ZX-25R, which players see, the rider's soles sit about 5 cm above the footpegs. The bike model has no rider footpeg on the left: what is there is the gear lever and the side stand, lower down. It has footpegs under both soles now, and the seat is 2 cm lower for riders with short legs. Seen on PC 2. | 2 Jan | [2027-01-02 cars to drive](updates/2027-01-02-cars-to-drive.md) | main | fixed |
 | QA-110 | Bike | `check_pose.py` fails the rider's pose on the part-built NMAX and ZX-25R: feet above the footboard (fixed in `22a9e9a`, run on PC 1), and the standard rider on the ZX-25R leans 37 degrees with the bar turned (limit 36). Its handlebar is 5 cm higher now: the pose code, run in Studio with the riders of the check, gives 30 degrees. Run on 2 Jan on PC 1 (`fbe2457`): `check_pose.py` and `check_view.py` are both all OK. | 2 Jan | [2027-01-02 cars to drive](updates/2027-01-02-cars-to-drive.md) | main | fixed |
 | QA-109 | Tools | `check_pose.py` stops at the NMAX ("attempt to index a nil value (local 'floor')"): it measures the feet from a part called "Floor", and the footboard of the plain NMAX had another name. It is called "Floor" now. Run on 2 Jan on PC 1 (`33d6368`): it gets through all six motorbikes. What it then reports is QA-110. | 2 Jan | [2027-01-02 cars to drive](updates/2027-01-02-cars-to-drive.md) | main | fixed |

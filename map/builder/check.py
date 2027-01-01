@@ -30,7 +30,7 @@ def surface(x,z,top=1e9):
         p,n,nm=TP[k];y=p[1]-(n[0]*(x-p[0])+n[2]*(z-p[2]))/n[1]
         if y<=top and (o is None or y>o[0]): o=(y,n,nm)
     return o
-fig,ax=plt.subplots(figsize=(15,9));PIC=[];B=[];BN=[];DV=[];BARS={'Bump bar':[],'Bump block':[]};bad=0;spawn=None
+fig,ax=plt.subplots(figsize=(15,9));PIC=[];B=[];BN=[];WB=[];DV=[];BARS={'Bump bar':[],'Bump block':[]};bad=0;spawn=None
 from matplotlib.patches import Polygon as MP
 for i in root.iter('Item'):
     if i.get('class') not in('Part','SpawnLocation'):continue
@@ -38,6 +38,7 @@ for i in root.iter('Item'):
     r=[[g(f'R{a}{b}') for b in range(3)] for a in range(3)]
     det=sum(r[0][k]*(r[1][(k+1)%3]*r[2][(k+2)%3]-r[1][(k+2)%3]*r[2][(k+1)%3]) for k in range(3));bad+=abs(det-1)>1e-3 or max(sz)>2048 or min(sz)<.03
     nm=P(i,'Name').text;c=int(P(i,'Color3uint8').text);col='#%06x'%(c&0xffffff)
+    if nm=='Road barrier': WB.append((g('X'),g('Y'),g('Z'),math.atan2(r[0][2],r[0][0]),*sz))  # the traffic reads these rows from the map
     if nm=='Joint':PIC.append((plt.Circle((g('X'),g('Z')),sz[1]/2),col));continue
     q=[(g('X')+r[0][0]*a*sz[0]/2+r[0][2]*b*sz[2]/2,g('Z')+r[2][0]*a*sz[0]/2+r[2][2]*b*sz[2]/2) for a,b in((1,1),(1,-1),(-1,-1),(-1,1))]
     up=abs(r[1][0])>.9;tall=sz[0] if up else sz[1]
@@ -123,6 +124,7 @@ player=Obj("ran","Player",{UserId=5,DisplayName="ran"});Obj("PlayerGui").Parent=
 ''')
 import os;sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)));import mock_net;L.execute(mock_net.LUA)
 src['MainMenu']='return {loading=function() end,start=function() return false end,isOpen=function() return false end}'  # without the main menu the card asks, as these tests expect
+L.globals().WB=L.table_from([L.table_from(b) for b in WB]);L.execute('Obj("Landmarks").Parent=workspace;for _,b in ipairs(WB) do local o=Obj("Road barrier","Part");o.CFrame=CFrame.new(b[1],b[2],b[3])*CFrame.Angles(0,b[4],0);o.Size=Vector3.new(b[5],b[6],b[7]);o.Parent=workspace.Landmarks end')
 L.globals().SRC=L.table_from(src);L.globals().SEED=int(sys.argv[3]) if len(sys.argv)>3 else 1
 L.execute('''script={WaitForChild=function(_,k) return k end}
 require=function(m) return assert(load(assert(SRC[m],"no module"),m))() end

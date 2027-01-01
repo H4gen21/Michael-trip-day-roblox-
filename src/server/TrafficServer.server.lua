@@ -520,6 +520,53 @@ local function sideFor(v, hw, two, place)
 	return left + (right - left) * place
 end
 
+-- Rows of road barriers that stand on a road: for each metre of a path how far right of its middle the row is. Traffic
+-- keeps left of it. Worked out once, from the barriers in the map itself, so a row that is moved there counts as it stands.
+local WALL = { sees = 40, slant = 0.2, room = 0.35 } -- metres ahead they start to move over, metres aside for each metre on, and metres they leave free
+for _, part in ipairs(workspace:FindFirstChild("Landmarks") and workspace.Landmarks:GetChildren() or {}) do
+	if part.Name == "Road barrier" then
+		local here, half = part.Position, part.CFrame:PointToWorldSpace(Vector3.new(part.Size.X / 2, 0, 0))
+		for _, path in ipairs(paths) do
+			local middle, away, at = project(path, here.X, here.Z)
+			local _, _, hw = pointAt(path, middle)
+			if away < (hw + 1) * M and middle > 1 * M and middle < path.length - 1 * M then
+				local ends = {}
+				for i = -1, 1, 2 do
+					local x, z = here.X + (half.X - here.X) * i, here.Z + (half.Z - here.Z) * i
+					local s = project(path, x, z, at - 3, at + 3)
+					local px, pz, dx, dz, y = pose(path, s, 0)
+					if math.abs(y - here.Y) < 4 * M then table.insert(ends, { s = s / M, side = ((z - pz) * dx - (x - px) * dz) / M - part.Size.Z / 2 / M }) end
+				end
+				local a, b = ends[1], ends[2]
+				if b and a.s > b.s then a, b = b, a end
+				if b and math.min(a.side, b.side) > -1 then -- further left it would be the kerb side, and nothing stands there
+					path.walls = path.walls or { from = math.huge, to = -math.huge }
+					for k = math.floor(a.s), math.ceil(b.s) do
+						local side = a.side + (b.side - a.side) * math.clamp((k - a.s) / math.max(b.s - a.s, 0.01), 0, 1)
+						path.walls[k] = math.min(path.walls[k] or math.huge, side)
+					end
+					path.walls.from, path.walls.to = math.min(path.walls.from, math.floor(a.s)), math.max(path.walls.to, math.ceil(b.s))
+				end
+			end
+		end
+	end
+end
+-- How far right v may be here to keep left of such a row, and how many metres it has left before it would hit the row
+-- where it rides now. Nothing where there is no row.
+local function wallFor(v)
+	local walls, s = v.path.walls, v.s / M
+	if not walls or v.dir ~= 1 or s < walls.from - WALL.sees - v.long or s > walls.to + v.long then return end
+	local most, left
+	for k = math.floor(s - v.long / 2), math.ceil(s + v.long / 2 + WALL.sees) do
+		if walls[k] then
+			local side, ahead = walls[k] - v.width / 2 - WALL.room, math.max(k - s - v.long / 2 - 1, 0)
+			most = math.min(most or math.huge, side + ahead * WALL.slant)
+			if not left and v.side and v.side > side + WALL.room - 0.1 then left = ahead end
+		end
+	end
+	return most, left
+end
+
 -- Whether this one goes to the other side of the road here, to get past the queue
 local function cutQueue(v, zone, s)
 	if v.cutDice >= v.habit.cuts * (lightColor(zone.stop, clock) == "Green" and 1 or 2.5) then return end
@@ -621,6 +668,8 @@ local function spawnVehicle(v, p, filling)
 	v.s = s
 	v.runsRed = v.manner == "sidewalk" or math.random() < v.habit.runsRed
 	v.side = sideFor(v, hw, two)
+	v.path = path
+	v.side = math.min(v.side, wallFor(v) or v.side)
 	v.goal = v.side
 	for _, o in ipairs(near(index, s)) do
 		if o.active and math.abs(o.s - s) < 9 * M and math.abs(o.side - v.side) < (o.width + v.width) / 2 + 0.1 then return end
@@ -1520,6 +1569,8 @@ local function step(dt)
 				if gap < 25 * M and gap > v.speed * v.speed / (2 * BRAKE) - 4 then
 					if gap < 5 * M and v.turnWait == 0 and turnBlocked(way) then
 						way = nil -- no opening here any more
+					elseif path.walls and gap < 2 * M and v.speed < 1 * M and math.abs(v.side - way.side) > 0.8 then
+						way = nil -- did not get over after the row of barriers: rides on, and does not hold up the lane
 					elseif not turnFree(v, way) then
 						if gap < free then free, ahead, waiting = gap, 0, true end
 						if gap < 3 * M then v.turnWait = v.turnWait + dt end
@@ -1625,7 +1676,9 @@ local function step(dt)
 			else
 				v.around = nil
 			end
-			v.waiting = waiting
+			local wall, wallLeft = wallFor(v)
+			local merges = wall and v.speed < 1 * M -- in the queue to get past the row
+			v.waiting = waiting or merges
 			if v.speed > 1.5 * M then v.blocked = 0 end
 			-- The lane change it was signalling for
 			if v.lane then
@@ -1705,6 +1758,7 @@ local function step(dt)
 			v.speed = math.min(v.speed, math.sqrt(2 * BRAKE * 1.4 * math.max(free, 0)) + ahead)
 			if free < math.huge then v.speed = math.min(v.speed, math.max(free, 0) / dt) end
 			if limit then v.speed = math.min(v.speed, math.sqrt(2 * BRAKE * 1.4 * math.max(limit, 0)) + (v.around and 0 or math.max(yours, 0)), math.max(limit, 0) / dt) end
+			if wallLeft and wallLeft > 0 then v.speed = math.min(v.speed, math.sqrt(2 * 3 * M * wallLeft * M), wallLeft * M / dt) end -- not over in time: waits before the row
 			local before, sideBefore, pathBefore = v.s, v.side, path
 			v.s = v.s + v.speed * v.dir * dt
 			-- Changes over to or from a crossing road
@@ -1759,7 +1813,7 @@ local function step(dt)
 				_, _, hw, two, _, _, _, _, keep = pointAt(path, at)
 				hw, two = roadFor(v, hw, two, keep)
 			end
-			v.stuck = (v.speed < 1 and not waiting and v.mood > 0) and v.stuck + dt or 0
+			v.stuck = (v.speed < 1 and not waiting and v.mood > 0) and v.stuck + dt * (merges and 0.1 or 1) or 0
 
 			-- Sideways, no faster than a real vehicle could
 			local _, _, nextHw, nextTwo, _, wildAhead, _, _, nextKeep, walkAhead = pointAt(path, v.s + 15 * M * v.dir)
@@ -1784,15 +1838,18 @@ local function step(dt)
 			-- Keeps some room beside you, as far as the lane allows
 			if yourRight < math.huge and v.side > yourRight - CARE.room then to = math.min(to, math.max(yourRight - CARE.room, v.width / 2 - hw) - v.side)
 			elseif yourLeft > -math.huge and v.side < yourLeft + CARE.room then to = math.max(to, math.min(yourLeft + CARE.room, two and v.side < 0 and -v.width / 2 or hw - v.width / 2) - v.side) end
+			if path ~= pathBefore then wall = nil end
+			if wall then to, v.goal = math.min(to, wall - v.side), math.min(v.goal, wall) end
 			local most, quick = nil, 2.5
 			local pace = v.speed / M
 			if v.crossing then most = 3.2
 			elseif v.swerve or dodge or v.around or v.weave or two and v.side > 0 then
 				quick = 5
 				if v.kind == "Car" then most = math.clamp(pace * 0.4, 0.8, 2.4) else most = math.clamp(pace * 0.5, 1.5, 3.4) end
-			elseif v.kind == "Car" then most = math.min(pace * 0.2, 1.2)
+			elseif v.kind == "Car" then most = math.min(pace * (wall and toTurn and 0.4 or 0.2), 1.2) -- little room between the row and the turn behind it
 			elseif v.manner == "cutting" then most = math.min(pace * 0.6, 4)
 			else most = math.min(0.35 + pace * 0.25, v.rider == "Reckless" and 2.6 or 1.6) end
+			if wall and v.side > wall then quick, most = 5, math.max(most, v.kind == "Car" and math.clamp(pace * 0.4, 0.4, 3) or 2) end
 			local step = math.clamp(to * math.min(dt * quick, 1), -most * dt, most * dt)
 			local meant = math.abs(step)
 			if math.abs(v.side) <= hw - v.width / 2 + 0.1 then v.back = false end
