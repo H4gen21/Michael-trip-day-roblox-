@@ -23,7 +23,8 @@ local LEAN = math.rad(18) -- how far the ends of a strip lean over
 function Look.units()
 	local w, h = Hud.size()
 	local upright = w < h * 0.8
-	local unit = upright and math.clamp(w / 540, 0.5, 1.6) or math.clamp(math.min(w / 1120, h / 630), 0.5, 2)
+	local phone = not upright and h < 480 -- fewer units on a phone lying down, so that the words stay large enough to read
+	local unit = upright and math.clamp(w / 540, 0.5, 1.6) or math.clamp(math.min(w / (phone and 1060 or 1120), h / (phone and 540 or 630)), 0.5, 2)
 	return w / unit, h / unit, unit, upright
 end
 

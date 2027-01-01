@@ -50,12 +50,14 @@ function Garage.stand(view, vehicle, stage)
 		local under = flat * 0.27 + 0.3
 		middle, size = middle - Vector3.new(0, under / 2, 0), size + Vector3.new(0, under, 0)
 	end
-	return function(degrees, closer)
+	-- low: the vehicle stands at the lower edge of the view instead of in the middle
+	return function(degrees, closer, low)
 		local box = view.AbsoluteSize
 		local wide = box.Y > 0 and box.X / box.Y or 1.6
 		local lens = math.tan(math.rad(camera.FieldOfView / 2))
 		local away = math.max(flat * (stage and 1.3 or 1) / (lens * wide), (size.Y / 2 + flat * (stage and 0.06 or 0.2)) / lens) * 1.08 / (closer or 1) + flat * 0.4
 		local a = math.rad(degrees)
+		local middle = low and middle + Vector3.new(0, math.max((away - flat * 0.7) * lens - size.Y / 2 - flat * 0.14, 0), 0) or middle
 		local from = middle + Vector3.new(math.sin(a) * math.cos(0.2), math.sin(0.2), -math.cos(a) * math.cos(0.2)) * away
 		camera.CFrame = CFrame.lookAt(from, middle)
 	end
@@ -100,6 +102,8 @@ function Garage.new(back, page, hooks)
 	local count = Look.text(page, "", 18, Look.Mist, Look.Heavy)
 	local name = Look.text(page, "", 54, Look.Paper, Look.Heavy)
 	name.Name = "Name"
+	local shade = Look.box(page, 0, 0, 0, 0, Look.Ink) -- behind the colours and the numbers on an upright screen
+	shade.BackgroundTransparency = 0.2
 	local colourTitle = Look.text(page, "COLOUR", 15, Look.Mist, Look.Heavy)
 	local colourName = Look.text(page, "", 18, Look.Paper, Look.Bold)
 	colourName.Name = "Colour"
@@ -153,12 +157,19 @@ function Garage.new(back, page, hooks)
 	end
 
 	local arrangeDabs
+	local function fitGhost() -- a long name is smaller, so that all of it is on the screen
+		local w = back.AbsoluteSize.X
+		local times = math.max(math.min(math.clamp(w / 700, 1, 3), w * 1.1 / (math.max(#ghost.Text, 1) * 78)), 0.5)
+		Look.enlarge(ghost, times)
+		ghost.Size = UDim2.fromScale(1.2 / times, 0.5 / times)
+	end
 	function this.pick(i, quiet)
 		if not vehicles[i] then return end
 		local before = this.picked
 		this.picked = i
 		local v = vehicles[i]
 		name.Text, ghost.Text, count.Text = v.name:upper(), v.name:upper(), string.format("%d / %d", i, #vehicles)
+		fitGhost()
 		for k, c in ipairs(cards) do c.mark(k == i) end
 		for _, d in ipairs(dabs) do d.strip:Destroy() end
 		dabs = {}
@@ -193,7 +204,7 @@ function Garage.new(back, page, hooks)
 			view.Position = UDim2.fromOffset(home[1] + side * 260, home[2])
 			view.ImageTransparency = 1
 			Look.move(view, 0.35, { Position = UDim2.fromOffset(home[1], home[2]), ImageTransparency = 0 })
-			angle, rested = FACING + side * 50, 0
+			angle, rested = FACING, 0
 		end
 		local top, time, brakes = v.top or VehicleSpecs.of(v.engine).top, seconds(v.engine, 60), VehicleSpecs.of(v.engine).brakes
 		for k, now in ipairs({
@@ -215,7 +226,7 @@ function Garage.new(back, page, hooks)
 	function this.card(i)
 		local c, v = cards[i], vehicles[i]
 		c.aim = Garage.stand(c.view, v, false)
-		c.aim(FACING, 1.45)
+		c.aim(FACING, v.long and 1.12 or 1.45) -- a motorbike leaves more room around it
 	end
 	function this.fill(list)
 		vehicles = list
@@ -259,8 +270,10 @@ function Garage.new(back, page, hooks)
 		local foot = h - CARD_H - 34
 		Look.put(title, 28, 14)
 		Look.put(count, 232, 24, 100, 24)
+		shade.Visible, turnHint.Visible = upright, not upright
 		if upright then
 			name.TextSize = 40
+			Look.put(shade, 0, 120 + h * 0.36, w, foot - 76 - 120 - h * 0.36)
 			Look.put(name, 28, 68, w - 56, 50)
 			this.viewAt = { 0, 120 }
 			Look.put(view, 0, 120, w, h * 0.36)
@@ -269,7 +282,6 @@ function Garage.new(back, page, hooks)
 			Look.put(colourName, 128, y - 2, w - 160, 24)
 			this.dabsAt = { 28, y + 32, w - 56 }
 			Look.put(sheet, 32, y + 96)
-			Look.put(turnHint, 20, -100)
 			Look.put(row, 16, foot - 66, w - 32, CARD_H + 18)
 			Look.put(backStrip, 20, h - 62, 130, 50)
 			Look.put(nextStrip, 160, h - 62, w - 180, 50)
@@ -288,9 +300,7 @@ function Garage.new(back, page, hooks)
 			Look.put(backStrip, w - 264, foot + 72, 240, 40)
 		end
 		Look.put(touchpad, view.Position.X.Offset, view.Position.Y.Offset, view.Size.X.Offset, view.Size.Y.Offset)
-		local times = math.clamp(back.AbsoluteSize.X / 700, 1, 3)
-		Look.enlarge(ghost, times)
-		ghost.Size = UDim2.fromScale(1.2 / times, 0.5 / times)
+		fitGhost()
 		arrangeDabs()
 		dirty = true
 	end

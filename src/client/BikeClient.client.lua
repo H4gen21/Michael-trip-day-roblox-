@@ -1259,7 +1259,7 @@ local function partsOf(id)
 end
 for _, id in ipairs(shownTiles) do
 	table.insert(vehicles, {
-		id = id, name = id == "Bus" and "Transjakarta bus" or Bikes.name(id), engine = id, top = id == "Bus" and BUS.top or nil,
+		id = id, name = id == "Bus" and "Transjakarta bus" or Bikes.name(id), engine = id, long = id == "Bus" or Bikes.kind(id) == "car", top = id == "Bus" and BUS.top or nil,
 		starts = id == "Bus" and stops or starts, build = function() return partsOf(id) end,
 		later = function(call) if id ~= "Bus" then Bikes.later(id, call) end end,
 		paints = id == "Bus" and {} or Bikes.paints(id),

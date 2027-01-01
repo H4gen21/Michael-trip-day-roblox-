@@ -202,7 +202,8 @@ function home.fit(w, h, _, upright)
 	first.TextSize = upright and 80 or 92
 	Look.put(first, 44, upright and 60 or 28, 560, 104)
 	Look.put(badge, upright and 300 or 352, upright and 156 or 126)
-	local y, size = upright and 300 or 236, upright and 74 or 72
+	local short = not upright and h < 600
+	local y, size = upright and 300 or short and 190 or 236, upright and 74 or short and 62 or 72
 	local n = 0
 	for _, item in ipairs(choices.items) do
 		if item.box.Visible then
@@ -210,11 +211,11 @@ function home.fit(w, h, _, upright)
 			n = n + 1
 		end
 	end
-	Look.put(about, 40, h - 96, upright and w - 60 or 300, 50)
+	Look.put(about, 40, h - 96, upright and w * 0.44 or 300, 50)
 	Look.put(keys, 24, h - 38, 360, 20)
 	heroAt = upright and { w * 0.2, h * 0.58, w * 0.78, h * 0.26 } or { w * 0.5, h * 0.36, w * 0.48, h * 0.56 }
 	Look.put(hero, heroAt[1], heroAt[2], heroAt[3], heroAt[4])
-	if home.aim then home.aim(62, upright and 1.1 or 1) end
+	if home.aim then home.aim(62, upright and 1.1 or 1, true) end
 end
 function home.enter()
 	resume.box.Visible = options.riding
@@ -373,7 +374,7 @@ function settings.fit(w, h, _, upright)
 	Look.put(settingsTitle, 44, upright and 50 or 30, 500, 90)
 	local wide = upright and w - 70 or 640
 	for i, r in ipairs(rows) do r.fit((upright and 30 or 74) - (upright and 0 or (i - 1) * 24), (upright and 180 or 160) + (i - 1) * (upright and 150 or 82), wide, upright) end
-	Look.put(settingsNote, 36, upright and 640 or 420, math.min(w - 60, 430), 60)
+	Look.put(settingsNote, 36, upright and 640 or 396, math.min(w - 60, 430), 60)
 	Look.put(settingsBack, 24, h - 74, 190, 52)
 end
 function settings.enter() settings.at(1) end
@@ -549,7 +550,7 @@ function MainMenu.show()
 	show("Home")
 end
 
--- given.vehicles: { id, name, engine (its id in VehicleSpecs), top (km/h, if the game lets it go less fast), build() -> its parts where they
+-- given.vehicles: { id, name, engine (its id in VehicleSpecs), long (a car or a bus), top (km/h, if the game lets it go less fast), build() -> its parts where they
 --   belong, later(call) when they change, starts = { { name, to, ride, point, ... } }, paints = { { Name, paint } }, painted(), paint(number) }
 -- given.state: see wait. given.go(vehicle, start, mode) puts the player there. mode: "FreeRoam" or "Race".
 function MainMenu.start(given)

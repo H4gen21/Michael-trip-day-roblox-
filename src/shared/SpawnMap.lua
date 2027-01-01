@@ -44,7 +44,7 @@ function SpawnMap.new(page, hooks)
 	pin.ZIndex = 13
 	local tag = Look.strip(canvas, 0, 0, 240, 50, Look.Paper)
 	tag.Name, tag.ZIndex, tag.Visible = "Tag", 14, false
-	local tagName, tagMore = Look.text(tag, "", 17, Look.Ink, Look.Heavy), Look.text(tag, "", 13, Look.Ink, Look.Plain)
+	local tagName, tagMore = Look.text(tag, "", 17, Look.Ink, Look.Heavy), Look.text(tag, "", 14, Look.Ink, Look.Plain)
 	Look.put(tagName, 24, 5, 200, 22)
 	Look.put(tagMore, 18, 26, 200, 18)
 	tagName.ZIndex, tagMore.ZIndex = 15, 15
@@ -165,7 +165,7 @@ function SpawnMap.new(page, hooks)
 		strip.Name = words
 		local a = Look.text(strip, words, 16, Look.Paper, Look.Heavy)
 		Look.put(a, 20, more and 4 or (h - 22) / 2, LIST - 84, 22)
-		local b = more and Look.text(strip, more, 13, Look.Mist, Look.Plain)
+		local b = more and Look.text(strip, more, 14, Look.Mist, Look.Plain)
 		if b then Look.put(b, 15, 24, LIST - 80, 18) end
 		local o, on = { strip = strip, y = y, h = h }, false
 		local function show(lit)
@@ -235,7 +235,10 @@ function SpawnMap.new(page, hooks)
 	function this.fit(w, h, unit, upright)
 		this.unit = unit
 		local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
-		hint.Text = racing and (touch and "Tap a route to pick it. Drag to move the map." or "Click a route to pick it.   Drag: move.   Wheel: zoom.   Enter: go.") or touch and "Tap the road to start there. Drag to move the map." or "Click the road to start there.   Drag: move.   Wheel: zoom.   Enter: go."
+		local stopsOnly = #lines > 0 and lines[1].ride.line ~= nil -- a bus
+		local spot = stopsOnly and "a stop" or "the road"
+		hint.Visible = not upright
+		hint.Text = racing and (touch and "Tap a route to pick it. Drag to move the map." or "Click a route to pick it.   Drag: move.   Wheel: zoom.   Enter: go.") or touch and "Tap " .. spot .. " to start there. Drag to move the map." or "Click " .. spot .. " to start there.   Drag: move.   Wheel: zoom.   Enter: go."
 		Look.put(title, 20, 14)
 		if upright then
 			local top = h * 0.46
@@ -245,7 +248,6 @@ function SpawnMap.new(page, hooks)
 			Look.put(rides, 16, top + 34, w / 2 - 20, h - top - 200)
 			Look.put(stopsTitle, w / 2 + 10, top + 10, 100, 20)
 			Look.put(stops, w / 2 + 2, top + 34, w / 2 - 20, h - top - 200)
-			Look.put(hint, 0, -60)
 			Look.put(card, 10, h - 152, w - 20, 74)
 			Look.put(back, 10, h - 66, 150, 52)
 			Look.put(go, 170, h - 66, w - 184, 52)

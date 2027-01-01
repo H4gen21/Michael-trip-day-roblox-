@@ -36,9 +36,8 @@ Race mode, seen in Studio on PC 1 on 2 January (Stasiun Palmerah to BINA Syahdan
 | Area | What to try | Status |
 | --- | --- | --- |
 | Crashes | A crash with the Brio and the Calya. Xenia, Xpander, Carry and Angkot were crashed into on 2 Jan. | untested |
-| Menu | Every screen of the new main menu on a phone, lying and upright: garage, colours, map, settings. | untested |
-| Menu | Drag and two-finger zoom on the start map, and the menu with a gamepad. | untested |
-| Menu | Starting on the bus from the map, and Continue during a ride. | untested |
+| Menu | The new main menu on a real phone, with two-finger zoom on the start map. A simulated iPhone worked on 2 Jan. | untested |
+| Menu | The menu with a gamepad. | untested |
 | Menu | The hover, choice and swish sounds, by ear. | untested |
 | Menu | The sound settings are still there on the next visit. Needs the published game. | untested |
 | Menu | The picked colour is still there on the next visit. Needs the published game. | untested |

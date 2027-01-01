@@ -2,7 +2,7 @@
 
 - **Date:** 2027-01-02
 - **Commit:** the one that adds this file
-- **Status:** Done. Tested in Studio on PC 2 with keys and mouse, in a cut-out of the real map.
+- **Status:** Done. Tested in Studio on PC 2 with keys and mouse, and on a simulated iPhone, in a cut-out of the real map.
 
 ## What changed
 
@@ -23,11 +23,16 @@ Race only picks the route and puts the player at its start. The clock, the other
 
 ## Not tested
 
-- Phone screens, upright screens, a gamepad and two-finger zoom.
-- Starting on the bus, and Continue.
+- A real phone, a gamepad and two-finger zoom.
 - How the sounds sound: nobody has listened to them yet.
 - Saving the sound settings: it needs the published game.
 - The Python checks: PC 2 has no Python. They leave the menu out.
+
+## After the first version
+
+- On a phone lying down everything is larger, so that the words can be read. On an upright one the colours and numbers have a dark panel behind them.
+- A long vehicle fits on its card, and the map of a bus asks for a stop instead of the road.
+- Seen in Studio: all 13 vehicles in the garage, starting on the bus, Continue, and every screen but the credits on a simulated iPhone 17 Pro, with a tap on the map to pick the start.
 
 ## What it affects
 
