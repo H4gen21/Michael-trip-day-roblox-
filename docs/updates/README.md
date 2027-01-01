@@ -6,6 +6,8 @@ One short file per change to the game, newest first. Dates are in Jakarta time (
 
 **For a new change:** add `YYYY-MM-DD-short-slug.md` with the title, date, commit id, status, what changed and what it affects, then add a line here.
 
+**Every change also updates the [QA matrix](../QA-MATRIX.md) in the same push:** add each bug it found, move each bug it fixed out of "Open bugs" with its commit, and update the counts. If it touched no bug, only bring the "Last updated" line up to date. The steps are at the top of that file.
+
 | Date | Update | Status |
 | --- | --- | --- |
 | 2026-12-27 | [Open Jalan MH. Thamrin / Jalan Gading Utara junction with curved orange barriers](2026-12-27-gading-utara-barrier-curves.md) | done |
