@@ -18,6 +18,9 @@ local GAIN = 3.3
 local LAYERS = {
 	Scoopy2017 = { { THIN, 1.05, 0.58 }, { THIN, 2.1, 0.58 * 1.4 }, { BASE, 1.212, 0.041 } },
 	Vario125 = { { THIN, 1.016, 0.64 }, { THIN, 2.032, 0.64 * 1.2 }, { BASE, 1.173, 0.039 } },
+	NMAX = { { THIN, 0.89, 0.64 }, { THIN, 1.78, 0.64 * 1.3 }, { BASE, 1.027, 0.041 } }, -- 380 Hz, measured
+	XSR155 = { { THIN, 0.95, 0.64 }, { THIN, 1.9, 0.64 * 1.2 }, { BASE, 1.097, 0.039 } },
+	ZX25R = { { THIN, 0.92, 0.64 }, { THIN, 1.84, 0.64 * 1.3 }, { BASE, 1.062, 0.039 } },
 	-- The bus: two deep tones, 398 and 475 Hz as measured on a city bus by Hino, and a little edge
 	Bus = { { BASE, 1.076, 0.3 }, { BASE, 1.284, 0.3 }, { THIN, 1.865, 0.12 } },
 }

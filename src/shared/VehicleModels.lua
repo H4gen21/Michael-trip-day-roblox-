@@ -301,7 +301,7 @@ local function nmax()
 	pair("Grab rail", "Block", 0.035, 0.04, 0.3, GREY, 0.15, 0.83, 0.84, -5, 6, 0, "fine")
 	add("Rear fender", "Block", 0.13, 0.3, 0.03, BLACK, 0, 0.47, 0.96, -30, 0, 0, "fine")
 	plates(add, 0.47, 0.985)
-	return finish("NMAX", "Motorbike", 0.74, 1.94, 1.16, { 0, 0.77, 0.24 }, paints, parts)
+	return finish("N-Maks 155", "Motorbike", 0.74, 1.94, 1.16, { 0, 0.77, 0.24 }, paints, parts)
 end
 
 -- Cars ---------------------------------------------------------------------
@@ -616,6 +616,33 @@ local function box()
 	return { Name = "Delivery box", Paints = paints, Parts = parts }
 end
 
+-- Yamaha XSR 155 and Kawasaki ZX-25R. Players see the store models in VehicleMeshSets; these plain ones are only for when those do
+-- not load. tank, nose, tail: how high they are; front: a fairing instead of a round lamp
+local function geared(name, paints, half, seat, grip, fairing)
+	local parts, add, pair = kit(paints)
+	running(add, half, 0.6, 0.62, 0.13, 0.5, DARK, true)
+	add("Front fender", "Egg", 0.15, 0.16, 0.56, nil, 0, 0.56, -half, -4, 0, 0, fairing and "paint" or "accent")
+	pair("Fork", "Cylinder", 0.66, 0.05, 0.05, GOLD, 0.1, 0.62, -half + 0.14, 25, 0, 90)
+	add("Frame", "Block", 0.22, 0.4, 0.62, DARK, 0, 0.5, -0.05, 0, 0, 0, "core")
+	add("Tank", "Egg", 0.34, 0.34, 0.66, nil, 0, seat + 0.1, -0.1, -8, 0, 0, "paint core")
+	add("Seat", "Egg", 0.28, 0.16, 0.9, BLACK, 0, seat - 0.08, 0.45, 6, 0, 0, "core")
+	add("Tail light", "Block", 0.14, 0.05, 0.05, RED, 0, seat, 0.92)
+	if fairing then
+		add("Front", "Egg", 0.44, 0.6, 0.62, nil, 0, 0.78, -0.58, 20, 0, 0, "paint core")
+		pair("Side panel", "Wedge", 0.05, 0.42, 0.7, nil, 0.2, 0.5, -0.25, 0, 180, 0, "paint core")
+		pair("Headlight", "Block", 0.15, 0.05, 0.05, LAMP, 0.1, 0.8, -0.9, 20, -20, 10)
+		add("Windscreen", "Block", 0.28, 0.24, 0.015, GLASS, 0, 1.06, -0.66, 48, 0, 0, "clear")
+	else
+		add("Headlight", "Cylinder", 0.12, 0.19, 0.19, LAMP, 0, 0.86, -0.56, 0, 90, 0)
+	end
+	add("Dash screen", "Block", 0.12, 0.01, 0.07, { 34, 42, 50 }, 0, grip + 0.03, -0.42, 40, 0, 0, "fine")
+	pair("Signal", "Egg", 0.05, 0.05, 0.05, AMBER, 0.19, 0.7, -0.5, 0, 0, 0, "fine")
+	pair("Rear signal", "Egg", 0.05, 0.05, 0.05, AMBER, 0.14, 0.68, 0.9, 0, 0, 0, "fine")
+	add("Floor", "Block", 0.34, 0.05, 0.3, DARK, 0, 0.27, fairing and 0.26 or 0.1)
+	bars(add, pair, grip, fairing and -0.3 or -0.24, true)
+	return finish(name, "Motorbike", 0.8, 2, 1.1, { 0, seat, 0.3 }, paints, parts)
+end
+
 local function outfit(jacket, helmet) return { Name = "Outfit", paint = jacket, accent = helmet } end
 local function uniform(jacket, sleeve, shoulder, helmet) return { Name = "Uniform", paint = jacket, sleeve = sleeve, shoulder = shoulder, accent = helmet } end
 
@@ -642,6 +669,20 @@ return {
 		{ Name = "Red", paint = { 185, 20, 30 }, accent = { 26, 26, 29 }, wheel = DARK },
 	}, false),
 	NMAX = nmax(),
+	XSR155 = geared("XSE 155", {
+		{ Name = "Black", paint = { 17, 17, 18 }, accent = { 240, 238, 243 }, wheel = DARK },
+		{ Name = "Matte silver", paint = { 150, 153, 158 }, accent = { 26, 26, 28 }, wheel = DARK },
+		{ Name = "Matte blue", paint = { 34, 58, 92 }, accent = { 206, 210, 214 }, wheel = DARK },
+		{ Name = "Matte green", paint = { 62, 74, 58 }, accent = { 20, 20, 22 }, wheel = DARK },
+		{ Name = "White and red", paint = { 236, 236, 234 }, accent = { 196, 24, 32 }, wheel = GOLD },
+	}, 0.665, 0.73, 0.99, false),
+	ZX25R = geared("NX-25R", {
+		{ Name = "Green", paint = { 31, 128, 29 }, accent = BLACK, wheel = DARK },
+		{ Name = "Black", paint = { 24, 24, 27 }, accent = BLACK, wheel = DARK },
+		{ Name = "Red", paint = { 186, 22, 28 }, accent = BLACK, wheel = DARK },
+		{ Name = "White", paint = { 236, 237, 240 }, accent = BLACK, wheel = DARK },
+		{ Name = "Matte grey", paint = { 92, 96, 102 }, accent = BLACK, wheel = DARK },
+	}, 0.69, 0.785, 0.98, true),
 	Xpander = xpander(),
 	Xenia = xenia(),
 	Pajero = pajero(),

@@ -64,6 +64,9 @@ menu.Size = UDim2.new(1, 0, 1, 0)
 menu.Parent = front
 local title = label(menu, TITLE, 26)
 local vehicleTitle, startTitle, graphicsTitle = label(menu, "Vehicle", 14, GREY), label(menu, "Where to start", 14, GREY), label(menu, "Graphics", 14, GREY)
+local shelf = Instance.new("ScrollingFrame") -- the vehicles side by side; more of them than fit are found by scrolling
+shelf.Name, shelf.BackgroundTransparency, shelf.BorderSizePixel, shelf.ScrollBarThickness = "Vehicles", 1, 0, 4
+shelf.ScrollingDirection, shelf.Parent = Enum.ScrollingDirection.X, menu
 local list = Instance.new("ScrollingFrame")
 list.Name, list.BackgroundTransparency, list.BorderSizePixel, list.ScrollBarThickness = "Starts", 1, 0, 6
 list.AutomaticCanvasSize, list.CanvasSize = Enum.AutomaticSize.Y, UDim2.new(0, 0, 0, 0)
@@ -164,9 +167,11 @@ function arrange()
 	local free = (low and buttons or buttons - 22) - GAP
 	local dab = 32 -- the colours go in a line under the vehicles
 	local tall = upright and math.min(130, math.floor((free - top) * 0.35)) or math.min(free - top - 22 - dab - GAP, 230)
-	local wide = math.floor((left - GAP * (#tiles - 1)) / #tiles)
+	local wide = math.max(math.floor((left - GAP * (#tiles - 1)) / #tiles), 104)
 	tall = math.min(tall, math.floor(wide * 1.1) + 26) -- a narrower one cuts the vehicle off
-	for i, tile in ipairs(tiles) do put(tile, x + (i - 1) * (wide + GAP), top + 22, wide, tall) end
+	put(shelf, x, top + 22, left, tall + 6)
+	shelf.CanvasSize = UDim2.new(0, #tiles * (wide + GAP) - GAP, 0, 0)
+	for i, tile in ipairs(tiles) do put(tile, (i - 1) * (wide + GAP), 0, wide, tall) end
 	local under = top + 22 + tall + GAP
 	local apart = math.min(dab + GAP, math.floor(left / math.max(#dabs, 1)))
 	for i, d in ipairs(dabs) do put(d, x + 2 + (i - 1) * apart, under, dab, dab) end
@@ -232,7 +237,7 @@ end
 function MainMenu.start(given)
 	options = given
 	for i, v in ipairs(given.vehicles) do
-		local tile = Hud.text("TextButton", menu, UDim2.new(0, 100, 0, 100), 14)
+		local tile = Hud.text("TextButton", shelf, UDim2.new(0, 100, 0, 100), 14)
 		tile.Name, tile.Text, tile.BackgroundTransparency = "Vehicle", "", 0
 		v.draw(tile)
 		tile.Activated:Connect(function() pickVehicle(i) end)
