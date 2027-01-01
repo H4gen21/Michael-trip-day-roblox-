@@ -10,7 +10,7 @@ One short file per change to the game, newest first. Dates are in Jakarta time (
 
 | Date | Update | Status |
 | --- | --- | --- |
-| 2027-01-01 | [Store models for the vehicles, and a colour for your own](2027-01-01-store-vehicle-models.md) | in progress |
+| 2027-01-01 | [Store models for the vehicles, and a colour for your own](2027-01-01-store-vehicle-models.md) | done |
 | 2027-01-01 | [Bethsaida Hospital looks like the real one](2027-01-01-bethsaida-hospital.md) | done |
 | 2027-01-01 | [More detail on High graphics, sidewalk gaps closed](2027-01-01-high-detail-and-sidewalk-gaps.md) | done |
 | 2027-01-01 | [Loading screen, main menu, and Low or High graphics](2027-01-01-main-menu-and-graphics.md) | done |

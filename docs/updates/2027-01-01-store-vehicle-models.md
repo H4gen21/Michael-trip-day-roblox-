@@ -2,7 +2,7 @@
 
 - **Date:** 2027-01-01
 - **Commit:** the one that adds this file
-- **Status:** In progress until it is on main. Seen working in Studio on PC 2, in a cut-out of the real map.
+- **Status:** Done. Seen working in Studio on PC 2, in a cut-out of the real map.
 
 ## What changed
 
