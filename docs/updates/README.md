@@ -10,6 +10,8 @@ One short file per change to the game, newest first. Dates are in Jakarta time (
 
 | Date | Update | Status |
 | --- | --- | --- |
+| 2027-01-02 | [Cleaner menus: the street behind, a lit garage, one narrow font](2027-01-02-cleaner-menus.md) | done |
+| 2027-01-02 | [Stronger brakes, heavier cars, keys to choose, manual gears and a car dashboard](2027-01-02-brakes-keys-and-gears.md) | done |
 | 2027-01-02 | [Item boxes in races](2027-01-02-race-item-boxes.md) | done |
 | 2027-01-02 | [Race lobbies, each on a server of its own](2027-01-02-race-lobbies.md) | done |
 | 2027-01-02 | [Traffic keeps left of the orange barriers (km 3.7)](2027-01-02-traffic-keeps-left-of-barriers.md) | done |

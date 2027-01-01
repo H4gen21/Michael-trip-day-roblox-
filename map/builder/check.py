@@ -77,12 +77,12 @@ C.__mul=function(a,b) local s,c=math.sin(a.yaw),math.cos(a.yaw);return setmetata
 CFrame={new=function(x,y,z) return setmetatable({p=Vector3.new(x,y,z),yaw=0,roll=0},C) end,Angles=function(x,y,z) return setmetatable({p=Vector3.new(),yaw=y,roll=z},C) end,
  lookAt=function(a,b) local d=b+a*-1 return setmetatable({p=a,yaw=math.atan(-d.X,-d.Z),roll=0},C) end}
 math.atan2=math.atan
-Color3={new=function(r,g,b) return {R=r,G=g,B=b} end,fromRGB=function(r,g,b) return {R=r/255,G=g/255,B=b/255} end};NumberRange={new=function(...)return{...}end};NumberSequence=NumberRange;ColorSequence=NumberRange;UDim2={new=function(...)return{...}end};UDim=UDim2;Vector2={new=function(x,y)return{X=x,Y=y}end};PhysicalProperties=UDim2
+Font={new=function(f,w) return {Family=f,Weight=w} end,fromEnum=function(f) return {Family=f} end};Color3={new=function(r,g,b) return {R=r,G=g,B=b} end,fromRGB=function(r,g,b) return {R=r/255,G=g/255,B=b/255} end};NumberRange={new=function(...)return{...}end};NumberSequence=NumberRange;ColorSequence=NumberRange;UDim2={new=function(...)return{...}end};UDim=UDim2;Vector2={new=function(x,y)return{X=x,Y=y}end};PhysicalProperties=UDim2
 Enum=setmetatable({},{__index=function(_,k)return setmetatable({},{__index=function(_,j)return k.."."..j end})end})
 function signal() local s={h={}} function s:Connect(f) s.h[#s.h+1]=f return {Disconnect=function() for i,g in ipairs(s.h) do if g==f then table.remove(s.h,i) break end end end} end function s:fire(...) for _,f in ipairs(s.h) do f(...) end end return s end
 local M={};local I={};I.__index=function(o,k) if (k=="AssemblyLinearVelocity" or k=="AssemblyAngularVelocity") and o._p and o._p[k]==nil then return Vector3.new() end if k=="AssemblyMass" and o._p[k]==nil then return 20 end
  if M[k] then return M[k] end
- local s=rawget(o,"_s"); if k=="Activated" or k=="Triggered" or k=="InputChanged" or k=="Seated" or k=="InputBegan" or k=="InputEnded" or k=="WindowFocusReleased" or k=="OnClientEvent" or k=="Heartbeat" or k=="PreRender" or k=="PreSimulation" or k=="PlayerAdded" or k=="PlayerRemoving" or k=="CharacterAdded" or k=="OnServerEvent" then s[k]=s[k] or signal() return s[k] end
+ local s=rawget(o,"_s"); if k=="Activated" or k=="MouseEnter" or k=="MouseLeave" or k=="Triggered" or k=="InputChanged" or k=="Seated" or k=="InputBegan" or k=="InputEnded" or k=="WindowFocusReleased" or k=="OnClientEvent" or k=="Heartbeat" or k=="PreRender" or k=="PreSimulation" or k=="PlayerAdded" or k=="PlayerRemoving" or k=="CharacterAdded" or k=="OnServerEvent" then s[k]=s[k] or signal() return s[k] end
  if o._p[k]~=nil then return o._p[k] end
  if k=="Position" and o._p.CFrame then return o._p.CFrame.p end
  for _,c in ipairs(o._c) do if c._p.Name==k then return c end end end
@@ -168,7 +168,7 @@ NOW=NOW+2;assert(held.IsPlaying,"a held horn goes quiet");S.UserInputService.Inp
 local plays=0;for i=1,10 do S.UserInputService.InputBegan:fire(key,false);if held.IsPlaying then plays=plays+1 end;NOW=NOW+0.1;S.UserInputService.InputEnded:fire(key);assert(not held.IsPlaying) end;assert(plays==10,"taps get lost")
 local U,gui=S.UserInputService,player.PlayerGui;U.TouchEnabled=true -- the open menu ends above the jump button, also after the screen changes
 local touch=Obj("TouchGui");touch.Parent=gui;local jump=Obj("JumpButton","ImageButton",{AbsoluteSize={X=70,Y=70}});jump.Parent=touch
-local M={KeyCode=Enum.KeyCode.M};gui.Hud.Menu.AbsolutePosition={X=0,Y=-50}
+local M={KeyCode=Enum.KeyCode.P};gui.Hud.Menu.AbsolutePosition={X=0,Y=-50}
 for _,h in ipairs({{375,227},{338,190},{810,542}}) do gui.ScreenSize.Screen.AbsoluteSize={X=900,Y=h[1]-58};jump.AbsolutePosition={X=0,Y=h[2]}
 U.InputBegan:fire(M,false);local high=gui.Hud.Panel.Size[4];assert(-6+high<=h[2]-8 and high>=94,"the menu covers the jump button")
 local G2,n=gui.Hud,0 for _,r in ipairs(HUD.rows) do if r.button.Visible then n=n+1 end end;assert(G2.More.Visible==(high<n*36),"no sign that the menu goes on")
@@ -318,7 +318,7 @@ function shot(large) local gui=player.PlayerGui;local o={} for _,f in ipairs((la
 q=list(G.ROUTE.Points.values());spot=q[len(q)*2//3]
 for walk in(False,True):
     x_,z_=G.reborn(spot.x,spot.y,spot.z,walk);d_=math.dist((x_,z_),(spot.x,spot.z));print('a new body',"after walking" if walk else 'after riding','comes back',round(d_*.28),'m from the last one');assert d_<150
-L.execute('''BLINKS="";local E,Q={KeyCode=Enum.KeyCode.E},{KeyCode=Enum.KeyCode.Q};local gui=player.PlayerGui.TurnSignals
+L.execute('''BLINKS="";local E,Q={KeyCode=Enum.KeyCode.X},{KeyCode=Enum.KeyCode.Z};local gui=player.PlayerGui.TurnSignals
 local function lamps() local n,sum=0,0 for _,p in ipairs(B.Looks._c) do for _,g in ipairs(p._c) do if g.Name=="Turn signal" then n=n+1;sum=sum+R.CFrame:PointToObjectSpace(p.Position).X;ON=g.Enabled end end end return n,sum end
 for _,k in ipairs({{Q,-1,"Left"},{E,1,"Right"}}) do S.UserInputService.InputBegan:fire(k[1],false);step(0.1,0,0);local n,sum=lamps();assert(player:GetAttribute("Signal")==k[2] and n>=2 and sum*k[2]>0 and ON and gui[k[3]].Visible,"no turn signal")
  step(0.4,0,0);lamps();assert(not ON,"does not blink");BLINKS=BLINKS..k[3].." "..n.." lamps " end

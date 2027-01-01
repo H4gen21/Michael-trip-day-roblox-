@@ -10,8 +10,14 @@
 -- guess:   which of the numbers no source was found for
 --
 -- `axles` and `radius` were not looked up for any of them: they are close to the factory's, from memory.
--- `brakes` of the motorbikes: riders in tests stop with 5.2 to 7.7 m/s2 (https://pubmed.ncbi.nlm.nih.gov/37348453/), and these
--- have no ABS. Set to the strong end of that, as weaker brakes felt too weak in the game. Those of the cars and the buses are guesses.
+-- `brakes` of the motorbikes are those of the real ones; the player's brake BOOST times as hard, as ran asked (2 January 2027).
+-- From measured stops from 60 km/h, d metres: v * v / 2d.
+--   XSR155: 16.27 m (https://www.autocarindia.com/auto-features/yamaha-xsr-155-performance-tested-and-explained-439961)
+--   ZX25R: no test found. Large sports bikes stop from 60 mph in about 120 feet (https://www.cycleworld.com/full-stop/)
+--   The scooters: between the Aerox 155, 20.32 m (https://bikedekho.com/compare/activa-125-vs-aerox-155), the Activa 125, 2.27 s
+--   (https://bikeindia.in/bs-vi-compliant-honda-activa-125-road-test-review-silent-swish) and the 5.2 to 7.7 m/s2 of riders in
+--   tests (https://pubmed.ncbi.nlm.nih.gov/37348453/). Which of them brakes better is a guess.
+-- Those of the cars and the buses are guesses.
 local OTO, GRID, HEAD = "https://otomotifnet.gridoto.com/read/", "https://www.gridoto.com/read/", "https://www.headlightmag.com/"
 local Specs = {
 	-- Between the tests of the older one (7.6 s to 60, 17.6 to 80) and the newer one (7.5 and 14.8); top speed 95 in both
@@ -27,10 +33,10 @@ local Specs = {
 		source = { OTO .. "232414428" } },
 	NMAX = { top = 117, launch = 3.3, power = 38, tested = { [60] = 5.5, [80] = 9.6, [100] = 16.1 }, brakes = 7.6, axles = 1.34, radius = 2,
 		source = { OTO .. "232597508" } },
-	XSR155 = { top = 131, launch = 5.1, power = 48.5, tested = { [60] = 3.9, [80] = 6.5, [100] = 10.8 }, brakes = 7.6, axles = 1.33, radius = 2.1,
+	XSR155 = { top = 131, launch = 5.1, power = 48.5, tested = { [60] = 3.9, [80] = 6.5, [100] = 10.8 }, brakes = 8.5, axles = 1.33, radius = 2.1,
 		source = { GRID .. "222076907" } },
 	-- 181 to 186 km/h in two tests, 192 on the speedometer
-	ZX25R = { top = 186, launch = 6.8, power = 93.5, tested = { [60] = 2.5, [100] = 5.4 }, brakes = 8.2, axles = 1.38, radius = 2.6,
+	ZX25R = { top = 186, launch = 6.8, power = 93.5, tested = { [60] = 2.5, [100] = 5.4 }, brakes = 9.8, axles = 1.38, radius = 2.6,
 		source = { "https://www.gridoto.com/amp/224072784/", GRID .. "222245643" } },
 	-- The four-speed automatic; 170 km/h on the speedometer
 	Xpander = { top = 160, launch = 2.9, power = 35.8, tested = { [100] = 14.1 }, brakes = 8.5, axles = 2.78, radius = 5.2, guess = "launch; top, from the speedometer",
@@ -60,9 +66,14 @@ local Specs = {
 }
 
 local VehicleSpecs = { Of = Specs }
+local BOOST = 1.2 -- how much harder the player's motorbike brakes than the real one
+local BOOSTED = { Scoopy2017 = true, Beat = true, Vario125 = true, Vario150 = true, NMAX = true, XSR155 = true, ZX25R = true }
 
 -- The numbers of a vehicle; for an id that is not in the table those of an ordinary car
 function VehicleSpecs.of(id) return Specs[id] or Specs.Xenia end
+
+-- How hard the player's vehicle brakes, in m/s2
+function VehicleSpecs.stop(id) return VehicleSpecs.of(id).brakes * (BOOSTED[id] and BOOST or 1) end
 
 -- The most it can speed up at this speed with the throttle fully open, in m/s2: 0 at its top speed
 function VehicleSpecs.pull(id, kmh)

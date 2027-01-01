@@ -52,6 +52,8 @@ for _, other in ipairs({ "Default", "Bike", "Wreck floor" }) do PhysicsService:C
 PhysicsService:CollisionGroupSetCollidable("Bike", "Wreckage", false)
 PhysicsService:RegisterCollisionGroup("DrivenBus")
 PhysicsService:RegisterCollisionGroup("TrafficSolid")
+PhysicsService:RegisterCollisionGroup("DrivenCar")
+for _, other in ipairs({ "Wreckage", "Wreck floor" }) do PhysicsService:CollisionGroupSetCollidable("DrivenCar", other, false) end
 for _, other in ipairs({ "TrafficSolid", "Wreck", "Wreckage", "Wreck floor" }) do PhysicsService:CollisionGroupSetCollidable("DrivenBus", other, false) end
 local folder = Instance.new("Folder")
 folder.Name = "Wrecks"
@@ -365,11 +367,12 @@ function Crash.hit(p, id, life, going, rx, rz, lx, lz, nx, nz)
 	local own = Vector3.new(ox, 0, oz)
 	local shove = flat(px / other, pz / other)
 	-- The driven bus throws what it hits away, harder the faster it goes, and keeps its own speed
-	local plows = big ~= nil and not big.car and not standing and going.Magnitude > Parts.BUS_PLOWS * KMH
+	-- A player's car does the same with motorbikes, less hard
+	local plows = Parts.plows(big, v, going.Magnitude)
 	if plows then
-		local tx, tz = Parts.busThrow(going, look.X, look.Z, nx, nz, Parts.busSide(v, x, z, look.X, look.Z))
+		local tx, tz = Parts.busThrow(going, look.X, look.Z, nx, nz, Parts.busSide(v, x, z, look.X, look.Z), big.car and Parts.CAR_THROW)
 		shove = flat(tx, tz) - own
-		force = math.max(force, WRECK + 5)
+		if not big.car then force = math.max(force, WRECK + 5) end
 		local side = Parts.busSide(v, x, z, look.X, look.Z)
 		spin = v.kind == "Car" and -side * math.clamp(3 + kmh / 12, 3, 7) or spin
 	end

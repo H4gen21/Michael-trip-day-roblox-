@@ -4,6 +4,7 @@
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local TextService = game:GetService("TextService")
+local Keys = require(game:GetService("ReplicatedStorage"):WaitForChild("Keys"))
 local Hud = {}
 
 -- The same colours and narrow letters as in the main menu (MenuLook)
@@ -191,8 +192,8 @@ function Hud.onScreen(action)
 	screen:GetPropertyChangedSignal("AbsoluteSize"):Connect(action)
 	action()
 end
--- The key for something, for a button's text; nothing on a touch screen
-function Hud.key(name) return UserInputService.TouchEnabled and "" or "  (" .. name .. ")" end
+-- The key for something (its id in Keys), for a button's text; nothing on a touch screen
+function Hud.key(id) return UserInputService.TouchEnabled and "" or "  (" .. Keys.label(id) .. ")" end
 
 local rows, page = {}, nil -- page: the list that is open, nil for the first page
 Hud.rows = rows
@@ -232,10 +233,12 @@ end
 -- Whether the menu or the credits are open, so that the mouse is needed
 function Hud.open() return panel.Visible or Hud.credits.Visible end
 function Hud.closeMenu()
+	Keys.cancel()
 	panel.Visible, page = false, nil
 	draw()
 end
 local function toggle()
+	Keys.cancel()
 	panel.Visible, page = not panel.Visible, nil
 	draw()
 end
@@ -248,8 +251,8 @@ local function addRow(of, order, text, action)
 	b.TextTruncate = Enum.TextTruncate.AtEnd
 	local pad = Instance.new("UIPadding")
 	pad.PaddingLeft, pad.PaddingRight, pad.Parent = UDim.new(0, 14), UDim.new(0, 40), b
-	local side = Hud.text("TextLabel", b, UDim2.new(0, 30, 1, 0), 12) -- the key for it, or that a list follows
-	side.Name, side.Position, side.BackgroundTransparency, side.ZIndex = "Key", UDim2.new(1, -4, 0, 0), 1, 7
+	local side = Hud.text("TextLabel", b, UDim2.new(0, 110, 1, 0), 12) -- the key for it, or that a list follows
+	side.Name, side.AnchorPoint, side.Position, side.BackgroundTransparency, side.ZIndex = "Key", Vector2.new(1, 0), UDim2.new(1, 26, 0, 0), 1, 7
 	side.TextColor3, side.TextXAlignment = MIST, Enum.TextXAlignment.Right
 	local line = Instance.new("Frame")
 	line.Name, line.BackgroundColor3, line.BackgroundTransparency, line.BorderSizePixel, line.ZIndex = "Line", LIGHT, 0.88, 0, 7
@@ -259,7 +262,9 @@ local function addRow(of, order, text, action)
 		if not name then name, key = words:match("^(.-)%s+(>)$") end
 		b.Text, side.Text = name or words, key or ""
 	end
+	local marked = false
 	local function light(on)
+		b.BackgroundColor3, on = marked and ACCENT or LIGHT, on or marked
 		b.BackgroundTransparency, b.TextColor3, side.TextColor3 = on and 0 or 1, on and DARK or LIGHT, on and DARK or MIST
 	end
 	write(text)
@@ -267,6 +272,11 @@ local function addRow(of, order, text, action)
 	b.MouseLeave:Connect(function() light(false) end)
 	b:GetPropertyChangedSignal("Visible"):Connect(function() light(false) end)
 	b.Activated:Connect(action)
+	function r.mark(on) -- in amber, for a line that waits for something
+		if marked == on then return end
+		marked = on
+		light(false)
+	end
 	function r.set(name, shown)
 		write(name)
 		if shown ~= nil and shown ~= r.shown then
@@ -301,6 +311,38 @@ function Hud.list(order, title, names, pick)
 			pick(i)
 		end)
 	end
+end
+-- The page to change the keys: pick a line, then press the new key. Only with a keyboard
+if UserInputService.KeyboardEnabled ~= false then
+	local id, lines = {}, {}
+	local function paint()
+		for of, r in pairs(lines) do
+			local waits = Keys.asking() == of.id
+			r.set(of.name .. "  (" .. (waits and "press a key" or Keys.label(of.id)) .. ")")
+			r.mark(waits)
+		end
+	end
+	addRow(nil, 11, "Change the keys  >", function()
+		page = id
+		draw()
+	end)
+	addRow(id, 0, "<  Back", function()
+		Keys.cancel()
+		page = nil
+		draw()
+	end)
+	for i, k in ipairs(Keys.List) do
+		lines[k] = addRow(id, i, "", function()
+			if Keys.asking() == k.id then Keys.cancel() else Keys.ask(k.id, paint) end
+			paint()
+		end)
+	end
+	addRow(id, #Keys.List + 1, "All keys as they were", function()
+		Keys.cancel()
+		Keys.reset()
+	end)
+	Keys.onChange(paint)
+	paint()
 end
 -- The credits, over the middle of the screen until they are closed
 local credits = Instance.new("Frame")
@@ -348,7 +390,7 @@ end)
 Hud.onScreen(fitCredits)
 button.Activated:Connect(toggle)
 UserInputService.InputBegan:Connect(function(input, typing)
-	if not typing and input.KeyCode == Enum.KeyCode.M then toggle() end
+	if not typing and Keys.is(input, "Menu") then toggle() end
 end)
 Hud.onScreen(draw)
 

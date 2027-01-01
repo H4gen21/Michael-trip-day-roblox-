@@ -25,8 +25,8 @@ function Driving:rest()
 end
 local function toward(now, goal, step) return now + math.clamp(goal - now, -step, step) end
 
--- The new speed. slope: how much the road rises ahead
-function Driving:drive(dt, id, speed, throttle, slope)
+-- The new speed. slope: how much the road rises ahead. box: its Gearbox
+function Driving:drive(dt, id, speed, throttle, slope, box)
 	local spec = VehicleSpecs.of(id)
 	local way = speed < -0.05 and -1 or speed > 0.05 and 1 or 0
 	local braking = way ~= 0 and throttle * way < 0
@@ -38,12 +38,12 @@ function Driving:drive(dt, id, speed, throttle, slope)
 	end
 	local change = 0
 	if throttle > 0 then
-		change = VehicleSpecs.pull(id, speed * 3.6) * self.gas
+		change = (box and box:pull(id, speed * 3.6) or VehicleSpecs.pull(id, speed * 3.6)) * self.gas
 	elseif throttle < 0 then
 		change = -spec.launch * 0.8 * self.gas * (1 - math.min(-speed / REVERSE, 1))
 	else
 		-- The engine and the wind hold it back
-		local hold = (0.8 + 0.0009 * speed * speed) * dt
+		local hold = (0.8 + 0.0009 * speed * speed + (box and box:hold(id, speed * 3.6) or 0)) * dt
 		if math.abs(speed) <= hold then return 0 end
 		change = -way * hold / dt
 	end

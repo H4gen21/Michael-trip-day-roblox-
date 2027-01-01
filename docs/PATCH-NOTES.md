@@ -10,6 +10,7 @@ Items marked **(not verified)** passed simulated tests at most, or have no Studi
 ## Driving
 
 - Loading screens and a main menu with Play, Settings and Credits. Play has Free roam and Race, then a garage to pick the vehicle and its colour, and a map where you click the road to start there. It fits phones too; a real phone is **(not verified)**.
+- All menus have a cleaner look: the main menu lies over your own vehicle on the real street, and the garage is a lit studio. The menu and status during a ride match it.
 - Race picks one of seven routes, with a countdown, checkpoints, a clock and best times. Racing with other players is **(not verified)**.
 - Menu sounds, and a volume and sound switch for the game in Settings. Keeping these and the graphics choice for the next visit is **(not verified)**.
 - On High graphics, trees, buildings and sidewalks close to you have much more detail. Low stays as it was.
@@ -27,13 +28,18 @@ Items marked **(not verified)** passed simulated tests at most, or have no Studi
 - Crashed cars no longer have a brown block sticking out of them.
 - Pick a colour for your motorbike in the main menu. Keeping it for the next visit is **(not verified)**.
 - Every avatar is now 1.6 m tall, so it no longer hides the motorbike.
-- Turn signals: Q left, E right, on the motorbikes and the bus, with buttons on phones. **(not verified)**
+- Turn signals: Z left, X right, on the motorbikes and the bus, with buttons on phones. **(not verified)**
 - Realistic acceleration: 0 to 60 km/h takes about 7.6 s on the Scoopy and 5.9 s on the Vario. It took under 4 s on both before.
 - The motorbikes lean, turn and brake more like the real ones.
-- Stronger brakes and a calmer lean in slow turns. **(not verified)**
+- Your motorbikes brake as hard as the real ones plus 20%. The ZX-25R stops from 60 km/h in about 12 m. **(not verified)**
+- A calmer lean in slow turns. **(not verified)**
+- Your car ploughs through motorbikes without losing speed. Other cars still stop it. **(not verified)**
+- Manual gears in the cars, the XSR 155 and the ZX-25R: M switches, E shifts up, Q shifts down. **(not verified)**
+- The menu opens with P, and has a page to change the keys. **(not verified)**
+- The driver's seat of a car has a real dashboard with dials, a screen and a fuller cabin. **(not verified)**
 - Turning radius gets smaller smoothly above 50 km/h on both Scoopy and Vario, so the bike turns tighter at speed: about 10% tighter at 60 km/h and 26% at 80 to 100 km/h. Unchanged below 50 km/h. **(not verified)**
 - Fly mode for testing (G key, owner/Studio only), with fixes for looking straight down, Space unseating, and anchoring. **(not verified)**
-- On/off switch for overhead player names in the M menu. **(not verified)**
+- On/off switch for overhead player names in the menu (P). **(not verified)**
 - Riders hold the handlebar and keep their feet on the floorboard.
 - Sidewalks are hard to get onto and slow to ride on, except on three stretches in Joglo. **(not verified)**
 - A map on the screen: tap it or press N to make it bigger. **(not verified)**

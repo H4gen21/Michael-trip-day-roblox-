@@ -38,10 +38,10 @@ function C:PointToObjectSpace(p) local i=self:Inverse();local x,y,z=rot(i,p) ret
 CFrame={new=function(x,y,z) if type(x)=="table" then x,y,z=x.X,x.Y,x.Z end return cf(x or 0,y or 0,z or 0,1,0,0,0,1,0,0,0,1) end,
  lookAt=function(a,b) local b_=(a-b).Unit;local rx,rz=b_.Z,-b_.X;local m=math.sqrt(rx*rx+rz*rz);rx,rz=rx/m,rz/m;return cf(a.X,a.Y,a.Z,rx,b_.Y*rz,b_.X,0,b_.Z*rx-b_.X*rz,b_.Y,rz,-b_.Y*rx,b_.Z) end,
  Angles=function(x,y,z) local a,b=math.cos(x),math.sin(x);local c,d=math.cos(y),math.sin(y);return cf(0,0,0,c,0,d,b*d,a,-b*c,-a*d,b,a*c) end}
-Color3={fromRGB=function(...) return {...} end};UDim2={new=function(...) return {...} end};UDim=UDim2;Vector2={new=function(x,y) return {X=x,Y=y} end}
+Font={new=function(f,w) return {Family=f,Weight=w} end,fromEnum=function(f) return {Family=f} end};Color3={fromRGB=function(...) return {...} end};UDim2={new=function(...) return {...} end};UDim=UDim2;Vector2={new=function(x,y) return {X=x,Y=y} end}
 Enum=setmetatable({},{__index=function(_,k) return setmetatable({},{__index=function(_,j) return k.."."..j end}) end})
 function signal() local s={h={}} function s:Connect(f) s.h[#s.h+1]=f end function s:fire(...) for _,f in ipairs(s.h) do f(...) end end return s end
-local MT={};local I={};local SIG={PreRender=1,Activated=1,InputBegan=1,PreSimulation=1,OnServerEvent=1,OnClientEvent=1,PlayerRemoving=1}
+local MT={};local I={};local SIG={PreRender=1,Activated=1,MouseEnter=1,MouseLeave=1,InputBegan=1,PreSimulation=1,OnServerEvent=1,OnClientEvent=1,PlayerRemoving=1}
 I.__index=function(o,k) if MT[k] then return MT[k] end local s=rawget(o,"_s") if SIG[k] then s[k]=s[k] or signal() return s[k] end if o._p[k]~=nil then return o._p[k] end if k=="Position" and o._p.CFrame then return o._p.CFrame.Position end for _,c in ipairs(o._c) do if c._p.Name==k then return c end end end
 I.__newindex=function(o,k,v) o._p[k]=v if k=="Parent" and v then table.insert(v._c,o) end end
 function Obj(n,p) local o=setmetatable({_p=p or {},_c={},_s={}},I);o._p.Name=n return o end

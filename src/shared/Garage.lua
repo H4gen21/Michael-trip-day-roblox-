@@ -244,7 +244,7 @@ function Garage.new(back, page, hooks)
 		stand()
 		if not quiet and before ~= i then angle, rested = FACING + (i > before and 24 or -24), 0 end
 		this.goal = not quiet and FACING or nil -- it turns in to where it stands
-		local top, time, brakes = v.top or VehicleSpecs.of(v.engine).top, seconds(v.engine, 60), VehicleSpecs.of(v.engine).brakes
+		local top, time, brakes = v.top or VehicleSpecs.of(v.engine).top, seconds(v.engine, 60), VehicleSpecs.stop(v.engine)
 		for k, now in ipairs({
 			{ string.format("%d km/h", math.floor(top + 0.5)), top / 200 },
 			{ string.format("%.1f s", time), 1 - (time - 1.5) / 14 },

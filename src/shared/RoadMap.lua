@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Route = require(ReplicatedStorage:WaitForChild("RouteData"))
+local Keys = require(ReplicatedStorage:WaitForChild("Keys"))
 local Hud = require(ReplicatedStorage:WaitForChild("Hud"))
 local RoadMap = {}
 
@@ -250,9 +251,10 @@ function RoadMap.start(get)
 		follow, dirty = true, true
 	end
 	small.Activated:Connect(open)
-	Hud.item(7, "Map" .. Hud.key("N"), open)
+	local item = Hud.item(7, "Map" .. Hud.key("Map"), open)
+	Keys.onChange(function() item.set("Map" .. Hud.key("Map")) end)
 	UserInputService.InputBegan:Connect(function(input, typing)
-		if not typing and input.KeyCode == Enum.KeyCode.N then open() end
+		if not typing and Keys.is(input, "Map") then open() end
 	end)
 
 	-- Dragging the large map, and the mouse wheel to zoom

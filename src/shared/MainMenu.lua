@@ -9,6 +9,7 @@ local ContextActionService = game:GetService("ContextActionService")
 local ContentProvider = game:GetService("ContentProvider")
 local GuiService = game:GetService("GuiService")
 local RunService = game:GetService("RunService")
+local Keys = require(ReplicatedStorage:WaitForChild("Keys"))
 local Hud = require(ReplicatedStorage:WaitForChild("Hud"))
 local Look = require(ReplicatedStorage:WaitForChild("MenuLook"))
 local Sounds = require(ReplicatedStorage:WaitForChild("MenuSounds"))
@@ -506,7 +507,7 @@ function MainMenu.loading(place)
 	showPart(0)
 	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
 	tip.Text = touch and "Menu, at the top right, brings you back to the road and to this menu."
-		or "W A S D rides, H honks, V changes the view, R brings you back to the road, M opens the menu."
+		or string.format("W A S D rides, %s honks, %s changes the view, %s brings you back to the road, %s opens the menu.", Keys.label("Horn"), Keys.label("View"), Keys.label("Road"), Keys.label("Menu"))
 end
 -- Until state() says 1. It gives how far it is, from 0 to 1, and what is being loaded.
 local function wait(state)
@@ -532,6 +533,7 @@ end
 function MainMenu.show()
 	if busy then return end
 	hold(true)
+	choices.at = 0 -- Continue comes first during a ride
 	show(RaceClient.room and "Room" or "Home")
 end
 -- To the lobbies, or the one the player is in

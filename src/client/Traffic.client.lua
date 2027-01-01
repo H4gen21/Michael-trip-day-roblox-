@@ -191,7 +191,7 @@ local function build(v)
 	-- One plain hidden box is all the player can bump into
 	local solid = block("Solid", v.size, Color3.fromRGB(0, 0, 0), folder)
 	solid.Transparency, solid.CastShadow, solid.CanCollide, solid.CFrame = 1, false, solidsOn ~= false and not passenger(), v.parked
-	solid.CollisionGroup = "TrafficSolid"
+	solid.CollisionGroup = v.kind == "Motorbike" and "TrafficBike" or "TrafficSolid" -- see BikeServer
 	v.solid = solid
 	v.shown, v.detailed, v.solidOut = false, false, false
 	built = built + 1

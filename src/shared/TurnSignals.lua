@@ -1,9 +1,10 @@
--- The turn signals of the players' vehicles: Q left, E right, the same key again turns them off. The side is in the
+-- The turn signals of the players' vehicles: Z left, X right (Keys), the same key again turns them off. The side is in the
 -- attribute "Signal" of the player (-1 left, 1 right, 0 off), so that everyone's game can blink the lamps by itself.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
+local Keys = require(ReplicatedStorage:WaitForChild("Keys"))
 local Hud = require(ReplicatedStorage:WaitForChild("Hud"))
 local TurnSignals = {}
 
@@ -88,7 +89,7 @@ function TurnSignals.start(riding, send)
 	end
 	UserInputService.InputBegan:Connect(function(input, typing)
 		if typing then return end
-		if input.KeyCode == Enum.KeyCode.Q then press(-1) elseif input.KeyCode == Enum.KeyCode.E then press(1) end
+		if Keys.is(input, "SignalLeft") then press(-1) elseif Keys.is(input, "SignalRight") then press(1) end
 	end)
 	-- On a touch screen two buttons left of the horn; otherwise an arrow at the bottom, only while it blinks
 	local touch = UserInputService.TouchEnabled

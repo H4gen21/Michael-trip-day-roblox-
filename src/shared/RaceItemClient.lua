@@ -8,6 +8,7 @@ local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Hud = require(ReplicatedStorage:WaitForChild("Hud"))
+local Keys = require(ReplicatedStorage:WaitForChild("Keys"))
 local Items = require(ReplicatedStorage:WaitForChild("RaceItems"))
 local Sounds = require(ReplicatedStorage:WaitForChild("MenuSounds"))
 local M = require(ReplicatedStorage:WaitForChild("RouteData")).StudsPerMetre
@@ -48,7 +49,7 @@ local function hold(id)
 	held = id
 	slot.Visible = id ~= nil
 	if not id then return end
-	local how = UserInputService.TouchEnabled and "Tap" or "T"
+	local how = UserInputService.TouchEnabled and "Tap" or Keys.label("Item")
 	slot.Text = Items.Kinds[id].name .. "\n" .. how .. " to use"
 	edge.Color = COLOURS[id]
 end
@@ -57,7 +58,7 @@ function View.use()
 end
 slot.Activated:Connect(View.use)
 UserInputService.InputBegan:Connect(function(input, typing)
-	if not typing and (input.KeyCode == Enum.KeyCode.T or input.KeyCode == Enum.KeyCode.ButtonX) then View.use() end
+	if not typing and (Keys.is(input, "Item") or input.KeyCode == Enum.KeyCode.ButtonX) then View.use() end
 end)
 
 -- The parcels: cardboard with amber tape, like those a courier drops all over the city
