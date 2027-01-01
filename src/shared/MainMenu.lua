@@ -1,262 +1,623 @@
--- The loading screen and the main menu: which vehicle and its colour, where to start, and Low or High graphics.
--- BikeClient starts it and says what there is to pick; this only draws and asks. Both cover the whole screen.
+-- The loading screen and the main menu. Play asks for a mode, then shows the garage (the vehicle and its colour), and then the
+-- map: for free roam to pick where to start, for a race to pick which one. Settings has the graphics and the sound.
+-- BikeClient starts it and says what there is to pick; this only draws and asks. All of it covers the whole screen.
+-- How it looks comes from MenuLook; the larger screens are in Garage and SpawnMap.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local ContextActionService = game:GetService("ContextActionService")
+local ContentProvider = game:GetService("ContentProvider")
 local GuiService = game:GetService("GuiService")
+local RunService = game:GetService("RunService")
 local Hud = require(ReplicatedStorage:WaitForChild("Hud"))
+local Look = require(ReplicatedStorage:WaitForChild("MenuLook"))
+local Sounds = require(ReplicatedStorage:WaitForChild("MenuSounds"))
 local Graphics = require(ReplicatedStorage:WaitForChild("Graphics"))
 local MainMenu = {}
 
-local DARK, ACCENT, TILE = Color3.fromRGB(20, 24, 30), Color3.fromRGB(40, 110, 190), Color3.fromRGB(60, 66, 76)
-local TITLE = "Commute game"
+local TITLE = { "COMMUTE", "GAME" }
 local GIVE_UP = 30 -- seconds: after this the loading screen goes away whatever is still missing
 local SETTLE = 1 -- seconds the road has to be there, in which the street is drawn
-local GAP = 8
+local PICTURES = 6 -- seconds at most to wait for the pictures and models that are still on their way after that
 
-local back = Hud.gui("MainMenuBack") -- under Roblox's own buttons as well
-back.ScreenInsets, back.DisplayOrder, back.Enabled = Enum.ScreenInsets.None, 100, false
+local function gui(name, order, insets)
+	local g = Hud.gui(name)
+	g.DisplayOrder, g.Enabled, g.ZIndexBehavior = order, false, Enum.ZIndexBehavior.Sibling
+	if insets then g.ScreenInsets = insets end
+	return g
+end
+local back = gui("MainMenuBack", 100, Enum.ScreenInsets.None) -- under Roblox's own buttons as well
 local cover = Instance.new("TextButton") -- a button, so that no tap reaches the game behind it
 cover.Name, cover.Text, cover.AutoButtonColor, cover.Modal = "Cover", "", false, true
-cover.Size, cover.BackgroundColor3, cover.BorderSizePixel = UDim2.new(1, 0, 1, 0), DARK, 0
+cover.Size, cover.BackgroundColor3, cover.BorderSizePixel = UDim2.fromScale(1, 1), Look.Ink, 0
 cover.Parent = back
-local front = Hud.gui("MainMenu")
-front.DisplayOrder, front.Enabled = 101, false
+local front = gui("MainMenu", 101)
+local top = gui("MainMenuSweep", 102, Enum.ScreenInsets.None)
+local scene = Look.scene(back)
+local root = Look.box(front, 0, 0, 0, 0)
+root.Name = "Units"
+local scaler = Instance.new("UIScale")
+scaler.Parent = root
 
-local function label(parent, text, size, colour)
-	local l = Hud.text("TextLabel", parent, UDim2.new(1, 0, 0, size + 8), size)
-	l.BackgroundTransparency, l.Text, l.TextXAlignment = 1, text, Enum.TextXAlignment.Left
-	if colour then l.TextColor3 = colour end
-	return l
+local pages, current, open, busy = {}, nil, false, false
+local options, vehicle, mode, garage, map -- options: what BikeClient gave to start()
+local function page(name)
+	local f = Look.box(root, 0, 0, 0, 0)
+	f.Name, f.Size, f.Visible = name, UDim2.fromScale(1, 1), false
+	pages[name] = { frame = f }
+	return pages[name], f
 end
-local function put(object, x, y, w, h)
-	object.Position, object.Size = UDim2.new(0, x, 0, y), UDim2.new(0, w, 0, h)
+
+-- A tall slab of ink on the left that leans like everything else, with an amber edge. It lies behind the page.
+local slab = Look.box(back, 0, 0, 0, 0)
+slab.Name, slab.Size = "Slab", UDim2.fromScale(1, 1)
+local slabEdge, slabBody = Look.slant(Look.box(slab, 0, 0, 0, 0, Look.Amber)), Look.slant(Look.box(slab, 0, 0, 0, 0, Look.Ink))
+local WIDE = { Settings = 0.82, Credits = 1.14 } -- how much of the screen it takes up at the top; 0.56 on the home screen
+local function fitSlab()
+	local w, h = back.AbsoluteSize.X, back.AbsoluteSize.Y
+	local lean = h * 0.325
+	local wide = w < h * 0.8 and w * (current == "Home" and 1.1 or 1.4) or w * (WIDE[current] or 0.56)
+	Look.put(slabBody, -2 * lean, 0, wide + 2 * lean, h)
+	Look.put(slabEdge, -2 * lean, 0, wide + 2 * lean + math.max(w * 0.012, 6), h)
 end
-local GREY = Color3.fromRGB(170, 178, 190)
 
 -- Loading -------------------------------------------------------------------------------------------
-local loading = Instance.new("Frame")
-loading.Name, loading.BackgroundTransparency, loading.Visible = "Loading", 1, false
-loading.AnchorPoint, loading.Position, loading.Size = Vector2.new(0.5, 0.5), UDim2.new(0.5, 0, 0.5, 0), UDim2.new(1, -48, 0, 150)
-local limit = Instance.new("UISizeConstraint")
-limit.MaxSize = Vector2.new(420, 150)
-limit.Parent = loading
-label(loading, TITLE, 30)
-local step = label(loading, "", 15)
-step.Name, step.Position = "Step", UDim2.new(0, 0, 0, 48)
-local track = Instance.new("Frame")
-track.Position, track.Size = UDim2.new(0, 0, 0, 78), UDim2.new(1, 0, 0, 8)
-track.BackgroundColor3, track.BorderSizePixel = TILE, 0
-Hud.round(track, 4)
-track.Parent = loading
-local bar = Instance.new("Frame")
-bar.Name, bar.Size, bar.BackgroundColor3, bar.BorderSizePixel = "Bar", UDim2.new(0, 0, 1, 0), ACCENT, 0
-Hud.round(bar, 4)
-bar.Parent = track
-local tip = label(loading, "", 13, GREY)
-tip.Position, tip.Size = UDim2.new(0, 0, 0, 96), UDim2.new(1, 0, 0, 40)
-loading.Parent = front
-
--- Menu ----------------------------------------------------------------------------------------------
-local menu = Instance.new("Frame")
-menu.Name, menu.BackgroundTransparency, menu.Visible = "Menu", 1, false
-menu.Size = UDim2.new(1, 0, 1, 0)
-menu.Parent = front
-local title = label(menu, TITLE, 26)
-local vehicleTitle, startTitle, graphicsTitle = label(menu, "Vehicle", 14, GREY), label(menu, "Where to start", 14, GREY), label(menu, "Graphics", 14, GREY)
-local list = Instance.new("ScrollingFrame")
-list.Name, list.BackgroundTransparency, list.BorderSizePixel, list.ScrollBarThickness = "Starts", 1, 0, 6
-list.AutomaticCanvasSize, list.CanvasSize = Enum.AutomaticSize.Y, UDim2.new(0, 0, 0, 0)
-local layout = Instance.new("UIListLayout")
-layout.SortOrder, layout.Padding = Enum.SortOrder.LayoutOrder, UDim.new(0, 4)
-layout.Parent = list
-list.Parent = menu
-local play = Hud.text("TextButton", menu, UDim2.new(0, 100, 0, 48), 18)
-play.Name, play.Text, play.BackgroundColor3, play.BackgroundTransparency = "Play", "Play", Color3.fromRGB(38, 140, 80), 0
-
-local close = Hud.text("TextButton", menu, UDim2.new(0, 72, 0, 32), 13) -- only when there is a ride to go back to
-close.Name, close.Text, close.BackgroundColor3, close.Visible = "Close", "Close", TILE, false
-
-local levels = {}
-for i, level in ipairs(Graphics.Levels) do
-	local b = Hud.text("TextButton", menu, UDim2.new(0, 80, 0, 36), 14)
-	b.Name, b.Text, b.BackgroundTransparency = level, level, 0
-	b.Activated:Connect(function() Graphics.set(level) end)
-	levels[i] = b
+local loading, loadingFrame = page("Loading")
+local loadWord = Look.text(loadingFrame, "LOADING", 76, Look.Paper, Look.Heavy)
+loadWord.Name = "Word"
+local placeStrip = Look.strip(loadingFrame, 0, 0, 480, 46, Look.Paper)
+local placeName = Look.text(placeStrip, "", 24, Look.Ink, Look.Heavy)
+local percent = Look.text(loadingFrame, "0", 100, Look.Paper, Look.Heavy, Enum.TextXAlignment.Right)
+percent.Name = "Percent"
+Look.enlarge(percent, 1.7)
+local track = Look.strip(loadingFrame, 0, 0, 100, 16, Look.Ink)
+track.BackgroundTransparency = 0.25
+local bar = Look.strip(loadingFrame, 0, 0, 16, 16, Look.Amber)
+bar.Name = "Bar"
+local step = Look.text(loadingFrame, "", 20, Look.Paper, Look.Bold)
+step.Name = "Step"
+local tip = Look.text(loadingFrame, "", 16, Look.Mist, Look.Plain)
+tip.Name, tip.TextWrapped, tip.TextYAlignment = "Tip", true, Enum.TextYAlignment.Top
+local shown = 0
+local function showPart(part)
+	shown = part
+	percent.Text = string.format("%d", math.floor(part * 100 + 0.5))
+	bar.Size = UDim2.fromOffset(math.max(track.Size.X.Offset * part, 24), 16)
+end
+function loading.fit(w, h, _, upright)
+	Look.put(loadWord, 40, upright and h * 0.16 or h * 0.2, w - 60, 96)
+	loadWord.TextSize = upright and 64 or 84
+	Look.put(placeStrip, 30, loadWord.Position.Y.Offset + 100, math.min(w - 60, 520), 46)
+	Look.put(placeName, 30, 0, math.min(w - 120, 460), 46)
+	Look.put(track, 30, h - 118, w - 60, 16)
+	Look.put(bar, 30, h - 118)
+	Look.put(step, 36, h - 158, w * 0.6, 28)
+	Look.put(tip, 26, h - 88, w - 60, 48)
+	Look.put(percent, w - 380, h - 310, 200, 100)
+	showPart(shown)
 end
 
-local colourName = label(menu, "", 13, GREY)
-colourName.Name, colourName.TextWrapped, colourName.TextTruncate = "Colour", false, Enum.TextTruncate.AtEnd
-
-local options -- what BikeClient gave to start()
-local tiles, rows, dabs = {}, {}, {} -- dabs: the round buttons with the colours
-local vehicle, place = 1, {} -- the numbers of what is picked; place: one for each vehicle
-local function paint()
-	for i, tile in ipairs(tiles) do tile.BackgroundColor3 = i == vehicle and ACCENT or TILE end
-	for i, row in ipairs(rows) do row.BackgroundColor3 = i == place[vehicle] and ACCENT or TILE end
-	local v = options.vehicles[vehicle]
-	local number = #v.paints > 0 and v.painted()
-	for i, dab in ipairs(dabs) do dab.Edge.Transparency = i == number and 0 or 1 end
-	colourName.Text = number and v.paints[number].Name or ""
-end
-local arrange
-local function pickVehicle(i)
-	vehicle = i
-	place[i] = place[i] or 1
-	for _, row in ipairs(rows) do row:Destroy() end
-	rows = {}
-	for _, dab in ipairs(dabs) do dab:Destroy() end
-	dabs = {}
-	for k, p in ipairs(options.vehicles[i].paints) do
-		local dab = Hud.text("TextButton", menu, UDim2.new(0, 32, 0, 32), 14)
-		dab.Name, dab.Text, dab.BackgroundTransparency = "Colour " .. p.Name, "", 0
-		dab.BackgroundColor3 = Color3.fromRGB(p.paint[1], p.paint[2], p.paint[3])
-		Hud.round(dab, 16)
-		local edge = Instance.new("UIStroke")
-		edge.Name, edge.Thickness, edge.Color, edge.ApplyStrokeMode = "Edge", 3, Color3.new(1, 1, 1), Enum.ApplyStrokeMode.Border
-		edge.Parent = dab
-		dab.Activated:Connect(function()
-			options.vehicles[i].paint(k)
-			paint()
-		end)
-		dabs[k] = dab
+-- Options that lean to the left going down, as the slab does ------------------------------------------
+local function list(frame)
+	local this = { items = {}, at = 0 }
+	function this.focus(n, quiet)
+		if this.at == n or not this.items[n] then return end
+		local before = this.items[this.at]
+		this.at = n
+		if before then before.mark(false) end
+		this.items[n].mark(true)
+		if not quiet then Sounds.play("hover") end
+		if this.changed then this.changed(this.items[n]) end
 	end
-	for k, start in ipairs(options.vehicles[i].starts) do
-		local row = Hud.text("TextButton", list, UDim2.new(1, -10, 0, 44), 14)
-		row.Name, row.Text, row.LayoutOrder, row.BackgroundTransparency = "Start", "", k, 0
-		local name = label(row, start.name, 14)
-		name.Position, name.Size = UDim2.new(0, 10, 0, 3), UDim2.new(1, -20, 0, 20)
-		local to = label(row, start.to, 12, Color3.fromRGB(205, 212, 222))
-		to.Position, to.Size, to.Font = UDim2.new(0, 10, 0, 22), UDim2.new(1, -20, 0, 18), Enum.Font.Gotham
-		for _, l in ipairs({ name, to }) do l.TextWrapped, l.TextTruncate = false, Enum.TextTruncate.AtEnd end
-		row.Activated:Connect(function()
-			place[vehicle] = k
-			paint()
-		end)
-		rows[k] = row
+	function this.step(by)
+		local n = this.at
+		for _ = 1, #this.items do
+			n = (n - 1 + by) % #this.items + 1
+			if this.items[n].box.Visible then break end
+		end
+		this.focus(n)
 	end
-	list.CanvasPosition = Vector2.new(0, 0)
-	paint()
-	arrange()
+	function this.add(words, size, press)
+		local item = { words = words, press = press }
+		local n = #this.items + 1
+		local box = Instance.new("TextButton")
+		box.Name, box.Text, box.AutoButtonColor, box.BackgroundTransparency = words, "", false, 1
+		box.Parent = frame
+		local shade, paper = Look.strip(box, 0, 0, 1, 1, Look.Amber), Look.strip(box, 0, 0, 1, 1, Look.Paper)
+		shade.Visible, paper.Visible = false, false
+		local label = Look.text(box, words, size, Look.Paper, Look.Heavy)
+		label.Name = "Label"
+		item.box, item.label = box, label
+		function item.fit(x, y, w, h)
+			item.wide, item.high = w, h
+			Look.put(box, x, y, w, h)
+			Look.put(label, 26, 0, w - 30, h)
+			item.mark(this.at == n)
+		end
+		function item.mark(on)
+			local h = item.high or 10
+			local reach = math.min(label.TextBounds.X / math.max(scaler.Scale, 0.01) + 92, item.wide or 100)
+			shade.Visible, paper.Visible = on, on
+			label.TextColor3 = on and Look.Ink or Look.Paper
+			if on then
+				Look.put(paper, -30, 3, 40, h - 6)
+				Look.put(shade, -30, 11, 40, h - 6)
+				Look.move(paper, 0.16, { Size = UDim2.fromOffset(reach, h - 6) })
+				Look.move(shade, 0.26, { Size = UDim2.fromOffset(reach + 20, h - 6) })
+			end
+			Look.move(label, 0.16, { Position = UDim2.fromOffset(on and 40 or 26, 0) })
+		end
+		box.MouseEnter:Connect(function() if not busy then this.focus(n) end end)
+		box.Activated:Connect(function()
+			if busy then return end
+			this.focus(n, true)
+			press(item)
+		end)
+		this.items[n] = item
+		return item
+	end
+	function this.go()
+		local item = this.items[this.at]
+		if item then item.press(item) end
+	end
+	return this
 end
 
--- Two columns on a wide screen, one on an upright phone
-function arrange()
-	if not options then return end
-	local sw, sh = Hud.size()
-	local w, h = math.min(sw - 32, 820), math.min(sh - 16, 520)
-	local upright = sw < 560
-	if upright then h = sh - 16 end
-	local x, y = math.floor((sw - w) / 2), math.floor((sh - h) / 2)
-	local left = upright and w or math.floor((w - 16) * 0.5)
-	put(title, x, y, w - 80, 34)
-	put(close, x + w - 72, y, 72, 32)
-	local top, bottom = y + 40, y + h
-	put(vehicleTitle, x, top, left, 20)
-	-- From the bottom up: Play, then the graphics, which share a line where the screen is low
-	put(play, x, bottom - 48, left, 48)
-	local low = h < 380
-	local buttons = bottom - 48 - GAP - 36
-	put(graphicsTitle, x, low and buttons + 8 or buttons - 22, low and 76 or left, 20)
-	local from = low and 76 or 0
-	local each = math.floor((left - from - GAP * (#levels - 1)) / #levels)
-	for i, b in ipairs(levels) do put(b, x + from + (i - 1) * (each + GAP), buttons, each, 36) end
-	local free = (low and buttons or buttons - 22) - GAP
-	local dab = 32 -- the colours go in a line under the vehicles
-	local tall = upright and math.min(130, math.floor((free - top) * 0.35)) or math.min(free - top - 22 - dab - GAP, 230)
-	local wide = math.floor((left - GAP * (#tiles - 1)) / #tiles)
-	tall = math.min(tall, math.floor(wide * 1.1) + 26) -- a narrower one cuts the vehicle off
-	for i, tile in ipairs(tiles) do put(tile, x + (i - 1) * (wide + GAP), top + 22, wide, tall) end
-	local under = top + 22 + tall + GAP
-	local apart = math.min(dab + GAP, math.floor(left / math.max(#dabs, 1)))
-	for i, d in ipairs(dabs) do put(d, x + 2 + (i - 1) * apart, under, dab, dab) end
-	put(colourName, x + #dabs * apart + 6, under, math.max(left - #dabs * apart - 6, 0), dab)
+local show
+-- To another screen, behind a sweep. quick: without one
+local function turn(name, before, sound)
+	if busy then return end
+	busy = true
+	if sound then Sounds.play(sound) end
+	Look.sweep(top, function()
+		if before then before() end
+		show(name)
+	end)
+	busy = false
+end
+
+-- Home ------------------------------------------------------------------------------------------------
+local home, homeFrame = page("Home")
+local first, second = Look.text(homeFrame, TITLE[1], 88, Look.Paper, Look.Heavy), nil
+first.Name = "Title"
+local badge = Look.strip(homeFrame, 0, 0, 170, 48, Look.Amber)
+second = Look.text(badge, TITLE[2], 36, Look.Ink, Look.Heavy, Enum.TextXAlignment.Center)
+second.Size = UDim2.fromScale(1, 1)
+local about = Look.text(homeFrame, "", 18, Look.Paper, Look.Bold)
+about.Name, about.TextWrapped, about.TextYAlignment = "About", true, Enum.TextYAlignment.Bottom
+local keys = Look.text(homeFrame, "", 14, Look.Mist, Look.Plain)
+-- The vehicle of the player, on the road of the scene
+local hero = Instance.new("ViewportFrame")
+hero.Name, hero.BackgroundTransparency, hero.Parent = "Vehicle", 1, homeFrame
+local heroAt = { 0, 0 }
+local choices = list(homeFrame)
+local resume
+local ABOUT = {
+	CONTINUE = "Back to where you were riding.",
+	PLAY = "Free roam or a race. Then pick your vehicle.",
+	SETTINGS = "Graphics and sound.",
+	CREDITS = "The maps, sounds and models this game is made with.",
+}
+choices.changed = function(item) about.Text = ABOUT[item.words] end
+function home.fit(w, h, _, upright)
+	first.TextSize = upright and 80 or 92
+	Look.put(first, 44, upright and 60 or 28, 560, 104)
+	Look.put(badge, upright and 300 or 352, upright and 156 or 126)
+	local y, size = upright and 300 or 236, upright and 74 or 72
+	local n = 0
+	for _, item in ipairs(choices.items) do
+		if item.box.Visible then
+			item.fit((upright and 66 or 92) - n * 22, y + n * size, 430, size - 6)
+			n = n + 1
+		end
+	end
+	Look.put(about, 40, h - 96, upright and w - 60 or 300, 50)
+	Look.put(keys, 24, h - 38, 360, 20)
+	heroAt = upright and { w * 0.2, h * 0.58, w * 0.78, h * 0.26 } or { w * 0.5, h * 0.36, w * 0.48, h * 0.56 }
+	Look.put(hero, heroAt[1], heroAt[2], heroAt[3], heroAt[4])
+	if home.aim then home.aim(62, upright and 1.1 or 1) end
+end
+function home.enter()
+	resume.box.Visible = options.riding
+	choices.at = 0
+	choices.focus(options.riding and 1 or 2, true)
+	home.aim = garage.stand(hero, options.vehicles[vehicle], false)
+end
+local clock = 0
+function home.step(dt)
+	clock = clock + dt
+	hero.Position = UDim2.fromOffset(heroAt[1], heroAt[2] + math.sin(clock * 9) * 1.1 + math.sin(clock * 2.3) * 1.4)
+end
+function home.key(way)
+	if way == "up" then choices.step(-1) elseif way == "down" then choices.step(1) elseif way == "go" then choices.go() end
+end
+
+-- The two modes -----------------------------------------------------------------------------------------
+local modes, modesFrame = page("Modes")
+local modesTitle = Look.strip(modesFrame, 0, 0, 290, 48, Look.Paper)
+local modesText = Look.text(modesTitle, "PICK A MODE", 28, Look.Ink, Look.Heavy, Enum.TextXAlignment.Center)
+modesText.Size = UDim2.fromScale(1, 1)
+local MODES = {
+	{ id = "FreeRoam", words = "FREE ROAM", more = "Start anywhere on the map and ride where you like. No clock to beat.", colour = Look.Cobalt },
+	{ id = "Race", words = "RACE", more = "Pick a route and get from the start to the finish as fast as you can.", colour = Look.Ember },
+}
+local tall, lit = {}, 0
+local function light(n, quiet)
+	if lit == n then return end
+	lit = n
+	if not quiet then Sounds.play("hover") end
+	for i, t in ipairs(tall) do t.mark(i == n) end
+end
+local function pickMode(n)
+	mode = MODES[n].id
+	turn("Garage", nil, "pick")
+end
+for i, m in ipairs(MODES) do
+	local edge, body = Look.strip(modesFrame, 0, 0, 1, 1, Look.Paper), Look.strip(modesFrame, 0, 0, 1, 1, m.colour)
+	body.Name = m.words
+	local number = Look.text(body, tostring(i), 100, Look.Paper, Look.Heavy, Enum.TextXAlignment.Right)
+	number.TextTransparency, number.TextTruncate = 0.82, Enum.TextTruncate.None
+	Look.enlarge(number, 2.8)
+	local words = Look.text(body, m.words, 58, Look.Paper, Look.Heavy)
+	local more = Look.text(body, m.more, 18, Look.Paper, Look.Bold)
+	more.TextWrapped, more.TextYAlignment, more.TextTruncate = true, Enum.TextYAlignment.Top, Enum.TextTruncate.None
+	local button = Instance.new("TextButton")
+	button.Name, button.Text, button.BackgroundTransparency, button.AutoButtonColor, button.Size = "Button", "", 1, false, UDim2.fromScale(1, 1)
+	button.Parent = body
+	button.MouseEnter:Connect(function() if not busy then light(i) end end)
+	button.Activated:Connect(function() pickMode(i) end)
+	local t = {}
+	function t.fit(x, y, w, h)
+		t.at = { x, y, w, h }
+		local lean = h * 0.325
+		Look.put(number, w - lean * 0.9 - 340, h - 300, 110, 110)
+		Look.put(words, lean * 0.7 + 34, h * 0.22, w - lean, 76)
+		Look.put(more, lean * 0.55 + 34, h * 0.22 + 80, w - lean - 60, 80)
+		t.mark(lit == i)
+	end
+	function t.mark(on)
+		local x, y, w, h = t.at[1], t.at[2], t.at[3], t.at[4]
+		local up = on and 14 or 0
+		Look.move(body, 0.18, { Position = UDim2.fromOffset(x, y - up), Size = UDim2.fromOffset(w, h), BackgroundColor3 = on and m.colour or m.colour:Lerp(Look.Ink, 0.55) })
+		Look.move(edge, 0.18, { Position = UDim2.fromOffset(x + (on and 14 or 4), y - up + (on and 14 or 4)), Size = UDim2.fromOffset(w, h) })
+		edge.BackgroundColor3 = on and Look.Amber or Look.Ink
+	end
+	tall[i] = t
+end
+local modesBack = Look.labelled(modesFrame, "BACK", nil, function() turn("Home") end, "back")
+function modes.fit(w, h, _, upright)
+	Look.put(modesTitle, 28, 16)
 	if upright then
-		local at = under + (#dabs > 0 and dab + GAP or 0)
-		put(startTitle, x, at, w, 20)
-		put(list, x, at + 22, w, free - at - 22)
+		local each = (h - 220) / 2
+		for i, t in ipairs(tall) do t.fit(20, 90 + (i - 1) * (each + 24), w - 50, each) end
 	else
-		put(startTitle, x + left + 16, top, w - left - 16, 20)
-		put(list, x + left + 16, top + 22, w - left - 16, bottom - top - 22)
+		local lean = (h - 190) * 0.325
+		local wide = (w - 80 + lean) / 2
+		for i, t in ipairs(tall) do t.fit(30 + (i - 1) * (wide - lean + 22), 92, wide - 10, h - 190) end
+	end
+	Look.put(modesBack, 24, h - 66, 190, 48)
+end
+function modes.enter()
+	lit = 0
+	light(mode == "Race" and 2 or 1, true)
+end
+function modes.key(way)
+	if way == "go" then pickMode(lit) elseif way == "back" then turn("Home", nil, "back") else light(3 - lit) end
+end
+
+-- Settings ----------------------------------------------------------------------------------------------
+local settings, settingsFrame = page("Settings")
+local settingsTitle = Look.text(settingsFrame, "SETTINGS", 72, Look.Paper, Look.Heavy)
+local rows, row = {}, 1
+local function setting(words, names, get, set)
+	local r = { buttons = {} }
+	local mark = Look.strip(settingsFrame, 0, 0, 10, 54, Look.Cobalt)
+	local label = Look.text(settingsFrame, words, 26, Look.Paper, Look.Heavy)
+	local n = #rows + 1
+	for i, name in ipairs(names) do
+		local b = { }
+		b.strip = Look.strip(settingsFrame, 0, 0, 10, 10, Look.Night)
+		b.strip.Name = words .. " " .. name
+		b.label = Look.text(b.strip, name, 20, Look.Paper, Look.Heavy, Enum.TextXAlignment.Center)
+		b.label.Size = UDim2.fromScale(1, 1)
+		local button = Look.button(b.strip, "Button", function(on)
+			if on then settings.at(n) end
+			b.over = on
+			r.paint()
+		end, function()
+			Sounds.play("pick")
+			set(i)
+		end)
+		button.button.Size = UDim2.fromScale(1, 1)
+		r.buttons[i] = b
+	end
+	function r.paint()
+		local now = get()
+		for i, b in ipairs(r.buttons) do
+			local on = r.upTo and i <= now or not r.upTo and i == now
+			b.strip.BackgroundColor3 = b.over and Look.Paper or on and Look.Amber or Look.Night
+			b.label.TextColor3 = (b.over or on) and Look.Ink or Look.Paper
+		end
+		mark.Visible = row == n
+	end
+	function r.step(by)
+		local to = math.clamp(get() + by, r.upTo and 0 or 1, #names)
+		if to == get() then return end
+		set(to)
+		Sounds.play("hover")
+	end
+	function r.fit(x, y, w, upright)
+		Look.put(mark, x - 14, y, upright and w + 20 or 250, 54)
+		Look.put(label, x + 16, y, 240, 54)
+		local from, line = upright and x or x + 262, upright and y + 62 or y
+		local each = (upright and w or w - 262) / #names
+		local gap = r.upTo and 2 or -4
+		for i, b in ipairs(r.buttons) do Look.put(b.strip, from + (i - 1) * each, line, each + (r.upTo and 6 or 0) - gap, 54) end
+	end
+	rows[n] = r
+	return r
+end
+function settings.at(n)
+	row = n
+	for _, r in ipairs(rows) do r.paint() end
+end
+setting("GRAPHICS", { "LOW", "HIGH" }, function() return table.find(Graphics.Levels, Graphics.get()) end, function(n) Graphics.set(Graphics.Levels[n]) end)
+setting("SOUND", { "OFF", "ON" }, function() return Sounds.muted() and 1 or 2 end, function(n) Sounds.set(Sounds.loudness(), n == 1) end)
+local loud = setting("VOLUME", { "", "", "", "", "", "", "", "", "", "" }, function() return Sounds.muted() and 0 or Sounds.loudness() end, function(n) Sounds.set(n, n == 0) end)
+loud.upTo = true
+for i, b in ipairs(loud.buttons) do b.strip.Name = "VOLUME " .. i end
+local settingsNote = Look.text(settingsFrame, "", 16, Look.Mist, Look.Plain)
+settingsNote.Text = "Low graphics runs smoother on a weak PC or phone. The volume is that of this game only."
+settingsNote.TextWrapped, settingsNote.TextYAlignment = true, Enum.TextYAlignment.Top
+local settingsBack = Look.labelled(settingsFrame, "BACK", nil, function() turn("Home") end, "back")
+function settings.fit(w, h, _, upright)
+	Look.put(settingsTitle, 44, upright and 50 or 30, 500, 90)
+	local wide = upright and w - 70 or 640
+	for i, r in ipairs(rows) do r.fit((upright and 30 or 74) - (upright and 0 or (i - 1) * 24), (upright and 180 or 160) + (i - 1) * (upright and 150 or 82), wide, upright) end
+	Look.put(settingsNote, 36, upright and 640 or 420, math.min(w - 60, 430), 60)
+	Look.put(settingsBack, 24, h - 74, 190, 52)
+end
+function settings.enter() settings.at(1) end
+function settings.key(way)
+	if way == "up" or way == "down" then
+		Sounds.play("hover")
+		settings.at((row - 1 + (way == "down" and 1 or -1)) % #rows + 1)
+	elseif way == "left" or way == "right" then
+		rows[row].step(way == "right" and 1 or -1)
+	elseif way == "back" then
+		turn("Home", nil, "back")
 	end
 end
 
--- While one of the two is open, keys and the touch stick do nothing in the game
-local open = false
+-- Credits -------------------------------------------------------------------------------------------------
+local credits, creditsFrame = page("Credits")
+local creditsTitle = Look.text(creditsFrame, "CREDITS", 72, Look.Paper, Look.Heavy)
+local sheet = Instance.new("ScrollingFrame")
+sheet.Name, sheet.BackgroundColor3, sheet.BackgroundTransparency, sheet.BorderSizePixel = "Text", Look.Ink, 0.12, 0
+sheet.ScrollBarThickness, sheet.ScrollBarImageColor3, sheet.Parent = 6, Look.Amber, creditsFrame
+sheet.ScrollingDirection, sheet.AutomaticCanvasSize, sheet.CanvasSize = Enum.ScrollingDirection.Y, Enum.AutomaticSize.None, UDim2.new()
+local sheetText = Look.text(sheet, "", 17, Look.Paper, Look.Plain)
+sheetText.TextWrapped, sheetText.TextYAlignment, sheetText.TextTruncate = true, Enum.TextYAlignment.Top, Enum.TextTruncate.None
+local creditsBack = Look.labelled(creditsFrame, "BACK", nil, function() turn("Home") end, "back")
+local function fitText()
+	local unit = math.max(scaler.Scale, 0.01)
+	local high = sheetText.TextBounds.Y / unit + 30
+	sheetText.Size = UDim2.fromOffset(sheetText.Size.X.Offset, math.max(high, 100))
+	sheet.CanvasSize = UDim2.fromOffset(0, high + 20)
+end
+function credits.fit(w, h)
+	Look.put(creditsTitle, 44, 30, 500, 90)
+	local wide = math.min(w - 60, 900)
+	Look.put(sheet, 34, 136, wide, h - 230)
+	sheetText.Position, sheetText.Size = UDim2.fromOffset(22, 16), UDim2.fromOffset(wide - 50, 5000)
+	task.defer(fitText)
+	Look.put(creditsBack, 24, h - 74, 190, 52)
+end
+function credits.enter()
+	sheetText.Text = require(ReplicatedStorage:WaitForChild("Credits"))
+	sheet.CanvasPosition = Vector2.new()
+	task.defer(fitText)
+end
+function credits.key(way)
+	if way == "back" or way == "go" then turn("Home", nil, "back") end
+	if way == "up" or way == "down" then sheet.CanvasPosition = sheet.CanvasPosition + Vector2.new(0, way == "down" and 90 or -90) end
+end
+
+-- The list on the home screen
+resume = choices.add("CONTINUE", 50, function() MainMenu.close() end)
+choices.add("PLAY", 50, function() turn("Modes", nil, "pick") end)
+choices.add("SETTINGS", 50, function() turn("Settings", nil, "pick") end)
+choices.add("CREDITS", 50, function() turn("Credits", nil, "pick") end)
+
+-- Around them all -----------------------------------------------------------------------------------------
+local BEHIND = { Home = "slab", Settings = "slab", Credits = "slab", Loading = "scene", Modes = "scene" } -- the others bring their own
+local lastFit
+local function fit(force)
+	local w, h, unit, upright = Look.units()
+	local key = table.concat({ w, h, unit, back.AbsoluteSize.X, back.AbsoluteSize.Y }, " ")
+	if not force and key == lastFit then return end
+	local changed = key ~= lastFit
+	lastFit = key
+	root.Size, scaler.Scale = UDim2.fromOffset(w, h), unit
+	if changed then
+		scene.fit()
+	end
+	fitSlab()
+	if current and pages[current].fit then pages[current].fit(w, h, unit, upright) end
+end
+function show(name)
+	for other, p in pairs(pages) do
+		p.frame.Visible = other == name
+		if p.leave and other == current and other ~= name then p.leave() end
+	end
+	current = name
+	slab.Visible = BEHIND[name] == "slab"
+	back.Scene.Visible = BEHIND[name] ~= nil
+	fit(true)
+	if pages[name].enter then
+		pages[name].enter()
+		fit(true) -- what came in may have changed the sizes
+	end
+end
+
+Hud.onScreen(function() fit() end)
+back:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() fit() end)
+
+-- While it is open, keys, a gamepad and the touch stick do nothing in the game
+local KEYS = {
+	Up = "up", W = "up", DPadUp = "up", Down = "down", S = "down", DPadDown = "down", Left = "left", A = "left", DPadLeft = "left",
+	Right = "right", D = "right", DPadRight = "right", Return = "go", KeypadEnter = "go", Space = "go", ButtonA = "go", Backspace = "back", ButtonB = "back",
+}
+UserInputService.InputBegan:Connect(function(input)
+	if not open or busy or not current or UserInputService:GetFocusedTextBox() then return end
+	local way = KEYS[input.KeyCode.Name]
+	if way and pages[current].key then pages[current].key(way) end
+end)
+RunService.RenderStepped:Connect(function(dt)
+	if not open or not current then return end
+	if back.Scene.Visible then
+		scene.step(dt)
+		if current ~= "Loading" and UserInputService.MouseEnabled then
+			local at, size = UserInputService:GetMouseLocation(), back.AbsoluteSize
+			scene.lean(math.clamp(at.X / math.max(size.X, 1) * 2 - 1, -1, 1), math.clamp(at.Y / math.max(size.Y, 1) * 2 - 1, -1, 1))
+		end
+	end
+	if pages[current].step then pages[current].step(dt) end
+end)
 local function hold(on)
 	if on == open then return end
 	open = on
-	back.Enabled, front.Enabled = on, on
-	Hud.cover(on, { back, front })
+	back.Enabled, front.Enabled, top.Enabled = on, on, on
+	Hud.cover(on, { back, front, top })
 	GuiService.TouchControlsEnabled = not on
 	if on then
-		ContextActionService:BindActionAtPriority("MainMenu", function() return Enum.ContextActionResult.Sink end, false, 10000, Enum.UserInputType.Keyboard)
+		ContextActionService:BindActionAtPriority("MainMenu", function() return Enum.ContextActionResult.Sink end, false, 10000, Enum.UserInputType.Keyboard, Enum.UserInputType.Gamepad1)
+		fit()
 	else
 		ContextActionService:UnbindAction("MainMenu")
 	end
 end
 function MainMenu.isOpen() return open end
-close.Activated:Connect(function() hold(false) end)
+function MainMenu.close()
+	if busy then return end
+	busy = true
+	Look.sweep(top, function()
+		for _, g in ipairs({ back, front }) do g.Enabled = false end
+	end)
+	task.wait(0.5) -- the bars leave over the game
+	hold(false)
+	busy = false
+end
 
 -- The first thing on the screen, before the game's data is read
-function MainMenu.loading(text)
+function MainMenu.loading(place)
 	hold(true)
-	menu.Visible, loading.Visible, cover.BackgroundTransparency = false, true, 0
-	step.Text, bar.Size = text or "Loading the map", UDim2.new(0, 0, 1, 0)
+	show("Loading")
+	scene.busy(true)
+	scene.lean(0, 0)
+	loadWord.Text = place and "ON THE WAY" or "LOADING"
+	placeStrip.Visible, placeName.Text = true, place or "The road to campus"
+	step.Text = "Loading the map"
+	showPart(0)
 	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
 	tip.Text = touch and "Menu, at the top right, brings you back to the road and to this menu."
 		or "W A S D rides, H honks, V changes the view, R brings you back to the road, M opens the menu."
 end
 -- Until state() says 1. It gives how far it is, from 0 to 1, and what is being loaded.
 local function wait(state)
-	local began, since, shown = os.clock(), nil, 0
+	local began, since = os.clock(), nil
 	while os.clock() - began < GIVE_UP do
 		local far, text = state()
 		if far < 1 then since = nil else since = since or os.clock() end
 		if text then step.Text = text end
-		-- the last tenth is for the street around
-		shown = math.max(shown, far < 1 and far * 0.9 or 0.9 + 0.1 * math.min((os.clock() - since) / SETTLE, 1))
-		bar.Size = UDim2.new(shown, 0, 1, 0)
-		if since and os.clock() - since >= SETTLE then return end
-		task.wait(0.1)
+		-- the last part is for the street around, and for the pictures that are still on their way
+		local there = since and os.clock() - since or 0
+		local queue = ContentProvider.RequestQueueSize
+		local goal = far < 1 and far * 0.85 or 0.85 + 0.15 * math.min(there / SETTLE, queue > 10 and 0.8 or 1)
+		showPart(math.max(shown, shown + (goal - shown) * 0.35))
+		if since and there >= SETTLE and (queue <= 10 or there >= PICTURES) then
+			showPart(1)
+			task.wait(0.15)
+			return
+		end
+		task.wait(0.05)
 	end
 	warn("The loading screen gave up waiting: " .. step.Text)
 end
 function MainMenu.show()
 	hold(true)
-	loading.Visible, menu.Visible, cover.BackgroundTransparency = false, true, 0.15
-	arrange()
+	scene.busy(false)
+	show("Home")
 end
--- given.vehicles: { draw(parent), starts = { { name, to, ... } }, paints = { { Name, paint } }, painted(), paint(number) }; given.state: see wait;
--- given.go(vehicle, start) puts the player there. False if this map has no menu.
+
+-- given.vehicles: { id, name, engine (its id in VehicleSpecs), top (km/h, if the game lets it go less fast), build() -> its parts where they
+--   belong, later(call) when they change, starts = { { name, to, ride, point, ... } }, paints = { { Name, paint } }, painted(), paint(number) }
+-- given.state: see wait. given.go(vehicle, start, mode) puts the player there. mode: "FreeRoam" or "Race".
 function MainMenu.start(given)
-	options = given
-	for i, v in ipairs(given.vehicles) do
-		local tile = Hud.text("TextButton", menu, UDim2.new(0, 100, 0, 100), 14)
-		tile.Name, tile.Text, tile.BackgroundTransparency = "Vehicle", "", 0
-		v.draw(tile)
-		tile.Activated:Connect(function() pickVehicle(i) end)
-		tiles[i] = tile
+	options, vehicle = given, 1
+	local Garage = require(ReplicatedStorage:WaitForChild("Garage"))
+	local SpawnMap = require(ReplicatedStorage:WaitForChild("SpawnMap"))
+	local garagePage, garageFrame = page("Garage")
+	local mapPage, mapFrame = page("Map")
+	garage = Garage.new(back, garageFrame, {
+		next = function(n)
+			vehicle = n
+			turn("Map", function() map.open(given.vehicles[n], mode) end)
+		end,
+		back = function() turn("Modes") end,
+	})
+	garage.stand = Garage.stand
+	garage.fill(given.vehicles)
+	for i, v in ipairs(given.vehicles) do if v.id == given.now then vehicle = i end end
+	garage.picked = vehicle
+	garagePage.fit, garagePage.step, garagePage.key = garage.fit, garage.step, garage.key
+	garagePage.enter, garagePage.leave = function() garage.show(true, mode) end, function()
+		garage.show(false)
+		vehicle = garage.picked
 	end
-	pickVehicle(1)
-	Hud.onScreen(arrange)
-	Graphics.onChange(function(level)
-		for _, b in ipairs(levels) do b.BackgroundColor3 = b.Name == level and ACCENT or TILE end
-	end)
-	play.Activated:Connect(function()
-		if not menu.Visible then return end
-		local v = given.vehicles[vehicle]
-		local start = v.starts[place[vehicle]]
-		MainMenu.loading("Going to " .. start.name)
-		given.go(v, start)
-		wait(given.state)
-		hold(false)
-		close.Visible = true
+	map = SpawnMap.new(mapFrame, {
+		go = function(start)
+			if busy then return end
+			local v = given.vehicles[vehicle]
+			busy = true
+			Look.sweep(top, function() MainMenu.loading(start.name) end)
+			given.go(v, start, mode)
+			wait(given.state)
+			busy = false
+			given.riding = true
+			scene.busy(false)
+			MainMenu.close()
+		end,
+		back = function() turn("Garage") end,
+	})
+	mapPage.fit, mapPage.step, mapPage.key = map.fit, map.step, map.key
+
+	local function hints()
+		keys.Text = UserInputService.PreferredInput == Enum.PreferredInput.Touch and "" or "Arrow keys: move.   Enter: pick.   Backspace: back."
+		fit(true)
+	end
+	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(hints)
+	hints()
+	Graphics.onChange(function() rows[1].paint() end)
+	Sounds.start()
+	Sounds.onChange(function()
+		rows[2].paint()
+		rows[3].paint()
 	end)
 	task.spawn(function()
 		MainMenu.loading()
-		wait(given.state)
-		MainMenu.show()
+		local read = false
+		task.spawn(function()
+			require(ReplicatedStorage:WaitForChild("RoadMap")).prepare()
+			read = true
+		end)
+		wait(function()
+			local far, text = given.state()
+			if far >= 1 and not read then return 0.9, "Reading the map of the city" end
+			return far, text
+		end)
+		busy = true
+		Look.sweep(top, MainMenu.show)
+		busy = false
 	end)
 	return true
 end
