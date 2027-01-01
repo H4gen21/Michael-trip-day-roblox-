@@ -2,6 +2,7 @@
 -- On maps with bus lines a player can also drive a Transjakarta bus: its id is "Bus/" and the id of the line in BusData.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local VehicleModels = require(ReplicatedStorage:WaitForChild("VehicleModels"))
+local Meshes = require(ReplicatedStorage:WaitForChild("VehicleMeshes"))
 local Bikes = { Order = { "Scoopy2017", "Vario125" }, Default = "Scoopy2017" }
 
 function Bikes.valid(id)
@@ -41,24 +42,32 @@ end
 -- New parts for a bike, each with its place from the ground between the wheels: { part, place }
 function Bikes.parts(id)
 	local made = {}
-	for i, d in ipairs(VehicleModels[id].Parts) do
-		local p
-		if d.Shape == "Wedge" then
-			p = Instance.new("WedgePart")
-		else
-			p = Instance.new("Part")
-			p.Shape = Enum.PartType[d.Shape == "Egg" and "Block" or d.Shape]
-			if d.Shape == "Egg" then VehicleModels.round(p) end
+	local set, parts = Meshes.get(id, true)
+	for i, d in ipairs(set and set.Parts or {}) do
+		local p = parts[i]:Clone()
+		p.CastShadow = d.Core == true
+		table.insert(made, { p, CFrame.new(d.x, d.y, d.z) * CFrame.Angles(math.rad(d.rx), math.rad(d.ry), math.rad(d.rz)) })
+	end
+	for _, d in ipairs(VehicleModels[id].Parts) do
+		if not set or Meshes.keeps(set, d.Name) then
+			local p
+			if d.Shape == "Wedge" then
+				p = Instance.new("WedgePart")
+			else
+				p = Instance.new("Part")
+				p.Shape = Enum.PartType[d.Shape == "Egg" and "Block" or d.Shape]
+				if d.Shape == "Egg" then VehicleModels.round(p) end
+			end
+			p.Name = d.Name
+			p.Size = Vector3.new(d.sx, d.sy, d.sz)
+			p.Color = Color3.fromRGB(d.r, d.g, d.b)
+			p.Transparency = d.Transparency or 0
+			p.Material = Enum.Material[d.Material or "SmoothPlastic"]
+			p.TopSurface, p.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+			p.CanCollide, p.CanQuery, p.CanTouch, p.Massless = false, false, false, true
+			p.CastShadow = d.sx * d.sy * d.sz > 0.3
+			table.insert(made, { p, CFrame.new(d.x, d.y, d.z) * CFrame.Angles(math.rad(d.rx or 0), math.rad(d.ry or 0), math.rad(d.rz or 0)) })
 		end
-		p.Name = d.Name
-		p.Size = Vector3.new(d.sx, d.sy, d.sz)
-		p.Color = Color3.fromRGB(d.r, d.g, d.b)
-		p.Transparency = d.Transparency or 0
-		p.Material = Enum.Material[d.Material or "SmoothPlastic"]
-		p.TopSurface, p.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
-		p.CanCollide, p.CanQuery, p.CanTouch, p.Massless = false, false, false, true
-		p.CastShadow = d.sx * d.sy * d.sz > 0.3
-		made[i] = { p, CFrame.new(d.x, d.y, d.z) * CFrame.Angles(math.rad(d.rx or 0), math.rad(d.ry or 0), math.rad(d.rz or 0)) }
 	end
 	return made
 end
