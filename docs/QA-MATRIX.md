@@ -2,13 +2,13 @@
 
 Every bug on record, its fix and whether the fix was seen working. Dates are in Jakarta time (WIB), all 2026. Newest version first, like the [patch notes](PATCH-NOTES.md).
 
-Last updated: 1 January 2027, for the passenger seat on the motorbikes, after a Studio test on PC 2 in a cut-out of the map. No new bugs.
+Last updated: 2 January 2027, for the handlebar that jumped up after getting off (QA-106), after a Studio test on PC 2 in a cut-out of the map.
 
 | Status | Meaning | Bugs |
 | --- | --- | --- |
 | open | No fix yet. | 7 |
 | fixed-untested-in-Studio | The fix is on main, but no Studio test of it is on record. Simulated tests do not count. | 24 |
-| fixed | Claude saw the fix working in Studio. For Tools: the script was run. | 74 |
+| fixed | Claude saw the fix working in Studio. For Tools: the script was run. | 75 |
 | verified by ran | ran played it and said it works. | 0 |
 
 No bug is marked "verified by ran" yet, because no such confirmation is on record. ran can change any row to it after a ride.
@@ -50,7 +50,7 @@ Not bugs: parts of the [store vehicle models and colours](updates/2027-01-01-sto
 | QA-102 | Multiplayer | 50 players on one server will not work. | 26 Dec | none | none | open | An estimate from the code: 10 to 15 is best. See [server-capacity.md](server-capacity.md). |
 | QA-103 | Tools | `check_rail.py` on the separate train map fails "cici calls the train behind them". | 25 Dec | none | none | open | Also failed before the glitch fixes. |
 
-## Not released yet: main after `63cc27e`, up to 1 January 2027
+## Not released yet: main after `63cc27e`, up to 2 January 2027
 
 No upload of these is on record.
 
@@ -71,6 +71,7 @@ No upload of these is on record.
 | QA-095 | Bus | The driven bus sometimes loses 11, 18 or 23 km/h within 0.6 s after a hit. Not a bug: it was a speed bump on the spot, which slows the bus as it slows a motorbike (seen in Studio: 59 to 36 km/h on the bump near km 5, no loss in five crashes beside it). | 26 Dec | none needed | main | fixed |
 | QA-104 | Map | The sidewalk makes steps with gaps where Jalan Gading Utara gets narrower, km 2.3 to 2.5. Caused by fb17a69. | 1 Jan 2027 | see [update](updates/2027-01-01-high-detail-and-sidewalk-gaps.md) | main | fixed |
 | QA-105 | Bike | "Back to road" (R) no longer finds small streets that are not on a ride, since the asphalt has a new colour. Caused by cac41e6. In Studio the streets are found again; R from deep inside such a street was not tried. | 1 Jan 2027 | see [update](updates/2027-01-01-high-detail-and-sidewalk-gaps.md) | main | fixed-untested-in-Studio |
+| QA-106 | Bike | After getting off, switching to third person and going back to first person, the hands, brake levers and mirror pictures hang half a metre above the handlebar. Reported by ran. | 1 Jan 2027 | see [update](updates/2027-01-02-handlebar-stays-in-place.md) | main | fixed |
 
 ## v3: uploaded 25 Dec 2026, 22:39 (`63cc27e`)
 

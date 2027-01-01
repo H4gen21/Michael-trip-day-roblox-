@@ -63,6 +63,7 @@ Items marked **(not verified)** passed simulated tests at most, or have no Studi
 
 ## Bug fixes
 
+- In first person, your hands and the brake levers no longer float above the handlebar after you get off and back on.
 - R brings the motorbike to you instead of moving you far away.
 - After a reset you come back where you were, not at the start. **(not verified)**
 - You start on the platform where the train to Tanah Abang stops. Station stairs have an opening and ceilings are solid.

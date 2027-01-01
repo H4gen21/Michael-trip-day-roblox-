@@ -86,7 +86,6 @@ end
 
 -- The bike being ridden: its turning parts, and where the things are that the hands and the screens need
 local bike
-local places = setmetatable({}, { __mode = "k" }) -- where each part belongs when nothing turns, by its weld: a bike may be read again
 local function readBike(model)
 	local looks = model:FindFirstChild("Looks")
 	if not looks then return nil end
@@ -97,8 +96,11 @@ local function readBike(model)
 	for _, p in ipairs(looks:GetChildren()) do
 		local hold = p:FindFirstChild("Hold")
 		if hold then
-			local place = places[hold] or GROUND:Inverse() * hold.C0 -- from the ground between the wheels
-			places[hold] = place
+			-- From the ground between the wheels, when nothing turns. Kept on the weld itself: the bike is read again when the
+			-- player gets back on, and by then the weld hangs on "Steering". A table in here may have lost it: Lua throws away
+			-- a weak key as soon as no script holds that weld, also while the weld is still there.
+			local place = hold:GetAttribute("Place") or GROUND:Inverse() * hold.C0
+			hold:SetAttribute("Place", place)
 			local side = place.Position.X < 0 and -1 or 1
 			if turns(p.Name, place) then table.insert(moving, hold) end
 			if p.Name == "Wheel" and place.Position.Z < 0 then wheel = place.Position end
@@ -129,7 +131,7 @@ local function readBike(model)
 	end
 	b.turn = steering:FindFirstChild("Turn")
 	for _, hold in ipairs(moving) do
-		if hold.Part0 ~= steering then hold.Part0, hold.C0 = steering, places[hold] end
+		if hold.Part0 ~= steering then hold.Part0, hold.C0 = steering, hold:GetAttribute("Place") end
 	end
 	return b
 end
