@@ -25,6 +25,18 @@ No bug is marked "verified by ran" yet, because no such confirmation is on recor
 6. New upload to Roblox: rename "Not released yet" to the next version with its date and commit, and change `main` to that version in its rows. Then start a new, empty "Not released yet" section.
 7. Update the counts and the "Last updated" line.
 
+## Not tested yet
+
+Not bugs: parts of the [store vehicle models and colours](updates/2027-01-01-store-vehicle-models.md) nobody has tried. Take a line out once it is tested, and give what fails an ID below.
+
+| Area | What to try | Status |
+| --- | --- | --- |
+| Map | The new vehicles on the full map, and how fast it runs there. | untested |
+| Crashes | A crash with each of the new cars. | untested |
+| Menu | The colour buttons on a phone screen. | untested |
+| Menu | The picked colour is still there on the next visit. Needs the published game. | untested |
+| Tools | The Python checks with the new modules. | untested |
+
 ## Open bugs
 
 | ID | Area | Bug | Found | Fix commit | Version fixed | Status | Notes |
