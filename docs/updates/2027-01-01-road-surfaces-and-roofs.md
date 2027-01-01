@@ -2,7 +2,7 @@
 
 - **Date:** 2027-01-01
 - **Commit:** see `git log` for this file
-- **Status:** Done. Seen in Studio at the start and at the Joglo lights; after that the asphalt was made a little lighter, and the arrow heads and repaired spots changed slightly, which has not been seen yet.
+- **Status:** Done. Seen in Studio on PC 1, the final version as well.
 
 ## What changed
 
@@ -17,7 +17,7 @@
 - Only the surface and colour of 489 road parts differ in `places/world.rbxlx`; all 64,832 items are still there. Scripts are refreshed.
 - Scenery script run at 21 spots of the commute: 5 to 240 extra small parts near the player, all lying flat.
 - `check.py` km 3.4-3.6, seed 1: 440 bumps, 0 without blocks; 0 building/gate hits. `check_turns.py`: all OK.
-- Frame rate was not measured.
+- Frame rate in Studio: 35 and 42 with these surfaces, 40 with plain plastic, so no clear cost.
 
 ## What it affects
 

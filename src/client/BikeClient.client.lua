@@ -371,10 +371,10 @@ end
 -- The road closest to a spot, whichever it is, not only the ride: away, x, y, z, yaw. Nothing if there is none within reach.
 local REACH = 420 -- studs, about 120 m
 local ROAD_FOLDERS = { "Roads", "Side streets", "Rail roads", "Scenery" }
--- In the map with everything in it, Scenery draws the roads: flat, wide, dark blocks without a name of their own
+-- In the map with everything in it, Scenery draws the roads: flat, wide, dark blocks without a name of their own. The darkest asphalt is 82, 83, 87 (map/builder/finish.py)
 local function isRoad(p)
 	if p.Name == "Road" then return true end
-	return p.Name == "B" and not p.CanCollide and p.Size.Y < 0.3 and p.Size.X > 6 and p.Size.Z > 10 and p.Color.R < 0.27 and p.Color.B < 0.3
+	return p.Name == "B" and not p.CanCollide and p.Size.Y < 0.3 and p.Size.X > 6 and p.Size.Z > 10 and p.Color.R < 0.33 and p.Color.G < 0.33 and p.Color.B < 0.345
 end
 local function nearestRoad(pos, facing)
 	local best, bx, by, bz, dx, dz, half = REACH, nil, nil, nil, nil, nil, 0
