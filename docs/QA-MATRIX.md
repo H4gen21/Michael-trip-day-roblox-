@@ -2,13 +2,13 @@
 
 Every bug on record, its fix and whether the fix was seen working. Dates are in Jakarta time (WIB), all 2026. Newest version first, like the [patch notes](PATCH-NOTES.md).
 
-Last updated: 2 January 2027, for a Studio test on PC 1 of the cars and the Python checks (QA-107 fixed, QA-109 found; its fix still has to be run), for the cars to drive and the Beat (QA-108 fixed), for a Studio test on PC 1 of the older fixes, the store vehicles and the new bikes (QA-085 reopened, QA-108), and for the race mode (QA-107, found on the way), the new main menu, three more motorbikes (no new bugs) and the handlebar that jumped up after getting off (QA-106), after a Studio test on PC 2 in a cut-out of the map.
+Last updated: 2 January 2027, for a Studio test on PC 1 of the cars and the Python checks (QA-107 fixed, QA-109 found; its fix was run, QA-110 found), for the cars to drive and the Beat (QA-108 fixed), for a Studio test on PC 1 of the older fixes, the store vehicles and the new bikes (QA-085 reopened, QA-108), and for the race mode (QA-107, found on the way), the new main menu, three more motorbikes (no new bugs) and the handlebar that jumped up after getting off (QA-106), after a Studio test on PC 2 in a cut-out of the map.
 
 | Status | Meaning | Bugs |
 | --- | --- | --- |
-| open | No fix yet. | 8 |
-| fixed-untested-in-Studio | The fix is on main, but no Studio test of it is on record. Simulated tests do not count. | 12 |
-| fixed | Claude saw the fix working in Studio. For Tools: the script was run. | 89 |
+| open | No fix yet. | 9 |
+| fixed-untested-in-Studio | The fix is on main, but no Studio test of it is on record. Simulated tests do not count. | 11 |
+| fixed | Claude saw the fix working in Studio. For Tools: the script was run. | 90 |
 | verified by ran | ran played it and said it works. | 0 |
 
 No bug is marked "verified by ran" yet, because no such confirmation is on record. ran can change any row to it after a ride.
@@ -67,6 +67,7 @@ Cars, seen in Studio on PC 1 on 2 January (full map, High graphics, main at `97c
 | QA-101 | Map | Some floating props, parts in the road and flicker remain after four glitch rounds. | 25 Dec | none | none | open | Last counts: 247 in the road, 777 floating, most of them meant to be there. Flicker was last counted after round 2 (5,115). |
 | QA-102 | Multiplayer | 50 players on one server will not work. | 26 Dec | none | none | open | An estimate from the code: 10 to 15 is best. See [server-capacity.md](server-capacity.md). |
 | QA-103 | Tools | `check_rail.py` on the separate train map fails "cici calls the train behind them". | 25 Dec | none | none | open | Also failed before the glitch fixes. |
+| QA-110 | Bike | `check_pose.py` fails the rider's pose on two part-built models. ZX-25R, all nine cases: soles 5.8 cm above the footboard (standard and slim riders, limit 1 cm; bulky 17 cm, limit 9), and the standard rider leans 37 degrees with the bar turned (limit 36). NMAX, bulky rider only: soles 9.5 cm up (limit 9). Scoopy, Beat, Vario 125 and XSR 155 pass. | 2 Jan | none | none | open | The store models do not load in the check (`Content` has no stand-in), so this is the plain models. Not looked at in Studio, where players see the store models. |
 
 ## Not released yet: main after `63cc27e`, up to 2 January 2027
 
@@ -74,7 +75,7 @@ No upload of these is on record.
 
 | ID | Area | Bug | Found | Fix commit | Version fixed | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| QA-109 | Tools | `check_pose.py` stops at the NMAX ("attempt to index a nil value (local 'floor')"): it measures the feet from a part called "Floor", and the footboard of the plain NMAX had another name. It is called "Floor" now. The check has not been run since, so NMAX, XSR 155 and ZX-25R may still show something. | 2 Jan | [2027-01-02 cars to drive](updates/2027-01-02-cars-to-drive.md) | main | fixed-untested-in-Studio |
+| QA-109 | Tools | `check_pose.py` stops at the NMAX ("attempt to index a nil value (local 'floor')"): it measures the feet from a part called "Floor", and the footboard of the plain NMAX had another name. It is called "Floor" now. Run on 2 Jan on PC 1 (`33d6368`): it gets through all six motorbikes. What it then reports is QA-110. | 2 Jan | [2027-01-02 cars to drive](updates/2027-01-02-cars-to-drive.md) | main | fixed |
 | QA-108 | Crashes | The dent on a store-model vehicle is a rust-brown block that sticks out of the bumper or body. | 2 Jan | [2027-01-02 cars to drive](updates/2027-01-02-cars-to-drive.md) | main | fixed |
 | QA-107 | Tools | `check_view.py` stops with an error at the speedometer of the NMAX, so the newest three motorbikes are not checked. | 2 Jan | [2027-01-02 cars to drive](updates/2027-01-02-cars-to-drive.md) | main | fixed (run 2 Jan on PC 1: `check_view.py` all OK, and `check.py` on a short stretch exits 0; `check_pose.py` is now QA-109) |
 | QA-084 | Map | The orange barrier rows at Gading Utara cross each other and a light pole. | 25 Dec | [f2a8ee2](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/f2a8ee2) | main | fixed |
