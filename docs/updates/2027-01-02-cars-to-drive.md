@@ -15,7 +15,7 @@
 - Three other players can sit in the car: get in at a door, jump to get out.
 - One more motorbike: the Bit Karbu, the Honda Beat with a carburettor, built from parts in six colours. 0 to 60 km/h in 7.6 s.
 - The dent after a crash (QA-108): the brown block is gone. On the store models the bent and darkened panels show the hit; cars built from parts keep a flat dark patch.
-- The tools for QA-107: the plain NMAX that the checks use has a speedometer screen, and `check_view.py` and `check_pose.py` leave out the cars, which have their own camera. The footboard of that plain NMAX is now called "Floor", which `check_pose.py` looks for (QA-109).
+- The tools for QA-107: the plain NMAX that the checks use has a speedometer screen, and `check_view.py` and `check_pose.py` leave out the cars, which have their own camera. The footboard of that plain NMAX is now called "Floor", which `check_pose.py` looks for (QA-109). The plain NMAX and ZX-25R have higher footboards, and the handlebar of the plain ZX-25R is closer, so that riders reach them (QA-110).
 
 ## Tested in Studio
 
@@ -29,7 +29,7 @@
 ## Not tested
 
 - Driving the Aila, a race in a car, passengers with two real players, the sounds by ear, phones and gamepads, and the full map.
-- The Python checks: PC 2 has no Python. PC 1 ran `check_view.py` and `check.py` afterwards, and both passed. `check_pose.py` still has to run with the fix of QA-109.
+- The Python checks: PC 2 has no Python. PC 1 ran `check_view.py` and `check.py` afterwards, and both passed. `check_pose.py` still has to run with the fix of QA-110.
 
 ## What it affects
 
