@@ -9,6 +9,7 @@ def say(good,*a):
 src={re.sub(r'(\.client|\.server)?\.lua$','',os.path.basename(f)):open(f,encoding='utf-8').read() for f in glob.glob(HERE+'/../../src/*/*.lua')}
 L=lupa.LuaRuntime(unpack_returned_tuples=True);G=L.globals()
 L.execute(re.search(r"L\.execute\(r'''(.*?)'''\)",open(HERE+'/check.py',encoding='utf-8').read(),re.S)[1])  # the stand-in for the Roblox API of check.py
+src['MainMenu']='return {loading=function() end,start=function() return false end,isOpen=function() return false end}'  # without the main menu the card asks, as these tests expect
 G.SRC=L.table_from(src)
 L.execute(r'''
 -- Frames that really turn in every direction, which the ones of check.py do not

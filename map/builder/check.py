@@ -121,6 +121,7 @@ Obj("RouteData").Parent=game:GetService("ReplicatedStorage");workspace.CurrentCa
 player=Obj("ran","Player",{UserId=5});Obj("PlayerGui").Parent=player;char=Obj("ran","Model");hum=Obj("Humanoid","Humanoid",{Health=100});hum.Parent=char;HRP=Obj("HumanoidRootPart");HRP.CFrame=CFrame.new(0,0,0);HRP.Parent=char;char.Parent=workspace;player.Character=char;player.Parent=game:GetService("Players");S.Players._p.LocalPlayer=player
 ''')
 import os;sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)));import mock_net;L.execute(mock_net.LUA)
+src['MainMenu']='return {loading=function() end,start=function() return false end,isOpen=function() return false end}'  # without the main menu the card asks, as these tests expect
 L.globals().SRC=L.table_from(src);L.globals().SEED=int(sys.argv[3]) if len(sys.argv)>3 else 1
 L.execute('''script={WaitForChild=function(_,k) return k end}
 require=function(m) return assert(load(assert(SRC[m],"no module"),m))() end

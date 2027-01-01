@@ -10,12 +10,22 @@ local DARK, LIGHT, ACCENT = Color3.fromRGB(20, 24, 30), Color3.fromRGB(255, 255,
 local ROW = 36 -- height of a button, large enough for a thumb
 local MENU_WIDTH = 240
 
+local guis, covered = {}, false
 function Hud.gui(name)
 	local gui = Instance.new("ScreenGui")
 	gui.Name = name
 	gui.ResetOnSpawn = false
+	gui.Enabled = not covered
+	guis[#guis + 1] = gui
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 	return gui
+end
+-- Hides everything but these, while the loading screen or the main menu covers the game
+function Hud.cover(on, but)
+	covered = on
+	for _, g in ipairs(guis) do
+		if not table.find(but, g) and g.Name ~= "ScreenSize" then g.Enabled = not on end
+	end
 end
 function Hud.round(object, radius)
 	local corner = object:FindFirstChildOfClass("UICorner") or Instance.new("UICorner")

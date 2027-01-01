@@ -11,6 +11,9 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local PromptService = game:GetService("ProximityPromptService")
+local MainMenu = require(ReplicatedStorage:WaitForChild("MainMenu"))
+MainMenu.loading() -- before the map's data, which takes a while to read
+local Graphics = require(ReplicatedStorage:WaitForChild("Graphics"))
 local Route = require(ReplicatedStorage:WaitForChild("RouteData"))
 local Bikes = require(ReplicatedStorage:WaitForChild("Bikes"))
 local Hud = require(ReplicatedStorage:WaitForChild("Hud"))
@@ -150,7 +153,7 @@ end
 
 local status = Hud.status("Bike", 9, 210) -- under that of a station or a bus stop
 
--- The card to pick a motorbike or the bus: shown at the start, and later from the menu or with B
+-- The card to change the motorbike or the bus during a ride, from the menu or with B. At the start MainMenu asks.
 local picker = Instance.new("Frame")
 picker.Name = "Pick a bike"
 picker.AnchorPoint, picker.Position, picker.Size = Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, 6), UDim2.new(0, 324, 0, 178)
@@ -186,11 +189,9 @@ heading.BackgroundTransparency = 1
 local shownTiles = table.move(Bikes.Order, 1, #Bikes.Order, 1, {})
 if #busRides > 0 then table.insert(shownTiles, "Bus") end
 local wide = math.floor((324 - 16 - (#shownTiles - 1) * 4) / #shownTiles)
-for i, id in ipairs(shownTiles) do
+-- The name and the looks of a vehicle on a button
+local function drawVehicle(tile, id)
 	local isBus = id == "Bus"
-	local tile = Hud.text("TextButton", picker, UDim2.new(0, wide, 0, 142), 14)
-	tile.Position, tile.Text = UDim2.new(0, 8 + (i - 1) * (wide + 4), 0, 28), ""
-	tile.BackgroundTransparency = 0.2
 	local name = Hud.text("TextLabel", tile, UDim2.new(1, 0, 0, 26), 14)
 	name.Position, name.BackgroundTransparency, name.Text = UDim2.new(0, 0, 1, -28), 1, isBus and "Drive the bus" or Bikes.name(id)
 	local view = Instance.new("ViewportFrame")
@@ -215,6 +216,13 @@ for i, id in ipairs(shownTiles) do
 	camera.Parent = view
 	view.CurrentCamera = camera
 	view.Parent = tile
+end
+for i, id in ipairs(shownTiles) do
+	local isBus = id == "Bus"
+	local tile = Hud.text("TextButton", picker, UDim2.new(0, wide, 0, 142), 14)
+	tile.Position, tile.Text = UDim2.new(0, 8 + (i - 1) * (wide + 4), 0, 28), ""
+	tile.BackgroundTransparency = 0.2
+	drawVehicle(tile, id)
 	tile.Activated:Connect(function() if isBus then openPicker(true) else choose(id) end end)
 	tiles[id] = tile
 end
@@ -232,7 +240,6 @@ end
 player:GetAttributeChangedSignal("Bike"):Connect(showBike)
 showBike()
 picker.Parent = Hud.gui("BikePicker")
-openPicker(false)
 
 local seat, root, lv, ao
 local speed, yaw, lean, pitch = 0, 0, 0, 0
@@ -491,9 +498,20 @@ if #rides > 1 then
 	end)
 end
 -- On to the vehicle that was picked. again: it is the one they have
+local going -- the start picked in the main menu, until the vehicle for it is there
 arrive = function(id, again)
 	local line = Bikes.bus(id)
-	if line then
+	if going then
+		local start = going
+		going = nil
+		renew = renew or not again and (line ~= nil or ride.line ~= nil)
+		chosen = start.number or chosen
+		useRide(start.ride)
+		startedAt, finishedIn, skipped, lastSegment = nil, nil, start.point > 1, start.point
+		table.clear(served)
+		local p = points[start.point]
+		place(p.x, p.y, p.z, start.point)
+	elseif line then
 		for _, r in ipairs(busRides) do if r.line == line then useRide(r) end end
 		renew = renew or not again
 		startOver()
@@ -619,9 +637,12 @@ namesItem = Hud.item(8, "Player names: on", function()
 	namesItem.set("Player names: " .. (showNames and "on" or "off"))
 	if Players.GetPlayers then for _, who in ipairs(Players:GetPlayers()) do applyNames(who.Character) end end
 end)
+local graphicsItem = Hud.item(9, "", function() Graphics.set(Graphics.get() == "Low" and "High" or "Low") end)
+Graphics.onChange(function(level) graphicsItem.set("Graphics: " .. level) end)
+Graphics.start()
 viewItem.set("Driver's view", false)
 RiderPose.start() -- hands on the grips and feet on the floorboard, for every player
-RiderView.start(function() return root and root.Parent and not driving() and not Crash.isDown() and root or nil end, function() return picker.Visible or Hud.open() end)
+RiderView.start(function() return root and root.Parent and not driving() and not Crash.isDown() and root or nil end, function() return picker.Visible or Hud.open() or MainMenu.isOpen() end)
 UserInputService.InputBegan:Connect(function(input, typing)
 	if typing then return end
 	if input.KeyCode == Enum.KeyCode.F then useDoors() end
@@ -906,7 +927,7 @@ local runEngine = Engines.own()
 local lookedAt = 0 -- when the ground under a player on foot was last looked for
 RunService.Heartbeat:Connect(function(dt)
 	-- The engine runs while you sit on the bike and dies when you fall
-	local on = root ~= nil and root.Parent ~= nil and not Crash.isDown()
+	local on = root ~= nil and root.Parent ~= nil and not Crash.isDown() and not MainMenu.isOpen()
 	runEngine(dt, Bikes.engine(currentBike()), on and speed / KMH or 0, on and not root.Anchored and math.max(seat.ThrottleFloat, 0) or 0, on, player:GetAttribute("Horn"))
 	if hornButton then hornButton.Visible = root ~= nil and root.Parent ~= nil end
 	if flying and fly(dt) then return end
@@ -1121,3 +1142,38 @@ for _, s in ipairs(Route.Labels) do
 	l.TextSize = 16
 	l.Parent = b
 end
+
+-- The main menu: every vehicle with the places it can start from
+local goal -- where the player was sent from the menu
+local vehicles, starts, stops = {}, {}, {}
+for n, r in ipairs(rides) do
+	local list = Places.sections(r.points, r.sections or {})
+	if #list == 0 then list = { { name = r.name:match("^(.-) to ") or r.name, point = 1 } } end
+	for _, s in ipairs(list) do table.insert(starts, { name = s.name, to = "to " .. r.finish, ride = r, number = n, point = s.point }) end
+end
+for _, r in ipairs(busRides) do
+	for i = 1, #r.sections - 1 do -- nothing is left to drive from the last stop
+		local s = r.sections[i]
+		table.insert(stops, { name = s.name, to = r.line.route .. " to " .. r.line.to, ride = r, point = s.point, id = "Bus/" .. r.line.id })
+	end
+end
+for _, id in ipairs(shownTiles) do
+	table.insert(vehicles, { id = id, starts = id == "Bus" and stops or starts, draw = function(tile) drawVehicle(tile, id) end })
+end
+local shown = MainMenu.start({
+	vehicles = vehicles,
+	state = function()
+		local character = player.Character
+		if not character or not character:FindFirstChild("HumanoidRootPart") then return 0.2, "Loading your character" end
+		if going or not root or not root.Parent then return 0.4, "Getting your vehicle" end
+		if goal and (root.Position - goal).Magnitude > 100 then return 0.5 end
+		if root.Anchored or not groundUnder(root.Position) then return 0.7, "Loading the road" end
+		return 1, "Drawing the street"
+	end,
+	go = function(vehicle, start)
+		local id, p = start.id or vehicle.id, start.ride.points[start.point]
+		goal, going = Vector3.new(p.x, p.y, p.z), start
+		choose(id)
+	end,
+})
+if shown then Hud.item(10, "Main menu", MainMenu.show) else openPicker(false) end -- without a menu the card asks

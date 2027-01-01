@@ -28,7 +28,7 @@ Enum={PartType={Block="B",Ball="S",Cylinder="C"},SurfaceType={},Material={Smooth
 ALL={};Instance={new=function(k) local o={ClassName=k} if k~="Folder" then ALL[#ALL+1]=o end return o end}
 NOW=0;os.clock=function() return NOW end;workspace={};root={Position=Vector3.new(0,0,0)}
 local function node(name) return setmetatable({n=name},{__index=function(_,k) if k=="WaitForChild" then return function(_,c) return SRC[c] and node(c) end end end}) end
-local S={Players={LocalPlayer={Character={FindFirstChild=function() return root end}}},RunService={Heartbeat={Connect=function(_,f) FRAME=f end}},ReplicatedStorage=node("")}
+local S={Players={LocalPlayer={GetAttribute=function() end,Character={FindFirstChild=function() return root end}}},RunService={Heartbeat={Connect=function(_,f) FRAME=f end}},ReplicatedStorage=node("")}
 game={GetService=function(_,n) return S[n] end}
 require=function(m) script=node(m.n) return assert(load(SRC[m.n],m.n))() end
 ''')

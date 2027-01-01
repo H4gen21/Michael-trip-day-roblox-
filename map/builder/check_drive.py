@@ -29,6 +29,7 @@ G.RAY=slabs;G.ACROSS=lambda *a:False
 check=open(HERE+'/check.py',encoding='utf-8').read()
 L.execute(re.search(r"L\.execute\(r'''(.*?)'''\)",check,re.S)[1])  # the stand-in for the Roblox API of check.py
 import mock_net;L.execute(mock_net.LUA)
+src['MainMenu']='return {loading=function() end,start=function() return false end,isOpen=function() return false end}'  # without the main menu the card asks, as these tests expect
 G.SRC=L.table_from(src)
 L.execute(r'''
 table.clone=function(t) local c={} for k,v in pairs(t) do c[k]=v end return c end;table.clear=function(t) for k in pairs(t) do t[k]=nil end end

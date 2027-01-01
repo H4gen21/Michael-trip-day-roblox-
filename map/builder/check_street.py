@@ -24,7 +24,7 @@ Enum=setmetatable({},{__index=function()return setmetatable({},{__index=function
 ALL={};Instance={new=function(c) local o={ClassName=c};if c:find("Part") then ALL[#ALL+1]=o end return o end}
 os.clock=function() return NOW end;NOW=0
 root={Position=Vector3.new(0,0,0)}
-local S={Players={LocalPlayer={Character={FindFirstChild=function() return root end}}},RunService={Heartbeat={Connect=function(_,f) FRAME=f end}},ReplicatedStorage={WaitForChild=function(_,k)return k end}}
+local S={Players={LocalPlayer={GetAttribute=function() end,Character={FindFirstChild=function() return root end}}},RunService={Heartbeat={Connect=function(_,f) FRAME=f end}},ReplicatedStorage={WaitForChild=function(_,k)return k end}}
 game={GetService=function(_,n)return S[n]end};workspace={}
 script={WaitForChild=function(_,k) return k end}
 require=function(m) return assert(load(assert(SRC[m],"no module "..m),m))() end

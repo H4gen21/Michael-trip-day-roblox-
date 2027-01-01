@@ -1,11 +1,13 @@
 -- Builds the small things of the map with everything in it (rails, wires, trees, pavements, side streets, buildings, station
 -- fittings) near the player, from the lists in ReplicatedStorage.Scenery. The parts are used again as the player
 -- moves on, so a long map costs no more memory than one neighbourhood.
-local FAR, NEAR = 900, 430 -- studs: large things, then small ones
 -- Roads, by colour. Where two pieces lie in one plane their grain would flicker, so they lie a hair apart; paint is higher.
 local TAR = { [5395287] = true, [5790045] = true, [6053217] = true } -- as in map/builder/finish.py
 local PATCH_EVERY = 70 -- studs of tar for each repaired spot or manhole
 local PATCH_COLOR, LID_COLOR = Color3.fromRGB(62, 63, 67), Color3.fromRGB(92, 88, 82)
+local REACH = { High = { 900, 430 }, Low = { 640, 260 } } -- studs: large things, then small ones
+local FAR, NEAR = table.unpack(REACH.High)
+local level = "High" -- the player's graphics, see Graphics
 local PER_FRAME, SECONDS = 160, 0.003 -- most parts placed in one frame, and most time spent on it
 
 local Players = game:GetService("Players")
@@ -99,10 +101,11 @@ local function hide(key)
 	end
 	shown[key] = nil
 end
+local slack = 1 -- what is drawn stays a little longer than it takes to appear; 0 for a moment after a change to Low
 local function look(x, z)
 	for key, list in pairs(shown) do
 		local dx, dz = (list.i + 0.5) * CELL - x, (list.j + 0.5) * CELL - z
-		if math.sqrt(dx * dx + dz * dz) > (list.level == 1 and FAR or NEAR) + 200 then hide(key) end
+		if math.sqrt(dx * dx + dz * dz) > (list.level == 1 and FAR or NEAR) + 200 * slack then hide(key) end
 	end
 	waiting = {}
 	local r = math.ceil(FAR / CELL)
@@ -129,9 +132,16 @@ RunService.Heartbeat:Connect(function()
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	if not root then return end
 	local x, z = root.Position.X, root.Position.Z
+	local wanted = player:GetAttribute("Graphics") or "High"
+	if wanted ~= level then
+		level, lastX = wanted, nil -- look again now
+		FAR, NEAR = table.unpack(REACH[level])
+		slack = 0
+	end
 	if not lastX or math.abs(x - lastX) + math.abs(z - lastZ) > 40 then
 		lastX, lastZ = x, z
 		look(x, z)
+		slack = 1
 	end
 	local left, started = PER_FRAME, os.clock()
 	while left > 0 and #waiting > 0 and os.clock() - started < SECONDS do

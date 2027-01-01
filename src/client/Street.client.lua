@@ -1,7 +1,10 @@
 -- Trees, lamp posts, cables, kerbs, shop fronts, windows and signs near the rider.
 -- What stands where comes from RouteData (map/builder/street.py). The parts are used again as the rider moves on,
 -- so the whole route costs no more memory than one neighbourhood.
-local FAR, NEAR, FRONTS = 760, 380, 300 -- studs: trees and buildings, then the small things, then the details of the buildings
+-- studs: trees and buildings, then the small things, then the details of the buildings (none on Low)
+local REACH = { High = { 760, 380, 300 }, Low = { 480, 220, 0 } }
+local FAR, NEAR, FRONTS = table.unpack(REACH.High)
+local level = "High" -- the player's graphics, see Graphics
 local PER_FRAME = 45 -- objects drawn each frame
 
 local Players = game:GetService("Players")
@@ -472,11 +475,12 @@ local function hide(key)
 end
 
 local checked, lastX, lastZ = 0, nil, nil
+local slack = 1 -- what is drawn stays a little longer than it takes to appear; 0 for a moment after a change to Low
 local function look(x, z)
 	for key in pairs(shown) do
 		local i, j, level = key:match("(-?%d+),(-?%d+)/(%d)")
 		local dx, dz = (tonumber(i) + 0.5) * CELL - x, (tonumber(j) + 0.5) * CELL - z
-		if math.sqrt(dx * dx + dz * dz) > (level == "1" and FAR + 180 or level == "2" and NEAR + 180 or FRONTS + 120) then hide(key) end
+		if math.sqrt(dx * dx + dz * dz) > (level == "1" and FAR + 180 * slack or level == "2" and NEAR + 180 * slack or FRONTS + 120 * slack) then hide(key) end
 	end
 	local r = math.ceil(FAR / CELL)
 	local ci, cj = math.floor(x / CELL), math.floor(z / CELL)
@@ -504,9 +508,16 @@ RunService.Heartbeat:Connect(function()
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	if not root then return end
 	local x, z = root.Position.X, root.Position.Z
+	local wanted = player:GetAttribute("Graphics") or "High"
+	if wanted ~= level then
+		level, checked, lastX = wanted, 0, nil -- look again now
+		FAR, NEAR, FRONTS = table.unpack(REACH[level])
+		slack = 0
+	end
 	if os.clock() - checked > 0.5 and (not lastX or math.abs(x - lastX) + math.abs(z - lastZ) > 30) then
 		checked, lastX, lastZ = os.clock(), x, z
 		look(x, z)
+		slack = 1
 	end
 	local left = PER_FRAME
 	while left > 0 and #waiting > 0 do

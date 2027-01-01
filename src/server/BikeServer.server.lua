@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Route = require(ReplicatedStorage:WaitForChild("RouteData"))
 local Bikes = require(ReplicatedStorage:WaitForChild("Bikes"))
 local RiderSize = require(ReplicatedStorage:WaitForChild("RiderSize"))
+local Graphics = require(ReplicatedStorage:WaitForChild("Graphics"))
 -- Bikes roll through what lies on the road after a crash: a small part under a wheel would throw them into the air.
 local PhysicsService = game:GetService("PhysicsService")
 PhysicsService:RegisterCollisionGroup("Bike")
@@ -330,6 +331,8 @@ event.OnServerEvent:Connect(function(player, what, x, y, z, yaw)
 		elseif model and model.Parent then
 			dress(model, x)
 		end
+	elseif what == "graphics" then
+		Graphics.choose(player, x)
 	elseif what == "doors" then
 		if model and model.Parent and (x == 1 or x == -1 or x == 0) then moveDoors(model, x) end
 	elseif what == "signal" then
@@ -379,6 +382,7 @@ local function isDev(player)
 end
 local function onPlayer(player)
 	player:SetAttribute("Dev", isDev(player))
+	task.spawn(Graphics.load, player)
 	player.CharacterAdded:Connect(function(character) onCharacter(player, character) end)
 	if player.Character then onCharacter(player, player.Character) end
 end
@@ -391,4 +395,19 @@ Players.PlayerRemoving:Connect(function(player)
 		bikes[player]:Destroy()
 	end
 	bikes[player], lastAsked[player], honking[player], newest[player] = nil, nil, nil, nil
+	Graphics.save(player)
+end)
+-- When the server stops, the saves of who is still here have to finish first
+pcall(function()
+	game:BindToClose(function()
+		local left = 0
+		for _, player in ipairs(Players:GetPlayers()) do
+			left = left + 1
+			task.spawn(function()
+				Graphics.save(player)
+				left = left - 1
+			end)
+		end
+		while left > 0 do task.wait() end
+	end)
 end)

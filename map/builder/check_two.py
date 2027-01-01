@@ -14,6 +14,7 @@ for _,i in ET.iterparse(sys.argv[1],tag='Item',huge_tree=True):
 for f in glob.glob(HERE+'/../../src/*/*.lua'): src[re.sub(r'(\.client|\.server)?\.lua$','',os.path.basename(f))]=open(f,encoding='utf-8').read()
 L=lupa.LuaRuntime(unpack_returned_tuples=True);G=L.globals()
 L.execute(re.search(r"L\.execute\(r'''(.*?)'''\)",open(HERE+'/check.py',encoding='utf-8').read(),re.S)[1])  # the stand-in for the Roblox API of check.py
+src['MainMenu']='return {loading=function() end,start=function() return false end,isOpen=function() return false end}'  # without the main menu the card asks, as these tests expect
 L.execute(mock_net.LUA);G.SRC=L.table_from(src);G.KM=float(sys.argv[2]) if len(sys.argv)>2 else 24.4
 L.execute(r'''
 math.randomseed(3);M=1/.28;KMH=M/3.6
