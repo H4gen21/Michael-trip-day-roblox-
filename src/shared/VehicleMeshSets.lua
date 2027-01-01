@@ -699,7 +699,7 @@ return {
 		},
 	},
 	ZX25R = {
-		Player = true, Seat = { x = 0, y = 2.78, z = 1.2 },
+		Player = true, Seat = { x = 0, y = 2.7, z = 1.2 },
 		Rows = {
 			{ "Body", "77203240550996", false, 1.78, 2.951, 6.074, .031, 2.104, .109, 178.535, .085, 177.301, 60, 60, 60, "" },
 			{ "Body", "105703056077905", "70490487204930", 1.437, 1.425, 1.275, -.025, 3.315, -2.469, 178.535, .085, 177.301, 17, 17, 17, "core clear0.6" },
@@ -754,6 +754,8 @@ return {
 			{ "Wheel", false, false, .3, 2.24, 2.24, 0, 1.12, -2.465, 0, 0, 0, 24, 24, 25, "fine clear1 cylinder" },
 			{ "Wheel", false, false, .3, 2.24, 2.24, 0, 1.12, 2.465, 0, 0, 0, 24, 24, 25, "fine clear1 cylinder" },
 			{ "Floor", false, false, 1.2, .18, 1.2, 0, 1, .95, 0, 0, 0, 26, 26, 29, "fine clear1 block" },
+			{ "Footpeg", false, false, .5, .11, .13, -.45, 1.035, .75, 0, 0, 0, 120, 123, 128, "fine cylinder" },
+			{ "Footpeg", false, false, .5, .11, .13, .45, 1.035, .75, 0, 0, 0, 120, 123, 128, "fine cylinder" },
 			{ "Grip", false, false, .46, .13, .13, -1, 3.5, -1, 0, 33, 0, 26, 26, 29, "fine clear1 cylinder" },
 			{ "Brake lever", false, false, .54, .043, .05, -.95, 3.48, -1.22, 0, 41, 0, 176, 179, 184, "fine clear1 block" },
 			{ "Fixed Mirror glass", false, false, .44, .18, .02, -1.37, 3.78, -2.36, 0, 0, 0, 176, 179, 184, "fine block" },

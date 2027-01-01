@@ -16,6 +16,7 @@
 - One more motorbike: the Bit Karbu, the Honda Beat with a carburettor, built from parts in six colours. 0 to 60 km/h in 7.6 s.
 - The dent after a crash (QA-108): the brown block is gone. On the store models the bent and darkened panels show the hit; cars built from parts keep a flat dark patch.
 - The tools for QA-107: the plain NMAX that the checks use has a speedometer screen, and `check_view.py` and `check_pose.py` leave out the cars, which have their own camera. The footboard of that plain NMAX is now called "Floor", which `check_pose.py` looks for (QA-109). The plain NMAX and ZX-25R have higher footboards, and the handlebar of the plain ZX-25R is closer, so that riders reach them (QA-110).
+- The ZX-25R has footpegs under the rider's feet (QA-111). The store model has none, so the feet seemed to hang in the air.
 
 ## Tested in Studio
 

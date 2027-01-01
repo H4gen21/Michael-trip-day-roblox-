@@ -706,7 +706,7 @@ local function geared(name, paints, half, seat, grip, fairing)
 	pair("Signal", "Egg", 0.05, 0.05, 0.05, AMBER, 0.19, 0.7, -0.5, 0, 0, 0, "fine")
 	pair("Rear signal", "Egg", 0.05, 0.05, 0.05, AMBER, 0.14, 0.68, 0.9, 0, 0, 0, "fine")
 	add("Floor", "Block", 0.34, 0.05, 0.3, DARK, 0, fairing and 0.355 or 0.27, fairing and 0.26 or 0.1) -- a sport bike has its pegs high
-	bars(add, pair, grip, fairing and -0.26 or -0.24, true)
+	bars(add, pair, grip, -0.24, true)
 	return finish(name, "Motorbike", 0.8, 2, 1.1, { 0, seat, 0.3 }, paints, parts)
 end
 
@@ -750,7 +750,7 @@ return {
 		{ Name = "Red", paint = { 186, 22, 28 }, accent = BLACK, wheel = DARK },
 		{ Name = "White", paint = { 236, 237, 240 }, accent = BLACK, wheel = DARK },
 		{ Name = "Matte grey", paint = { 92, 96, 102 }, accent = BLACK, wheel = DARK },
-	}, 0.69, 0.785, 0.98, true),
+	}, 0.69, 0.785, 1.03, true),
 	Xpander = xpander(),
 	Xenia = xenia(),
 	Pajero = pajero(),
