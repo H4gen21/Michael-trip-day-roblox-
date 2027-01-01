@@ -837,9 +837,23 @@ def lime_glass(k,L,h):
     red_top(k,L,h);k,L,h=min(sides(k.W,k,150,5),key=lambda q:q[0].n[0])  # the side on Jalan Raya Serpong, west
     for i in range(3):
         a=L*(.74-i*.13);u=3.2+i*3.1;k.box('Lime floor glass',-L/2+a/2,u,1-i*.2,a,2.5,2,(58,116,158),SMOOTH,False);k.box('Lime band',-L/2+a/2,u-.6,1.05-i*.2,a+.3,.65,2.4,(164,200,70),SMOOTH,False)
+def bethsaida(k,L,h):
+    # white floor bands with blue glass between them; the corner at the road is a tall wall of blue glass between white edges, with the name at its top
+    u,(_,c)=corner(k.W,k);BLUE,DEEP=(44,112,170),(34,82,156)
+    for f,l,H in sides(k.W,k,300,8):
+        e=1 if (c[0]-f.x)*f.t[0]+(c[1]-f.y)*f.t[1]>0 else -1;own=main(k,f);s=l*.3 if l>46 else l*.62;a=l-s;m=-e*s/2;n=max(3,round((H-5.5)/4.3));g=(H-5.5)/n
+        if math.dist(c,f.at(e*l/2,0))>4: a,m,s=l,0,0  # this side does not reach the corner
+        f.box('Ward glass',m,5,.05,a-.4,H-5.8,.3,BLUE,SMOOTH,False)
+        for i in range(n): f.box('Ward band',m,5.5+i*g+g*.55,.25,a,g*.45,.7,WHITE,SMOOTH,False)
+        f.box('Ward foot',m,0,.1,a-.6,4.2,.4,(226,228,230),SMOOTH,False);f.box('Ward foot glass',m,.5,.25,a*.8,2.7,.3,(70,92,112),SMOOTH,False);f.box('Red canopy',m,3.7,1.2,a*.5,.6,2.6,(196,40,44),SMOOTH,False)
+        if s:
+            r=e*(l-s)/2;f.box('Blue corner',r+e*.3,4.4,.35,s+.4,H-1.4,1,DEEP,SMOOTH,False);f.box('Corner edge',r-e*s/2,0,.5,1.5,H+3.4,1.5,WHITE,SMOOTH,False);f.box('Corner top',r,H+3,.4,s,.5,1.3,WHITE,SMOOTH,False)
+            for i in range(1,n+1): f.box('Corner line',r,4.4+i*(H-1.4)/(n+1),.8,s-.4,.14,.2,(96,142,196),SMOOTH,False)
+            f.box('Entrance glass',r,.1,.2,s*.9,3.8,.4,(70,92,112),SMOOTH,False);f.box('Drop-off roof',r,4,2.6,s*.8,.5,5.4,(52,96,170),SMOOTH,False)
+            w_=min(s*.95,16);f.sign(r,H-1.2,1.1,w_,w_/6.2,'BETHSAIDA HOSPITAL',WHITE);k.W.view(*f.at(r,1))
 BUILDINGS=[('SUMMARECON MALL SERPONG',99,-71,WHITE,None,WHITE,mall_sms,dict(back=(206,66,34))),('Mall @ Alam Sutera',2882,1987,(200,158,84),None,WHITE,mall_alsut,dict(text=False)),('BINUS UNIVERSITY',2406,1796,(168,174,180),(84,104,122),WHITE,binus_alsut,dict(text=False)),
  ('BINUS UNIVERSITY',17137,4286,(104,108,114),(62,68,76),WHITE,binus_anggrek,dict(back=(226,92,34),size=25,drop=7.9)),('BINUS UNIVERSITY',17044,4238,(122,126,130),None,WHITE,anggrek_slab,dict(back=ORANGE,size=25,drop=7.4)),('RS EMC ALAM SUTERA',2626,-555,WHITE,None,TEAL_,hospital,dict(text='emc healthcare')),
- ('LIVING WORLD',2890,-508,(222,222,218),None,(24,92,168),living_world,dict(text=False)),('BETHSAIDA HOSPITAL',-547,-1644,(226,232,238),(36,104,176),(255,255,255),None),('CBD CILEDUG',8947,1798,(222,196,150),None,(200,30,36),cbd_ciledug,dict(text=False)),
+ ('LIVING WORLD',2890,-508,(222,222,218),None,(24,92,168),living_world,dict(text=False)),('BETHSAIDA HOSPITAL',-547,-1644,(226,232,238),None,(255,255,255),bethsaida,dict(text=False)),('CBD CILEDUG',8947,1798,(222,196,150),None,(200,30,36),cbd_ciledug,dict(text=False)),
  # the tower at the turn into Jalan Kyai Maja: its name low enough to read from the turn
  ('Springwood Residence',1186,1670,(226,220,208),(84,100,116),WHITE,springwood,dict(top=12.4,size=30,back=(34,48,84))),
  ('RAMAYANA',9997,1449,(232,232,228),None,(200,30,36),ramayana,dict(top=13.2)),('RS SARI ASIH',10096,1291,WHITE,None,(0,130,80),sari_asih),

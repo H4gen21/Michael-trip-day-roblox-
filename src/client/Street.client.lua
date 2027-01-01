@@ -256,6 +256,7 @@ function draw.B(cf, a)
 	local room = a[6] ~= "2" -- 2: the front stands right at an alley, so nothing sticks out over it
 	local floors = math.max(1, math.floor(h / 3.4 + 0.3))
 	local tall = h / floors
+	if kind == "o" and a[7] == "-" then return end -- a landmark that has its own windows
 	if kind == "o" then -- rows of windows on every side
 		local step = floors > 24 and 2 or 1
 		local glass = a[7] and hex(a[7]) or pick(OFFICE, seed)
