@@ -67,7 +67,7 @@ function auto(id,brake)
  while t<60 and (t<14 or v>0.5) do local gas=t<14 and 1 or 0;v=gas==1 and v+Specs.pull(id,v)/60*3.6 or math.max(v-(brake and Specs.stop(id) or 1.2)/60*3.6,0);t=t+1/60
   local r,g=own(1/60,id,v,gas,true,false);o.best=math.max(o.best,r)
   if was and g~=was then o.n=o.n+1;if last then o.least=math.min(o.least,t-last) end last=t;if gas==0 and g>was then o.up=o.up+1 end end;was=g;o.top=math.max(o.top,g) end
- o.gear=was return o end""")
+ for i=1,45 do local _,g=own(1/60,id,0,0,true,false);was=g end o.gear=was return o end""")
 for id in('XSR155','ZX25R','Brio'):
     for brake in(False,True):
         q=G.auto(id,brake);say(q.least>.45 and q.gear==1 and q.top>=4 and q.up<=3 and q.best<=G.Gearbox.redline(id)*1.02,f'{id}, automatic, full gas and then {"brakes" if brake else "rolls out"}: {q.n} changes up to gear {q.top}, {q.up} of them up after letting go, at least {q.least:.2f} s apart, at most {q.best:.0f} revs')

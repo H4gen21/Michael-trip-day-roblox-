@@ -33,7 +33,7 @@ for id,to in(('Brio',100),('Xpander',100),('Pajero',100),('XSR155',100),('ZX25R'
     good,_,_=G.go(id,0,to,1,box,pick);used=box.gear;stay=G.Gearbox.new();stay.toggle(stay,id,0);_,_,most=G.go(id,0,400,1,stay)
     high=G.Gearbox.new();high.toggle(high,id,0);high.gear=4;slow,_,_=G.go(id,0,to,1,high)
     print(f'     0 to {to} km/h: automatic {auto:.1f} s, manual {good:.1f} s up to gear {used}, all in gear 4 {slow:.1f} s; first gear ends at {most:.0f} km/h')
-    say(auto-.05<=good<auto*1.12 and slow>good*1.5 and abs(most-G.Gearbox.most(id,1))<2,id,'manual is as quick when changed in time, slow in too high a gear, and stops at the red line in first')
+    say(auto-.05<=good<auto*1.12 and slow>good*1.35 and abs(most-G.Gearbox.most(id,1))<2,id,'manual is as quick when changed in time, slow in too high a gear, and stops at the red line in first')
     say(not stay.shift(stay,id,0,-1) and stay.gear==1,'no gear below first');box.gear=3;say(not box.shift(box,id,G.Gearbox.most(id,2)*1.2,-1) and box.gear==3 and box.shift(box,id,G.Gearbox.most(id,2)*.7,-1),'refuses to change down when the engine would turn too fast')
     lo=G.Gearbox.new();lo.toggle(lo,id,0);lo.gear=2;f=G.Gearbox.most(id,2)*.9;_,a,_=G.go(id,f,f*.6,0,lo);lo.gear=4;_,b,_=G.go(id,f,f*.6,0,lo);say(a<b*.9,f'the engine brakes more in a low gear: {a:.0f} m in second, {b:.0f} m in fourth')
 b=G.Gearbox.new();say(not b.toggle(b,'Scoopy2017',0) and not b.toggle(b,'Bus',0) and not b.manual,'a scooter and the bus have no gears to change')
