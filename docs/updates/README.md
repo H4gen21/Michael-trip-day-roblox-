@@ -10,6 +10,8 @@ One short file per change to the game, newest first. Dates are in Jakarta time (
 
 | Date | Update | Status |
 | --- | --- | --- |
+| 2027-01-02 | [The traffic no longer stops after a crash](2027-01-02-traffic-after-a-crash.md) | not seen in Studio yet |
+| 2027-01-02 | [Motorbikes get louder from 50 km/h](2027-01-02-louder-at-speed.md) | not seen in Studio yet |
 | 2027-01-02 | [The colours of the Skupi only colour its body](2027-01-02-skupi-colours.md) | not seen in the big map yet |
 | 2027-01-02 | [A white Skupi and an all-black XSE 155](2027-01-02-white-skupi-black-xse.md) | not seen in the big map yet |
 | 2027-01-02 | [Lighter traffic](2027-01-02-lighter-traffic.md) | not seen in the big map yet |

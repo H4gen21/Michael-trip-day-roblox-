@@ -544,7 +544,7 @@ RunService.Heartbeat:Connect(function(dt)
 				if not still then
 					v.putAt = { x = v.x, y = v.y, z = v.z, yaw = v.yaw, lean = v.lean or 0, hurt = v.hurt, head = v.headTurn }
 					-- Parts without a rank are of a person or part-built: small ones are drawn as far as rank 2
-					local rank, light, before = v.rank, v.light, v.detailed or 5
+					local rank, light, before = v.seenTo, v.light, v.detailed or 5
 					local function put(list, at, usual)
 						for i, p in ipairs(list) do
 							local r = rank[p] or usual

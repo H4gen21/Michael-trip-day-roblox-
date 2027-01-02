@@ -4807,7 +4807,9 @@ return Garage
 -- Sets[id] = {
 --   Parts = like those of VehicleModels, with Mesh, Texture and Tint (the texture takes one of the Tints)
 --   Keep = { { name pattern, x, y, z } }: part-built parts that stay, and how far they move
+--   Light = { rows }: for the traffic, what takes the place of the rows with "near" further away
 --   Seat = where the rider sits, if not where VehicleModels says
+--   Other = { [number] = id }: for that paint of a player's own bike another set
 --   Player = true if it is too heavy for the traffic and only goes on the player's own bike
 -- }
 local AssetService = game:GetService("AssetService")
@@ -4817,28 +4819,37 @@ local Sets = require(ReplicatedStorage:WaitForChild("VehicleMeshSets"))
 local VehicleMeshes = { Sets = Sets }
 
 local SHAPES = { block = "Block", cylinder = "Cylinder", wedge = "Wedge", egg = "Egg" }
+local function read(r)
+	local d = {
+		Name = r[1], Mesh = r[2] or nil, Texture = r[3] or nil, sx = r[4], sy = r[5], sz = r[6], x = r[7], y = r[8], z = r[9],
+		rx = r[10], ry = r[11], rz = r[12], r = r[13], g = r[14], b = r[15],
+	}
+	for flag in r[16]:gmatch("%S+") do
+		if SHAPES[flag] then d.Shape = SHAPES[flag] end
+		if flag:sub(1, 5) == "clear" then d.Transparency = tonumber(flag:sub(6)) end
+		if flag:sub(1, 5) == "shine" then d.Shine, d.Given = tonumber(flag:sub(6)), true end
+		if flag:sub(1, 5) == "round" then d.Round = tonumber(flag:sub(6)) end
+		if flag == "core" then d.Core = true end
+		if flag == "fine" then d.Fine = true end
+		if flag == "near" then d.Near = true end
+		if flag == "dark" then d.Dark = true end
+		if flag == "tint" then d.Tint = true end
+		if flag == "own" then d.Own = true end
+		if flag == "paint" then d.Slot, d.Shine = "paint", 0.07 end
+		if flag == "accent" then d.Slot = "accent" end
+	end
+	return d
+end
 for _, set in pairs(Sets) do
 	set.Parts = {}
 	for i, r in ipairs(set.Rows) do
-		local d = {
-			Name = r[1], Mesh = r[2] or nil, Texture = r[3] or nil, sx = r[4], sy = r[5], sz = r[6], x = r[7], y = r[8], z = r[9],
-			rx = r[10], ry = r[11], rz = r[12], r = r[13], g = r[14], b = r[15],
-		}
-		for flag in r[16]:gmatch("%S+") do
-			if SHAPES[flag] then d.Shape = SHAPES[flag] end
-			if flag:sub(1, 5) == "clear" then d.Transparency = tonumber(flag:sub(6)) end
-			if flag:sub(1, 5) == "shine" then d.Shine, d.Given = tonumber(flag:sub(6)), true end
-			if flag:sub(1, 5) == "round" then d.Round = tonumber(flag:sub(6)) end
-			if flag == "core" then d.Core = true end
-			if flag == "fine" then d.Fine = true end
-			if flag == "tint" then d.Tint = true end
-			if flag == "own" then d.Own = true end
-			if flag == "paint" then d.Slot, d.Shine = "paint", 0.07 end
-			if flag == "accent" then d.Slot = "accent" end
-		end
+		local d = read(r)
 		-- Motorbikes (they have a Seat) have more gloss: smaller and rounder, they show less of the sky
 		if set.Seat and not d.Given and not d.Texture and (d.Slot == "paint" or not d.Shine and not d.Slot and math.max(d.r, d.g, d.b) &gt; 150) then d.Shine = 0.14 end
 		set.Parts[i] = d
+	end
+	if set.Light then
+		for i, r in ipairs(set.Light) do set.Light[i] = read(r) end
 	end
 end
 -- The pickup also drives round with a load: its rows come on top of those of the pickup
@@ -4849,7 +4860,7 @@ for _, id in ipairs({ "CarrySacks", "CarryTarpaulin" }) do
 		local all = {}
 		for _, d in ipairs(under.Parts) do table.insert(all, d) end
 		for _, d in ipairs(set.Parts) do table.insert(all, d) end
-		set.Parts = all
+		set.Parts, set.Light = all, under.Light
 	end
 end
 
@@ -4901,6 +4912,12 @@ local function gloss(p, kind, colour)
 	s.Name, s.Color, s.Parent = "Finish", colour, p
 	p.Reflectance = 0
 end
+-- Takes the gloss off again, for the traffic on Low
+function VehicleMeshes.dull(p)
+	local s = p:FindFirstChild("Finish")
+	if s then s:Destroy() end
+	p.Reflectance = 0
+end
 -- Changes the colour of a part, also if it has such a gloss
 function VehicleMeshes.tone(p, colour)
 	p.Color = colour
@@ -4914,22 +4931,23 @@ local function kindOf(d)
 	if not d.Given then return math.max(d.r, d.g, d.b) &lt; 215 and math.max(d.r, d.g, d.b) - math.min(d.r, d.g, d.b) &lt; 12 and "Alloy" or "Paint" end -- grey on a motorbike is bare metal
 	return d.Shine &gt;= 0.3 and "Chrome" or d.Shine &gt;= 0.1 and "Alloy" or nil
 end
+local function make(d)
+	local p = copy(d)
+	local missing = d.Mesh and not byMesh[d.Mesh]
+	p.Name, p.Size = d.Name, Vector3.new(d.sx, d.sy, d.sz)
+	p.Color = Color3.fromRGB(d.r, d.g, d.b)
+	p.Material = Enum.Material.SmoothPlastic
+	p.Transparency, p.Reflectance = missing and 1 or d.Transparency or 0, d.Shine or 0
+	p.CanCollide, p.CanQuery, p.CanTouch, p.Massless = false, false, false, true
+	p.CastShadow = d.Core == true and not missing
+	if d.Round then p:SetAttribute("Round", d.Round) end
+	local kind = not missing and not d.Texture and kindOf(d)
+	if kind then gloss(p, kind, p.Color) end
+	return p
+end
 local function finish(parts)
 	local made = {}
-	for i, d in ipairs(parts) do
-		local p = copy(d)
-		local missing = d.Mesh and not byMesh[d.Mesh]
-		p.Name, p.Size = d.Name, Vector3.new(d.sx, d.sy, d.sz)
-		p.Color = Color3.fromRGB(d.r, d.g, d.b)
-		p.Material = Enum.Material.SmoothPlastic
-		p.Transparency, p.Reflectance = missing and 1 or d.Transparency or 0, d.Shine or 0
-		p.CanCollide, p.CanQuery, p.CanTouch, p.Massless = false, false, false, true
-		p.CastShadow = d.Core == true and not missing
-		if d.Round then p:SetAttribute("Round", d.Round) end
-		local kind = not missing and not d.Texture and kindOf(d)
-		if kind then gloss(p, kind, p.Color) end
-		made[i] = p
-	end
+	for i, d in ipairs(parts) do made[i] = make(d) end
 	loaded[parts] = made
 	local calls = waiting[parts] or {}
 	waiting[parts] = nil
@@ -4990,8 +5008,9 @@ local function ask(mesh, id)
 	end
 	task.delay(PATIENCE, function() if not over then done(nil, "no answer in " .. PATIENCE .. " s") end end)
 	task.spawn(function()
+		-- Performance: from 250 studs on it has half the triangles and from 500 a quarter. Closer by it is the same
 		local ok, p = pcall(function()
-			return AssetService:CreateMeshPartAsync(Content.fromUri("rbxassetid://" .. mesh), { CollisionFidelity = Enum.CollisionFidelity.Box })
+			return AssetService:CreateMeshPartAsync(Content.fromUri("rbxassetid://" .. mesh), { CollisionFidelity = Enum.CollisionFidelity.Box, RenderFidelity = Enum.RenderFidelity.Performance })
 		end)
 		done(ok and p or nil, p)
 	end)
@@ -5023,10 +5042,16 @@ local function want(id, parts, first)
 	check() -- its meshes may all be there from others
 	pump()
 end
--- A player needs all of them soon, the server only those that somebody drives or crashes into
-if possible and RunService:IsClient() then
+-- A player needs all of them soon. The server needs those that somebody drives at once, and a bit later those of the traffic:
+-- it makes the wrecks, and a vehicle that had to load when it crashed would turn into the part-built one.
+local LATER = 15 -- seconds
+if possible then
 	task.spawn(function()
-		for id, set in pairs(Sets) do want(id, set.Parts, false) end
+		local client = RunService:IsClient()
+		if not client then task.wait(LATER) end
+		for id, set in pairs(Sets) do
+			if client or not set.Player then want(id, set.Parts, false) end
+		end
 	end)
 end
 
@@ -5039,6 +5064,19 @@ function VehicleMeshes.get(id, player)
 		if not loaded[set.Parts] then return nil end
 	end
 	return set, loaded[set.Parts]
+end
+-- What a vehicle of the traffic shows further away instead of its parts with Near: the rows of Light and the part to copy for
+-- each. Their meshes come from other vehicles; nil until those are there, and empty if this vehicle needs none.
+local lights, NONE = {}, {}
+function VehicleMeshes.light(id)
+	local rows = Sets[id] and Sets[id].Light
+	if not rows then return NONE, NONE end
+	if not lights[rows] then
+		for _, d in ipairs(rows) do if d.Mesh and not byMesh[d.Mesh] then return nil end end
+		lights[rows] = {}
+		for i, d in ipairs(rows) do lights[rows][i] = make(d) end
+	end
+	return rows, lights[rows]
 end
 -- Whether the detailed model of a vehicle can still be expected: a menu then waits for it instead of showing the part-built one
 local begun = os.clock()
@@ -5095,7 +5133,12 @@ function VehicleMeshes.keeps(set, name)
 end
 -- Puts a paint on the copy p of the part d. paints: those of VehicleModels
 function VehicleMeshes.paint(set, d, p, paints, number)
-	if d.Tint then
+	local dark = d.Dark and paints[number] and paints[number].dark
+	if dark then
+		if d.Texture then p.TextureID = "" end
+		VehicleMeshes.tone(p, Color3.fromRGB(dark[1], dark[2], dark[3]))
+		if p.Reflectance &gt; 0 then p.Reflectance = 0.02 end
+	elseif d.Tint then
 		local mesh, t = p:FindFirstChild("Tinted"), set.Tints[(number - 1) % #set.Tints + 1]
 		if mesh then mesh.VertexColor = Vector3.new(t[1], t[2], t[3]) end
 	elseif d.Slot and not (d.Own and number == 1) then
@@ -5117,13 +5160,17 @@ return VehicleMeshes
 -- Flags: paint and accent (take that colour of the vehicle), own (keeps its texture in the first paint), tint (takes one of Tints), core (still drawn far away), fine (only on the
 -- player's own bike), clear0.5 (transparency), shine0.2 (how much it mirrors the sky), block / wedge / cylinder / egg (its shape without a mesh),
 -- round0.4 (a mirror glass or dash screen whose picture has round corners, as a part of its shorter side; with clear1, so that only the
--- picture shows and no corner of the part sticks out of the housing of the model). A set with On has its rows on top of those of that set
+-- picture shows and no corner of the part sticks out of the housing of the model), near (has thousands of triangles: on vehicles of the
+-- traffic only close by, further away the rows of Light take its place), dark (black too in a paint that has dark). A set with On has its rows on top of those of that set
 return {
 	Scoopy2017 = {
+		-- A player's bike has another model in every paint: one with panels of their own colour
+		Other = { "ScoopyWhite", "ScoopyWhite", "ScoopyWhite", "ScoopyWhite", "ScoopyWhite", "ScoopyWhite", "ScoopyWhite" },
 		Seat = { x = 0, y = 2.85, z = .9 }, Keep = { { "^Dial", 0, -0.13, 0.47 }, { "^Screen$", 0, -0.13, 0.47 } },
-		Tints = { -- what the texture is multiplied by, and the colour of the button in the menu
-			{ Name = "Yellow", paint = { 232, 184, 50 }, 1, 1, 1 }, { Name = "Red", paint = { 214, 58, 44 }, 1, .35, .45 }, { Name = "Cream", paint = { 236, 214, 140 }, 1, 1.1, 1.9 },
-			{ Name = "Green", paint = { 112, 150, 40 }, .5, .8, .9 }, { Name = "Mint", paint = { 140, 196, 170 }, .6, 1, 3 }, { Name = "Black", paint = { 62, 56, 36 }, .3, .33, .5 },
+		Tints = { -- what the texture is multiplied by, tyres and trim too, so never much more blue than red. And the colour of the button in the menu
+			{ Name = "Yellow", paint = { 232, 184, 50 }, 1, 1, 1 }, { Name = "Red", paint = { 214, 58, 44 }, 1, .35, .45 }, { Name = "Cream", paint = { 236, 214, 140 }, 1, 1.05, 1.2 },
+			{ Name = "Green", paint = { 112, 150, 40 }, .6, .85, .6 }, { Name = "Mint", paint = { 140, 196, 170 }, .75, 1, .95 }, { Name = "Black", paint = { 62, 56, 36 }, .33, .33, .36 },
+			{ Name = "White", paint = { 240, 240, 236 }, 1, 1.05, 1.2 },
 		},
 		Rows = {
 			{ "Fixed bars", "76246091194838", "91286522619621", 2.764, 4.46, 5.714, 0, 2.23, .29, 0, 0, 0, 163, 162, 165, "core tint" },
@@ -5154,6 +5201,105 @@ return {
 			{ "Body", false, false, .17, .13, .12, .62, 2.5, -1.05, 17, 0, 0, 226, 120, 24, "egg fine shine0.15" },
 			{ "Body", false, false, .17, .13, .14, .5, 1.85, 2.62, 0, 0, 0, 226, 120, 24, "egg fine shine0.15" },
 			{ "Mirror", false, false, .4, .4, .16, 1.14, 4.26, -1.02, 0, 0, 0, 26, 26, 29, "egg fine" },
+		},
+	},
+	-- The Scoopy of the players. The one of the traffic has all its colours in one picture, which can only be tinted as a whole
+	ScoopyWhite = {
+		Player = true, Seat = { x = 0, y = 2.85, z = .9 }, Keep = { { "^Dial", 0, -0.09, 0.255 }, { "^Screen$", 0, -0.09, 0.255 } },
+		Rows = {
+			{ "Fork", "77171720804557", false, .024, .722, .722, .144, .748, -2.471, 0, 0, 0, 176, 179, 184, "shine0.35" },
+			{ "Fork", "127831755016409", false, .34, 1.491, 1.497, .001, .755, -2.472, 0, 0, 0, 17, 17, 18, "core" },
+			{ "Fork", "102845032131019", false, .023, .114, .115, -.175, .75, -2.471, 0, 0, 0, 26, 26, 29, "" },
+			{ "Fork", "119113082156448", false, .399, 1.004, .998, .027, .748, -2.471, 0, 0, 0, 142, 145, 150, "shine0.15" },
+			{ "Fork", "106492079314678", false, .18, .379, .158, .155, .742, -2.149, 0, 0, 0, 26, 26, 29, "" },
+			{ "Fork", "96335381604013", false, .082, .323, .391, .212, .768, -2.28, 0, 0, 0, 142, 145, 150, "shine0.15" },
+			{ "Fork", "87208968919541", false, .083, .671, .474, .218, .963, -1.86, 0, 0, 0, 26, 26, 29, "" },
+			{ "Fork", "70636541921573", false, .12, .74, .385, .256, 1.228, -2.301, 0, 0, 0, 176, 179, 184, "shine0.35" },
+			{ "Fork", "84283171300942", false, .091, .861, .503, .272, 1.425, -2.509, 0, 0, 0, 176, 179, 184, "shine0.35" },
+			{ "Fork", "112455704086663", false, .023, .564, .456, .239, 1.379, -2.578, 0, 0, 0, 26, 26, 29, "" },
+			{ "Fork", "119945347764773", false, .227, .43, .407, .334, .877, -2.569, 0, 0, 0, 142, 145, 150, "shine0.15" },
+			{ "Front fender", "136368627264398", false, .76, 1.084, 1.845, 0, 1.544, -2.241, 0, 0, 0, 240, 240, 236, "paint core" },
+			{ "Fork", "79717413457386", false, .791, .579, .666, 0, 1.812, -2.63, 0, 0, 0, 176, 179, 184, "shine0.35" },
+			{ "Fork", "75936788754533", false, .165, .708, .402, .253, 1.481, -2.19, 0, 0, 0, 26, 26, 29, "" },
+			{ "Fork", "137943088818445", false, .106, .73, .375, .256, 1.535, -2.177, 0, 0, 0, 176, 179, 184, "shine0.35" },
+			{ "Fork", "139813417697281", false, .197, .22, .236, 0, 1.921, -1.835, 0, 0, 0, 26, 26, 29, "" },
+			{ "Body", "106083228863622", false, .393, 1.093, 1.076, -.036, .761, 2.042, 0, 0, 0, 142, 145, 150, "shine0.15" },
+			{ "Body", "139694834704924", false, .341, 1.52, 1.512, -.001, .761, 2.05, 0, 0, 0, 17, 17, 18, "core" },
+			{ "Body", "88706660484681", false, .536, .653, .779, .337, .761, 1.979, 0, 0, 0, 142, 145, 150, "shine0.15" },
+			{ "Body", "115733365865189", false, .909, .437, .833, .715, .932, 1.328, 0, 0, 0, 176, 179, 184, "shine0.35" },
+			{ "Body", "115789281728901", false, .037, .041, .025, -.719, 2.246, -1.461, 0, 0, 0, 226, 120, 24, "" },
+			{ "Body", "128637879071511", false, .301, .192, .321, .617, 1.463, 2.77, 0, 0, 0, 176, 179, 184, "shine0.35" },
+			{ "Body", "130609506554517", false, .729, .347, .472, 0, 1.154, 2.985, 0, 0, 0, 26, 26, 29, "" },
+			{ "Body", "123166635925974", false, .03, .03, .018, -.625, 1.451, 2.723, 0, 0, 0, 226, 120, 24, "" },
+			{ "Body", "81807641414573", false, 1.542, 1.031, .627, 0, 1.865, 2.62, 0, 0, 0, 176, 179, 184, "shine0.35 core" },
+			{ "Body", "81264959844325", false, .223, .461, .14, .713, 2.247, -1.481, 0, 0, 0, 176, 179, 184, "shine0.35" },
+			{ "Body", "75956299250267", false, 1.701, 1.43, 4.285, 0, 1.688, .829, 0, 0, 0, 26, 26, 29, "core" },
+			{ "Body", "132444567599654", false, 1.31, .787, .278, 0, 1.814, 2.579, 0, 0, 0, 176, 179, 184, "shine0.35 core" },
+			{ "Body", "110206350191682", false, .037, .041, .025, .719, 2.246, -1.461, 0, 0, 0, 226, 120, 24, "" },
+			{ "Body", "101956925340894", false, .063, .063, .018, 0, 2.51, 2.398, 0, 0, 0, 26, 26, 29, "" },
+			{ "Body", "84221502908448", false, .682, .403, .424, 0, 2.167, 2.604, 0, 0, 0, 120, 10, 12, "" },
+			{ "Body", "121754559880449", false, .055, .055, .032, 0, 2.152, 2.728, 0, 0, 0, 120, 10, 12, "" },
+			{ "Body", "86469578262809", false, .075, .095, .1, .17, 2.97, -1.311, 0, 0, 0, 26, 26, 29, "" },
+			{ "Body", "132156993523326", false, .631, 1.544, .788, 0, 2.527, -1.665, 0, 0, 0, 240, 240, 236, "paint core" },
+			{ "Body", "115725774670090", false, 1.716, 2.38, 2.644, 0, 2.108, -.271, 0, 0, 0, 240, 240, 236, "paint core" },
+			{ "Body", "92498550267691", false, 1.573, 1.295, .532, 0, 2.14, -1.131, 0, 0, 0, 240, 240, 236, "paint core" },
+			{ "Body", "119339364526912", false, 1.73, 1.211, 2.213, 0, 1.703, 1.847, 0, 0, 0, 240, 240, 236, "paint core" },
+			{ "Body", "124098960020209", false, 1.001, 2.317, 4.722, 0, 2.095, .793, 0, 0, 0, 240, 240, 236, "paint core" },
+			{ "Body", "71494043150522", false, 1.132, .29, .926, 0, 2.59, 1.938, 0, 0, 0, 176, 179, 184, "shine0.35" },
+			{ "Body", "70689661506606", false, .68, .402, .545, 0, 2.169, 2.667, 0, 0, 0, 190, 20, 24, "clear0.45" },
+			{ "Body", "129212541754761", false, .347, 1.521, 1.529, -.519, 1.364, 1.819, 0, 0, 0, 17, 17, 18, "core" },
+			{ "Body", "94523606175359", false, .03, .03, .018, .625, 1.451, 2.723, 0, 0, 0, 226, 120, 24, "" },
+			{ "Body", "130878843215806", false, .123, 1.267, 1.267, -.742, 1.36, 1.815, 0, 0, 0, 26, 26, 29, "" },
+			{ "Body", "138709142723312", false, .301, .192, .321, -.616, 1.463, 2.77, 0, 0, 0, 176, 179, 184, "shine0.35" },
+			{ "Body", "135574895644948", false, 1.556, .195, .311, 0, 1.463, 2.784, 0, 0, 0, 226, 120, 24, "clear0.4" },
+			{ "Body", "87537131356701", false, .032, .062, .057, .188, 2.97, -1.303, 0, 0, 0, 176, 179, 184, "shine0.35" },
+			{ "Body", "84127282685807", false, .533, .215, .42, .001, .857, .311, 0, 0, 0, 26, 26, 29, "" },
+			{ "Body", "132435745812443", false, .223, .461, .14, -.713, 2.247, -1.481, 0, 0, 0, 176, 179, 184, "shine0.35" },
+			{ "Body", "89343118642762", false, .291, .183, .023, 0, 2.2, -2.031, 0, 0, 0, 26, 26, 29, "" },
+			{ "Body", "109674635208832", false, 1.641, .458, .149, 0, 2.246, -1.491, 0, 0, 0, 220, 228, 234, "clear0.75" },
+			{ "Body", "74500552415662", false, 1.496, .084, .062, 0, 2.246, -1.435, 0, 0, 0, 176, 179, 184, "shine0.35 core" },
+			{ "Body", "105828831251665", false, .132, .169, .099, 0, 3.184, -1.39, 0, 0, 0, 176, 179, 184, "shine0.35" },
+			{ "Body", "104640686044737", false, 1.752, 2.4, 2.605, 0, 2.137, -.258, 0, 0, 0, 176, 179, 184, "shine0.35 core" },
+			{ "Body", "131444208317496", false, 1.659, 1.355, .36, 0, 2.139, -1.265, 0, 0, 0, 26, 26, 29, "core" },
+			{ "Body", "132422348821770", false, 1.092, .561, 2.554, 0, 2.698, 1.153, 0, 0, 0, 26, 26, 29, "core" },
+			{ "Body", "101732226947169", false, 1.446, .783, .351, 0, 2.235, -1.1, 0, 0, 0, 26, 26, 29, "core" },
+			{ "Body", "78542723160533", false, .195, .104, .098, .558, 1.265, -.667, 0, 0, 0, 26, 26, 29, "" },
+			{ "Body", "106475009336866", false, .262, .31, .27, .331, 1.136, -.776, 0, 0, 0, 142, 145, 150, "shine0.15" },
+			{ "Body", "71752153861131", false, .663, .209, .932, .001, .767, .854, 0, 0, 0, 26, 26, 29, "" },
+			{ "Handlebar cover", "100491333905039", false, 2.482, 1.085, .46, 0, 4.303, -.944, 0, 0, 0, 176, 179, 184, "shine0.35 core" },
+			{ "Handlebar cover", "117239303071271", false, .347, .191, .319, 0, 3.777, -.964, 0, 0, 0, 176, 179, 184, "shine0.35" },
+			{ "Handlebar cover", "127490778762913", false, .135, .133, .173, 0, 3.707, -1.395, 0, 0, 0, 176, 179, 184, "shine0.35" },
+			{ "Handlebar cover", "98222523167846", false, .066, .066, .039, 0, 3.707, -1.494, 0, 0, 0, 248, 248, 248, "" },
+			{ "Handlebar cover", "86945852329846", false, .517, .486, .124, 0, 3.704, -1.46, 0, 0, 0, 250, 244, 222, "" },
+			{ "Handlebar cover", "85603898587259", false, .499, .496, .804, 0, 3.704, -1.23, 0, 0, 0, 220, 228, 234, "clear0.75" },
+			{ "Handlebar cover", "123932307275431", false, .685, .238, .289, .874, 3.6, -.992, 0, 0, 0, 26, 26, 29, "" },
+			{ "Handlebar cover", "116370778787923", false, 1.38, .788, .747, .157, 3.575, -1.16, 0, 0, 0, 240, 240, 236, "paint core" },
+			{ "Handlebar cover", "117996464413186", false, .483, .096, .119, .94, 3.599, -1.138, 0, 0, 0, 176, 179, 184, "shine0.35" },
+			{ "Handlebar cover", "76857337433275", false, .685, .238, .289, -.874, 3.6, -.992, 0, 0, 0, 26, 26, 29, "" },
+			{ "Handlebar cover", "96426580994548", false, .392, .168, .225, -.651, 3.63, -1.083, 0, 0, 0, 240, 240, 236, "paint" },
+			{ "Handlebar cover", "80200355295239", false, .483, .096, .119, -.94, 3.599, -1.138, 0, 0, 0, 176, 179, 184, "shine0.35" },
+			{ "Body", "77199886981395", false, .129, .208, .109, 0, 2.517, -1.034, 0, 0, 0, 176, 179, 184, "shine0.35" },
+			{ "Body", "79702657265547", false, 1.322, .7, .205, 0, 2.281, -.991, 0, 0, 0, 240, 240, 236, "paint core" },
+			{ "Body", "103104067787434", false, .124, .797, .798, .563, 1.277, 1.834, 0, 0, 0, 26, 26, 29, "" },
+			{ "Body", "140546884456921", false, .429, 1.402, 1.151, .403, 1.481, 1.875, 0, 0, 0, 26, 26, 29, "core" },
+			{ "Body", "72537443495434", false, .348, .862, .707, .033, 1.011, .995, 0, 0, 0, 142, 145, 150, "shine0.15" },
+			{ "Body", "88408618483752", false, .526, .709, .834, .257, 1.481, 1.21, 0, 0, 0, 142, 145, 150, "shine0.15" },
+			{ "Handlebar", false, false, 1, .1, .1, 0, 3.6, -.99, 0, 0, 0, 26, 26, 29, "fine clear1 cylinder" },
+			{ "Wheel", false, false, .3, 1.5, 1.5, 0, .75, -2.47, 0, 0, 0, 24, 24, 25, "fine clear1 cylinder" },
+			{ "Wheel", false, false, .3, 1.5, 1.5, 0, .76, 2.05, 0, 0, 0, 24, 24, 25, "fine clear1 cylinder" },
+			{ "Floor", false, false, 1.2, .18, 1.5, 0, .9, -.3, 0, 0, 0, 26, 26, 29, "fine clear1 block" },
+			{ "Grip", false, false, .46, .13, .13, -.95, 3.6, -.97, 0, 0, 0, 26, 26, 29, "fine clear1 cylinder" },
+			{ "Brake lever", false, false, .54, .043, .05, -.95, 3.59, -1.14, 0, 8, 0, 176, 179, 184, "fine clear1 block" },
+			{ "Mirror glass", false, false, .05, .42, .42, -1.01, 4.606, -.72, 0, 90, 0, 176, 179, 184, "fine cylinder" },
+			{ "Signal", false, false, .1, .1, .1, -.72, 2.25, -1.48, 0, 0, 0, 26, 26, 29, "fine clear1 block" },
+			{ "Rear signal", false, false, .1, .1, .1, -.62, 1.46, 2.9, 0, 0, 0, 26, 26, 29, "fine clear1 block" },
+			{ "Grip", false, false, .46, .13, .13, .95, 3.6, -.97, 0, 0, 0, 26, 26, 29, "fine clear1 cylinder" },
+			{ "Brake lever", false, false, .54, .043, .05, .95, 3.59, -1.14, 0, -8, 0, 176, 179, 184, "fine clear1 block" },
+			{ "Mirror glass", false, false, .05, .42, .42, 1.01, 4.606, -.72, 0, 90, 0, 176, 179, 184, "fine cylinder" },
+			{ "Signal", false, false, .1, .1, .1, .72, 2.25, -1.48, 0, 0, 0, 26, 26, 29, "fine clear1 block" },
+			{ "Rear signal", false, false, .1, .1, .1, .62, 1.46, 2.9, 0, 0, 0, 26, 26, 29, "fine clear1 block" },
+			{ "Fork plate", false, false, .8, .32, .035, 0, 1.5, -3.18, 0, 0, 0, 236, 236, 234, "block" },
+			{ "Rear plate", false, false, .8, .32, .035, 0, 1.2, 3.25, -12, 0, 0, 236, 236, 234, "block" },
 		},
 	},
 	Beat = {
@@ -5282,6 +5428,16 @@ return {
 	},
 	Vario125 = {
 		Seat = { x = 0, y = 2.45, z = .7 },
+		Light = {
+			{ "Fork", "11353553705", false, .05, 1.72, 1.72, -.117, .953, -2.327, 0, 0, 0, 58, 59, 63, "core" },
+			{ "Fork", "11353553705", false, .05, 1.72, 1.72, .083, .953, -2.327, 180, 0, -180, 58, 59, 63, "core" },
+			{ "Body", "11353553705", false, .05, 1.72, 1.72, -.096, .977, 2.335, 0, 0, 0, 58, 59, 63, "core" },
+			{ "Body", "11353553705", false, .05, 1.72, 1.72, .104, .977, 2.335, 180, 0, -180, 58, 59, 63, "core" },
+			{ "Body", "15825437933", "15825436405", .18, 1.9, 1.9, -.013, .977, 2.335, -180, 0, -180, 163, 162, 165, "core" },
+			{ "Body", false, false, .55, .6, 1.7, -.1, .95, 1.3, 8, 0, 0, 96, 97, 101, "block core" },
+			{ "Body", false, false, .95, .5, 1.2, 0, 1.1, -.4, 0, 0, 0, 30, 30, 32, "block" },
+			{ "Body", false, false, 1.5, .42, .42, .42, 1.05, 2.1, 0, 90, 8, 52, 53, 56, "cylinder core" },
+		},
 		Rows = {
 			{ "Handlebar cover", "15825436214", "15825438769", 1.463, .267, .35, .029, 3.377, -1.251, -180, 0, -180, 163, 162, 165, "fine" },
 			{ "Handlebar cover", "15825436636", "15825438769", .425, .268, .327, .57, 3.324, -1.236, -180, 0, -180, 163, 162, 165, "fine" },
@@ -5340,20 +5496,20 @@ return {
 			{ "Body", "15825437745", "15825436405", .79, .814, .504, -.148, 1.402, -.854, -180, 0, -180, 163, 162, 165, "fine" },
 			{ "Body", "15825438104", "15825436468", 1.052, .825, .477, -.017, 1.4, -.855, -180, 0, -180, 163, 162, 165, "fine" },
 			{ "Body", "15825437648", "15825436405", .346, .3, .346, .096, .897, -.58, -180, 0, -180, 163, 162, 165, "fine" },
-			{ "Body", "15825438077", "15825436468", .965, .778, 1.282, -.008, 1.142, -.395, -180, 0, -180, 163, 162, 165, "" },
+			{ "Body", "15825438077", "15825436468", .965, .778, 1.282, -.008, 1.142, -.395, -180, 0, -180, 163, 162, 165, "near" },
 			{ "Body", "15825437738", "15825436405", 1.733, 2.435, 4.396, -.017, 1.436, .232, -180, 0, -180, 163, 162, 165, "core" },
 			{ "Body", "15825437737", false, 1.794, .399, .226, -.015, 1.217, .969, -180, 0, -180, 163, 162, 165, "fine" },
 			{ "Fork", "15825437923", "15825438769", .758, .637, .384, -.016, 1.625, -1.882, -180, 0, -180, 163, 162, 165, "fine" },
 			{ "Front fender", "15825438136", false, .885, .817, 1.732, -.017, 1.631, -2.228, -180, 0, -180, 163, 162, 165, "paint" },
 			{ "Fork", "15825438002", "15825438769", .58, .731, .515, -.015, 1.136, -2.097, -180, 0, -180, 163, 162, 165, "fine" },
 			{ "Fork", "15825437933", "15825436405", .15, 1.896, 1.845, -.029, .951, -2.328, -180, 0, -180, 163, 162, 165, "core" },
-			{ "Fork", "15825438151", false, .192, 1.905, 1.902, -.017, .952, -2.327, -180, 0, -180, 24, 24, 25, "core" },
+			{ "Fork", "15825438151", false, .192, 1.905, 1.902, -.017, .952, -2.327, -180, 0, -180, 24, 24, 25, "core near" },
 			{ "Fork", "15825438154", "15825438769", .018, .683, .683, .185, .957, -2.323, -180, 0, -180, 163, 162, 165, "fine" },
 			{ "Fork", "15825438434", "15825436405", .706, .879, .554, -.009, 1.293, -2.095, -180, 0, -180, 163, 162, 165, "fine" },
 			{ "Fork", "15825438149", "15825436405", .707, .939, .524, -.01, 1.246, -2.086, -180, 0, -180, 163, 162, 165, "fine" },
 			{ "Fork", "15825438374", false, .196, .866, .245, .21, 1.79, -1.722, -180, 0, -180, 163, 162, 165, "fine" },
-			{ "Fork", "15825438580", false, .397, 1.734, 1.688, -.017, .953, -2.327, -180, 0, -180, 58, 59, 63, "core" },
-			{ "Body", "15825438629", "15825436468", .988, .873, 2.362, .014, .915, 1.442, -180, 0, -180, 163, 162, 165, "" },
+			{ "Fork", "15825438580", false, .397, 1.734, 1.688, -.017, .953, -2.327, -180, 0, -180, 58, 59, 63, "core near" },
+			{ "Body", "15825438629", "15825436468", .988, .873, 2.362, .014, .915, 1.442, -180, 0, -180, 163, 162, 165, "near" },
 			{ "Body", "15825438619", "15825436468", .201, 1.034, .731, -.313, 1.758, 2.096, -180, 0, -180, 163, 162, 165, "fine" },
 			{ "Body", "15825438508", "15825438769", .122, .044, .044, -.299, 1.276, 2.425, -180, 0, -180, 163, 162, 165, "fine" },
 			{ "Body", "15825438631", "15825436468", .604, .607, 1.995, -.438, .806, 1.598, -180, 0, -180, 163, 162, 165, "" },
@@ -5365,15 +5521,15 @@ return {
 			{ "Body", "15825438763", "15825436405", .228, .557, .708, -.648, .947, 1.237, -180, 0, -180, 163, 162, 165, "fine" },
 			{ "Body", "15825438782", "15825438769", .326, 1.002, .815, .544, 1.028, 1.105, -180, 0, -180, 163, 162, 165, "fine" },
 			{ "Body", "15825438799", "15825438769", .182, .622, .592, .556, .968, 1.136, -180, 0, -180, 163, 162, 165, "fine" },
-			{ "Body", "15825438835", "15825436405", .268, .688, 1.467, .262, .912, 2.042, -180, 0, -180, 163, 162, 165, "" },
+			{ "Body", "15825438835", "15825436405", .268, .688, 1.467, .262, .912, 2.042, -180, 0, -180, 163, 162, 165, "near" },
 			{ "Body", "15825438809", "15825438769", .028, .653, .17, .409, .912, 1.429, -180, 0, -180, 163, 162, 165, "fine" },
 			{ "Body", "15825438999", "15825438769", .118, .32, 1.307, -.192, .709, 1.992, -180, 0, -180, 163, 162, 165, "fine" },
 			{ "Body", "15825438954", "15825438769", 1.317, .496, .739, -.292, .72, 1.581, -180, 0, -180, 163, 162, 165, "fine" },
-			{ "Body", "15825446007", false, .225, 1.682, 1.682, .004, .977, 2.335, -180, 0, -180, 58, 59, 63, "core" },
-			{ "Body", "15825438982", false, .192, 1.906, 1.904, -.013, .977, 2.335, -180, 0, -180, 24, 24, 25, "core" },
-			{ "Body", "15825438972", false, .23, 1.379, .999, .358, .977, 1.273, -180, 0, -180, 163, 162, 165, "" },
-			{ "Body", "15825444973", "15825436468", .431, 1.998, 1.935, .403, 1.247, 1.707, -180, 0, -180, 163, 162, 165, "core" },
-			{ "Body", "15825439176", false, .725, 2.118, 2.733, .222, 1.239, 1.493, -180, 0, -180, 58, 59, 63, "core" },
+			{ "Body", "15825446007", false, .225, 1.682, 1.682, .004, .977, 2.335, -180, 0, -180, 58, 59, 63, "core near" },
+			{ "Body", "15825438982", false, .192, 1.906, 1.904, -.013, .977, 2.335, -180, 0, -180, 24, 24, 25, "core near" },
+			{ "Body", "15825438972", false, .23, 1.379, .999, .358, .977, 1.273, -180, 0, -180, 163, 162, 165, "near" },
+			{ "Body", "15825444973", "15825436468", .431, 1.998, 1.935, .403, 1.247, 1.707, -180, 0, -180, 163, 162, 165, "core near" },
+			{ "Body", "15825439176", false, .725, 2.118, 2.733, .222, 1.239, 1.493, -180, 0, -180, 58, 59, 63, "core near" },
 			{ "Handlebar", false, false, 1, .1, .1, 0, 3.32, -1.04, 0, 0, 0, 26, 26, 29, "clear1 cylinder fine" },
 			{ "Wheel", false, false, .3, 1.9, 1.9, 0, .95, -2.33, 0, 0, 0, 24, 24, 25, "clear1 cylinder fine" },
 			{ "Wheel", false, false, .3, 1.9, 1.9, 0, .95, 2.33, 0, 0, 0, 24, 24, 25, "clear1 cylinder fine" },
@@ -5396,6 +5552,12 @@ return {
 		},
 	},
 	Xpander = {
+		Light = {
+			{ "Wheel", "8765481929", "8765481979", .7, 2.591, 2.591, 2.995, 1.295, -5.234, -180, 0, -180, 163, 162, 165, "core" },
+			{ "Wheel", "8765481929", "8765481979", .7, 2.591, 2.591, 2.995, 1.295, 4.676, -180, 0, -180, 163, 162, 165, "core" },
+			{ "Wheel", "8765481929", "8765481979", .7, 2.591, 2.591, -2.995, 1.295, -5.226, 0, 0, 0, 163, 162, 165, "core" },
+			{ "Wheel", "8765481929", "8765481979", .7, 2.591, 2.591, -2.995, 1.295, 4.684, 0, 0, 0, 163, 162, 165, "core" },
+		},
 		Rows = {
 			{ "Window", "7402898137", false, .28, 1.836, 3.923, -2.71, 4.854, -1.48, -180, 0, -180, 27, 42, 53, "shine0.22" },
 			{ "Window", "7402908361", false, 5.547, 1.046, 1.584, 0, 5.183, 5.223, -180, 0, -180, 27, 42, 53, "core shine0.22" },
@@ -5412,14 +5574,14 @@ return {
 			{ "Body", "7402907755", false, 6.696, 5.277, 16.369, 0, 3.491, -.021, -180, 0, -180, 248, 248, 248, "paint core" },
 			{ "Trim", "7402902293", false, .055, .789, .747, 2.395, 1.915, -2.987, -180, 0, -180, 163, 162, 165, "" },
 			{ "Window", "7402888680", false, 5.179, 1.321, 2.381, 0, 4.934, -3.098, -180, 0, -180, 27, 42, 53, "core shine0.22" },
-			{ "Trim", "7402901507", "7402901591", .658, 1.762, 4.186, 2.502, 3.366, -1.574, -180, 0, -180, 163, 162, 165, "" },
-			{ "Trim", "7402904707", "7402904887", .603, 1.975, 3.902, -2.475, 3.58, 2.471, -180, 0, -180, 163, 162, 165, "" },
+			{ "Trim", "7402901507", "7402901591", .658, 1.762, 4.186, 2.502, 3.366, -1.574, -180, 0, -180, 163, 162, 165, "near" },
+			{ "Trim", "7402904707", "7402904887", .603, 1.975, 3.902, -2.475, 3.58, 2.471, -180, 0, -180, 163, 162, 165, "near" },
 			{ "Trim", "7402905975", "7402906018", .306, 1.678, 3.902, 2.678, 5.085, 2.471, -180, 0, -180, 163, 162, 165, "" },
 			{ "Trim", "7402899375", "7402899513", .058, .699, 1.545, -2.531, 3.229, -1.803, -180, 0, -180, 163, 162, 165, "" },
-			{ "Trim", "7402910882", "7402910985", .861, 2.591, 2.586, 2.901, 1.295, -5.234, -180, 0, -180, 163, 162, 165, "core" },
-			{ "Trim", "7402910882", "7402910985", .861, 2.591, 2.586, 2.901, 1.295, 4.676, -180, 0, -180, 163, 162, 165, "core" },
-			{ "Trim", "7402910882", "7402910985", .861, 2.591, 2.586, -2.901, 1.295, -5.226, 0, 0, 0, 163, 162, 165, "core" },
-			{ "Trim", "7402910882", "7402910985", .861, 2.591, 2.586, -2.901, 1.295, 4.684, 0, 0, 0, 163, 162, 165, "core" },
+			{ "Trim", "7402910882", "7402910985", .861, 2.591, 2.586, 2.901, 1.295, -5.234, -180, 0, -180, 163, 162, 165, "core near" },
+			{ "Trim", "7402910882", "7402910985", .861, 2.591, 2.586, 2.901, 1.295, 4.676, -180, 0, -180, 163, 162, 165, "core near" },
+			{ "Trim", "7402910882", "7402910985", .861, 2.591, 2.586, -2.901, 1.295, -5.226, 0, 0, 0, 163, 162, 165, "core near" },
+			{ "Trim", "7402910882", "7402910985", .861, 2.591, 2.586, -2.901, 1.295, 4.684, 0, 0, 0, 163, 162, 165, "core near" },
 			{ "Trim", "7402900713", "7402900776", 1.275, 2.646, 4.372, 3.167, 4.556, -1.481, -180, 0, -180, 163, 162, 165, "core" },
 			{ "Trim", "7402897699", false, 1.362, 1.409, 3.631, -3.123, 3.922, -1.504, -180, 0, -180, 163, 162, 165, "" },
 			{ "Trim", "7402903457", "7402903518", .306, 1.678, 3.902, -2.678, 5.085, 2.471, -180, 0, -180, 163, 162, 165, "" },
@@ -5435,10 +5597,10 @@ return {
 			{ "Trim", "7402902452", false, .055, .905, .728, -2.395, 1.939, 1.18, -180, 0, -180, 163, 162, 165, "" },
 			{ "Body", "7402890626", false, 5.127, 3.543, 1.68, 0, 4.249, 7.306, -180, 0, -180, 248, 248, 248, "paint core" },
 			{ "Trim", "7402908546", false, 4.158, 1.761, 1.064, .193, 2.62, -7.632, -180, 0, -180, 34, 35, 38, "" },
-			{ "Trim", "7402911344", "7402911468", .162, 1.376, 1.376, 3.116, 1.304, -5.235, -180, 0, -180, 163, 162, 165, "" },
-			{ "Trim", "7402911344", "7402911468", .162, 1.376, 1.376, 3.116, 1.304, 4.675, -180, 0, -180, 163, 162, 165, "" },
-			{ "Trim", "7402911344", "7402911468", .162, 1.376, 1.376, -3.116, 1.304, -5.225, 0, 0, 0, 163, 162, 165, "" },
-			{ "Trim", "7402911344", "7402911468", .162, 1.376, 1.376, -3.116, 1.304, 4.685, 0, 0, 0, 163, 162, 165, "" },
+			{ "Trim", "7402911344", "7402911468", .162, 1.376, 1.376, 3.116, 1.304, -5.235, -180, 0, -180, 163, 162, 165, "near" },
+			{ "Trim", "7402911344", "7402911468", .162, 1.376, 1.376, 3.116, 1.304, 4.675, -180, 0, -180, 163, 162, 165, "near" },
+			{ "Trim", "7402911344", "7402911468", .162, 1.376, 1.376, -3.116, 1.304, -5.225, 0, 0, 0, 163, 162, 165, "near" },
+			{ "Trim", "7402911344", "7402911468", .162, 1.376, 1.376, -3.116, 1.304, 4.685, 0, 0, 0, 163, 162, 165, "near" },
 			{ "Trim", "7402893219", "7402893717", .777, .234, .957, 2.703, 4.088, 7.624, -180, 0, -180, 163, 162, 165, "" },
 			{ "Body", "7402897409", false, .533, 3.044, 4.283, -3.082, 2.724, -1.622, -180, 0, -180, 248, 248, 248, "paint core" },
 			{ "Trim", "7402891102", "7402891248", 1.014, .325, .191, -1.799, 4.41, 8.051, -180, 0, -180, 163, 162, 165, "" },
@@ -5447,10 +5609,10 @@ return {
 			{ "Trim", "7402906458", "7402906554", 1.119, 3.324, 4.37, 2.789, 2.905, 2.541, -180, 0, -180, 163, 162, 165, "core" },
 			{ "Trim", "7402907188", "7402907431", .058, .802, 1.506, 2.531, 3.446, 2.333, -180, 0, -180, 163, 162, 165, "" },
 			{ "Trim", "7402895254", "7402895453", 1.004, .278, .167, -1.835, 4.117, 8.058, -180, 0, -180, 163, 162, 165, "" },
-			{ "Trim", "7402911700", "7402911997", .878, 1.892, 1.903, 2.906, 1.279, -5.226, -180, 0, -180, 163, 162, 165, "core" },
-			{ "Trim", "7402911700", "7402911997", .878, 1.892, 1.903, 2.906, 1.279, 4.684, -180, 0, -180, 163, 162, 165, "core" },
-			{ "Trim", "7402911700", "7402911997", .878, 1.892, 1.903, -2.906, 1.279, -5.234, 0, 0, 0, 163, 162, 165, "core" },
-			{ "Trim", "7402911700", "7402911997", .878, 1.892, 1.903, -2.906, 1.279, 4.676, 0, 0, 0, 163, 162, 165, "core" },
+			{ "Trim", "7402911700", "7402911997", .878, 1.892, 1.903, 2.906, 1.279, -5.226, -180, 0, -180, 163, 162, 165, "core near" },
+			{ "Trim", "7402911700", "7402911997", .878, 1.892, 1.903, 2.906, 1.279, 4.684, -180, 0, -180, 163, 162, 165, "core near" },
+			{ "Trim", "7402911700", "7402911997", .878, 1.892, 1.903, -2.906, 1.279, -5.234, 0, 0, 0, 163, 162, 165, "core near" },
+			{ "Trim", "7402911700", "7402911997", .878, 1.892, 1.903, -2.906, 1.279, 4.676, 0, 0, 0, 163, 162, 165, "core near" },
 			{ "Trim", "7402895652", "7402896070", 1.023, .367, .191, 1.803, 4.389, 8.051, -180, 0, -180, 163, 162, 165, "" },
 			{ "Trim", "7402894667", "7402895035", .915, 1.33, 1.313, 2.688, 4.758, 7.486, -180, 0, -180, 163, 162, 165, "" },
 			{ "Body", "7402900194", false, .533, 3.044, 4.283, 3.082, 2.724, -1.622, -180, 0, -180, 248, 248, 248, "paint core" },
@@ -5458,13 +5620,13 @@ return {
 			{ "Trim", "7402891524", "7402891575", 4.619, 1.56, 1.596, 0, 5.227, 7.278, -180, 0, -180, 163, 162, 165, "core" },
 			{ "Trim", "7402905797", false, .737, 1.117, 3.073, 2.826, 4.009, 2.955, -180, 0, -180, 163, 162, 165, "" },
 			{ "Trim", "7402909344", "7402909532", 5.792, .301, .083, 0, 2.18, 7.978, -180, 0, -180, 163, 162, 165, "" },
-			{ "Trim", "7402906798", "7402906926", .603, 1.975, 3.902, 2.475, 3.58, 2.471, -180, 0, -180, 163, 162, 165, "" },
+			{ "Trim", "7402906798", "7402906926", .603, 1.975, 3.902, 2.475, 3.58, 2.471, -180, 0, -180, 163, 162, 165, "near" },
 			{ "Body", "7402899927", false, .826, .597, .673, 3.402, 4.288, -2.864, -180, 0, -180, 163, 162, 165, "paint core" },
 			{ "Trim", "7402896819", "7402896969", .915, 1.277, 1.313, -2.688, 4.785, 7.486, -180, 0, -180, 163, 162, 165, "" },
 			{ "Trim", "7402901218", "7402901330", 1.119, 3.044, 4.283, 2.789, 2.724, -1.622, -180, 0, -180, 163, 162, 165, "core" },
 			{ "Body", "7402889844", false, 5.523, .909, 3.151, 0, 3.877, -5.979, -180, 0, -180, 248, 248, 248, "paint core" },
 			{ "Trim", "7402908013", "7402908099", 6.578, 5.046, 16.327, .06, 3.375, -.042, -180, 0, -180, 163, 162, 165, "core" },
-			{ "Trim", "7402898984", "7402899113", .658, 1.762, 4.186, -2.502, 3.366, -1.574, -180, 0, -180, 163, 162, 165, "" },
+			{ "Trim", "7402898984", "7402899113", .658, 1.762, 4.186, -2.502, 3.366, -1.574, -180, 0, -180, 163, 162, 165, "near" },
 			{ "Window", "7402906230", false, .235, 1.542, 3.089, 2.683, 5.055, 2.421, -180, 0, -180, 27, 42, 53, "shine0.22" },
 			{ "Body", "7402905504", false, .56, 3.324, 4.37, 3.068, 2.905, 2.541, -180, 0, -180, 248, 248, 248, "paint core" },
 			{ "Trim", "7402892571", "7402892912", .973, .241, .161, 1.851, 4.099, 8.055, -180, 0, -180, 163, 162, 165, "" },
@@ -5500,6 +5662,12 @@ return {
 		},
 	},
 	Xenia = {
+		Light = {
+			{ "Wheel", "8765481929", "8765481979", .7, 2.301, 2.301, -2.658, 1.151, -5.262, 0, 0, 0, 163, 162, 165, "core" },
+			{ "Wheel", "8765481929", "8765481979", .7, 2.301, 2.301, 2.704, 1.151, -5.262, -180, 0, -180, 163, 162, 165, "core" },
+			{ "Wheel", "8765481929", "8765481979", .7, 2.301, 2.301, 2.704, 1.151, 4.649, -180, 0, -180, 163, 162, 165, "core" },
+			{ "Wheel", "8765481929", "8765481979", .7, 2.301, 2.301, -2.658, 1.151, 4.649, 0, 0, 0, 163, 162, 165, "core" },
+		},
 		Rows = {
 			{ "Trim", "15194180242", false, 5.55, .347, .284, 0, 1.505, -7.191, 0, 0, 0, 196, 199, 204, "shine0.35" },
 			{ "Trim", "15194180109", false, .602, .324, .683, 2.497, 2.787, -7.034, 0, 0, 0, 196, 199, 204, "shine0.35" },
@@ -5523,7 +5691,7 @@ return {
 			{ "Trim", "15194177826", false, 5.936, 1.179, 1.833, 0, 3.112, -6.661, 0, 0, 0, 22, 22, 24, "" },
 			{ "Trim", "15194180127", false, 5.782, 1.567, .492, 0, 2.624, 7.447, 0, 0, 0, 22, 22, 24, "" },
 			{ "Trim", "15194177716", false, 6.14, 2.298, 7.944, 0, 4.543, -.002, 0, 0, 0, 22, 22, 24, "" },
-			{ "Trim", "15194178827", false, 7.434, 3.88, 10.692, 0, 3.39, 1.179, 0, 0, 0, 22, 22, 24, "" },
+			{ "Trim", "15194178827", false, 7.434, 3.88, 10.692, 0, 3.39, 1.179, 0, 0, 0, 22, 22, 24, "near" },
 			{ "Trim", "15194179791", false, 5.719, .971, .552, 0, 1.624, -7.411, 0, 0, 0, 22, 22, 24, "" },
 			{ "Trim", "15194179854", false, 3.478, .942, .545, 0, 2.3, -7.506, 0, 0, 0, 22, 22, 24, "" },
 			{ "Trim", "15194179936", false, 6.192, 1.391, 10.114, 0, 1.171, 1.135, 0, 0, 0, 22, 22, 24, "" },
@@ -5554,10 +5722,10 @@ return {
 			{ "Panel", "15194179220", false, 6.128, .476, 4.793, 0, 3.628, 1.378, 0, 0, 0, 245, 245, 243, "paint core" },
 			{ "Panel", "15194179302", false, .207, .239, .739, 0, 6.062, 5.143, 0, 0, 0, 245, 245, 243, "paint fine" },
 			{ "Trim", "15194178186", false, 4.466, .546, .392, 0, 3.497, 7.527, 0, 0, 0, 130, 6, 10, "" },
-			{ "Trim", "15194180970", false, .612, 1.529, 1.529, -2.663, 1.15, -5.259, -180, 0, -180, 128, 131, 136, "core shine0.12" },
-			{ "Trim", "15194180970", false, .612, 1.529, 1.529, 2.709, 1.15, -5.265, 0, 0, 0, 128, 131, 136, "core shine0.12" },
-			{ "Trim", "15194180970", false, .612, 1.529, 1.529, 2.709, 1.15, 4.646, 0, 0, 0, 128, 131, 136, "core shine0.12" },
-			{ "Trim", "15194180970", false, .612, 1.529, 1.529, -2.663, 1.15, 4.652, -180, 0, -180, 128, 131, 136, "core shine0.12" },
+			{ "Trim", "15194180970", false, .612, 1.529, 1.529, -2.663, 1.15, -5.259, -180, 0, -180, 128, 131, 136, "core shine0.12 near" },
+			{ "Trim", "15194180970", false, .612, 1.529, 1.529, 2.709, 1.15, -5.265, 0, 0, 0, 128, 131, 136, "core shine0.12 near" },
+			{ "Trim", "15194180970", false, .612, 1.529, 1.529, 2.709, 1.15, 4.646, 0, 0, 0, 128, 131, 136, "core shine0.12 near" },
+			{ "Trim", "15194180970", false, .612, 1.529, 1.529, -2.663, 1.15, 4.652, -180, 0, -180, 128, 131, 136, "core shine0.12 near" },
 			{ "Trim", "15194181090", false, .171, .559, .575, -2.921, 1.152, -5.258, -180, 0, -180, 128, 131, 136, "fine shine0.12" },
 			{ "Trim", "15194181090", false, .171, .559, .575, 2.967, 1.152, -5.267, 0, 0, 0, 128, 131, 136, "fine shine0.12" },
 			{ "Trim", "15194181090", false, .171, .559, .575, 2.967, 1.152, 4.644, 0, 0, 0, 128, 131, 136, "fine shine0.12" },
@@ -5566,25 +5734,34 @@ return {
 			{ "Trim", "15194181059", false, .03, .892, .892, 2.641, 1.121, -5.266, 0, 0, 0, 128, 131, 136, "fine shine0.12" },
 			{ "Trim", "15194181059", false, .03, .892, .892, 2.641, 1.121, 4.645, 0, 0, 0, 128, 131, 136, "fine shine0.12" },
 			{ "Trim", "15194181059", false, .03, .892, .892, -2.595, 1.121, 4.652, -180, 0, -180, 128, 131, 136, "fine shine0.12" },
-			{ "Wheel", "9841996239", "9841996457", .696, 2.301, 2.302, -2.66, 1.151, -5.262, -180, 0, -180, 60, 60, 62, "core" },
-			{ "Wheel", "9841996239", "9841996457", .696, 2.301, 2.302, 2.706, 1.151, -5.262, 0, 0, 0, 60, 60, 62, "core" },
-			{ "Wheel", "9841996239", "9841996457", .696, 2.301, 2.302, 2.706, 1.151, 4.649, 0, 0, 0, 60, 60, 62, "core" },
-			{ "Wheel", "9841996239", "9841996457", .696, 2.301, 2.302, -2.66, 1.151, 4.649, -180, 0, -180, 60, 60, 62, "core" },
+			{ "Wheel", "9841996239", "9841996457", .696, 2.301, 2.302, -2.66, 1.151, -5.262, -180, 0, -180, 60, 60, 62, "core near" },
+			{ "Wheel", "9841996239", "9841996457", .696, 2.301, 2.302, 2.706, 1.151, -5.262, 0, 0, 0, 60, 60, 62, "core near" },
+			{ "Wheel", "9841996239", "9841996457", .696, 2.301, 2.302, 2.706, 1.151, 4.649, 0, 0, 0, 60, 60, 62, "core near" },
+			{ "Wheel", "9841996239", "9841996457", .696, 2.301, 2.302, -2.66, 1.151, 4.649, -180, 0, -180, 60, 60, 62, "core near" },
 			{ "Front plate", false, false, 1.54, .46, .07, 0, 1.95, -7.82, 0, 0, 0, 236, 236, 234, "block" },
 			{ "Rear plate", false, false, 1.54, .46, .07, 0, 2.9, 7.7, 0, 0, 0, 236, 236, 234, "block" },
 			{ "Trim", false, false, 4, 1.5, 13.4, 0, 1.75, 0, 0, 0, 0, 22, 22, 24, "block core" },
 		},
 	},
 	Calya = {
+		Light = {
+			
+		},
+		Light = {
+			{ "Wheel", "8765481929", "8765481979", .7, 2.139, 2.139, -2.72, 1.066, -5.002, 0, 0, 0, 163, 162, 165, "core" },
+			{ "Wheel", "8765481929", "8765481979", .7, 2.139, 2.139, 2.72, 1.066, -5.002, -180, 0, -180, 163, 162, 165, "core" },
+			{ "Wheel", "8765481929", "8765481979", .7, 2.139, 2.139, -2.64, 1.066, 4.014, 0, 0, 0, 163, 162, 165, "core" },
+			{ "Wheel", "8765481929", "8765481979", .7, 2.139, 2.139, 2.64, 1.066, 4.014, -180, 0, -180, 163, 162, 165, "core" },
+		},
 		Rows = {
 			{ "Trim", "124679243047953", "139430215686628", 5.045, .999, .342, 0, 3.425, 6.804, -180, 0, -180, 248, 248, 248, "" },
 			{ "Trim", "98975297960922", "139430215686628", 4.177, .361, .231, 0, 3.75, 6.868, -180, 0, -180, 248, 248, 248, "" },
 			{ "Trim", "133995143444574", "139430215686628", 4.141, .322, .179, 0, 3.746, 6.891, -180, 0, -180, 248, 248, 248, "" },
 			{ "Trim", "123994781162133", false, .771, .472, .269, 3.385, 3.749, -2.75, -180, 0, -180, 17, 17, 17, "" },
-			{ "Trim", "7792053577", "7792053659", 1.477, .1, 1.482, 2.969, 1.06, 4.022, -180, 0, -90, 163, 162, 165, "" },
-			{ "Trim", "7792054807", "5300290198", 2.133, .685, 2.139, 2.646, 1.066, 4.014, -180, 0, -90, 163, 162, 165, "" },
-			{ "Trim", "7792053577", "7792053659", 1.477, .1, 1.482, -2.971, 1.06, 4.006, 0, 0, 90, 163, 162, 165, "" },
-			{ "Trim", "7792054807", "5300290198", 2.133, .685, 2.139, -2.648, 1.066, 4.014, 0, 0, 90, 163, 162, 165, "" },
+			{ "Trim", "7792053577", "7792053659", 1.477, .1, 1.482, 2.969, 1.06, 4.022, -180, 0, -90, 163, 162, 165, "near" },
+			{ "Trim", "7792054807", "5300290198", 2.133, .685, 2.139, 2.646, 1.066, 4.014, -180, 0, -90, 163, 162, 165, "near" },
+			{ "Trim", "7792053577", "7792053659", 1.477, .1, 1.482, -2.971, 1.06, 4.006, 0, 0, 90, 163, 162, 165, "near" },
+			{ "Trim", "7792054807", "5300290198", 2.133, .685, 2.139, -2.648, 1.066, 4.014, 0, 0, 90, 163, 162, 165, "near" },
 			{ "Trim", "111639644775489", false, 4.067, .62, 11.744, -.404, 3.789, 1.168, -180, 0, -180, 163, 162, 165, "core" },
 			{ "Window", "111028899614725", false, 5.534, 1.767, 11.27, 0, 4.32, 1.212, -180, 0, -180, 17, 17, 17, "core shine0.22" },
 			{ "Trim", "70699439331581", false, 6.263, 4.576, 13.459, 0, 3.164, .593, -180, 0, -180, 17, 17, 17, "core" },
@@ -5603,13 +5780,13 @@ return {
 			{ "Trim", "96707610068643", false, 4.864, 1.837, .593, 0, 1.749, -6.953, -180, 0, -180, 17, 17, 17, "" },
 			{ "Trim", "126883116642767", false, 2.716, 1.128, .119, 0, 1.671, -6.954, -180, 0, -180, 163, 162, 165, "" },
 			{ "Trim", "109649447260008", false, 3.781, .583, .658, .004, 2.734, -6.78, -180, 0, -180, 248, 248, 248, "" },
-			{ "Trim", "7792053577", "7792053659", 1.477, .1, 1.482, 3.045, 1.06, -4.994, -180, 0, -90, 163, 162, 165, "" },
-			{ "Trim", "7792054807", "5300290198", 2.133, .685, 2.139, 2.723, 1.066, -5.002, -180, 0, -90, 163, 162, 165, "" },
+			{ "Trim", "7792053577", "7792053659", 1.477, .1, 1.482, 3.045, 1.06, -4.994, -180, 0, -90, 163, 162, 165, "near" },
+			{ "Trim", "7792054807", "5300290198", 2.133, .685, 2.139, 2.723, 1.066, -5.002, -180, 0, -90, 163, 162, 165, "near" },
 			{ "Trim", "117456530161254", false, .833, .499, .306, -3.35, 3.753, -2.77, -180, 0, -180, 17, 17, 17, "" },
 			{ "Trim", "119767572448124", "139430215686628", 5.295, 2.363, 1.17, 0, 2.15, -6.126, -180, 0, -180, 248, 248, 248, "core" },
 			{ "Trim", "126059820946773", false, 5.214, .973, 1.348, 0, 2.921, -6.092, -180, 0, -180, 17, 17, 17, "" },
-			{ "Trim", "7792053577", "7792053659", 1.477, .1, 1.482, -3.045, 1.06, -5.01, 0, 0, 90, 163, 162, 165, "" },
-			{ "Trim", "7792054807", "5300290198", 2.133, .685, 2.139, -2.723, 1.066, -5.002, 0, 0, 90, 163, 162, 165, "" },
+			{ "Trim", "7792053577", "7792053659", 1.477, .1, 1.482, -3.045, 1.06, -5.01, 0, 0, 90, 163, 162, 165, "near" },
+			{ "Trim", "7792054807", "5300290198", 2.133, .685, 2.139, -2.723, 1.066, -5.002, 0, 0, 90, 163, 162, 165, "near" },
 			{ "Front plate", false, false, 1.54, .46, .07, 0, 1.37, -7.3, 0, 0, 0, 236, 236, 234, "block" },
 			{ "Rear plate", false, false, 1.54, .48, .07, 0, 3.02, 7.1, 0, 0, 0, 236, 236, 234, "block" },
 		},
@@ -5662,14 +5839,24 @@ return {
 			{ "Body", "8765419989", false, 4.378, .729, .979, .002, 4.66, 5.12, 0, 0, 0, 163, 162, 165, "paint core" },
 			{ "Body", "8765468608", false, 7.052, .359, .697, .002, 3.531, -1.916, 0, 0, 0, 163, 162, 165, "paint core" },
 			{ "Trim", "8765481929", "8765481979", .691, 2.158, 2.158, -2.762, 1.123, -3.896, 0, 0, 0, 163, 162, 165, "core" },
+			{ "Trim", false, false, .06, .3, .3, -3.052, 1.123, -3.896, 0, 0, 0, 58, 59, 62, "cylinder" },
 			{ "Trim", "8765481929", "8765481979", .691, 2.158, 2.158, 2.762, 1.123, -3.896, -180, 0, -180, 163, 162, 165, "core" },
+			{ "Trim", false, false, .06, .3, .3, 3.052, 1.123, -3.896, 0, 0, 0, 58, 59, 62, "cylinder" },
 			{ "Trim", "8765481929", "8765481979", .691, 2.158, 2.158, -2.762, 1.123, 4.694, 0, 0, 0, 163, 162, 165, "core" },
+			{ "Trim", false, false, .06, .3, .3, -3.052, 1.123, 4.694, 0, 0, 0, 58, 59, 62, "cylinder" },
 			{ "Trim", "8765481929", "8765481979", .691, 2.158, 2.158, 2.752, 1.123, 4.694, -180, 0, -180, 163, 162, 165, "core" },
+			{ "Trim", false, false, .06, .3, .3, 3.042, 1.123, 4.694, 0, 0, 0, 58, 59, 62, "cylinder" },
 			{ "Front plate", false, false, 1.54, .46, .07, 0, 1.68, -6.66, 0, 0, 0, 236, 236, 234, "block" },
 			{ "Rear plate", false, false, 1.54, .48, .07, 0, 1.68, 6.76, 0, 0, 0, 236, 236, 234, "block" },
 		},
 	},
 	Ayla = {
+		Light = {
+			{ "Wheel", "8765481929", "8765481979", .7, 2.196, 2.196, 2.573, 1.099, -4.153, -180, 0, -180, 163, 162, 165, "core" },
+			{ "Wheel", "8765481929", "8765481979", .7, 2.196, 2.196, 2.532, 1.099, 4.705, -180, 0, -180, 163, 162, 165, "core" },
+			{ "Wheel", "8765481929", "8765481979", .7, 2.196, 2.196, -2.557, 1.098, 4.796, 0, 0, 0, 163, 162, 165, "core" },
+			{ "Wheel", "8765481929", "8765481979", .7, 2.196, 2.196, -2.608, 1.098, -4.148, 0, 0, 0, 163, 162, 165, "core" },
+		},
 		Rows = {
 			{ "Trim", "11353553343", false, 3.266, .137, .24, -.017, 3.635, 6.222, 0, 0, 0, 196, 199, 204, "shine0.35" },
 			{ "Trim", "11353556455", false, 1.823, 1.538, .484, 1.181, 1.568, -6.301, 0, 0, 0, 196, 199, 204, "shine0.35" },
@@ -5769,10 +5956,10 @@ return {
 			{ "Trim", "11353560305", false, 1.644, .097, .399, 1.216, 3.717, -3.468, 0, 0, 0, 22, 22, 24, "fine" },
 			{ "Trim", "11353559714", false, 1.427, .147, .36, .54, 3.756, -3.684, 0, 0, 0, 22, 22, 24, "fine" },
 			{ "Trim", "11353563486", false, 1.201, .345, .261, -.263, 3.601, 6.401, 0, 0, 0, 22, 22, 24, "fine" },
-			{ "Trim", "11353572766", false, .707, 1.596, 1.596, 2.562, 1.099, -4.153, 180, 0, -180, 22, 22, 24, "" },
-			{ "Trim", "11353572766", false, .707, 1.596, 1.596, 2.521, 1.099, 4.705, 180, 0, -180, 22, 22, 24, "" },
-			{ "Trim", "11353572766", false, .707, 1.596, 1.596, -2.541, 1.098, 4.796, 0, 0, 0, 22, 22, 24, "" },
-			{ "Trim", "11353572766", false, .707, 1.596, 1.596, -2.597, 1.098, -4.148, 0, 0, 0, 22, 22, 24, "" },
+			{ "Trim", "11353572766", false, .707, 1.596, 1.596, 2.562, 1.099, -4.153, 180, 0, -180, 22, 22, 24, "near" },
+			{ "Trim", "11353572766", false, .707, 1.596, 1.596, 2.521, 1.099, 4.705, 180, 0, -180, 22, 22, 24, "near" },
+			{ "Trim", "11353572766", false, .707, 1.596, 1.596, -2.541, 1.098, 4.796, 0, 0, 0, 22, 22, 24, "near" },
+			{ "Trim", "11353572766", false, .707, 1.596, 1.596, -2.597, 1.098, -4.148, 0, 0, 0, 22, 22, 24, "near" },
 			{ "Trim", "11353572223", false, .123, .644, .814, 2.854, 1.531, -4.466, 180, 0, -180, 22, 22, 24, "fine" },
 			{ "Trim", "11353572771", false, .123, .814, .644, 2.854, 1.411, -3.721, 180, 0, -180, 22, 22, 24, "fine" },
 			{ "Trim", "11353572782", false, .123, .814, .644, 2.854, .786, -4.586, 180, 0, -180, 22, 22, 24, "fine" },
@@ -5836,14 +6023,14 @@ return {
 			{ "Trim", "11353565067", false, .864, .581, .68, -1.954, 2.713, -5.626, 0, 0, 0, 120, 122, 126, "fine shine0.12" },
 			{ "Trim", "11353567652", false, .733, .503, .559, -2.209, 2.692, 6.128, 0, 0, 0, 120, 122, 126, "fine shine0.12" },
 			{ "Trim", "11353567660", false, .733, .503, .56, 2.176, 2.692, 6.128, 0, 0, 0, 120, 122, 126, "fine shine0.12" },
-			{ "Trim", "11353553705", false, .001, 1.586, 1.586, 2.891, 1.099, -4.153, 180, 0, -180, 120, 122, 126, "shine0.12" },
-			{ "Trim", "11353553705", false, .001, 1.586, 1.586, 2.85, 1.099, 4.705, 180, 0, -180, 120, 122, 126, "shine0.12" },
-			{ "Trim", "11353553705", false, .001, 1.586, 1.586, -2.87, 1.098, 4.796, 0, 0, 0, 120, 122, 126, "shine0.12" },
-			{ "Trim", "11353553705", false, .001, 1.586, 1.586, -2.926, 1.098, -4.148, 0, 0, 0, 120, 122, 126, "shine0.12" },
-			{ "Wheel", "11353553368", false, .731, 2.196, 2.196, 2.558, 1.099, -4.153, 180, 0, -180, 24, 24, 25, "core" },
-			{ "Wheel", "11353553368", false, .61, 2.196, 2.196, 2.577, 1.099, 4.705, 180, 0, -180, 24, 24, 25, "core" },
-			{ "Wheel", "11353553368", false, .61, 2.196, 2.196, -2.602, 1.098, 4.796, 0, 0, 0, 24, 24, 25, "core" },
-			{ "Wheel", "11353553368", false, .731, 2.196, 2.196, -2.593, 1.098, -4.148, 0, 0, 0, 24, 24, 25, "core" },
+			{ "Trim", "11353553705", false, .001, 1.586, 1.586, 2.891, 1.099, -4.153, 180, 0, -180, 120, 122, 126, "shine0.12 near" },
+			{ "Trim", "11353553705", false, .001, 1.586, 1.586, 2.85, 1.099, 4.705, 180, 0, -180, 120, 122, 126, "shine0.12 near" },
+			{ "Trim", "11353553705", false, .001, 1.586, 1.586, -2.87, 1.098, 4.796, 0, 0, 0, 120, 122, 126, "shine0.12 near" },
+			{ "Trim", "11353553705", false, .001, 1.586, 1.586, -2.926, 1.098, -4.148, 0, 0, 0, 120, 122, 126, "shine0.12 near" },
+			{ "Wheel", "11353553368", false, .731, 2.196, 2.196, 2.558, 1.099, -4.153, 180, 0, -180, 24, 24, 25, "core near" },
+			{ "Wheel", "11353553368", false, .61, 2.196, 2.196, 2.577, 1.099, 4.705, 180, 0, -180, 24, 24, 25, "core near" },
+			{ "Wheel", "11353553368", false, .61, 2.196, 2.196, -2.602, 1.098, 4.796, 0, 0, 0, 24, 24, 25, "core near" },
+			{ "Wheel", "11353553368", false, .731, 2.196, 2.196, -2.593, 1.098, -4.148, 0, 0, 0, 24, 24, 25, "core near" },
 			{ "Trim", "11353567183", false, .342, .377, .167, -2.084, 2.73, 6.138, 0, 0, 0, 225, 226, 228, "fine" },
 			{ "Trim", "11353567192", false, .331, .42, .167, 2.08, 2.751, 6.138, 0, 0, 0, 225, 226, 228, "fine" },
 			{ "Trim", false, false, 4, 1.5, 11.5, 0, 1.7, 0, 0, 0, 0, 22, 22, 24, "block core" },
@@ -5852,6 +6039,13 @@ return {
 		},
 	},
 	Pajero = {
+		Light = {
+			{ "Trim", false, false, 4, 1.2, .3, 0, 2.4, -8.1, 0, 0, 0, 22, 22, 24, "block" },
+			{ "Wheel", "8765481929", "8765481979", .7, 2.62, 2.62, -2.951, 1.32, -5.481, 0, 0, 0, 163, 162, 165, "core" },
+			{ "Wheel", "8765481929", "8765481979", .7, 2.62, 2.62, -2.921, 1.32, 4.585, 0, 0, 0, 163, 162, 165, "core" },
+			{ "Wheel", "8765481929", "8765481979", .7, 2.62, 2.62, 2.925, 1.32, 4.584, -180, 0, -180, 163, 162, 165, "core" },
+			{ "Wheel", "8765481929", "8765481979", .7, 2.62, 2.62, 2.955, 1.32, -5.481, -180, 0, -180, 163, 162, 165, "core" },
+		},
 		Rows = {
 			{ "Trim", "74377993420789", false, 5.993, .557, 2.004, 0, 2.972, -7.233, 0, 0, 0, 196, 199, 204, "shine0.35" },
 			{ "Trim", "110727374931071", false, 5.391, .207, .227, 0, 3.047, -6.934, 0, 0, 0, 196, 199, 204, "shine0.35" },
@@ -5876,7 +6070,7 @@ return {
 			{ "Window", "105514295816924", false, 3.341, .244, 1.836, .033, 5.672, -.164, 0, 0, 0, 18, 20, 24, "core shine0.22" },
 			{ "Trim", "88021579538598", false, 6.133, 2.278, 2.202, 0, 2.277, -7.184, 0, 0, 0, 200, 210, 220, "clear0.8" },
 			{ "Trim", "132235835141097", false, 5.666, 2.522, 1.635, 0, 3.213, 7.519, 0, 0, 0, 120, 6, 10, "clear0.7" },
-			{ "Trim", "82386550897464", false, 4.183, 1.535, .62, 0, 2.362, -8.227, 0, 0, 0, 22, 22, 24, "" },
+			{ "Trim", "82386550897464", false, 4.183, 1.535, .62, 0, 2.362, -8.227, 0, 0, 0, 22, 22, 24, "near" },
 			{ "Trim", "70944386083300", false, 3.915, .8, .844, 0, 2.867, -8.131, 0, 0, 0, 22, 22, 24, "" },
 			{ "Trim", "108268139370448", false, .363, .747, 3.817, 3.081, 3.504, -1.38, 0, 0, 0, 22, 22, 24, "" },
 			{ "Trim", "137449180781818", false, .421, .756, 3.555, -3.039, 3.715, 2.314, 0, 0, 0, 22, 22, 24, "" },
@@ -5947,10 +6141,10 @@ return {
 			{ "Panel", "115793105632961", false, .27, .95, .664, -2.504, 1.635, 8.048, 0, 0, 0, 245, 245, 243, "paint fine" },
 			{ "Panel", "137612858275033", false, .304, .558, .779, -3.15, 3.322, 5.138, 0, 0, 0, 245, 245, 243, "paint fine" },
 			{ "Panel", "107485511278929", false, 4.743, .718, .332, 0, 2.128, 8.441, 0, 0, 0, 245, 245, 243, "paint fine" },
-			{ "Trim", "5921862097", false, 1.028, 1.933, 1.932, -2.787, 1.32, -5.481, 0, 0, -180, 58, 60, 64, "core shine0.15" },
-			{ "Trim", "5921862097", false, 1.028, 1.933, 1.932, -2.757, 1.32, 4.585, 0, 0, -180, 58, 60, 64, "core shine0.15" },
-			{ "Trim", "5921862097", false, 1.028, 1.933, 1.932, 2.761, 1.32, 4.584, -180, 0, 0, 58, 60, 64, "core shine0.15" },
-			{ "Trim", "5921862097", false, 1.028, 1.933, 1.932, 2.791, 1.32, -5.481, -180, 0, 0, 58, 60, 64, "core shine0.15" },
+			{ "Trim", "5921862097", false, 1.028, 1.933, 1.932, -2.787, 1.32, -5.481, 0, 0, -180, 58, 60, 64, "core shine0.15 near" },
+			{ "Trim", "5921862097", false, 1.028, 1.933, 1.932, -2.757, 1.32, 4.585, 0, 0, -180, 58, 60, 64, "core shine0.15 near" },
+			{ "Trim", "5921862097", false, 1.028, 1.933, 1.932, 2.761, 1.32, 4.584, -180, 0, 0, 58, 60, 64, "core shine0.15 near" },
+			{ "Trim", "5921862097", false, 1.028, 1.933, 1.932, 2.791, 1.32, -5.481, -180, 0, 0, 58, 60, 64, "core shine0.15 near" },
 			{ "Trim", "91481981144959", false, 5.386, 1.452, .349, 0, 3.208, 8.114, 0, 0, 0, 150, 8, 14, "" },
 			{ "Trim", "77476208794955", false, 5.231, .409, .156, 0, 4.171, 7.907, 0, 0, 0, 150, 8, 14, "" },
 			{ "Trim", "138478880316949", false, 5.256, .532, .144, 0, 2.214, 8.228, 0, 0, 0, 150, 8, 14, "" },
@@ -5972,14 +6166,14 @@ return {
 			{ "Trim", "5921862967", false, .126, .518, .507, -2.972, 1.321, 4.565, 0, 0, -180, 120, 122, 126, "fine shine0.12" },
 			{ "Trim", "5921862967", false, .126, .518, .507, 2.976, 1.321, 4.604, -180, 0, 0, 120, 122, 126, "fine shine0.12" },
 			{ "Trim", "5921862967", false, .126, .518, .507, 3.006, 1.321, -5.462, -180, 0, 0, 120, 122, 126, "fine shine0.12" },
-			{ "Wheel", "11353553368", false, 1, 2.62, 2.62, -2.787, 1.32, -5.481, 0, 0, 0, 24, 24, 25, "core" },
-			{ "Trim", false, false, .5, 1.75, 1.75, -2.507, 1.32, -5.481, 0, 0, 0, 58, 59, 62, "cylinder" },
-			{ "Wheel", "11353553368", false, 1, 2.62, 2.62, -2.757, 1.32, 4.585, 0, 0, 0, 24, 24, 25, "core" },
-			{ "Trim", false, false, .5, 1.75, 1.75, -2.477, 1.32, 4.585, 0, 0, 0, 58, 59, 62, "cylinder" },
-			{ "Wheel", "11353553368", false, 1, 2.62, 2.62, 2.761, 1.32, 4.584, 180, 0, -180, 24, 24, 25, "core" },
-			{ "Trim", false, false, .5, 1.75, 1.75, 2.481, 1.32, 4.584, 0, 0, 0, 58, 59, 62, "cylinder" },
-			{ "Wheel", "11353553368", false, 1, 2.62, 2.62, 2.791, 1.32, -5.481, 180, 0, -180, 24, 24, 25, "core" },
-			{ "Trim", false, false, .5, 1.75, 1.75, 2.511, 1.32, -5.481, 0, 0, 0, 58, 59, 62, "cylinder" },
+			{ "Wheel", "11353553368", false, 1, 2.62, 2.62, -2.787, 1.32, -5.481, 0, 0, 0, 24, 24, 25, "core near" },
+			{ "Trim", false, false, .5, 1.75, 1.75, -2.507, 1.32, -5.481, 0, 0, 0, 58, 59, 62, "cylinder near" },
+			{ "Wheel", "11353553368", false, 1, 2.62, 2.62, -2.757, 1.32, 4.585, 0, 0, 0, 24, 24, 25, "core near" },
+			{ "Trim", false, false, .5, 1.75, 1.75, -2.477, 1.32, 4.585, 0, 0, 0, 58, 59, 62, "cylinder near" },
+			{ "Wheel", "11353553368", false, 1, 2.62, 2.62, 2.761, 1.32, 4.584, 180, 0, -180, 24, 24, 25, "core near" },
+			{ "Trim", false, false, .5, 1.75, 1.75, 2.481, 1.32, 4.584, 0, 0, 0, 58, 59, 62, "cylinder near" },
+			{ "Wheel", "11353553368", false, 1, 2.62, 2.62, 2.791, 1.32, -5.481, 180, 0, -180, 24, 24, 25, "core near" },
+			{ "Trim", false, false, .5, 1.75, 1.75, 2.511, 1.32, -5.481, 0, 0, 0, 58, 59, 62, "cylinder near" },
 			{ "Trim", false, false, 4, 1.7, 14.6, 0, 1.95, -.3, 0, 0, 0, 22, 22, 24, "block core" },
 			{ "Front plate", false, false, 1.54, .46, .07, 0, 1.75, -8.56, 0, 0, 0, 236, 236, 234, "block" },
 			{ "Rear plate", false, false, 1.54, .46, .07, 0, 2.85, 8.45, 0, 0, 0, 236, 236, 234, "block" },
@@ -5990,18 +6184,24 @@ return {
 		},
 	},
 	Carry = {
+		Light = {
+			{ "Wheel", "8765481929", "8765481979", .7, 2.109, 2.109, -2.538, 1.029, -5.387, 0, 0, 0, 163, 162, 165, "core" },
+			{ "Wheel", "8765481929", "8765481979", .7, 2.109, 2.109, 2.563, 1.029, -5.387, -180, 0, -180, 163, 162, 165, "core" },
+			{ "Wheel", "8765481929", "8765481979", .7, 2.109, 2.109, -2.688, 1.028, 4.1, 0, 0, 0, 163, 162, 165, "core" },
+			{ "Wheel", "8765481929", "8765481979", .7, 2.109, 2.109, 2.666, 1.028, 4.1, -180, 0, -180, 163, 162, 165, "core" },
+		},
 		Rows = {
-			{ "Wheel", "15291421177", false, .791, 2.109, 2.108, -2.486, 1.029, -5.387, 0, 0, 0, 24, 24, 25, "core" },
+			{ "Wheel", "15291421177", false, .791, 2.109, 2.108, -2.486, 1.029, -5.387, 0, 0, 0, 24, 24, 25, "core near" },
 			{ "Trim", "15291421171", "15291420603", .4, .929, .931, -2.524, 1.029, -5.387, 0, 0, 0, 163, 162, 165, "fine" },
-			{ "Trim", "15291421217", false, .832, 1.483, 1.483, -2.472, 1.029, -5.389, 0, 0, 0, 150, 153, 158, "shine0.15" },
-			{ "Wheel", "15291421177", false, .791, 2.109, 2.108, 2.511, 1.029, -5.387, -180, 0, -180, 24, 24, 25, "core" },
-			{ "Trim", "15291421217", false, .832, 1.483, 1.483, 2.497, 1.029, -5.386, -180, 0, -180, 150, 153, 158, "shine0.15" },
+			{ "Trim", "15291421217", false, .832, 1.483, 1.483, -2.472, 1.029, -5.389, 0, 0, 0, 150, 153, 158, "shine0.15 near" },
+			{ "Wheel", "15291421177", false, .791, 2.109, 2.108, 2.511, 1.029, -5.387, -180, 0, -180, 24, 24, 25, "core near" },
+			{ "Trim", "15291421217", false, .832, 1.483, 1.483, 2.497, 1.029, -5.386, -180, 0, -180, 150, 153, 158, "shine0.15 near" },
 			{ "Trim", "15291421171", "15291420603", .4, .929, .931, 2.549, 1.029, -5.387, -180, 0, -180, 163, 162, 165, "fine" },
-			{ "Wheel", "15291421177", false, .791, 2.109, 2.108, -2.636, 1.028, 4.1, 0, 0, 0, 24, 24, 25, "core" },
-			{ "Trim", "15291421217", false, .832, 1.483, 1.483, -2.622, 1.028, 4.098, 0, 0, 0, 150, 153, 158, "shine0.15" },
+			{ "Wheel", "15291421177", false, .791, 2.109, 2.108, -2.636, 1.028, 4.1, 0, 0, 0, 24, 24, 25, "core near" },
+			{ "Trim", "15291421217", false, .832, 1.483, 1.483, -2.622, 1.028, 4.098, 0, 0, 0, 150, 153, 158, "shine0.15 near" },
 			{ "Trim", "15291421171", "15291420603", .4, .929, .931, -2.674, 1.028, 4.1, 0, 0, 0, 163, 162, 165, "fine" },
-			{ "Wheel", "15291421177", false, .791, 2.109, 2.108, 2.614, 1.028, 4.1, -180, 0, -180, 24, 24, 25, "core" },
-			{ "Trim", "15291421217", false, .832, 1.483, 1.483, 2.6, 1.028, 4.102, -180, 0, -180, 150, 153, 158, "shine0.15" },
+			{ "Wheel", "15291421177", false, .791, 2.109, 2.108, 2.614, 1.028, 4.1, -180, 0, -180, 24, 24, 25, "core near" },
+			{ "Trim", "15291421217", false, .832, 1.483, 1.483, 2.6, 1.028, 4.102, -180, 0, -180, 150, 153, 158, "shine0.15 near" },
 			{ "Trim", "15291421171", "15291420603", .4, .929, .931, 2.652, 1.028, 4.1, -180, 0, -180, 163, 162, 165, "fine" },
 			{ "Trim", "15291420520", false, 5.901, 1.909, 1.402, -.017, 1.696, -6.809, 0, 0, 0, 30, 30, 33, "core" },
 			{ "Trim", "15291421284", false, 4.724, .313, .448, -.224, 4.035, -5.8, 0, 0, 0, 28, 28, 31, "" },
@@ -6112,6 +6312,19 @@ return {
 	},
 	NMAX = {
 		Seat = { x = 0, y = 2.67, z = 0.95 },
+		Light = {
+			{ "Fork", "11353553705", false, .05, 1.55, 1.55, -.105, .964, -2.48, 0, 0, 0, 79, 79, 79, "core" },
+			{ "Fork", "11353553705", false, .05, 1.55, 1.55, .105, .964, -2.48, 180, 0, -180, 79, 79, 79, "core" },
+			{ "Body", "11353553705", false, .05, 1.55, 1.55, -.053, .957, 2.306, 0, 0, 0, 79, 79, 79, "core" },
+			{ "Body", "11353553705", false, .05, 1.55, 1.55, .173, .957, 2.306, 180, 0, -180, 79, 79, 79, "core" },
+			{ "Fork", "15825437933", "15825436405", .38, 1.774, 1.774, 0, .964, -2.48, -180, 0, -180, 163, 162, 165, "core" },
+			{ "Body", "15825437933", "15825436405", .45, 1.75, 1.75, .06, .957, 2.306, -180, 0, -180, 163, 162, 165, "core" },
+			{ "Body", false, false, 1.5, .8, 2.9, 0, 1.45, .1, 0, 0, 0, 39, 37, 38, "block core" },
+			{ "Body", false, false, 1.25, 1.3, .8, 0, 2.9, -1.75, 25, 0, 0, 39, 37, 38, "egg core" },
+			{ "Body", false, false, .7, .7, 1.7, -.3, 1.05, 1.7, 0, 0, 0, 74, 74, 74, "block core" },
+			{ "Body", false, false, 1.7, .5, .5, .85, 1.15, 2.3, 0, 90, 8, 49, 49, 49, "cylinder core" },
+			{ "Handlebar cover", false, false, 2.3, .16, .16, 0, 3.8, -.75, 0, 0, 0, 30, 30, 30, "cylinder" },
+		},
 		Rows = {
 			{ "Body", "110137146214633", false, 1.203, .647, .438, -.003, 2.853, -2.348, -174.081, -.91, 179.607, 205, 205, 205, "clear0.6 fine" },
 			{ "Body", "104160635574616", false, 1.674, 1.553, 3.665, .024, 2.155, -.347, -179.771, -.892, -179.916, 61, 61, 61, "core" },
@@ -6149,7 +6362,7 @@ return {
 			{ "Body", "74393818367870", false, 1.685, 2.909, 5.55, .032, 2.149, .2, -179.771, -.892, -179.916, 255, 0, 0, "paint core" },
 			{ "Body", "109372235301049", false, .147, .114, .108, .014, 3.173, -.799, -179.771, -.892, -179.916, 17, 17, 17, "fine" },
 			{ "Body", "91227840149405", false, 1.713, 2.33, 5.436, .033, 1.78, .357, -179.771, -.892, -179.916, 46, 47, 50, "core" },
-			{ "Body", "139756297624956", false, 1.788, 3.415, 5.551, -.001, 2.323, .223, -179.771, -.892, -179.916, 39, 37, 38, "core" },
+			{ "Body", "139756297624956", false, 1.788, 3.415, 5.551, -.001, 2.323, .223, -179.771, -.892, -179.916, 39, 37, 38, "core near" },
 			{ "Body", "116965149123904", false, .042, .094, .088, .007, 3.29, -.715, 65.407, 1.963, 4.081, 17, 17, 17, "fine" },
 			{ "Body", "109697298023168", false, .045, .162, .161, .01, 3.252, -.731, 65.407, 1.963, 4.081, 17, 17, 17, "fine" },
 			{ "Body", "93644174482062", false, .041, .314, .189, .02, 3.171, -.81, 65.407, 1.963, 4.081, 248, 248, 248, "fine" },
@@ -6163,33 +6376,33 @@ return {
 			{ "Handlebar cover", "118488301866402", false, 1.056, .051, .018, -.008, 3.802, -.967, 179.28, -1.63, -177.038, 163, 162, 165, "fine" },
 			{ "Handlebar cover", "94108747455439", false, 1.288, .516, .689, -.01, 3.755, -.943, 179.28, -1.63, -177.038, 163, 162, 165, "fine" },
 			{ "Handlebar cover", "122190150516736", false, 2.394, .211, .553, .014, 3.917, -.593, 179.28, -1.63, -177.038, 163, 162, 165, "" },
-			{ "Handlebar cover", "101690060224337", false, 2.333, .528, .987, -.001, 3.754, -.813, 179.28, -1.63, -177.038, 58, 58, 58, "" },
+			{ "Handlebar cover", "101690060224337", false, 2.333, .528, .987, -.001, 3.754, -.813, 179.28, -1.63, -177.038, 58, 58, 58, "near" },
 			{ "Fork", "96541477580198", false, .266, .266, .044, .012, 2.346, -2.057, 179.28, -1.63, -177.038, 163, 162, 165, "fine" },
 			{ "Fork", "108353206869962", false, .863, .838, 1.456, .043, 1.717, -2.396, 179.28, -1.63, -177.038, 49, 49, 49, "" },
-			{ "Fork", "121837986556560", "17525669833", .909, 1.391, .855, .044, 1.591, -2.226, 179.28, -1.63, -177.038, 163, 162, 165, "" },
+			{ "Fork", "121837986556560", "17525669833", .909, 1.391, .855, .044, 1.591, -2.226, 179.28, -1.63, -177.038, 163, 162, 165, "near" },
 			{ "Fork", "139241578399452", false, .935, .849, .429, .027, 1.348, -2.312, 179.28, -1.63, -177.038, 163, 162, 165, "fine" },
 			{ "Fork", "123192019878711", false, .863, .711, 1.456, .04, 1.653, -2.396, 179.28, -1.63, -177.038, 163, 162, 165, "" },
 			{ "Fork", "118096220673067", false, .38, 1.47, 1.47, 0, .964, -2.48, 179.28, -1.63, -177.038, 17, 17, 17, "" },
 			{ "Fork", "130175791548800", false, .013, .391, .437, .273, .902, -2.483, 179.28, -1.63, -177.038, 163, 162, 165, "fine" },
-			{ "Fork", "133203577348066", false, .526, 1.342, 1.342, .014, .963, -2.481, 179.28, -1.63, -177.038, 79, 79, 79, "" },
+			{ "Fork", "133203577348066", false, .526, 1.342, 1.342, .014, .963, -2.481, 179.28, -1.63, -177.038, 79, 79, 79, "near" },
 			{ "Fork", "126922482000425", false, .01, .812, .814, .267, .95, -2.487, 179.28, -1.63, -177.038, 163, 162, 165, "clear0.3 fine" },
-			{ "Fork", "127101405729107", false, .38, 1.774, 1.774, 0, .964, -2.48, 179.28, -1.63, -177.038, 17, 17, 17, "" },
+			{ "Fork", "127101405729107", false, .38, 1.774, 1.774, 0, .964, -2.48, 179.28, -1.63, -177.038, 17, 17, 17, "near" },
 			{ "Fork", "105398196319934", false, .871, .555, .373, .073, 2.003, -2.044, 179.28, -1.63, -177.038, 163, 162, 165, "fine" },
 			{ "Fork", "91514181627460", false, .884, .294, .288, .092, 2.343, -1.926, 179.28, -1.63, -177.038, 163, 162, 165, "fine" },
 			{ "Body", "138319524874568", false, .821, .261, .157, .066, 2.061, 2.483, -179.771, -.892, -179.916, 239, 184, 56, "fine" },
 			{ "Body", "124232251020947", false, .449, 1.764, 1.764, .06, .957, 2.306, -179.771, -.892, -179.916, 17, 17, 17, "" },
-			{ "Body", "121077718316574", false, .456, 1.312, 1.311, .097, .958, 2.304, -179.771, -.892, -179.916, 79, 79, 79, "" },
+			{ "Body", "121077718316574", false, .456, 1.312, 1.311, .097, .958, 2.304, -179.771, -.892, -179.916, 79, 79, 79, "near" },
 			{ "Body", "110929045909884", false, .01, .812, .813, .328, .954, 2.301, -179.771, -.892, -179.916, 163, 162, 165, "fine" },
-			{ "Body", "110668572220959", false, .449, 1.549, 1.549, .06, .957, 2.306, -179.771, -.892, -179.916, 17, 17, 17, "" },
-			{ "Body", "89177203347043", false, .616, .977, 1.893, -.527, 1.136, 1.807, -179.771, -.892, -179.916, 79, 79, 79, "" },
-			{ "Body", "133089521044019", false, 1.793, 1.772, 2.716, -.088, 1.329, 1.717, -179.771, -.892, -179.916, 74, 74, 74, "core" },
+			{ "Body", "110668572220959", false, .449, 1.549, 1.549, .06, .957, 2.306, -179.771, -.892, -179.916, 17, 17, 17, "near" },
+			{ "Body", "89177203347043", false, .616, .977, 1.893, -.527, 1.136, 1.807, -179.771, -.892, -179.916, 79, 79, 79, "near" },
+			{ "Body", "133089521044019", false, 1.793, 1.772, 2.716, -.088, 1.329, 1.717, -179.771, -.892, -179.916, 74, 74, 74, "core near" },
 			{ "Body", "95499315833455", false, .106, .107, .06, .86, 1.685, 2.982, -179.771, -.892, -179.916, 63, 63, 63, "fine" },
-			{ "Body", "130837445080815", false, .498, 1.255, 1.849, .949, 1.238, 2.19, -179.771, -.892, -179.916, 49, 49, 49, "" },
+			{ "Body", "130837445080815", false, .498, 1.255, 1.849, .949, 1.238, 2.19, -179.771, -.892, -179.916, 49, 49, 49, "near" },
 			{ "Body", "116687188909483", false, .528, 1.044, 1.366, .805, 1.289, 2.359, -179.771, -.892, -179.916, 63, 63, 63, "" },
 			{ "Body", "111998996971283", false, .815, .432, .21, .067, 2.134, 2.462, -179.771, -.892, -179.916, 163, 162, 165, "fine" },
 			{ "Body", "75918363098825", false, .116, .52, .594, .629, 1.087, 1.027, -179.771, -.892, -179.916, 163, 162, 165, "fine" },
 			{ "Body", "131512705880731", false, .236, .618, 1.215, -.721, 1.475, 1.578, -179.771, -.892, -179.916, 79, 79, 79, "fine" },
-			{ "Body", "88355528961160", false, 1.156, .909, 1.806, -.121, 1.101, 1.652, -179.771, -.892, -179.916, 79, 79, 79, "" },
+			{ "Body", "88355528961160", false, 1.156, .909, 1.806, -.121, 1.101, 1.652, -179.771, -.892, -179.916, 79, 79, 79, "near" },
 			{ "Body", "72501899657100", false, .85, .83, .232, .064, 1.716, 2.355, -179.771, -.892, -179.916, 17, 17, 17, "fine" },
 			{ "Body", "135010378212293", false, 1.891, 1.079, 2.356, .231, 1.187, 1.799, -179.771, -.892, -179.916, 163, 162, 165, "core" },
 			{ "Body", "95391994697422", false, 1.927, 1.425, 2.188, .21, 1.456, 1.968, -179.771, -.892, -179.916, 92, 94, 98, "core" },
@@ -6219,50 +6432,50 @@ return {
 	XSR155 = {
 		Player = true, Seat = { x = 0, y = 2.52, z = 1.05 },
 		Rows = {
-			{ "Body", "117340363697765", false, .056, .773, 2.662, -.34, 1.095, 1.402, 179.575, -.033, -180, 163, 162, 165, "" },
-			{ "Body", "112133405109986", false, .26, .316, .262, -.002, 2.93, -1.407, 179.575, -.033, -180, 163, 162, 165, "" },
+			{ "Body", "117340363697765", false, .056, .773, 2.662, -.34, 1.095, 1.402, 179.575, -.033, -180, 163, 162, 165, "dark" },
+			{ "Body", "112133405109986", false, .26, .316, .262, -.002, 2.93, -1.407, 179.575, -.033, -180, 163, 162, 165, "dark" },
 			{ "Body", "117106751853427", false, .544, .841, 1.606, -.003, 2.325, 2.31, 179.575, -.033, -180, 17, 17, 17, "" },
 			{ "Body", "83856844686211", false, .783, .459, .597, -.004, 2.764, 2.675, 179.575, -.033, -180, 17, 17, 17, "" },
 			{ "Body", "78673480512780", false, .444, .193, .315, 0, 2.631, 2.956, 179.575, -.033, -180, 196, 40, 28, "clear0.4" },
 			{ "Body", "80784951463782", false, .239, .079, .005, .002, 2.234, 3.512, 179.575, -.033, -180, 255, 0, 0, "clear0.5" },
-			{ "Body", "93612281031497", false, .801, .633, 2.404, .003, 2.547, 1.589, 179.575, -.033, -180, 72, 60, 60, "" },
-			{ "Body", "124994122583063", "17525669833", 1.061, .991, 1.477, 0, 2.11, 3.028, 179.575, -.033, -180, 163, 162, 165, "" },
-			{ "Body", "139895119334886", false, 1.044, .585, .433, .001, 2.072, 3.466, 179.575, -.033, -180, 163, 162, 165, "" },
-			{ "Body", "86946906060835", false, 1.044, .06, .014, .001, 2.333, 3.288, 179.575, -.033, -180, 163, 162, 165, "" },
+			{ "Body", "93612281031497", false, .801, .633, 2.404, .003, 2.547, 1.589, 179.575, -.033, -180, 72, 60, 60, "dark" },
+			{ "Body", "124994122583063", "17525669833", 1.061, .991, 1.477, 0, 2.11, 3.028, 179.575, -.033, -180, 163, 162, 165, "dark" },
+			{ "Body", "139895119334886", false, 1.044, .585, .433, .001, 2.072, 3.466, 179.575, -.033, -180, 163, 162, 165, "dark" },
+			{ "Body", "86946906060835", false, 1.044, .06, .014, .001, 2.333, 3.288, 179.575, -.033, -180, 163, 162, 165, "dark" },
 			{ "Body", "81771506969405", false, 1.049, .062, .024, .001, 2.334, 3.306, 179.575, -.033, -180, 213, 115, 61, "" },
-			{ "Body", "80601848956071", false, 1.195, .308, .754, .003, 2.249, .986, 179.575, -.033, -180, 163, 162, 165, "" },
+			{ "Body", "80601848956071", false, 1.195, .308, .754, .003, 2.249, .986, 179.575, -.033, -180, 163, 162, 165, "dark" },
 			{ "Body", "139657158505281", false, 1.09, .798, 1.685, -.016, 2.887, -.337, 179.575, -.033, -180, 17, 17, 17, "paint core" },
-			{ "Body", "93328820527736", false, .348, .175, .389, .294, 3.214, -.65, 179.575, -.033, -180, 168, 161, 166, "" },
-			{ "Body", "83797396410621", false, 1.339, 1.663, 2.784, .22, 1.565, .371, 179.575, -.033, -180, 127, 126, 129, "" },
-			{ "Body", "90524435260203", false, 1.164, 1.891, 1.876, .105, 1.836, -.072, 179.575, -.033, -180, 44, 45, 48, "shine0.12" },
+			{ "Body", "93328820527736", false, .348, .175, .389, .294, 3.214, -.65, 179.575, -.033, -180, 168, 161, 166, "dark" },
+			{ "Body", "83797396410621", false, 1.339, 1.663, 2.784, .22, 1.565, .371, 179.575, -.033, -180, 127, 126, 129, "dark" },
+			{ "Body", "90524435260203", false, 1.164, 1.891, 1.876, .105, 1.836, -.072, 179.575, -.033, -180, 44, 45, 48, "shine0.12 dark" },
 			{ "Body", "90413861361539", false, .252, .44, 1.763, .643, .921, .57, 179.575, -.033, -180, 17, 17, 17, "" },
 			{ "Body", "133898937398516", false, 1.295, .695, 1.003, .008, 2.113, 1.001, 179.575, -.033, -180, 17, 17, 17, "" },
 			{ "Body", "71164792342984", false, 1.113, .794, .409, -.013, 2.905, -.586, 179.575, -.033, -180, 240, 238, 243, "accent" },
 			{ "Body", "136944665005943", false, 1.125, .764, .463, -.009, 2.912, -.547, 179.575, -.033, -180, 240, 238, 243, "accent" },
-			{ "Body", "100078949367912", "17525669833", 1.071, 1.339, 2.405, -.009, 1.526, 1.543, 179.575, -.033, -180, 163, 162, 165, "" },
-			{ "Body", "75271756980344", false, 1.055, 1.47, 1.956, -.002, 1.432, 1.432, 179.575, -.033, -180, 163, 162, 165, "" },
-			{ "Body", "127289730969865", false, .145, .208, .215, .311, 1.786, 1.042, 179.575, -.033, -180, 163, 162, 165, "" },
+			{ "Body", "100078949367912", "17525669833", 1.071, 1.339, 2.405, -.009, 1.526, 1.543, 179.575, -.033, -180, 163, 162, 165, "dark" },
+			{ "Body", "75271756980344", false, 1.055, 1.47, 1.956, -.002, 1.432, 1.432, 179.575, -.033, -180, 163, 162, 165, "dark" },
+			{ "Body", "127289730969865", false, .145, .208, .215, .311, 1.786, 1.042, 179.575, -.033, -180, 163, 162, 165, "dark" },
 			{ "Body", "113955917601395", false, 1.19, 2.112, 2.581, .003, 1.925, .105, 179.575, -.033, -180, 17, 17, 17, "" },
 			{ "Body", "83187126581760", false, 1.881, .965, .671, .003, 1.436, 1.273, 179.575, -.033, -180, 17, 17, 17, "" },
 			{ "Body", "135375921129541", false, .84, .763, 1.329, .004, 2.225, 1.761, 179.575, -.033, -180, 17, 17, 17, "" },
 			{ "Body", "108684710656913", false, .671, 2.43, 1.49, -.002, 1.951, -1.137, 179.575, -.033, -180, 17, 17, 17, "core" },
 			{ "Body", "82040532713174", false, .614, 1.595, 1.595, -.062, 1.075, 2.367, 179.58, -.033, 179.999, 0, 0, 0, "" },
-			{ "Body", "130886111918782", "120211691014868", .016, .758, .758, .197, 1.076, 2.367, 179.58, -.033, 179.999, 163, 162, 165, "" },
-			{ "Body", "125964412555294", false, .007, .366, .366, .212, 1.075, 2.367, 179.58, -.033, 179.999, 163, 162, 165, "" },
-			{ "Body", "120581793028273", false, .028, .395, .428, .211, 1.121, 2.357, 179.58, -.033, 179.999, 142, 145, 150, "" },
-			{ "Body", "84532286379882", false, .028, .098, .097, .259, 1.075, 2.367, 179.58, -.033, 179.999, 163, 162, 165, "" },
-			{ "Body", "117602813738520", false, .027, .698, .698, -.328, 1.067, 2.359, 179.58, -.033, 179.999, 142, 145, 150, "" },
-			{ "Body", "96923588209236", "18913597448", .045, .461, .462, -.364, 1.07, 2.355, 179.58, -.033, 179.999, 163, 162, 165, "" },
-			{ "Body", "82115296869307", false, .034, .365, .325, -.361, 1.07, 2.394, 179.58, -.033, 179.999, 163, 162, 165, "" },
+			{ "Body", "130886111918782", "120211691014868", .016, .758, .758, .197, 1.076, 2.367, 179.58, -.033, 179.999, 163, 162, 165, "dark" },
+			{ "Body", "125964412555294", false, .007, .366, .366, .212, 1.075, 2.367, 179.58, -.033, 179.999, 163, 162, 165, "dark" },
+			{ "Body", "120581793028273", false, .028, .395, .428, .211, 1.121, 2.357, 179.58, -.033, 179.999, 142, 145, 150, "dark" },
+			{ "Body", "84532286379882", false, .028, .098, .097, .259, 1.075, 2.367, 179.58, -.033, 179.999, 163, 162, 165, "dark" },
+			{ "Body", "117602813738520", false, .027, .698, .698, -.328, 1.067, 2.359, 179.58, -.033, 179.999, 142, 145, 150, "dark" },
+			{ "Body", "96923588209236", "18913597448", .045, .461, .462, -.364, 1.07, 2.355, 179.58, -.033, 179.999, 163, 162, 165, "dark" },
+			{ "Body", "82115296869307", false, .034, .365, .325, -.361, 1.07, 2.394, 179.58, -.033, 179.999, 163, 162, 165, "dark" },
 			{ "Body", "109528794561975", false, .057, .12, .057, 0, .458, 2.306, 179.58, -.033, 179.999, 17, 17, 17, "" },
-			{ "Body", "118402988874630", false, .469, 2.151, 2.153, 0, 1.076, 2.367, 179.58, -.033, 179.999, 22, 22, 24, "core" },
-			{ "Body", "119521567805725", false, .028, .098, .097, -.383, 1.075, 2.368, 179.58, -.033, 179.999, 163, 162, 165, "" },
-			{ "Body", "85943488899386", false, .034, .06, .06, -.362, 1.077, 2.182, 179.58, -.033, 179.999, 163, 162, 165, "" },
+			{ "Body", "118402988874630", false, .469, 2.151, 2.153, 0, 1.076, 2.367, 179.58, -.033, 179.999, 22, 22, 24, "core dark" },
+			{ "Body", "119521567805725", false, .028, .098, .097, -.383, 1.075, 2.368, 179.58, -.033, 179.999, 163, 162, 165, "dark" },
+			{ "Body", "85943488899386", false, .034, .06, .06, -.362, 1.077, 2.182, 179.58, -.033, 179.999, 163, 162, 165, "dark" },
 			{ "Body", "138006468241243", false, .469, 1.78, 1.781, 0, 1.076, 2.367, 179.58, -.033, 179.999, 19, 19, 21, "" },
-			{ "Fork", "124035243073839", "18913597448", .172, .266, .196, .159, 3.4, -1.378, 179.58, -.033, 179.999, 163, 162, 165, "" },
-			{ "Fork", "136571451649812", "18913597448", .459, .147, .119, -.003, 3.318, -1.618, 179.58, -.033, 179.999, 163, 162, 165, "" },
-			{ "Fork", "118795320676893", false, .868, .3, .397, -.003, 2.973, -1.752, 179.58, -.033, 179.999, 163, 162, 165, "" },
-			{ "Fork", "77235371920408", false, .652, .652, .207, -.003, 3.046, -1.739, 179.58, -.033, 179.999, 163, 162, 165, "" },
+			{ "Fork", "124035243073839", "18913597448", .172, .266, .196, .159, 3.4, -1.378, 179.58, -.033, 179.999, 163, 162, 165, "dark" },
+			{ "Fork", "136571451649812", "18913597448", .459, .147, .119, -.003, 3.318, -1.618, 179.58, -.033, 179.999, 163, 162, 165, "dark" },
+			{ "Fork", "118795320676893", false, .868, .3, .397, -.003, 2.973, -1.752, 179.58, -.033, 179.999, 163, 162, 165, "dark" },
+			{ "Fork", "77235371920408", false, .652, .652, .207, -.003, 3.046, -1.739, 179.58, -.033, 179.999, 163, 162, 165, "dark" },
 			{ "Fork", "131079675415832", false, .701, .165, .169, -.003, 3.02, -1.868, 179.58, -.033, 179.999, 129, 128, 131, "" },
 			{ "Fork", "97800243923018", false, .591, .591, .157, -.004, 3.044, -1.994, 179.58, -.033, 179.999, 205, 216, 224, "clear0.75 shine0.15" },
 			{ "Fork", "119777048138657", false, .5, .462, .253, -.003, 3.027, -1.876, 179.58, -.033, 179.999, 200, 204, 210, "shine0.3" },
@@ -6272,40 +6485,40 @@ return {
 			{ "Fork", "114159016749808", false, .562, .562, .059, -.003, 3.044, -1.984, 179.58, -.033, 179.999, 248, 248, 248, "" },
 			{ "Fork", "98059590526053", false, .62, .611, .143, -.007, 3.045, -1.88, 179.58, -.033, 179.999, 163, 162, 165, "" },
 			{ "Fork", "129550336638197", false, .385, .196, .237, -.049, 3.026, -1.868, 179.58, -.033, 179.999, 163, 162, 165, "" },
-			{ "Fork", "140225220695016", "18913597448", .925, 1.304, .844, -.003, 2.924, -1.535, 179.58, -.033, 179.999, 163, 162, 165, "" },
-			{ "Fork", "71737511220864", false, .868, 1.309, .8, -.003, 2.942, -1.529, 179.58, -.033, 179.999, 163, 162, 165, "" },
+			{ "Fork", "140225220695016", "18913597448", .925, 1.304, .844, -.003, 2.924, -1.535, 179.58, -.033, 179.999, 163, 162, 165, "dark" },
+			{ "Fork", "71737511220864", false, .868, 1.309, .8, -.003, 2.942, -1.529, 179.58, -.033, 179.999, 163, 162, 165, "dark" },
 			{ "Fork", "138627748793668", false, 1.28, .046, .09, -.003, 2.512, -1.716, 179.58, -.033, 179.999, 213, 115, 61, "" },
-			{ "Fork", "121441002132954", false, .126, .163, .117, -.017, 3.01, -1.8, 179.58, -.033, 179.999, 163, 162, 165, "" },
+			{ "Fork", "121441002132954", false, .126, .163, .117, -.017, 3.01, -1.8, 179.58, -.033, 179.999, 163, 162, 165, "dark" },
 			{ "Fork", "119898582794552", false, .892, .102, .176, -.003, 1.815, -2.01, 179.58, -.033, 179.999, 17, 17, 17, "" },
-			{ "Fork", "92433230939649", false, .036, .06, .039, .155, 3.409, -1.352, 179.58, -.033, 179.999, 163, 162, 165, "" },
-			{ "Fork", "136999690234777", false, .03, .012, .017, .171, 3.437, -1.344, 179.58, -.033, 179.999, 163, 162, 165, "" },
-			{ "Fork", "125293176678032", false, .868, .073, .15, -.003, 3.213, -1.343, 179.58, -.033, 179.999, 163, 162, 165, "" },
-			{ "Fork", "110592556374383", "18913597448", 1.515, .14, .157, -.003, 2.51, -1.66, 179.58, -.033, 179.999, 163, 162, 165, "" },
+			{ "Fork", "92433230939649", false, .036, .06, .039, .155, 3.409, -1.352, 179.58, -.033, 179.999, 163, 162, 165, "dark" },
+			{ "Fork", "136999690234777", false, .03, .012, .017, .171, 3.437, -1.344, 179.58, -.033, 179.999, 163, 162, 165, "dark" },
+			{ "Fork", "125293176678032", false, .868, .073, .15, -.003, 3.213, -1.343, 179.58, -.033, 179.999, 163, 162, 165, "dark" },
+			{ "Fork", "110592556374383", "18913597448", 1.515, .14, .157, -.003, 2.51, -1.66, 179.58, -.033, 179.999, 163, 162, 165, "dark" },
 			{ "Fork", "95338306073088", false, 1.494, .123, .008, -.003, 2.51, -1.729, 179.58, -.033, 179.999, 218, 133, 65, "" },
-			{ "Fork", "78002611204701", false, .07, .066, .062, -.196, 3.617, -1.564, 179.58, -.033, 179.999, 163, 162, 165, "" },
-			{ "Fork", "127571952893205", false, .291, .181, .203, .174, 3.517, -1.45, 179.58, -.033, 179.999, 163, 162, 165, "" },
-			{ "Fork", "109494993012889", "18913597448", .902, 1.157, .665, -.003, 3.103, -1.435, 179.58, -.033, 179.999, 163, 162, 165, "" },
-			{ "Fork", "136569177109964", false, .289, .162, .162, -.003, 3.461, -1.617, 179.58, -.033, 179.999, 163, 162, 165, "" },
-			{ "Fork", "97123508783196", "18913597448", .667, .667, .372, -.003, 3.046, -1.82, 179.58, -.033, 179.999, 163, 162, 165, "" },
-			{ "Fork", "79534666973508", "120211691014868", .014, .924, .924, .209, 1.029, -2.382, 179.58, -.033, 179.999, 163, 162, 165, "" },
+			{ "Fork", "78002611204701", false, .07, .066, .062, -.196, 3.617, -1.564, 179.58, -.033, 179.999, 163, 162, 165, "dark" },
+			{ "Fork", "127571952893205", false, .291, .181, .203, .174, 3.517, -1.45, 179.58, -.033, 179.999, 163, 162, 165, "dark" },
+			{ "Fork", "109494993012889", "18913597448", .902, 1.157, .665, -.003, 3.103, -1.435, 179.58, -.033, 179.999, 163, 162, 165, "dark" },
+			{ "Fork", "136569177109964", false, .289, .162, .162, -.003, 3.461, -1.617, 179.58, -.033, 179.999, 163, 162, 165, "dark" },
+			{ "Fork", "97123508783196", "18913597448", .667, .667, .372, -.003, 3.046, -1.82, 179.58, -.033, 179.999, 163, 162, 165, "dark" },
+			{ "Fork", "79534666973508", "120211691014868", .014, .924, .924, .209, 1.029, -2.382, 179.58, -.033, 179.999, 163, 162, 165, "dark" },
 			{ "Fork", "118963219880996", false, .422, 1.595, 1.595, .027, 1.029, -2.382, 179.58, -.033, 179.999, 0, 0, 0, "" },
 			{ "Fork", "137737111881900", false, .313, 1.745, 1.745, 0, 1.029, -2.383, 179.58, -.033, 179.999, 19, 19, 21, "" },
-			{ "Fork", "79230666931584", false, .055, .201, .201, -.213, 1.029, -2.382, 179.58, -.033, 179.999, 163, 162, 165, "" },
+			{ "Fork", "79230666931584", false, .055, .201, .201, -.213, 1.029, -2.382, 179.58, -.033, 179.999, 163, 162, 165, "dark" },
 			{ "Fork", "107475481817231", false, .225, .747, .608, .086, 1.22, -2.264, 179.58, -.033, 179.999, 17, 17, 17, "" },
-			{ "Fork", "104063467940949", false, .035, .523, .548, .216, 1.054, -2.384, 179.58, -.033, 179.999, 142, 145, 150, "" },
-			{ "Fork", "111809800099722", false, .313, 2.057, 2.057, 0, 1.029, -2.383, 179.58, -.033, 179.999, 22, 22, 24, "core" },
+			{ "Fork", "104063467940949", false, .035, .523, .548, .216, 1.054, -2.384, 179.58, -.033, 179.999, 142, 145, 150, "dark" },
+			{ "Fork", "111809800099722", false, .313, 2.057, 2.057, 0, 1.029, -2.383, 179.58, -.033, 179.999, 22, 22, 24, "core dark" },
 			{ "Fork", "74368564452215", false, 1.515, .14, .097, -.012, 2.51, -1.787, 179.58, -.033, 179.999, 218, 133, 65, "clear0.3" },
-			{ "Fork", "108733448472680", false, .911, 1.502, .852, -.002, 2.501, -1.687, 179.575, -.033, -180, 178, 132, 48, "shine0.2" },
-			{ "Fork", "113844867239248", false, .175, .27, .199, .163, 3.407, -1.377, 179.575, -.033, -180, 163, 162, 165, "" },
-			{ "Fork", "121611330882926", false, .055, .072, .052, .171, 3.424, -1.345, 179.575, -.033, -180, 163, 162, 165, "" },
-			{ "Handlebar cover", "105636838889049", false, 1.475, .292, .332, -.051, 3.488, -.89, 179.575, -.033, -180, 163, 162, 165, "" },
-			{ "Fork", "95522509666603", false, .579, .959, 1.685, -.002, 1.679, -2.119, 179.575, -.033, -180, 163, 162, 165, "" },
-			{ "Handlebar cover", "84799615177133", "17525669833", 2.433, 1.192, 1.209, .012, 3.086, -1.205, 179.575, -.033, -180, 163, 162, 165, "" },
-			{ "Handlebar cover", "110272620090107", false, 2.443, .323, .643, .019, 3.39, -1.082, 179.575, -.033, -180, 163, 162, 165, "" },
-			{ "Fork", "101695699857541", "17525669833", 1.085, 1.391, 1.177, .057, 1.622, -1.905, 179.575, -.033, -180, 163, 162, 165, "" },
+			{ "Fork", "108733448472680", false, .911, 1.502, .852, -.002, 2.501, -1.687, 179.575, -.033, -180, 178, 132, 48, "shine0.2 dark" },
+			{ "Fork", "113844867239248", false, .175, .27, .199, .163, 3.407, -1.377, 179.575, -.033, -180, 163, 162, 165, "dark" },
+			{ "Fork", "121611330882926", false, .055, .072, .052, .171, 3.424, -1.345, 179.575, -.033, -180, 163, 162, 165, "dark" },
+			{ "Handlebar cover", "105636838889049", false, 1.475, .292, .332, -.051, 3.488, -.89, 179.575, -.033, -180, 163, 162, 165, "dark" },
+			{ "Fork", "95522509666603", false, .579, .959, 1.685, -.002, 1.679, -2.119, 179.575, -.033, -180, 163, 162, 165, "dark" },
+			{ "Handlebar cover", "84799615177133", "17525669833", 2.433, 1.192, 1.209, .012, 3.086, -1.205, 179.575, -.033, -180, 163, 162, 165, "dark" },
+			{ "Handlebar cover", "110272620090107", false, 2.443, .323, .643, .019, 3.39, -1.082, 179.575, -.033, -180, 163, 162, 165, "dark" },
+			{ "Fork", "101695699857541", "17525669833", 1.085, 1.391, 1.177, .057, 1.622, -1.905, 179.575, -.033, -180, 163, 162, 165, "dark" },
 			{ "Fork", "123347000861969", "17525669833", .868, 1.065, .669, -.002, 1.514, -2.185, 179.575, -.033, -180, 17, 17, 17, "" },
 			{ "Fork", "126872094597151", "77568868272439", .533, .246, .265, .023, 3.551, -1.481, 179.58, -.033, 179.999, 163, 162, 165, "" },
-			{ "Fork", "138272566922474", false, .561, .279, .299, .027, 3.548, -1.478, 179.58, -.033, 179.999, 163, 162, 165, "" },
+			{ "Fork", "138272566922474", false, .561, .279, .299, .027, 3.548, -1.478, 179.58, -.033, 179.999, 163, 162, 165, "dark" },
 			{ "Handlebar", false, false, 1, .1, .1, 0, 3.53, -1.23, 0, 0, 0, 26, 26, 29, "fine clear1 cylinder" },
 			{ "Wheel", false, false, .3, 2.06, 2.06, 0, 1.03, -2.375, 0, 0, 0, 24, 24, 25, "fine clear1 cylinder" },
 			{ "Wheel", false, false, .3, 2.06, 2.06, 0, 1.03, 2.375, 0, 0, 0, 24, 24, 25, "fine clear1 cylinder" },
@@ -454774,7 +454987,13 @@ function Bikes.pillion(id)
 	return Bikes.seat(id) * CFrame.new(0, by[1], by[2])
 end
 -- Calls back when the store model of a bike arrives after its parts were made: then they have to be made again
-function Bikes.later(id, call) Meshes.later(id, call) end
+-- number: its paint, if only the model for that one matters
+function Bikes.later(id, call, number)
+	Meshes.later(id, call)
+	for n, other in pairs(Meshes.Sets[id] and Meshes.Sets[id].Other or {}) do
+		if not number or n == number then Meshes.later(other, call) end
+	end
+end
 function Bikes.coming(id) return Meshes.coming(id) end -- whether that can still happen
 -- How much of it is there: 1 once it can be made, or if nothing has to come. And whether Roblox refuses to give it
 function Bikes.progress(id)
@@ -454850,9 +455069,15 @@ function Bikes.parts(id, number)
 	local paints = CARS[id] and CARS[id].paints or VehicleModels[id].Paints
 	number = number or 1
 	local set, parts = Meshes.get(id, true)
+	local other = set and set.Other and set.Other[number]
+	local own = paints -- the colours for the meshes
+	if other and Meshes.get(other, true) then
+		own = set.Tints
+		set, parts = Meshes.get(other, true)
+	end -- until that has loaded, the usual model
 	for i, d in ipairs(set and set.Parts or {}) do
 		local p = parts[i]:Clone()
-		Meshes.paint(set, d, p, paints, number)
+		Meshes.paint(set, d, p, own, number)
 		if CARS[id] and d.Name == "Window" then p.Transparency = GLASS end
 		if PLATES[id] and d.Name:find(" plate$") then plate(p, id, d.z &lt; 0) end
 		table.insert(made, { p, CFrame.new(d.x, d.y, d.z) * CFrame.Angles(math.rad(d.rx), math.rad(d.ry), math.rad(d.rz)) })
@@ -458423,7 +458648,7 @@ From the Roblox Creator Store, by ProSoundEffects, diman's group, SpartanXGenera
 
 VEHICLE MODELS
 
-From the Roblox Creator Store, changed, by prestonian_boy, idoknowwhatisthat, Martindolanan, Snowycatcher, ARMY_ADAM1, BIMA414142, JEMUELLLOYDCORSINO, philipson_13, qiqiejunior, JEMUELLLOYDDALIUAG, CookieJar187, BBgghhhhkhhkug, opilotoo_59d, vivendoempaz9k and Nhozmatloz.
+From the Roblox Creator Store, changed, by prestonian_boy, idoknowwhatisthat, Martindolanan, Snowycatcher, ARMY_ADAM1, BIMA414142, JEMUELLLOYDCORSINO, philipson_13, qiqiejunior, JEMUELLLOYDDALIUAG, CookieJar187, BBgghhhhkhhkug, opilotoo_59d, vivendoempaz9k, Nhozmatloz and ericcar_05 (Studio JMT).
 
 This game is made by a fan of the route. It is not made, approved or sponsored by any company, school or transport operator in it. Some names are changed.
 ]]
@@ -458570,12 +458795,24 @@ MODELS.CarrySacks, MODELS.CarryTarpaulin = MODELS.Carry, MODELS.Carry
 MODELS.Motorbike, MODELS.Car = MODELS.Vario125, MODELS.Xenia
 
 local OWN = 0.5 -- loudness of your own engine. Your horn is at about 1.6, a crash louder still.
+-- Your own motorbike gets clearly louder from about 50 km/h: { km/h, how many times as loud }, evenly in between. Twice is 6 dB
+local ROAR = { { 40, 1 }, { 50, 1.25 }, { 60, 1.6 }, { 80, 2 }, { 100, 2.2 } }
 local TRAFFIC = 0.35 -- and of one in traffic, right next to you
 local WITH_HORN = 0.4 -- your own engine is turned down to this share while you honk
 local MOST = 6 -- engines in traffic that sound at once: the closest ones
 local HEARD = 45 -- metres
 local LOUD_PIPE = { pitch = 1.08, volume = 1.7 } -- reckless riders have a louder exhaust
 local CHOOSE = 0.3 -- seconds between looking for the closest ones
+
+local function roar(kmh)
+	local a = ROAR[1]
+	if kmh &lt;= a[1] then return a[2] end
+	for _, b in ipairs(ROAR) do
+		if kmh &lt; b[1] then return a[2] + (b[2] - a[2]) * (kmh - a[1]) / (b[1] - a[1]) end
+		a = b
+	end
+	return a[2]
+end
 
 -- The clip in use for each name, once it has loaded
 local ready = {}
@@ -458776,6 +459013,7 @@ function Engines.new(parent)
 		play(dt, kind.idleClip, loud * 0.6 * math.sqrt(rest), pitch, kind.most)
 		-- Louder with the throttle open and at high revs
 		local strength = 0.4 + 0.35 * load + 0.25 * math.clamp(math.abs(kmh) / 80, 0, 1)
+		if engine.own and kind.clip == "Scooter" then strength = strength * roar(math.abs(kmh)) end
 		play(dt, kind.clip, loud * strength * math.sqrt(1 - rest), pitch, kind.most)
 		engine.revs = revs
 		return revs, gear
@@ -462951,6 +463189,7 @@ local function scoopy()
 		{ Name = "White and green", paint = { 240, 240, 236 }, accent = { 140, 180, 40 }, seat = BLACK, wheel = DARK },
 		{ Name = "White and blue", paint = { 240, 240, 236 }, accent = { 30, 150, 215 }, seat = BLACK, wheel = DARK },
 		{ Name = "Black", paint = { 22, 22, 25 }, accent = { 40, 34, 32 }, seat = BROWN, wheel = { 190, 192, 195 } },
+		{ Name = "White", paint = { 240, 240, 236 }, accent = { 26, 26, 28 }, seat = BLACK, wheel = DARK },
 	}
 	local parts, add, pair = kit(paints)
 	running(add, 0.628, 0.485, 0.505, 0.115, 0.4, BLACK)
@@ -463573,7 +463812,8 @@ return {
 	}, false),
 	NMAX = nmax(),
 	XSR155 = geared("XSE 155", {
-		{ Name = "Black", paint = { 17, 17, 18 }, accent = { 240, 238, 243 }, wheel = DARK },
+		-- dark: everything on it, also the engine, the fork and the metal
+		{ Name = "Black", paint = { 17, 17, 18 }, accent = { 17, 17, 18 }, wheel = DARK, dark = { 21, 21, 23 } },
 		{ Name = "Matte silver", paint = { 150, 153, 158 }, accent = { 26, 26, 28 }, wheel = DARK },
 		{ Name = "Matte blue", paint = { 34, 58, 92 }, accent = { 206, 210, 214 }, wheel = DARK },
 		{ Name = "Matte green", paint = { 62, 74, 58 }, accent = { 20, 20, 22 }, wheel = DARK },
@@ -463766,17 +464006,50 @@ function Vehicles.describe(look)
 end
 
 local function place(d) return CFrame.new(d.x, d.y, d.z) * CFrame.Angles(math.rad(d.rx), math.rad(d.ry), math.rad(d.rz)) end
--- Adds the store model of a vehicle, in the paint it was given
-local function dressMeshes(v, set, parts, model, number, folder, at)
+-- How far off a part is still drawn on a vehicle of the traffic: v.seenTo[part]. Traffic.client has the distances.
+--   1 only right beside you: specks, and parts with very many triangles    2 close by    3 small ones of the big parts    4 always
+-- v.light has the parts that stand in for those with many triangles, where these are not drawn.
+-- In studs: below SPECK a small part has rank 1, and a big one below WHEEL has rank 3. Only parts from SHADE on cast a shadow.
+-- On Low, small parts below LITTLE have rank 1 too, and specks are left out.
+local SPECK, LITTLE, WHEEL, SHADE = 1, 1.5, 2, 2.3
+local function rankOf(d, light, traffic)
+	local long = math.max(d.sx, d.sy, d.sz)
+	if d.Near and light then return 1 end
+	if d.Core then return long &lt; WHEEL and 3 or 4 end
+	if traffic == "Low" and long &lt; SPECK then return nil end
+	return long &lt; (traffic == "Low" and LITTLE or SPECK) and 1 or 2
+end
+local DARK_GLASS = Color3.fromRGB(28, 32, 38)
+-- Adds the store model of a vehicle, in the paint it was given. traffic: "High" or "Low" for one that only drives by, which is
+-- lighter; on Low without gloss and specks, and with dark windows. A wreck and the player's own vehicle have everything.
+local function dressMeshes(v, set, parts, model, number, folder, at, traffic)
+	local rows, stand
+	if traffic then rows, stand = Meshes.light(v.type) end
+	local function put(d, p, rank)
+		Meshes.paint(set, d, p, model.Paints, number)
+		p.Anchored, p.CFrame = true, at
+		if rank then
+			v.seenTo[p] = rank
+			if math.max(d.sx, d.sy, d.sz) &lt; SHADE then p.CastShadow = false end
+		end
+		if traffic == "Low" then
+			Meshes.dull(p)
+			if d.Name == "Window" and d.Transparency then p.Transparency, p.Color = 0, DARK_GLASS end
+		end
+		p.Parent = folder
+		table.insert(d.Core and v.big or v.small, p)
+		table.insert(d.Core and v.bigAt or v.smallAt, place(d))
+	end
 	for i, d in ipairs(set.Parts) do
 		if not d.Fine then
-			local p = parts[i]:Clone()
-			Meshes.paint(set, d, p, model.Paints, number)
-			p.Anchored, p.CFrame = true, at
-			p.Parent = folder
-			table.insert(d.Core and v.big or v.small, p)
-			table.insert(d.Core and v.bigAt or v.smallAt, place(d))
+			local rank = traffic and rankOf(d, rows, traffic)
+			if rank or not traffic then put(d, parts[i]:Clone(), rank) end
 		end
+	end
+	for i, d in ipairs(rows or {}) do
+		local p = stand[i]:Clone()
+		v.light[p] = true
+		put(d, p, d.Core and 4 or 2)
 	end
 end
 -- Adds the parts of a model to a vehicle; with a set of meshes, only the ones that stay next to them. Small parts are left out and only big ones cast a shadow, to stay light.
@@ -463804,12 +464077,12 @@ local function dress(v, model, number, folder, at, set)
 	end
 end
 -- Makes the parts: big ones that are always there and small ones for close by, and where each belongs on the vehicle
-function Vehicles.build(v, folder, at)
+function Vehicles.build(v, folder, at, traffic)
 	local look = v.look
-	v.big, v.bigAt, v.small, v.smallAt = {}, {}, {}, {}
+	v.big, v.bigAt, v.small, v.smallAt, v.seenTo, v.light = {}, {}, {}, {}, {}, {}
 	local model = Models[look[1]]
 	local set, parts = Meshes.get(look[1])
-	if set then dressMeshes(v, set, parts, model, look[3], folder, at) end -- first: a crash marks v.big[1]
+	if set then dressMeshes(v, set, parts, model, look[3], folder, at, traffic) end -- first: a crash marks v.big[1]
 	dress(v, model, look[3], folder, at, set)
 	if v.kind == "Motorbike" then v.people = { big = #v.big, small = #v.small } end -- the parts after these are people, who fall off in a crash
 	for i = 4, #look, 2 do dress(v, Models.Riders[look[i]], look[i + 1], folder, at) end
@@ -464115,7 +464388,7 @@ local function dress(model, id, player)
 	end
 	Bikes.later(id, function()
 		if model.Parent and model:GetAttribute("Looks") == id then dress(model, id, player) end
-	end)
+	end, Bikes.paint(player, id))
 end
 
 local function buildBike(player, cf)
@@ -467940,7 +468213,10 @@ if shown then Hud.item(10, "Main menu", MainMenu.show) else openPicker(false) en
 local BLINKERS = 12 -- turn signals that can be seen at the same time
 local MOST_HORNS = 8 -- sounding at the same time
 local DRAWN = 620 -- studs: closer than this they are drawn
-local DETAIL = 150 -- studs: closer than this a vehicle has all its parts, further away only the big ones
+local DETAIL = 150 -- studs: closer than this nobody waits for their parts, and riders turn their heads
+-- Studs: up to where the parts of rank 1, 2 and 3 are drawn (see Vehicles); those of rank 4 always are.
+local REACH = { High = { 45, 120, 300 }, Low = { 20, 60, 150 } }
+local SLACK = { 8, 20, 30 } -- studs further before they go again, so that they do not flicker at the edge
 local SOLID = 90 -- studs: only this close can the player bump into a vehicle
 -- Vehicles whose parts are kept. The parts of one that is out of sight are made again when it is back.
 -- Crowded stretches have more vehicles than this: then the nearest ones are drawn, never one right beside you last.
@@ -467968,6 +468244,7 @@ local CrashView = require(ReplicatedStorage:WaitForChild("CrashView"))
 local Specs = require(ReplicatedStorage:WaitForChild("VehicleSpecs"))
 local Horns = require(ReplicatedStorage:WaitForChild("Horns"))
 local Engines = require(ReplicatedStorage:WaitForChild("Engines"))
+local Graphics = require(ReplicatedStorage:WaitForChild("Graphics"))
 local event = ReplicatedStorage:WaitForChild("TrafficEvent")
 local snapshot = ReplicatedStorage:WaitForChild("TrafficSnapshot")
 local player = Players.LocalPlayer
@@ -468126,8 +468403,11 @@ end
 player:GetAttributeChangedSignal("OnBus"):Connect(setSolid)
 player:GetAttributeChangedSignal("OnTrain"):Connect(setSolid)
 
+local level -- of the graphics, "High" or "Low": vehicles made for the other one are made again, a few per frame
+Graphics.onChange(function(now) level = now end)
 local function build(v)
-	Vehicles.build(v, folder, v.parked)
+	v.level, v.heavy = level, Meshes.light(v.type) == nil -- without its light parts yet: made again once they are there
+	Vehicles.build(v, folder, v.parked, level)
 	-- One plain hidden box is all the player can bump into
 	local solid = block("Solid", v.size, Color3.fromRGB(0, 0, 0), folder)
 	solid.Transparency, solid.CastShadow, solid.CanCollide, solid.CFrame = 1, false, solidsOn ~= false and not passenger(), v.parked
@@ -468447,13 +468727,22 @@ RunService.Heartbeat:Connect(function(dt)
 			end
 			local away = math.sqrt((v.x - pos.X) ^ 2 + (v.z - pos.Z) ^ 2)
 			v.away = away
+			if v.big and not v.crash and builds &gt; 0 and (v.level ~= level or v.heavy and Meshes.light(v.type)) then
+				builds = builds - 1
+				scrap(v)
+				build(v)
+			end
 			if clearFor &gt; 0 and away &lt; clear and not v.crash then cf = nil end
 			if cf and away &lt; DRAWN and not v.big then table.insert(missing, v) end
 			if cf and v.big and away &lt; DRAWN then
 				visible, v.seen = true, clock
 				if v.people and away &lt; DETAIL then Crash.heads(v, dt) end
-				local detailed = away &lt; DETAIL + (v.detailed and 25 or 0)
-				if detailed ~= v.detailed then
+				-- The lowest rank that is drawn: 4 is only the biggest parts
+				local detailed, reach = 4, REACH[v.level]
+				for rank = 3, 1, -1 do
+					if away &lt; reach[rank] + (v.detailed and v.detailed &lt;= rank and SLACK[rank] or 0) then detailed = rank end
+				end
+				if v.detailed and detailed ~= v.detailed then
 					if changes &gt; 0 then changes = changes - 1 else detailed = v.detailed end
 				end
 				local solid = away &lt; SOLID
@@ -468463,12 +468752,18 @@ RunService.Heartbeat:Connect(function(dt)
 					and math.abs(v.x - was.x) + math.abs(v.y - was.y) + math.abs(v.z - was.z) &lt; 0.004 and math.abs(v.yaw - was.yaw) + math.abs((v.lean or 0) - was.lean) &lt; 0.001
 				if not still then
 					v.putAt = { x = v.x, y = v.y, z = v.z, yaw = v.yaw, lean = v.lean or 0, hurt = v.hurt, head = v.headTurn }
-					for i, p in ipairs(v.big) do move(p, cf * v.bigAt[i]) end
-					if detailed then
-						for i, p in ipairs(v.small) do move(p, cf * v.smallAt[i]) end
-					elseif v.detailed then
-						park(v, v.small)
+					-- Parts without a rank are of a person or part-built: small ones are drawn as far as rank 2
+					local rank, light, before = v.seenTo, v.light, v.detailed or 5
+					local function put(list, at, usual)
+						for i, p in ipairs(list) do
+							local r = rank[p] or usual
+							local instead = light[p]
+							if r &gt;= detailed and not (instead and detailed == 1) then move(p, cf * at[i])
+							elseif r &gt;= before and not (instead and before == 1) then move(p, v.parked) end
+						end
 					end
+					put(v.big, v.bigAt, 4)
+					put(v.small, v.smallAt, 2)
 				end
 				if solid and not still then move(v.solid, cf * v.solidAt) elseif not solid and v.solidOut then move(v.solid, v.parked) end
 				v.detailed, v.shown, v.solidOut = detailed, true, solid

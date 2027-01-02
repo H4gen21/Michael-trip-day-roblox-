@@ -28,4 +28,16 @@ for id,idle,limit in(('Scoopy2017',1700,9300),('Beat',1700,10000),('Vario125',17
     else:
         r=G.at(id,300,1,2);say(r[3]<=limit+1 and r[2]<limit-100 and r[2]>limit*.9,f'{id}: at the limiter by hand the revs flutter between {r[2]:.0f} and {r[3]:.0f}')
     a,b,t=G.blip(id);say(.08<a<.6 and .15<b<1.2,f'{id}: revs up to {t:.0f} in {a:.2f} s and back in {b:.2f} s while standing')
+# How loud your own engine is at one speed, in the unit of Sound.Volume; of one in traffic too
+L.execute('''
+function loud(id,kmh,gas,traffic) local put=traffic and Instance.new("Part") or game:GetService("SoundService");for _,s in ipairs(put:GetChildren()) do if s.Name=="Engine" then s.Volume=0 end end
+ local run=traffic and Engines.new(put).run or nil;local own=Engines.own()
+ for i=1,240 do if run then run(1/60,id,kmh,gas,true,.35) else own(1/60,id,kmh,gas,true,false) end end
+ local sum=0 for _,s in ipairs(put:GetChildren()) do if s.Name=="Engine" and s.IsPlaying then sum=sum+s.Volume^2 end end return math.sqrt(sum) end''')
+db=lambda a,b:20*math.log10(a/b)
+for id in('Scoopy2017','Beat','Vario125','NMAX','XSR155','ZX25R'):
+    for gas,name in((1,'full gas'),(.25,'a little gas')):
+        v={k:G.loud(id,k,gas) for k in(20,30,40,50,60,70,80,95)};r={k:round(db(x,v[30]),1) for k,x in v.items()}
+        say(v[30]>0 and r[40]<1.5 and r[50]>1.8 and r[60]>4 and r[80]>6 and r[95]<9 and sorted(v.values())==list(v.values()),f'{id}, {name}: dB louder than at 30 km/h: {r}')
+    a,b=G.loud(id,30,1,True),G.loud(id,80,1,True);say(0<db(b,a)<3,f'{id} in traffic: as before, {db(b,a):.1f} dB louder at 80')
 print('ALL OK' if ok else 'SOMETHING FAILED');sys.exit(not ok)

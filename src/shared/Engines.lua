@@ -101,12 +101,24 @@ MODELS.CarrySacks, MODELS.CarryTarpaulin = MODELS.Carry, MODELS.Carry
 MODELS.Motorbike, MODELS.Car = MODELS.Vario125, MODELS.Xenia
 
 local OWN = 0.5 -- loudness of your own engine. Your horn is at about 1.6, a crash louder still.
+-- Your own motorbike gets clearly louder from about 50 km/h: { km/h, how many times as loud }, evenly in between. Twice is 6 dB
+local ROAR = { { 40, 1 }, { 50, 1.25 }, { 60, 1.6 }, { 80, 2 }, { 100, 2.2 } }
 local TRAFFIC = 0.35 -- and of one in traffic, right next to you
 local WITH_HORN = 0.4 -- your own engine is turned down to this share while you honk
 local MOST = 6 -- engines in traffic that sound at once: the closest ones
 local HEARD = 45 -- metres
 local LOUD_PIPE = { pitch = 1.08, volume = 1.7 } -- reckless riders have a louder exhaust
 local CHOOSE = 0.3 -- seconds between looking for the closest ones
+
+local function roar(kmh)
+	local a = ROAR[1]
+	if kmh <= a[1] then return a[2] end
+	for _, b in ipairs(ROAR) do
+		if kmh < b[1] then return a[2] + (b[2] - a[2]) * (kmh - a[1]) / (b[1] - a[1]) end
+		a = b
+	end
+	return a[2]
+end
 
 -- The clip in use for each name, once it has loaded
 local ready = {}
@@ -307,6 +319,7 @@ function Engines.new(parent)
 		play(dt, kind.idleClip, loud * 0.6 * math.sqrt(rest), pitch, kind.most)
 		-- Louder with the throttle open and at high revs
 		local strength = 0.4 + 0.35 * load + 0.25 * math.clamp(math.abs(kmh) / 80, 0, 1)
+		if engine.own and kind.clip == "Scooter" then strength = strength * roar(math.abs(kmh)) end
 		play(dt, kind.clip, loud * strength * math.sqrt(1 - rest), pitch, kind.most)
 		engine.revs = revs
 		return revs, gear
