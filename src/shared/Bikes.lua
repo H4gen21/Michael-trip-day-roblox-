@@ -142,7 +142,8 @@ local function inside(car, add)
 	add(Vector3.new(0.34, 0.05, 0.03), hub, DARK)
 end
 -- A number plate as they look in Jakarta: black on white, with the month and year it is valid to. The number is made up.
-local PLATES = { Xpander = "B 1290 KGM", Xenia = "B 1874 TGR", Calya = "B 2461 JLO", Brio = "B 1357 SRP", Ayla = "B 2083 PLM", Pajero = "B 1068 BNU" }
+local PLATES = { Xpander = "B 1290 KGM", Xenia = "B 1874 TGR", Calya = "B 2461 JLO", Brio = "B 1357 SRP", Ayla = "B 2083 PLM", Pajero = "B 1068 BNU",
+	Scoopy2017 = "B 3146 KZP", Beat = "B 4275 TLC", Vario125 = "B 3608 NWD", NMAX = "B 6391 SKV", XSR155 = "B 4822 JFR", ZX25R = "B 5017 ZTE" }
 local function plate(p, id, front)
 	local gui = Instance.new("SurfaceGui")
 	gui.Name, gui.Face, gui.LightInfluence = "Number", front and Enum.NormalId.Front or Enum.NormalId.Back, 1

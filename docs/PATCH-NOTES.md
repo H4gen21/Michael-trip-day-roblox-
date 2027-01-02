@@ -26,6 +26,7 @@ Items marked **(not verified)** passed simulated tests at most, or have no Studi
 - Other players can sit in the bus you drive. **(not verified)**
 - Another player can sit behind you on your motorbike: E to get on, jump to get off. Riding with two real players is **(not verified)**.
 - The bus you drive ploughs through motorbikes and cars without losing speed, and throws them far: motorbikes go over and their riders are thrown, cars spin out. It also speeds up about 40% quicker to 50 km/h and reaches 102 km/h instead of 80. Timetabled buses are unchanged. **(not verified)**
+- The motorbikes have number plates, better mirrors and lamps, and steel brake discs and engines. In the big map **(not verified)**.
 - The cars have glossy paint, interiors, number plates and better lamps, and the pickup and the angkot are new models. The garage light shows dark motorbikes and white cars better. In the big map **(not verified)**.
 - New models for the Scoopy, your own Vario and most cars in traffic. The handlebar of the Scoopy does not turn. Crashes with the new cars are **(not verified)**.
 - Three more motorbikes to pick: N-Maks 155 (NMAX), XSE 155 (XSR 155) and NX-25R (ZX-25R), as quick as the real ones. Their engine sounds and crashes are **(not verified)**.
