@@ -2,7 +2,7 @@
 
 - **Date:** 2027-01-02
 - **Commit:** see `git log` for this file
-- **Status:** Done, only simulated. Not seen in Studio yet. QA-122, QA-123 and QA-124.
+- **Status:** Done, only simulated. Not seen in Studio yet. QA-124 and QA-125.
 
 ## What changed
 
@@ -10,7 +10,6 @@
 - **XSR 155:** the screen is a round meter that fills the round housing: a ring for the revs, the speed, the gear and AUTO or MANUAL.
 - **ZX-25R:** the mirrors and the dashboard have round corners and lie inside their housings, at their angle. Their places were measured from ran's screenshot. The road in a tilted mirror stays level.
 - **Screens in digits** (Vario, NMAX, ZX-25R): a new layout that stays clear of the corners and of the cable on the ZX-25R. Motorbikes with gears show the gear instead of the trip.
-- `check_drive.py`: put the bus right behind other vehicles, which the newer traffic rules clear away after a jump. It switches that off while ramming.
 
 ## For new vehicle models
 
@@ -28,4 +27,4 @@ Give a "Mirror glass" or "Dash screen" row in `VehicleMeshSets.lua` the flags `c
 
 ## What it affects
 
-`src/shared/Gauges.lua`, `RiderView.lua`, `VehicleMeshSets.lua`, `VehicleMeshes.lua`, `VehicleModels.lua`, `Gearbox.lua`, `Engines.lua`, `Graphics.lua`, `MainMenu.lua`, `src/client/BikeClient.client.lua`, `src/server/BikeServer.server.lua`, `map/builder/check_gauges.py`, `map/builder/check_drive.py`, `places/world.rbxlx` (scripts only)
+`src/shared/Gauges.lua`, `RiderView.lua`, `VehicleMeshSets.lua`, `VehicleMeshes.lua`, `VehicleModels.lua`, `Gearbox.lua`, `Engines.lua`, `Graphics.lua`, `MainMenu.lua`, `src/client/BikeClient.client.lua`, `src/server/BikeServer.server.lua`, `map/builder/check_gauges.py`, `places/world.rbxlx` (scripts only)
