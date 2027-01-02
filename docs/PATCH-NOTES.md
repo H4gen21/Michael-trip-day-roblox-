@@ -30,6 +30,7 @@ Items marked **(not verified)** passed simulated tests at most, or have no Studi
 - Crashed cars no longer have a brown block sticking out of them.
 - Pick a colour for your motorbike in the main menu. Keeping it for the next visit is **(not verified)**.
 - Every avatar is now 1.6 m tall, so it no longer hides the motorbike.
+- Your avatar sits on the seat with its elbows down, and its arms are no longer slabs.
 - Turn signals: Z left, X right, on the motorbikes and the bus, with buttons on phones. **(not verified)**
 - Realistic acceleration: 0 to 60 km/h takes about 7.6 s on the Scoopy and 5.9 s on the Vario. It took under 4 s on both before.
 - The motorbikes lean, turn and brake more like the real ones.

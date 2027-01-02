@@ -2,13 +2,13 @@
 
 Every bug on record, its fix and whether the fix was seen working. Dates are in Jakarta time (WIB), all 2026. Newest version first, like the [patch notes](PATCH-NOTES.md).
 
-Last updated: 2 January 2027, for the vehicles that stayed low-poly (QA-118 and QA-119), for the vehicles that appeared on top of the player (QA-083 reopened by ran and fixed, QA-117 found and fixed), for the sharper cars (no bug on record), for a Studio test on PC 1 of the lobbies, item boxes, brakes and keys (QA-112 and QA-113 fixed, QA-114 to QA-116 found), for the cleaner menus (no bug), for the brakes, keys, gears and car dashboard (QA-112 and QA-113), for the race lobbies and item boxes (no bug), for the traffic at the orange barriers (QA-085 fixed), for the feet and the lean on the ZX-25R (QA-110 and QA-111), for a Studio test on PC 1 of the cars and the Python checks (QA-107 fixed, QA-109 found; its fix was run, QA-110 found, its fix was run and two cases still fail; QA-111 found on the store ZX-25R), for the cars to drive and the Beat (QA-108 fixed), for a Studio test on PC 1 of the older fixes, the store vehicles and the new bikes (QA-085 reopened, QA-108), and for the race mode (QA-107, found on the way), the new main menu, three more motorbikes (no new bugs) and the handlebar that jumped up after getting off (QA-106), after a Studio test on PC 2 in a cut-out of the map.
+Last updated: 2 January 2027, for the avatar that looked odd in the menu (QA-120), for the vehicles that stayed low-poly (QA-118 and QA-119), for the vehicles that appeared on top of the player (QA-083 reopened by ran and fixed, QA-117 found and fixed), for the sharper cars (no bug on record), for a Studio test on PC 1 of the lobbies, item boxes, brakes and keys (QA-112 and QA-113 fixed, QA-114 to QA-116 found), for the cleaner menus (no bug), for the brakes, keys, gears and car dashboard (QA-112 and QA-113), for the race lobbies and item boxes (no bug), for the traffic at the orange barriers (QA-085 fixed), for the feet and the lean on the ZX-25R (QA-110 and QA-111), for a Studio test on PC 1 of the cars and the Python checks (QA-107 fixed, QA-109 found; its fix was run, QA-110 found, its fix was run and two cases still fail; QA-111 found on the store ZX-25R), for the cars to drive and the Beat (QA-108 fixed), for a Studio test on PC 1 of the older fixes, the store vehicles and the new bikes (QA-085 reopened, QA-108), and for the race mode (QA-107, found on the way), the new main menu, three more motorbikes (no new bugs) and the handlebar that jumped up after getting off (QA-106), after a Studio test on PC 2 in a cut-out of the map.
 
 | Status | Meaning | Bugs |
 | --- | --- | --- |
 | open | No fix yet. | 8 |
 | fixed-untested-in-Studio | The fix is on main, but no Studio test of it is on record. Simulated tests do not count. | 14 |
-| fixed | Claude saw the fix working in Studio. For Tools: the script was run. | 97 |
+| fixed | Claude saw the fix working in Studio. For Tools: the script was run. | 98 |
 | verified by ran | ran played it and said it works. | 0 |
 
 No bug is marked "verified by ran" yet, because no such confirmation is on record. ran can change any row to it after a ride.
@@ -51,6 +51,7 @@ Cars, seen in Studio on PC 1 on 2 January (full map, High graphics, main at `97c
 | Cars | Two real players in one car: getting in at each door, riding, getting out, and a crash. | untested (needs two players) |
 | Cars | The engine sounds and horns of the six cars and the Beat, by ear. | untested |
 | Cars | The View button and looking around on a phone, and driving with a gamepad. | untested |
+| Motorbike | The new sitting position on the NMAX, XSR 155 and Beat, for a passenger, and for other avatars; and `check_pose.py`. | untested |
 | Motorbike | The passenger's place on the Beat. | untested |
 | Motorbike | Two real players on one motorbike: riding, getting off, and a crash. | untested |
 | Motorbike | The engine sounds and horns of the XSR 155 and ZX-25R, by ear. | untested |
@@ -89,6 +90,7 @@ No upload of these is on record.
 | ID | Area | Bug | Found | Fix commit | Version fixed | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | QA-118 | Vehicles | Every vehicle in the garage on PC 1 is the low-poly stand-in. Reported by ran. Most likely the meshes took more than 60 s, after which the game gave up on them. It now keeps trying. Seen working on PC 2, also with refusals and delays put in by hand, but not yet in the full map on PC 1. | 2 Jan | this commit | main | fixed-untested-in-Studio |
+| QA-120 | Bike | The avatar looks wrong in the menu: arms like slabs, elbows out, and standing in front of the seat. Reported by ran. | 2 Jan | this commit | main | fixed |
 | QA-119 | Vehicles | The Varia shows its brand name on its side. | 2 Jan | this commit | main | fixed |
 | QA-115 | Menu | The lobby form cuts off its text when NPC traffic is off and item boxes are on. The text is shorter now. | 2 Jan | this commit | main | fixed-untested-in-Studio |
 | QA-114 | Menu | The Race card says seven routes, but there are thirteen. It no longer gives a number. | 2 Jan | this commit | main | fixed-untested-in-Studio |

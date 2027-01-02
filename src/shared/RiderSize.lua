@@ -5,7 +5,7 @@ local RiderSize = {}
 local STUDS = 1 / 0.28
 RiderSize.Height = 1.6 * STUDS -- standing, to the top of the head
 local WIDTH = 0.66 * STUDS -- over both arms, at most
-local DEPTH = 0.34 * STUDS -- of the chest, at most
+local DEPTH = 0.25 * STUDS -- of the chest, at most: arms and legs get as deep as the chest, and more than this makes slabs of them
 
 local function part(character, name)
 	local p = character:FindFirstChild(name)

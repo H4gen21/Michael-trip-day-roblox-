@@ -11,12 +11,14 @@ local FAR = 60 * M -- further away nobody sees it
 local IN = 0.25 -- seconds to get from the usual pose to this one
 local STRETCH = 0.96 -- arms and legs are never quite straight
 local LEAN = math.rad(38) -- forward at most, for riders with short arms
-local FORWARD, FORWARD_MOST = 0.1 * M, 0.22 * M -- riders of 1.6 m slide forward on the seat, those with short legs or arms further
+local FORWARD, FORWARD_MOST = 0.05 * M, 0.22 * M -- riders of 1.6 m sit a little forward on the seat, those with short legs or arms further
 local EASY = math.rad(30) -- leaning more than this, they rather slide forward
 local BACK = 0.08 * M -- the feet stay on the floorboard: at most this far behind where they would like to be, and higher if need be
 local FOOT = 0.02 * M -- how far before the middle of the floorboard the ankles would like to be
 -- Who sits behind the rider: hands at the rider's waist, feet on the pegs, in metres from the top of their own seat
 local WAIST, PEG = Vector3.new(0.19, 0.2, -0.38), Vector3.new(0.21, -0.48, -0.22)
+local ELBOW = 0.2 -- how far the elbows point outwards, for 1 downwards
+local SINK = 0.45 -- the thighs go this part of their thickness into the seat, as a soft seat gives way
 local X = Vector3.new(1, 0, 0)
 local LIMBS = { "UpperArm", "LowerArm", "Hand", "UpperLeg", "LowerLeg", "Foot" }
 
@@ -76,9 +78,10 @@ end
 
 -- Where each part of the body is from the HumanoidRootPart, and the lean that brings the arms within reach.
 -- grips, feet: for -1 (left) and 1 (right). A grip is a frame with X to the right along the bar; a foot the place of the ankle.
-function RiderPose.solve(joints, grips, feet, forward)
+-- forward, down: how far the hips are from where Roblox puts them
+function RiderPose.solve(joints, grips, feet, forward, down)
 	local pose = {}
-	local hips = CFrame.new(0, 0, -forward) * joints.LowerTorso[2] * joints.LowerTorso[3]:Inverse()
+	local hips = CFrame.new(0, -down, -forward) * joints.LowerTorso[2] * joints.LowerTorso[3]:Inverse()
 	pose.LowerTorso = hips
 	local waist = hips * joints.UpperTorso[2]
 	local hands = {}
@@ -113,7 +116,7 @@ function RiderPose.solve(joints, grips, feet, forward)
 	local lifted = 0 -- how far the feet stay above the floorboard
 	for side, h in pairs(hands) do
 		local upper, lower = joints[h.name .. "UpperArm"], joints[h.name .. "LowerArm"]
-		local top, elbow = twoBones(-1, h.start, h.wrist, Vector3.new(side * 0.55, -1, 0.25), upper, lower, joints[h.name .. "Hand"])
+		local top, elbow = twoBones(-1, h.start, h.wrist, Vector3.new(side * ELBOW, -1, 0.25), upper, lower, joints[h.name .. "Hand"])
 		pose[h.name .. "UpperArm"] = top
 		-- The forearm takes half of the twist between elbow and hand
 		local right = (top.RightVector + h.hand.RightVector).Unit
@@ -125,8 +128,8 @@ function RiderPose.solve(joints, grips, feet, forward)
 		local hip = hips * thigh[2].Position
 		-- As far forward on the floorboard as the legs allow. Legs that are too short for it do not reach down to it
 		local ankle = feet[side]
-		local down = shin[2].Position - thigh[3].Position
-		local reach = (math.abs(down.Y) + (foot[2].Position - shin[3].Position).Magnitude) * STRETCH
+		local bone = shin[2].Position - thigh[3].Position
+		local reach = (math.abs(bone.Y) + (foot[2].Position - shin[3].Position).Magnitude) * STRETCH
 		local dx, dy = ankle.X - hip.X, hip.Y - ankle.Y
 		local z = math.clamp(hip.Z - math.sqrt(math.max(reach * reach - dx * dx - dy * dy, 0)), ankle.Z, ankle.Z + BACK)
 		local low = math.sqrt(math.max(reach * reach - dx * dx - (z - hip.Z) ^ 2, 0))
@@ -142,17 +145,25 @@ function RiderPose.solve(joints, grips, feet, forward)
 	return pose, lean, lifted
 end
 -- How far forward someone sits: found once, with the handlebar straight, so that nobody slides about while steering
-function RiderPose.slide(joints, grips, feet)
+function RiderPose.slide(joints, grips, feet, down)
 	local a, b = grips[-1].Position, grips[1].Position
 	local straight = {}
 	for side = -1, 1, 2 do straight[side] = CFrame.new(side * (b - a).Magnitude / 2, (a.Y + b.Y) / 2, (a.Z + b.Z) / 2) end
 	local forward = FORWARD
 	while forward < FORWARD_MOST do
-		local _, lean, lifted = RiderPose.solve(joints, straight, feet, forward)
+		local _, lean, lifted = RiderPose.solve(joints, straight, feet, forward, down)
 		if lean <= EASY and lifted <= 0.001 then break end
 		forward = math.min(forward + 0.02 * M, FORWARD_MOST)
 	end
 	return forward
+end
+
+-- How far the hips go down to sit on the seat. Roblox leaves room under them, for legs that point straight ahead.
+-- top: the top of the seat, from the HumanoidRootPart
+function RiderPose.down(joints, top)
+	local hips = joints.LowerTorso
+	local under = (hips[2] * hips[3]:Inverse()).Position.Y - hips[4].Size.Y / 2
+	return math.max(under - top - joints.LeftUpperLeg[4].Size.Z * (0.5 - SINK), 0)
 end
 
 local BEFORE = { LowerTorso = "HumanoidRootPart", UpperTorso = "LowerTorso", Head = "UpperTorso" }
@@ -215,7 +226,7 @@ local function pose(player, rider, root, now)
 				local sole = character[name .. "Foot"].Size.Y / 2 + rider.joints[name .. "Foot"][3].Position.Y
 				feet[side] = top * Vector3.new(PEG.X * side * M, PEG.Y * M + sole, PEG.Z * M)
 			end
-			rider.turns = RiderPose.turns(rider.joints, (RiderPose.solve(rider.joints, grips, feet, 0)))
+			rider.turns = RiderPose.turns(rider.joints, (RiderPose.solve(rider.joints, grips, feet, 0, RiderPose.down(rider.joints, top.Position.Y))))
 		end
 		local part = math.min((now - rider.since) / IN, 1)
 		for joint, turn in pairs(rider.turns) do joint.Transform = part < 1 and joint.Transform:Lerp(turn, part) or turn end
@@ -231,8 +242,9 @@ local function pose(player, rider, root, now)
 			feet[side] = floor * Vector3.new(side * math.abs(wide), h.floor.Size.Y / 2 + foot.Y / 2 + ankle.Y, -FOOT)
 		end
 		local grips = { [-1] = left, [1] = right }
-		rider.forward = rider.forward or RiderPose.slide(rider.joints, grips, feet)
-		rider.turns = RiderPose.turns(rider.joints, (RiderPose.solve(rider.joints, grips, feet, rider.forward)))
+		rider.down = rider.forward and rider.down or RiderPose.down(rider.joints, spot:ToObjectSpace(rider.seat.CFrame).Position.Y + rider.seat.Size.Y / 2)
+		rider.forward = rider.forward or RiderPose.slide(rider.joints, grips, feet, rider.down)
+		rider.turns = RiderPose.turns(rider.joints, (RiderPose.solve(rider.joints, grips, feet, rider.forward, rider.down)))
 	end
 	local part = math.min((now - rider.since) / IN, 1)
 	for joint, turn in pairs(rider.turns) do joint.Transform = part < 1 and joint.Transform:Lerp(turn, part) or turn end
