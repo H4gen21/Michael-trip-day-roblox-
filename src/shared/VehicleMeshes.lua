@@ -208,6 +208,23 @@ function VehicleMeshes.coming(id)
 	local set = Sets[id]
 	return possible and set ~= nil and not loaded[set.Parts] and os.clock() - begun < VehicleMeshes.WAIT
 end
+-- For a loading screen: how many meshes have arrived and how many there are, of one vehicle or of all of them. ready is true once
+-- nothing more is expected: everything is there, or Roblox gives no meshes here
+function VehicleMeshes.progress(id)
+	local seen, here, all, ready = {}, 0, 0, true
+	for name, set in pairs(Sets) do
+		if id == nil or name == id then
+			ready = ready and (loaded[set.Parts] ~= nil or not possible)
+			for _, d in ipairs(set.Parts) do
+				if d.Mesh and not seen[d.Mesh] then
+					seen[d.Mesh], all = true, all + 1
+					if byMesh[d.Mesh] or loaded[set.Parts] then here = here + 1 end
+				end
+			end
+		end
+	end
+	return here, all, ready
+end
 -- Calls back once the meshes of a vehicle are there, if they still have to come
 function VehicleMeshes.later(id, call)
 	local set = Sets[id]
