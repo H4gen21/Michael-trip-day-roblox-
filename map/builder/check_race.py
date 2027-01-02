@@ -21,7 +21,7 @@ def world():
     L.execute(r'''
 script={WaitForChild=function(_,k) return k end};READY={};require=function(m) local n=type(m)=="string" and m or m.Name if READY[n]==nil then READY[n]=assert(load(assert(SRC[n],"no module "..tostring(n)),n))() end return READY[n] end
 for n in pairs(SRC) do if n~="RouteData" and n~="BusData" then Obj(n,"ModuleScript").Parent=S.ReplicatedStorage end end
-game:GetService("TextService").GetTextSize=function(_,t,size) return {X=10,Y=size*2} end;game:GetService("RunService").IsStudio=function() return STUDIO==true end
+game:GetService("TextService").GetTextSize=function(_,t,size) return {X=10,Y=size*2} end;game:GetService("RunService").IsStudio=function() return STUDIO==true end;rawset(Enum,"RenderPriority",{Camera={Value=200},Last={Value=2000}});S.RunService.BindToRenderStep=function() end
 game:GetService("HttpService").GenerateGUID=function(_,b) assert(b==false);GUIDS=(GUIDS or 0)+1 return "guid"..GUIDS end
 -- saved times. BROKEN: the store answers with an error
 SAVED={};WRITES=0;local function store(name) assert(#name<=50,"the name of the store is too long");SAVED[name]=SAVED[name] or {};local d=SAVED[name]
