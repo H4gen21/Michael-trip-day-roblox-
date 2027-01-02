@@ -251,6 +251,20 @@ function VehicleMeshes.progress(id)
 	end
 	return here, all, ready
 end
+-- Whether Roblox keeps refusing meshes this vehicle cannot do without, as it does to a Studio that is no longer signed in
+local REFUSED = 3 -- times
+function VehicleMeshes.refused(id)
+	local set = Sets[id]
+	if not possible or not set or loaded[set.Parts] then return false end
+	local failing, needed = 0, 0
+	for _, d in ipairs(set.Parts) do
+		if d.Mesh then
+			needed = needed + 1
+			if not byMesh[d.Mesh] and (tries[d.Mesh] or 0) >= REFUSED then failing = failing + 1 end
+		end
+	end
+	return failing > needed * 0.1
+end
 -- Calls back once the meshes of a vehicle are there, if they still have to come
 function VehicleMeshes.later(id, call)
 	local set = Sets[id]

@@ -223,6 +223,20 @@ local function dress(model, id, player)
 	model.Seat.Hold.C0 = GROUND * Bikes.seat(id) * CFrame.new(0, -0.2, 0)
 	if model:FindFirstChild("Pillion") then model.Pillion.Hold.C0 = GROUND * Bikes.pillion(id) * CFrame.new(0, -0.2, 0) end
 	model:SetAttribute("Looks", id)
+	-- For the loading screen: 1 once it wears its detailed model
+	local part = Bikes.progress(id)
+	model:SetAttribute("Loaded", part)
+	model:SetAttribute("Refused", false)
+	if part < 1 then
+		task.spawn(function()
+			while looks.Parent == model do
+				local now, refused = Bikes.progress(id)
+				model:SetAttribute("Loaded", math.min(now, 0.99))
+				model:SetAttribute("Refused", refused)
+				task.wait(0.4)
+			end
+		end)
+	end
 	Bikes.later(id, function()
 		if model.Parent and model:GetAttribute("Looks") == id then dress(model, id, player) end
 	end)
@@ -380,6 +394,7 @@ local function onCharacter(player, character)
 			player.CharacterAppearanceLoaded:Wait()
 			RiderSize.fit(character)
 		end
+		character:SetAttribute("Dressed", true) -- the loading screen waits for it
 	end)
 	task.wait(0.4)
 	-- After a reset or a fall the player's side asks for the bike where the player was; at the start if it does not ask
@@ -425,6 +440,13 @@ event.OnServerEvent:Connect(function(player, what, x, y, z, yaw)
 		Graphics.choose(player, x)
 	elseif what == "gauges" then
 		Graphics.gauges(player, x)
+	elseif what == "kick" then
+		Graphics.kick(player, x)
+	elseif what == "hop" then
+		-- thrown up by a speed bump, for the others to see (RiderPose): counts on, with the height in metres behind the dot
+		if model and model.Parent and type(x) == "number" and x > 0 and x < 0.9 then
+			model:SetAttribute("Hop", math.floor(model:GetAttribute("Hop") or 0) % 1000 + 1 + x)
+		end
 	elseif what == "sound" then
 		Graphics.sound(player, x, y)
 	elseif what == "key" then

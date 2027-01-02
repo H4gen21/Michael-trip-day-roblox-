@@ -46,8 +46,9 @@ function Gearbox:shift(id, kmh, by)
 	return true
 end
 
--- The most it can speed up now, in m/s2
-function Gearbox:pull(id, kmh)
+-- The most it can speed up now, in m/s2. cut: the part of it that is gone while the gear is being changed (ShiftFeel)
+function Gearbox:pull(id, kmh) return self:full(id, kmh) * (1 - (self.cut or 0)) end
+function Gearbox:full(id, kmh)
 	local all = VehicleSpecs.pull(id, kmh)
 	if not self:on(id) then return all end
 	self.gear = math.min(self.gear, Gearbox.count(id))

@@ -15,11 +15,15 @@ local Look = require(ReplicatedStorage:WaitForChild("MenuLook"))
 local Sounds = require(ReplicatedStorage:WaitForChild("MenuSounds"))
 local Graphics = require(ReplicatedStorage:WaitForChild("Graphics"))
 local Gauges = require(ReplicatedStorage:WaitForChild("Gauges"))
+local RideFeel = require(ReplicatedStorage:WaitForChild("RideFeel"))
 local RaceClient -- read in start(): it needs the data of the map, and the loading screen has to come first
 local MainMenu = {}
 
 local TITLE = "MICHAEL'S DAY TRIP"
-local GIVE_UP = 30 -- seconds: after this the loading screen goes away whatever is still missing
+local GIVE_UP = 30 -- seconds: after this the loading screen no longer waits for the road
+local MODELS = 120 -- and after this not for the vehicle and the avatar either
+local NOTICE = 15 -- seconds to read that Roblox refuses the models; then it goes on by itself
+local RACE = 10 -- seconds it waits for those before a race: the other riders wait too
 local SETTLE = 1 -- seconds the road has to be there, in which the street is drawn
 local PICTURES = 6 -- seconds at most to wait for the pictures and models that are still on their way after that
 
@@ -69,6 +73,8 @@ local was -- the field of view before the menu opened
 local hidden = {} -- names over the street, which would lie behind the menu
 local STREET = { Home = true, Modes = true, Settings = true, Credits = true, Lobbies = true, LobbyForm = true, Room = true }
 local clock, reach = 0, nil
+local unveil -- the ink that leaves
+local seen = false -- whether the street shows behind the words; until the vehicle and its rider have loaded it is only ink
 local function filming(on)
 	local camera = workspace.CurrentCamera
 	if on and not was then
@@ -126,6 +132,62 @@ RunService:BindToRenderStep("MainMenuCamera", Enum.RenderPriority.Last.Value, fu
 	camera.CFrame, camera.FieldOfView = at, field
 end)
 
+-- The vehicle and its rider ---------------------------------------------------------------------------
+-- Everything in them that has to be fetched, a few at a time. Gives how much of it is there, from 0 to 1
+local PICTURED = { MeshPart = true, SpecialMesh = true, Decal = true, Texture = true, SurfaceAppearance = true, Shirt = true, Pants = true, ShirtGraphic = true }
+local fetched = setmetatable({}, { __mode = "k" })
+local function fetch(thing)
+	local f = fetched[thing]
+	if not f then
+		f = { list = {}, at = 0, done = 0, failed = 0 }
+		fetched[thing] = f
+		for _, d in ipairs(thing:GetDescendants()) do
+			if PICTURED[d.ClassName] then table.insert(f.list, d) end
+		end
+		for _ = 1, 8 do
+			task.spawn(function()
+				while f.at < #f.list do
+					f.at = f.at + 1
+					local one = f.list[f.at]
+					for try = 1, 2 do
+						local fine = true
+						pcall(function()
+							ContentProvider:PreloadAsync({ one }, function(_, status) if status ~= Enum.AssetFetchStatus.Success then fine = false end end)
+						end)
+						if fine then break end
+						if try == 1 then task.wait(0.5) else f.failed = f.failed + 1 end
+					end
+					f.done = f.done + 1
+				end
+			end)
+		end
+	end
+	return #f.list > 0 and f.done / #f.list or 1, f.failed > #f.list * 0.3
+end
+local opened = os.clock()
+local REFUSED = "Roblox is not giving the game its models"
+-- How much of both is there, what is being loaded, and whether it is refused
+local function models()
+	local _, _, model = options.body()
+	local part, clothes, refused = options.dressed()
+	local looks = model and model:FindFirstChild("Looks")
+	if not looks or part < 1 then return part * 0.5, refused and REFUSED or "Loading your vehicle", refused end
+	local pictures, none = fetch(looks)
+	if pictures >= 1 and none then return 0.5, REFUSED, true end
+	if pictures < 1 then return 0.5 + pictures * 0.2, "Loading your vehicle" end
+	local character = game:GetService("Players").LocalPlayer.Character
+	if not character or not clothes then return 0.7, "Loading your avatar" end
+	return 0.7 + fetch(character) * 0.3, "Loading your avatar"
+end
+-- Whether they can be shown: never a stand-in for the vehicle, and an avatar without its clothes only if those do not come
+local function presentable()
+	if not options or not options.body() then return false end
+	local part, _, refused = models()
+	if refused then return false end
+	if seen and part >= 0.5 then return true end -- only another colour, or a new body after a fall
+	return part >= 1 or part >= 0.7 and os.clock() - opened > MODELS
+end
+
 -- Loading -------------------------------------------------------------------------------------------
 local loading, loadingFrame = page("Loading")
 local loadWord = Look.text(loadingFrame, "", 16, Look.Mist, Look.Plain)
@@ -140,6 +202,13 @@ local bar = Look.box(loadingFrame, 0, 0, 1, 2, Look.Amber)
 bar.Name = "Bar"
 local tip = Look.text(loadingFrame, "", 15, Look.Mist, Look.Plain)
 tip.Name, tip.TextWrapped, tip.TextYAlignment = "Tip", true, Enum.TextYAlignment.Top
+local skippable, skipped = false, false
+local function skip() skipped = skippable end
+local skipKeys = Look.keys(loadingFrame, { { "Enter", "Skip", skip, touch = true } })
+skipKeys.row.Visible = false
+local function offer(on)
+	skippable, skipKeys.row.Visible = on, on
+end
 local shown = 0
 local function showPart(part)
 	shown = part
@@ -155,7 +224,16 @@ function loading.fit(w, h, _, upright, side)
 	Look.put(percent, side + wide - 80, h - 106, 80, 22)
 	Look.put(track, side, h - 76, wide, 2)
 	Look.put(bar, side, h - 76)
-	Look.put(tip, side, h - 62, wide, 42)
+	Look.put(tip, side, h - 62, wide - 110, 58)
+	skipKeys.fit(0, 0)
+	local long = 0 -- at the right end
+	for _, b in ipairs(skipKeys.row:GetChildren()) do
+		if b:IsA("Frame") then
+			long = math.max(long, b.Size.X.Offset)
+			b.Size = UDim2.fromOffset(b.Size.X.Offset, 46) -- room for a thumb
+		end
+	end
+	Look.put(skipKeys.row, side + wide - long, h - 62)
 	showPart(shown)
 end
 
@@ -256,6 +334,8 @@ title.Name = "Title"
 local dash = Look.box(homeFrame, 0, 0, 44, 3, Look.Amber)
 local about = Look.text(homeFrame, "", 17, Look.Paper, Look.Plain)
 about.Name = "About"
+local coming = Look.text(homeFrame, "", 15, Look.Mist, Look.Plain, Enum.TextXAlignment.Right) -- while the vehicle still loads
+coming.Name = "Coming"
 local choices = list(homeFrame, 42, 50)
 local homeKeys = Look.keys(homeFrame, { { "Enter", "Select", function() choices.go() end, sound = false }, { "Arrows", "Move" } })
 local resume
@@ -272,6 +352,8 @@ function home.fit(w, h, _, upright, side)
 	choices.fit(side, h - 104, 300)
 	Look.put(about, side, h - 92, math.min(w - 2 * side, 420), 24)
 	homeKeys.fit(side, h - 42)
+	coming.TextXAlignment = upright and Enum.TextXAlignment.Left or Enum.TextXAlignment.Right
+	Look.put(coming, upright and side or w - side - 260, upright and 92 or h - 42, upright and w - 2 * side or 260, 30)
 end
 function home.enter()
 	resume.box.Visible = options.riding == true
@@ -357,6 +439,7 @@ local settingsHeader = Look.header(settingsFrame, nil, "Settings")
 local form = Look.form(settingsFrame)
 form.add("Graphics", { "Low", "High" }, function() return table.find(Graphics.Levels, Graphics.get()) end, function(n) Graphics.set(Graphics.Levels[n]) end)
 form.add("Speed and revs", { "Hide", "Show" }, function() return Gauges.shown() and 2 or 1 end, function(n) Gauges.set(n == 2) end)
+form.add("Camera kick", { "Off", "Soft", "Full" }, function() return math.floor(RideFeel.strength() * 2 + 1.5) end, function(n) RideFeel.set(n - 1) end)
 form.add("Sound", { "Off", "On" }, function() return Sounds.muted() and 1 or 2 end, function(n) Sounds.set(Sounds.loudness(), n == 1) end)
 form.slide("Volume", function() return Sounds.muted() and 0 or Sounds.loudness() end, function(n) Sounds.set(n, n == 0) end)
 local settingsNote = Look.text(settingsFrame, "Low runs smoother on a weak PC or phone. The volume is only that of this game.", 15, Look.Mist, Look.Plain)
@@ -432,7 +515,7 @@ local function fit(force)
 	sideShade.Size = UDim2.fromScale(upright and 1.3 or SHADE[current] or 0.6, 1)
 	footShade.Size, footShade.Position = UDim2.fromScale(1, upright and 0.75 or 0.4), UDim2.fromScale(0, upright and 0.25 or 0.6)
 	-- On an upright screen the words lie over the vehicle itself
-	if STREET[current] and cover.BackgroundTransparency > 0 then cover.BackgroundTransparency = upright and current ~= "Home" and 0.35 or 1 end
+	if STREET[current] and seen then cover.BackgroundTransparency = upright and current ~= "Home" and 0.35 or 1 end
 	if current and pages[current].fit then pages[current].fit(w, h, unit, upright, side) end
 end
 function show(name)
@@ -443,12 +526,14 @@ function show(name)
 	pages[name].frame.Position = UDim2.new()
 	current = name
 	local behind = STREET[name] == true
-	local seen = behind and options ~= nil and options.body() ~= nil
+	seen = behind and presentable()
 	shades.Visible, tint.Enabled, lamp.Parent = behind, behind, seen and workspace or nil
+	if unveil then unveil:Cancel() end
 	cover.BackgroundColor3 = name == "Map" and Color3.fromRGB(13, 15, 22) or Look.Ink
 	cover.BackgroundTransparency = (seen or name == "Garage") and 1 or 0
 	filming(name ~= "Loading" and name ~= "Map")
 	names(not behind)
+	coming.Visible = behind and not seen
 	reach = nil
 	fit(true)
 	if pages[name].enter then
@@ -466,12 +551,28 @@ local KEYS = {
 	Right = "right", D = "right", DPadRight = "right", Return = "go", KeypadEnter = "go", Space = "go", ButtonA = "go", Backspace = "back", ButtonB = "back",
 }
 UserInputService.InputBegan:Connect(function(input)
+	if open and current == "Loading" and skippable and KEYS[input.KeyCode.Name] == "go" then return skip() end
 	if not open or busy or not current or UserInputService:GetFocusedTextBox() then return end
 	local way = KEYS[input.KeyCode.Name]
 	if way and pages[current].key then pages[current].key(way) end
 end)
+local looked = 0
 RunService.RenderStepped:Connect(function(dt)
 	if open and current and pages[current].step then pages[current].step(dt) end
+	-- The street comes in as soon as the vehicle and the avatar are there, and goes when another one has to load
+	if open and options and STREET[current] and os.clock() - looked > 0.1 then
+		looked = os.clock()
+		if presentable() ~= seen then
+			seen = not seen
+			coming.Visible, lamp.Parent = not seen, seen and workspace or nil
+			local _, _, _, upright = Look.units()
+			unveil = Look.move(cover, seen and 0.5 or 0.1, { BackgroundTransparency = seen and (upright and current ~= "Home" and 0.35 or 1) or 0 })
+		end
+		if not seen then
+			local part, text, refused = models()
+			coming.Text = refused and text or string.format("%s  %d%%", text, math.floor(part * 100))
+		end
+	end
 end)
 local function hold(on)
 	if on == open then return end
@@ -508,29 +609,42 @@ function MainMenu.loading(place)
 	loadWord.Text, placeName.Text = place and "On the way to" or "Loading", place or TITLE
 	step.Text = "Loading the map"
 	showPart(0)
+	offer(false)
 	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
 	tip.Text = touch and "Menu, at the top right, brings you back to the road and to this menu."
 		or string.format("W A S D rides, %s honks, %s changes the view, %s brings you back to the road, %s opens the menu.", Keys.label("Horn"), Keys.label("View"), Keys.label("Road"), Keys.label("Menu"))
 end
--- Until state() says 1. It gives how far it is, from 0 to 1, and what is being loaded.
-local function wait(state)
-	local began, since = os.clock(), nil
-	while os.clock() - began < GIVE_UP do
+-- Until state() says 1 and the vehicle and the avatar are there. state gives how far it is, from 0 to 1, and what is being loaded.
+-- early: Skip works at once, else only when the road is there. most: seconds for the vehicle and the avatar
+local function wait(state, early, most)
+	local began, since, told = os.clock(), nil, false
+	skipped = false
+	while os.clock() - began < GIVE_UP or since do
 		local far, text = state()
 		if far < 1 then since = nil else since = since or os.clock() end
+		local part, what, refused = models()
+		if refused and far >= 1 and not told then
+			told = os.clock()
+			tip.Text = "Studio may be signed out, or Roblox has a problem. You can go on without them: vehicles then look simple, and the game keeps trying."
+		end
+		if far >= 1 and part < 1 then text = what end
 		if text then step.Text = text end
+		offer(early or far >= 1)
 		-- the last part is for the street around, and for the pictures that are still on their way
 		local there = since and os.clock() - since or 0
 		local queue = ContentProvider.RequestQueueSize
-		local goal = far < 1 and far * 0.85 or 0.85 + 0.15 * math.min(there / SETTLE, queue > 10 and 0.8 or 1)
+		local goal = (far < 1 and far * 0.85 or 0.85 + 0.15 * math.min(there / SETTLE, queue > 10 and 0.8 or 1)) * 0.5 + part * 0.5
 		showPart(math.max(shown, shown + (goal - shown) * 0.35))
-		if since and there >= SETTLE and (queue <= 10 or there >= PICTURES) then
+		if skipped then return offer(false) end
+		if since and there >= SETTLE and (part >= 1 and (queue <= 10 or there >= PICTURES) or there >= (most or MODELS) or told and os.clock() - told > NOTICE) then
+			offer(false)
 			showPart(1)
 			task.wait(0.15)
 			return
 		end
 		task.wait(0.05)
 	end
+	offer(false)
 	warn("The loading screen gave up waiting: " .. step.Text)
 end
 function MainMenu.show()
@@ -550,6 +664,9 @@ end
 -- given.vehicles: { id, name, kind (in words), engine (its id in VehicleSpecs), long (a car or a bus), top (km/h, if the game lets it go less fast), build() -> its parts where they
 --   belong, later(call) when they change, starts = { { name, to, ride, point, ... } }, paints = { { Name, paint } }, painted(), paint(number) }
 -- given.body(): where the vehicle of the player stands, half its length, and its model; nil when there is none
+-- given.dressed(): how much of its detailed model the vehicle has, from 0 to 1, whether the avatar has its clothes, and whether
+--   Roblox refuses the model
+-- given.wear(vehicle) puts the player on it where they are.
 -- given.state: see wait. given.go(vehicle, start) puts the player there, in free roam.
 function MainMenu.start(given)
 	options, vehicle = given, 1
@@ -566,6 +683,7 @@ function MainMenu.start(given)
 			elseif given.vehicles[n].id == "Bus" then
 				garage.say("No buses in races")
 			else
+				if not RaceClient.active() then given.wear(given.vehicles[n]) end -- it stands behind the lobbies
 				if RaceClient.room then RaceClient.lobby("vehicle", given.vehicles[n].id) end
 				turn(RaceClient.room and "Room" or "Lobbies")
 			end
@@ -628,7 +746,7 @@ function MainMenu.start(given)
 		if not open or not RaceClient.held() then return end
 		busy = true
 		Look.sweep(top, function() MainMenu.loading(RaceClient.course.from) end)
-		wait(given.state)
+		wait(given.state, false, RACE)
 		busy = false
 		given.riding = true
 		MainMenu.close()
@@ -698,7 +816,7 @@ function MainMenu.start(given)
 			local far, text = given.state()
 			if far >= 1 and not read then return 0.9, "Reading the map of the city" end
 			return far, text
-		end)
+		end, true)
 		booting = false
 		given.riding = RaceClient.room ~= nil
 		if RaceClient.active() then return MainMenu.close() end -- the race began meanwhile

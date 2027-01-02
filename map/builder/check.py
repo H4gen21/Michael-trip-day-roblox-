@@ -118,7 +118,7 @@ function M:Sit(h) self.Occupant=h; self:GetPropertyChangedSignal("Occupant"):fir
 function M:BulkMoveTo(ps,cs) for i,p in ipairs(ps) do p.CFrame=cs[i] end end
 os.clock=function() return NOW end; NOW=0;warn=print
 WAITS=0;GROUND=nil;task={wait=function() WAITS=WAITS+1; if WAITS==50 then anchoredWithoutGround=workspace["ran_Motor"].Root.Anchored; GROUND=Obj("Ground");GROUND.Parent=workspace end end,spawn=function(f,...) f(...) end,delay=function(n,f,...) local a=table.pack(...);LATER[#LATER+1]={NOW+n,function() f(table.unpack(a,1,a.n)) end} end};LATER={}
-S={};game={GetService=function(_,n) S[n]=S[n] or Obj(n,n) return S[n] end};game:GetService("RunService").IsStudio=function() return true end;workspace=Obj("workspace");Obj("Terrain").Parent=workspace
+S={};game={GetService=function(_,n) S[n]=S[n] or Obj(n,n) return S[n] end};game:GetService("RunService").IsStudio=function() return true end;rawset(Enum,"RenderPriority",{Camera={Value=200},Last={Value=2000}});S.RunService.BindToRenderStep=function() end;workspace=Obj("workspace");Obj("Terrain").Parent=workspace
 Obj("RouteData").Parent=game:GetService("ReplicatedStorage");workspace.CurrentCamera=Obj("Camera","Camera",{ViewportSize=Vector2.new(844,390)})
 player=Obj("ran","Player",{UserId=5,DisplayName="ran"});Obj("PlayerGui").Parent=player;char=Obj("ran","Model");hum=Obj("Humanoid","Humanoid",{Health=100});hum.Parent=char;HRP=Obj("HumanoidRootPart");HRP.CFrame=CFrame.new(0,0,0);HRP.Parent=char;char.Parent=workspace;player.Character=char;player.Parent=game:GetService("Players");S.Players._p.LocalPlayer=player
 ''')

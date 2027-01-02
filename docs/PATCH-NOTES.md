@@ -10,6 +10,7 @@ Items marked **(not verified)** passed simulated tests at most, or have no Studi
 ## Driving
 
 - The game is now called Michael's day trip.
+- The loading screen stays until your vehicle and your avatar are really there, with a Skip button. If Roblox refuses the models, it says so.
 - Loading screens and a main menu with Play, Settings and Credits. Play has Free roam and Race, then a garage to pick the vehicle and its colour, and a map where you click the road to start there. It fits phones too; a real phone is **(not verified)**.
 - All menus have a cleaner look: the main menu lies over your own vehicle on the real street, and the garage is a lit studio. The menu and status during a ride match it.
 - Race picks one of seven routes, with a countdown, checkpoints, a clock and best times. Racing with other players is **(not verified)**.
@@ -18,6 +19,8 @@ Items marked **(not verified)** passed simulated tests at most, or have no Studi
 - First-person view: V switches to the rider's eyes, with hands, a working speedometer and mirrors. C turns free look on or off.
 - Speed, revs, gear and transmission on the screen at the right, for every vehicle you drive. Settings can hide them. **(not verified)**
 - The XSE 155 has a round meter, and the mirrors and dashboard of the NX-25R fit their housings. **(not verified)**
+- Changing gear on the XSE 155 and NX-25R can be heard and felt: a clack, the revs, a small jolt, the clutch hand and the left foot. **(not verified)**
+- Speed bumps are dangerous at speed: you fly off the seat, the motorbike jumps, and much too fast you are thrown off. Cars and the bus thump over them. Camera kick in Settings makes it softer. **(not verified)**
 - The mirrors no longer show missing chunks of road. **(not verified)**
 - You can drive the Transjakarta bus on four lines, with doors, horn and a driver's view.
 - Other players can sit in the bus you drive. **(not verified)**

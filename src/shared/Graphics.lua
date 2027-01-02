@@ -59,6 +59,7 @@ function Graphics.load(player)
 	end
 	if type(saved.loudness) == "number" then player:SetAttribute("Loudness", math.clamp(saved.loudness, 0, 10)) end
 	if type(saved.gauges) == "boolean" then player:SetAttribute("Gauges", saved.gauges) end
+	if type(saved.kick) == "number" then player:SetAttribute("Kick", math.clamp(saved.kick, 0, 2)) end
 	if type(saved.muted) == "boolean" then player:SetAttribute("Muted", saved.muted) end
 end
 function Graphics.choose(player, level)
@@ -87,13 +88,19 @@ function Graphics.gauges(player, on)
 	unsaved[player] = true
 	player:SetAttribute("Gauges", on)
 end
+-- How strong the kicks of gear changes and speed bumps are, 0 to 2: RideFeel
+function Graphics.kick(player, n)
+	if type(n) ~= "number" or n ~= n then return end
+	unsaved[player] = true
+	player:SetAttribute("Kick", math.clamp(math.floor(n), 0, 2))
+end
 function Graphics.save(player)
 	if not unsaved[player] then return end
 	local newKeys = keyed[player] and {} or nil
 	unsaved[player], keyed[player] = nil, nil
 	local level, paints = player:GetAttribute("Graphics"), {}
 	local loudness, muted = player:GetAttribute("Loudness"), player:GetAttribute("Muted")
-	local gauges = player:GetAttribute("Gauges")
+	local gauges, kick = player:GetAttribute("Gauges"), player:GetAttribute("Kick")
 	if not store then return end
 	for name, value in pairs(player:GetAttributes()) do
 		if name:find("^Paint_") then paints[name] = value end
@@ -104,6 +111,7 @@ function Graphics.save(player)
 			old = type(old) == "table" and old or {}
 			old.graphics = level or old.graphics
 			if loudness ~= nil then old.loudness, old.muted = loudness, muted end
+			if kick ~= nil then old.kick = kick end
 			if gauges ~= nil then old.gauges = gauges end
 			if newKeys then old.keys = newKeys end
 			old.paints = old.paints or {}

@@ -5,6 +5,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local M = require(ReplicatedStorage:WaitForChild("RouteData")).StudsPerMetre
+local RideFeel = require(ReplicatedStorage:WaitForChild("RideFeel"))
 local RiderPose = {}
 
 local FAR = 60 * M -- further away nobody sees it
@@ -107,7 +108,15 @@ function RiderPose.solve(joints, grips, feet, forward, down)
 			h.start = chest * upper[2].Position
 			most = math.max(most, (h.wrist - h.start - chest.RightVector * out.X).Magnitude / long)
 		end
-		if most <= STRETCH - 0.015 or lean >= LEAN then break end
+		local there = most <= STRETCH - 0.015
+		if there then -- the elbow turns the shoulder joint a little: only now it is certain that a wide arm reaches
+			for side, h in pairs(hands) do
+				local lower, last = joints[h.name .. "LowerArm"], joints[h.name .. "Hand"]
+				local _, elbow = twoBones(-1, h.start, h.wrist, Vector3.new(side * ELBOW, -1, 0.25), joints[h.name .. "UpperArm"], lower, last)
+				if math.abs((h.wrist - elbow).Magnitude - (last[2].Position - lower[3].Position).Magnitude) > 0.002 then there = false end
+			end
+		end
+		if there or lean >= LEAN then break end
 		lean = math.min(lean + math.rad(2), LEAN)
 	end
 	pose.UpperTorso = chest
@@ -200,6 +209,22 @@ end
 local riders = {} -- by player: { character, seat, holds, joints, turns, since, next }
 local function near(a, b) return a and (a.Position - b.Position).Magnitude < 0.004 and a.RightVector:Dot(b.RightVector) > 0.99999 end
 
+-- How far someone is thrown up off the seat by a speed bump, in studs. Your own motorbike knows that itself (RideFeel); of the
+-- others the server says how high, in the attribute "Hop": a number that goes on, with the height in metres behind the dot
+local HOP_FALL = 14 -- m/s2
+local function hopOf(player, rider, now)
+	if player == Players.LocalPlayer and not rider.holds.behind then return RideFeel.hop * M end
+	local n = rider.seat.Parent:GetAttribute("Hop") or 0
+	if rider.hopped and n ~= rider.hopped then rider.hopAt, rider.high = now, n % 1 end
+	rider.hopped = n
+	if not rider.hopAt then return 0 end
+	local t = now - rider.hopAt
+	local h = math.sqrt(2 * HOP_FALL * rider.high) * t - HOP_FALL / 2 * t * t
+	if h < 0 then rider.hopAt = nil end
+	return math.max(h, 0) * M
+end
+
+local SHIFTER = math.rad(16) -- how far the left toes go up or down to change gear
 local function pose(player, rider, root, now)
 	local character = rider.character
 	if not rider.joints or not rider.holds or rider.holds.looks.Parent ~= rider.seat.Parent then
@@ -230,9 +255,13 @@ local function pose(player, rider, root, now)
 		end
 		local part = math.min((now - rider.since) / IN, 1)
 		for joint, turn in pairs(rider.turns) do joint.Transform = part < 1 and joint.Transform:Lerp(turn, part) or turn end
+		local hop, hips = hopOf(player, rider, now), rider.joints.LowerTorso[1]
+		if hop > 0 then hips.Transform = CFrame.new(0, hop, 0) * hips.Transform end
 		return
 	end
 	local left, right, floor = spot:ToObjectSpace(h.grips[-1].CFrame), spot:ToObjectSpace(h.grips[1].CFrame), spot:ToObjectSpace(h.floor.CFrame)
+	local hop = hopOf(player, rider, now)
+	if hop ~= (rider.hop or 0) then rider.hop, rider.turns = hop, nil end
 	if not rider.turns or not (near(rider.left, left) and near(rider.right, right) and near(rider.floor, floor)) then
 		rider.left, rider.right, rider.floor = left, right, floor
 		local feet = {}
@@ -244,10 +273,14 @@ local function pose(player, rider, root, now)
 		local grips = { [-1] = left, [1] = right }
 		rider.down = rider.forward and rider.down or RiderPose.down(rider.joints, spot:ToObjectSpace(rider.seat.CFrame).Position.Y + rider.seat.Size.Y / 2)
 		rider.forward = rider.forward or RiderPose.slide(rider.joints, grips, feet, rider.down)
-		rider.turns = RiderPose.turns(rider.joints, (RiderPose.solve(rider.joints, grips, feet, rider.forward, rider.down)))
+		rider.turns = RiderPose.turns(rider.joints, (RiderPose.solve(rider.joints, grips, feet, rider.forward, rider.down - hop)))
 	end
 	local part = math.min((now - rider.since) / IN, 1)
 	for joint, turn in pairs(rider.turns) do joint.Transform = part < 1 and joint.Transform:Lerp(turn, part) or turn end
+	if RideFeel.foot ~= 0 and player == Players.LocalPlayer then
+		local ankle = rider.joints.LeftFoot[1]
+		ankle.Transform = ankle.Transform * CFrame.Angles(RideFeel.foot * SHIFTER, 0, 0)
+	end
 end
 
 function RiderPose.start()

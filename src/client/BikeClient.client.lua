@@ -35,6 +35,9 @@ local Riding = require(ReplicatedStorage:WaitForChild("Riding"))
 local RaceClient = require(ReplicatedStorage:WaitForChild("RaceClient"))
 local Driving = require(ReplicatedStorage:WaitForChild("Driving"))
 local Gearbox = require(ReplicatedStorage:WaitForChild("Gearbox"))
+local SpeedBumps = require(ReplicatedStorage:WaitForChild("SpeedBumps"))
+local RideFeel = require(ReplicatedStorage:WaitForChild("RideFeel"))
+local ShiftFeel = require(ReplicatedStorage:WaitForChild("ShiftFeel"))
 local CarView = require(ReplicatedStorage:WaitForChild("CarView"))
 local event = ReplicatedStorage:WaitForChild("BikeEvent")
 local player = Players.LocalPlayer
@@ -311,52 +314,9 @@ local function groundUnder(pos, far)
 	return workspace:Raycast(pos + Vector3.new(0, 7, 0), Vector3.new(0, -60, 0), params)
 end
 
--- Rumble strips are only drawn on the road: how far the nose dips on one right now, in radians. The bus feels less of it.
-local SHAKE = 0.022
--- Speed bumps make you slow down. Faster than easy (km/h) over one costs a jolt and keep: this part of what you had too much.
-local OVER = { bump = { easy = 22, keep = 0.4 }, tall = { easy = 8, keep = 0.15 } }
-local JOLT = 0.2 -- radians the nose is thrown up at most
-local jolt, joltedBy = 0, nil
-local strips = {}
-for _, b in ipairs(Route.Bumps or {}) do
-	local key = math.floor(b.x / 64) .. "," .. math.floor(b.z / 64)
-	strips[key] = strips[key] or {}
-	table.insert(strips[key], b)
-end
--- The bump or strip under this spot, reach metres to both sides of its middle
-local function bumpUnder(pos, reach, rumbling)
-	local cx, cz = math.floor(pos.X / 64), math.floor(pos.Z / 64)
-	for ix = cx - 1, cx + 1 do
-		for iz = cz - 1, cz + 1 do
-			for _, b in ipairs(strips[ix .. "," .. iz] or {}) do
-				local dx, dz = pos.X - b.x, pos.Z - b.z
-				local along, across = dx * b.ux + dz * b.uz, dx * b.uz - dz * b.ux
-				if (b.kind == "rumble") == rumbling and math.abs(along) < reach * M and math.abs(across) < b.half + 1 and math.abs(pos.Y - b.y) < 12 then return b end
-			end
-		end
-	end
-	return nil
-end
-local function rumble(pos)
-	if math.abs(speed) < 8 * KMH or not bumpUnder(pos, 2, true) then return 0 end
-	return math.sin(os.clock() * 75) * SHAKE * (driving() and 0.25 or shell() and 0.35 or 1)
-end
--- Too fast over a speed bump: most of the extra speed is gone at once, and the nose is thrown up
-local function overBump(pos, dt)
-	jolt = jolt * math.max(1 - 5 * dt, 0)
-	local b = bumpUnder(pos, 3, false)
-	local over = b and OVER[b.kind]
-	if not over then
-		joltedBy = nil
-		return
-	end
-	local easy, now = over.easy * KMH, math.abs(speed)
-	if now > easy and joltedBy ~= b then
-		jolt = math.min((now - easy) / (60 * KMH), 1) * JOLT * (driving() and 0.2 or shell() and 0.35 or 1)
-		speed = (easy + (now - easy) * over.keep) * (speed < 0 and -1 or 1)
-	end
-	joltedBy = b
-end
+-- How it takes speed bumps: see SpeedBumps
+local function sort() return driving() and "bus" or shell() and "car" or "bike" end
+SpeedBumps.hopped = function(high) event:FireServer("hop", high) end -- for the other players, and who sits behind
 
 -- Puts the bike at a spot with the player on it. parked: only brings the bike, the player stays where they are.
 local function placeAt(x, y, z, heading, parked)
@@ -370,6 +330,7 @@ local function placeAt(x, y, z, heading, parked)
 	speed, lean, pitch, stuckFor, wheels = 0, 0, 0, 0, 0
 	bike:rest()
 	wagon:rest()
+	SpeedBumps.rest()
 	gearbox:fit(currentBike(), 0)
 	if doorSide ~= 0 then
 		doorSide = 0
@@ -672,6 +633,7 @@ do
 	Gauges.onChange(function() item.set("Speed and revs: " .. (Gauges.shown() and "on" or "off")) end)
 end
 viewItem.set("Driver's view", false)
+RideFeel.start()
 RiderPose.start() -- hands on the grips and feet on the floorboard, for every player
 RiderView.start(function() return root and root.Parent and not driving() and not shell() and not Crash.isDown() and root or nil end, function() return picker.Visible or Hud.open() or MainMenu.isOpen() end)
 CarView.start(function() return shell() and root or nil end, MainMenu.isOpen)
@@ -1032,6 +994,8 @@ RunService.Heartbeat:Connect(function(dt)
 	local held = on and gearbox:on(currentBike()) and gearbox.gear or nil
 	local revs, gear = runEngine(dt, Bikes.engine(currentBike()), on and speed / KMH or 0, on and not root.Anchored and math.max((Keys.drive(seat.ThrottleFloat, 0)), 0) or 0, on, player:GetAttribute("Horn"), held)
 	if on and shell() then CarView.engine(revs, gear, held ~= nil) end
+	ShiftFeel.run(dt, on and not root.Anchored and Bikes.engine(currentBike()) or nil, gear, held ~= nil, speed / KMH, bike.gas, gearbox)
+	RideFeel.step(dt)
 	RiderView.engine(Bikes.engine(currentBike()), revs, gear, held ~= nil)
 	Gauges.run(on and not flying and Bikes.engine(currentBike()) or nil, speed / KMH, revs, gear, held ~= nil, gearbox:hint(currentBike(), speed / KMH), driving() and BUS.top or nil)
 	if hornButton then hornButton.Visible = root ~= nil and root.Parent ~= nil end
@@ -1096,7 +1060,7 @@ RunService.Heartbeat:Connect(function(dt)
 		end
 	end
 	-- Small edges in the road can kick a fast bike into the air: take away any climb the road does not have.
-	if ground and not driving() and not box and ground.Normal.Y > 0.94 and root.Position.Y < ground.Position.Y + 5 then
+	if ground and not SpeedBumps.flying() and not driving() and not box and ground.Normal.Y > 0.94 and root.Position.Y < ground.Position.Y + 5 then
 		local v = root.AssemblyLinearVelocity
 		local climb = math.max(-(v.X * ground.Normal.X + v.Z * ground.Normal.Z) / ground.Normal.Y, 0) + 4
 		if v.Y > climb then root.AssemblyLinearVelocity = Vector3.new(v.X, climb, v.Z) end
@@ -1145,7 +1109,7 @@ RunService.Heartbeat:Connect(function(dt)
 			speed = math.min(speed + BUS.coasting * dt, 0)
 		end
 	else
-		speed = (box and wagon or bike):drive(dt, model, speed / M, throttle, pitch, gearbox) * M
+		speed = (box and wagon or bike):drive(dt, model, speed / M, SpeedBumps.flying() and 0 or throttle, pitch, gearbox) * M
 		speed = RaceClient.ride(speed, VehicleSpecs.of(model).top * KMH, throttle, dt) -- the item boxes of a race
 		if throttle > 0 and not startedAt and not finishedIn then startedAt = os.clock() end
 	end
@@ -1154,8 +1118,11 @@ RunService.Heartbeat:Connect(function(dt)
 	if hit and hit.held == 1 then speed = math.min(speed, math.max(before, 0)) elseif hit and hit.held then speed = math.max(speed, math.min(before, 0)) end
 	if late then speed = math.min(speed, math.max(speed - 2 * (big and BUS.braking or VehicleSpecs.of(model).brakes * M) * dt, 20)) end
 
-	overBump(root.Position, dt)
-	if not big then speed = Sidewalks.ride(root.Position, speed, dt) end
+	local jump, knock -- how fast it goes up after a speed bump, and how hard it was hit
+	speed, jump, knock = SpeedBumps.ride(sort(), root, speed, ground and ground.Position.Y, math.max(math.abs(bike.lean) / 0.6, bike.brake), dt)
+	if Crash.isDown() then return end
+	steer = steer * SpeedBumps.grip()
+	if not big and not jump then speed = Sidewalks.ride(root.Position, speed, dt) end
 
 	local swing = 0 -- how fast the bus turns, in radians per second to the left
 	if big then
@@ -1172,12 +1139,18 @@ RunService.Heartbeat:Connect(function(dt)
 		yaw = yaw + bike:steer(dt, model, speed / M, steer) * dt
 		lean = bike.lean
 	end
+	if not big then
+		local over, turn = SpeedBumps.sway()
+		lean, yaw = lean + over, yaw + turn * dt
+	end
 
 	look = Vector3.new(-math.sin(yaw), 0, -math.cos(yaw))
 	-- Nose up or down with the slope of the road
 	local wantPitch = pitch
 	local rise -- of the bus, in studs per second
-	if not ground then
+	if jump then
+		rise = jump
+	elseif not ground then
 		wantPitch = big and pitch or 0
 	elseif big then -- from the road under both axles
 		-- looks from just above the road, not from above things that hang over it
@@ -1198,20 +1171,22 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 	pitch = pitch + (wantPitch - pitch) * math.min(dt * 10, 1)
 	local force = root.AssemblyMass * 400
-	if (big or box) and not ground then rise = BusDrive.rise(root, nil, nil, late, pitch, speed, dt) end
+	if (big or box) and not ground and not jump then rise = BusDrive.rise(root, nil, nil, late, pitch, speed, dt) end
 	lv.MaxAxesForce = Vector3.new(force, rise and force or 0, force)
 	lv.VectorVelocity = hit and look * speed + hit.push or look * speed
 	if big then
 		lean = 0
 		if rise then lv.VectorVelocity = lv.VectorVelocity + Vector3.new(0, rise, 0) end
 		lv.VectorVelocity = lv.VectorVelocity + Vector3.new(look.Z, 0, -look.X) * (swing * 3.4 * M) -- its middle is ahead of the rear axle
+	elseif jump and not car then
+		lv.VectorVelocity = lv.VectorVelocity + Vector3.new(0, jump, 0)
 	elseif car then
 		lv.VectorVelocity = lv.VectorVelocity + Vector3.new(0, rise or 0, 0) + Vector3.new(look.Z, 0, -look.X) * (swing * car.axles / 2)
 	end
-	ao.CFrame = CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch + (big and 0 or box and wagon.nose + Sidewalks.shake() * 0.5 or bike.nose + Sidewalks.shake()) + jolt + rumble(root.Position), 0, hit and lean + hit.lean or lean)
+	ao.CFrame = CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch + (big and 0 or box and wagon.nose + Sidewalks.shake() * 0.5 or bike.nose + Sidewalks.shake() + RideFeel.nose) + SpeedBumps.nose() + SpeedBumps.rumble(sort(), root, speed, dt), 0, hit and lean + hit.lean or lean)
 
 	if box then
-		CarView.ride(speed, wagon.wheel, wagon.hands, wagon.gas, wagon.brake, hit and (hit.speed and 0.7 or hit.bump and 0.45) or nil)
+		CarView.ride(speed, wagon.wheel, wagon.hands, wagon.gas, wagon.brake, hit and (hit.speed and 0.7 or hit.bump and 0.45) or knock)
 	elseif not big then
 		-- At speed the front wheel hardly turns; the handlebar shows it larger than it is
 		RiderView.ride(speed, math.clamp(bike.wheel * 2.5, -0.5, 0.5), hit and lean + hit.lean or lean, bike.gas, bike.brake)
@@ -1356,6 +1331,13 @@ local shown = MainMenu.start({
 		local big, car = bus(), Bikes.car(currentBike())
 		return root.CFrame, big and 21 or car and car.length / 2 or 3.6, root.Parent
 	end,
+	-- How much of its detailed model the vehicle has, and whether the player wears their own clothes: the server does both.
+	-- And whether Roblox refuses to give the model
+	dressed = function()
+		local model, character = root and root.Parent, player.Character
+		local part = model and (bus() and 1 or model:GetAttribute("Looks") == currentBike() and model:GetAttribute("Loaded")) or 0
+		return part, character ~= nil and character:GetAttribute("Dressed") == true, model ~= nil and model:GetAttribute("Refused") == true
+	end,
 	state = function()
 		local character = player.Character
 		if not character or not character:FindFirstChild("HumanoidRootPart") then return 0.2, "Loading your character" end
@@ -1364,6 +1346,7 @@ local shown = MainMenu.start({
 		if root.Anchored and not RaceClient.held() or not groundUnder(root.Position) then return 0.7, "Loading the road" end
 		return 1, "Drawing the street"
 	end,
+	wear = function(vehicle) if vehicle.id ~= currentBike() then choose(vehicle.id) end end,
 	-- To free roam. The mode is the attribute "Mode" of the player: "FreeRoam", or "Race" from the start of a race to its end
 	go = function(vehicle, start)
 		event:FireServer("mode", "FreeRoam")

@@ -45,6 +45,11 @@ local KINDS = {
 	knock = { volume = 0.4, at = { { 1.340, 1.640 }, { 1.760, 2.060 } }, layers = { { THUD, 1.2, 1.25, 4.7, 5.3 } } },
 	crunch = { volume = 0.8, at = { { 2.180, 2.980 }, { 3.100, 3.900 } }, layers = { { METAL_IMPACT, 1.6, 0.9, 0, 0.5 }, { METAL_CRASH, 0.35, 1.15, 0.15, 0.9 }, { METAL_BENDS, 0.45, 1.1, 0.5, 1.2 } } },
 	crash = { volume = 1.3, at = { { 4.020, 5.920 }, { 6.040, 7.940 } }, layers = { { METAL_CRASH, 1.1, 0.95, 0.15, 2.2 }, { GLASS, 1.2, 0.9, 0.1, 0.8 }, { METAL_BENDS, 0.35, 0.9, 8.1, 9 } } },
+	-- Speed bumps (SpeedBumps.lua): the wheels, the rider back on the seat, the whole bike back on the road, and a rumble strip
+	thump = { volume = 0.5, at = { { 1.340, 1.640 }, { 1.760, 2.060 } }, layers = { { THUD, 1.3, 0.8, 4.7, 5.3 } } },
+	seat = { volume = 0.3, at = { { 1.340, 1.640 }, { 1.760, 2.060 } }, layers = { { THUD, 0.7, 1.05, 4.7, 5.3 } } },
+	landing = { volume = 0.8, at = { { 1.340, 1.640 }, { 1.760, 2.060 } }, layers = { { THUD, 1.8, 0.65, 4.7, 5.3 }, { METAL_BENDS, 0.25, 1.4, 0.5, 1 } } },
+	rattle = { volume = 0.2, at = { { 1.340, 1.640 }, { 1.760, 2.060 } }, layers = { { THUD, 0.4, 1.7, 4.7, 5 } } },
 	skid = { volume = 0.5, at = { { 8.060, 9.360 }, { 9.480, 10.780 } }, layers = { { TYRES, 0.42, 0.95, 0.1, 1.6 } } },
 }
 local SPOTS = 9
@@ -84,6 +89,7 @@ local function sound(kind, at, loudness)
 		end
 	end
 end
+Crash.sound = sound
 -- Loaded beforehand, or the first crash is silent
 task.spawn(function()
 	pcall(function()
@@ -233,6 +239,12 @@ local function throwPlayer(root, bikeVelocity, flight, force, other)
 	root.AssemblyLinearVelocity = bikeVelocity + Vector3.new(0, math.clamp(force * 0.2, 8, 22), 0)
 	local look, way = root.CFrame.LookVector, math.random() < 0.5 and 1 or -1
 	root.AssemblyAngularVelocity = Vector3.new(look.X, 0, look.Z) * (way * 8) + Vector3.new(0, between(-5, 5), 0)
+end
+-- The player comes off by themselves, without hitting anyone: a speed bump taken much too fast. force: their speed in km/h
+function Crash.fall(root, going, force)
+	if down then return end
+	impact(root.Position, math.clamp(force, FALL, WRECK - 1), false)
+	throwPlayer(root, going * 0.8, going * 0.75, force)
 end
 -- Gets the player up at once, for when they restart or skip ahead while lying down
 function Crash.standUp() if rise then rise() end end

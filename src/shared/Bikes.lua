@@ -89,6 +89,11 @@ end
 -- Calls back when the store model of a bike arrives after its parts were made: then they have to be made again
 function Bikes.later(id, call) Meshes.later(id, call) end
 function Bikes.coming(id) return Meshes.coming(id) end -- whether that can still happen
+-- How much of it is there: 1 once it can be made, or if nothing has to come. And whether Roblox refuses to give it
+function Bikes.progress(id)
+	local here, all, ready = Meshes.progress(id)
+	return ready and 1 or math.min(here / math.max(all, 1), 0.99), Meshes.refused(id)
+end
 -- The paints a player can pick for a motorbike or a car: { Name, paint = { r, g, b } }. None for a bus: it has those of its line.
 function Bikes.paints(id)
 	if Bikes.bus(id) or not VehicleModels[id] then return {} end
