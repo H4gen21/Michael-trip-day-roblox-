@@ -170,10 +170,14 @@ function Bikes.parts(id, number)
 	number = number or 1
 	local set, parts = Meshes.get(id, true)
 	local other = set and set.Other and set.Other[number]
-	if other and Meshes.get(other, true) then set, parts = Meshes.get(other, true) end -- until that has loaded, the usual model
+	local own = paints -- the colours for the meshes
+	if other and Meshes.get(other, true) then
+		own = set.Tints
+		set, parts = Meshes.get(other, true)
+	end -- until that has loaded, the usual model
 	for i, d in ipairs(set and set.Parts or {}) do
 		local p = parts[i]:Clone()
-		Meshes.paint(set, d, p, paints, number)
+		Meshes.paint(set, d, p, own, number)
 		if CARS[id] and d.Name == "Window" then p.Transparency = GLASS end
 		if PLATES[id] and d.Name:find(" plate$") then plate(p, id, d.z < 0) end
 		table.insert(made, { p, CFrame.new(d.x, d.y, d.z) * CFrame.Angles(math.rad(d.rx), math.rad(d.ry), math.rad(d.rz)) })

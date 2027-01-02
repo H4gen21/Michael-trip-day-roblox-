@@ -26,6 +26,7 @@ Items marked **(not verified)** passed simulated tests at most, or have no Studi
 - Other players can sit in the bus you drive. **(not verified)**
 - Another player can sit behind you on your motorbike: E to get on, jump to get off. Riding with two real players is **(not verified)**.
 - The bus you drive ploughs through motorbikes and cars without losing speed, and throws them far: motorbikes go over and their riders are thrown, cars spin out. It also speeds up about 40% quicker to 50 km/h and reaches 102 km/h instead of 80. Timetabled buses are unchanged. **(not verified)**
+- The colours of the Skupi no longer turn its tyres, rims and trim blue.
 - The Skupi comes in white too, and the black XSE 155 is black all over. In the big map **(not verified)**.
 - Traffic is lighter: less detail on vehicles further away, and on Low a plainer look. How many more frames per second it gives is **(not verified)**.
 - The first car of a kind you crash into keeps its detailed model. In the big map **(not verified)**.

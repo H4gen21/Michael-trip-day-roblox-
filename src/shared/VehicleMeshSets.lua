@@ -9,12 +9,13 @@
 -- traffic only close by, further away the rows of Light take its place), dark (black too in a paint that has dark). A set with On has its rows on top of those of that set
 return {
 	Scoopy2017 = {
-		Other = { [7] = "ScoopyWhite" }, -- a paint of a player's bike that has another model
+		-- A player's bike has another model in every paint: one with panels of their own colour
+		Other = { "ScoopyWhite", "ScoopyWhite", "ScoopyWhite", "ScoopyWhite", "ScoopyWhite", "ScoopyWhite", "ScoopyWhite" },
 		Seat = { x = 0, y = 2.85, z = .9 }, Keep = { { "^Dial", 0, -0.13, 0.47 }, { "^Screen$", 0, -0.13, 0.47 } },
-		Tints = { -- what the texture is multiplied by, and the colour of the button in the menu
-			{ Name = "Yellow", paint = { 232, 184, 50 }, 1, 1, 1 }, { Name = "Red", paint = { 214, 58, 44 }, 1, .35, .45 }, { Name = "Cream", paint = { 236, 214, 140 }, 1, 1.1, 1.9 },
-			{ Name = "Green", paint = { 112, 150, 40 }, .5, .8, .9 }, { Name = "Mint", paint = { 140, 196, 170 }, .6, 1, 3 }, { Name = "Black", paint = { 62, 56, 36 }, .3, .33, .5 },
-			{ Name = "White", paint = { 240, 240, 236 }, 1, 1.1, 1.9 }, -- this one has a model of its own, see Other
+		Tints = { -- what the texture is multiplied by, tyres and trim too, so never much more blue than red. And the colour of the button in the menu
+			{ Name = "Yellow", paint = { 232, 184, 50 }, 1, 1, 1 }, { Name = "Red", paint = { 214, 58, 44 }, 1, .35, .45 }, { Name = "Cream", paint = { 236, 214, 140 }, 1, 1.05, 1.2 },
+			{ Name = "Green", paint = { 112, 150, 40 }, .6, .85, .6 }, { Name = "Mint", paint = { 140, 196, 170 }, .75, 1, .95 }, { Name = "Black", paint = { 62, 56, 36 }, .33, .33, .36 },
+			{ Name = "White", paint = { 240, 240, 236 }, 1, 1.05, 1.2 },
 		},
 		Rows = {
 			{ "Fixed bars", "76246091194838", "91286522619621", 2.764, 4.46, 5.714, 0, 2.23, .29, 0, 0, 0, 163, 162, 165, "core tint" },
@@ -47,7 +48,7 @@ return {
 			{ "Mirror", false, false, .4, .4, .16, 1.14, 4.26, -1.02, 0, 0, 0, 26, 26, 29, "egg fine" },
 		},
 	},
-	-- Only for the white Scoopy: that of the others has all its colours in one picture, and white is not one it can take
+	-- The Scoopy of the players. The one of the traffic has all its colours in one picture, which can only be tinted as a whole
 	ScoopyWhite = {
 		Player = true, Seat = { x = 0, y = 2.85, z = .9 }, Keep = { { "^Dial", 0, -0.09, 0.255 }, { "^Screen$", 0, -0.09, 0.255 } },
 		Rows = {
