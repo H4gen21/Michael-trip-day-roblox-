@@ -478,6 +478,7 @@ local function hold(on)
 	Hud.cover(on, { back, front, top })
 	GuiService.TouchControlsEnabled = not on
 	if on then
+		game:GetService("ProximityPromptService").Enabled = false -- BikeClient brings them back
 		ContextActionService:BindActionAtPriority("MainMenu", function() return Enum.ContextActionResult.Sink end, false, 10000, Enum.UserInputType.Keyboard, Enum.UserInputType.Gamepad1)
 		fit()
 	else

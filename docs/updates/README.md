@@ -10,6 +10,7 @@ One short file per change to the game, newest first. Dates are in Jakarta time (
 
 | Date | Update | Status |
 | --- | --- | --- |
+| 2027-01-02 | [No "Get on" behind a menu](2027-01-02-no-get-on-behind-menus.md) | not seen in Studio yet |
 | 2027-01-02 | [The avatar looks right on the motorbike and in the menu](2027-01-02-rider-looks-right.md) | done |
 | 2027-01-02 | [Detailed vehicles always load, also in traffic](2027-01-02-detailed-vehicles-always-load.md) | done |
 | 2027-01-02 | [No traffic appears on top of you](2027-01-02-no-traffic-on-top-of-you.md) | done |

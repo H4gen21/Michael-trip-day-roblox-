@@ -899,7 +899,6 @@ local function onCharacter(character)
 		if lastBus and on:FindFirstChild("Root") then side = on.Root.CFrame:PointToObjectSpace(humanoid.SeatPart.Position).X > 0 and 1 or -1 end
 		if not humanoid.SeatPart and behind and not Crash.isDown() then Pillion.getOff(behind, humanoid) end
 		behind = on and humanoid.SeatPart.Name == "Pillion" and on or nil
-		PromptService.Enabled = humanoid.SeatPart == nil -- no "Get on" for who already sits in it
 		if humanoid.SeatPart then onSeated(humanoid, true, humanoid.SeatPart) end
 	end)
 	if humanoid.SeatPart then onSeated(humanoid, true, humanoid.SeatPart) end
@@ -1020,6 +1019,9 @@ local lookedAt = 0 -- when the ground under a player on foot was last looked for
 RunService.Heartbeat:Connect(function(dt)
 	-- The engine runs while you sit on the bike and dies when you fall
 	local on = root ~= nil and root.Parent ~= nil and not Crash.isDown() and not MainMenu.isOpen()
+	-- "Get on" and the like: not for who already sits somewhere, and not behind a menu or the loading screen
+	local body = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	PromptService.Enabled = body ~= nil and body.SeatPart == nil and not (MainMenu.isOpen() or Hud.open() or picker.Visible)
 	local held = on and gearbox:on(currentBike()) and gearbox.gear or nil
 	local revs, gear = runEngine(dt, Bikes.engine(currentBike()), on and speed / KMH or 0, on and not root.Anchored and math.max((Keys.drive(seat.ThrottleFloat, 0)), 0) or 0, on, player:GetAttribute("Horn"), held)
 	if on and shell() then CarView.engine(revs, gear, held ~= nil) end
