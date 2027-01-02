@@ -2,7 +2,7 @@
 
 - **Date:** 2027-01-02
 - **Commit:** the one that adds this file
-- **Status:** In progress. Seen in the garage in Studio on PC 2; the front fender, the riding pose and first person still have to be seen.
+- **Status:** Done, seen in Studio on PC 2: in the garage, ridden, and in first person with the speedometer and the mirrors. Not yet in the full map on PC 1, and the passenger's place is calculated, not seen.
 
 The Bit Karbu was the last motorbike built from plain shapes. It now has the store model "Mio City", a small scooter of the same shape, scaled to the size of the real Honda Beat.
 
