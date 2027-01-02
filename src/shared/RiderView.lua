@@ -30,6 +30,9 @@ local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Keys = require(ReplicatedStorage:WaitForChild("Keys"))
 local Hud = require(ReplicatedStorage:WaitForChild("Hud"))
+local Gauges = require(ReplicatedStorage:WaitForChild("Gauges"))
+local Engines = require(ReplicatedStorage:WaitForChild("Engines"))
+local Gearbox = require(ReplicatedStorage:WaitForChild("Gearbox"))
 local Crash = require(ReplicatedStorage:WaitForChild("Crash"))
 local player = Players.LocalPlayer
 local RiderView = {}
@@ -38,7 +41,7 @@ local touch = UserInputService.TouchEnabled
 local SHOWN = touch and PHONE or PC
 local wanted, active = false, false -- wanted: chosen by the player; active: seen right now
 local free, turned, tilted = false, 0, 0 -- free look, and where the head points: radians to the left and up
-local now = { speed = 0, turn = 0, lean = 0, gas = 0, brake = 0 }
+local now = { speed = 0, turn = 0, lean = 0, gas = 0, brake = 0, id = nil, revs = 0, gear = 1, manual = false }
 local bars = { turn = 0, gas = 0, brake = 0 } -- a little behind `now`
 local drawn = { turn = 0, gas = 0, brake = 0 } -- as they are drawn: these follow `bars` in small steps, which saves most of the work
 local STEP = { turn = 0.006, gas = 0.04, brake = 0.04 }
@@ -109,7 +112,7 @@ local function readBike(model)
 			if turns(p.Name, place) then table.insert(moving, hold) end
 			if p.Name == "Wheel" and place.Position.Z < 0 then wheel = place.Position end
 			if p.Name == "Handlebar" then bar = place.Position end
-			local this = { place = place, size = p.Size, round = p:IsA("Part") and p.Shape == Enum.PartType.Cylinder, part = p, still = still > 0 }
+			local this = { place = place, size = p.Size, round = p:IsA("Part") and p.Shape == Enum.PartType.Cylinder, part = p, still = still > 0, corner = p:GetAttribute("Round") or 0 }
 			if p.Name == "Grip" then b.grips[side] = this end
 			if p.Name == "Brake lever" then b.levers[side] = this end
 			if name == "Mirror glass" then b.glass[side] = this end
@@ -298,7 +301,8 @@ local function screenOn(folder, name, this, pixels)
 	gui.SizingMode, gui.CanvasSize = Enum.SurfaceGuiSizingMode.FixedSize, Vector2.new(pixels, math.floor(pixels * high / wide + 0.5))
 	gui.LightInfluence, gui.MaxDistance, gui.ZIndexBehavior = 0, 30, Enum.ZIndexBehavior.Sibling
 	gui.Parent = player:WaitForChild("PlayerGui")
-	return { part = p, gui = gui, place = frame, still = this.still, wide = pixels, high = gui.CanvasSize.Y }
+	return { part = p, gui = gui, place = frame, still = this.still, wide = pixels, high = gui.CanvasSize.Y,
+		corner = this.round and pixels / 2 or this.corner * math.min(pixels, gui.CanvasSize.Y) } -- the radius of its corners
 end
 local function box(parent, x, y, w, h, color, round)
 	local f = Instance.new("Frame")
@@ -368,22 +372,53 @@ local function makeOdometer(screen)
 	fuel(gui, w * 0.79, h / 2, w * 0.32, h * 0.45, ink, faint)
 	return function(_, _, metres) write(far, string.format("%.1f km", metres / 1000)) end
 end
--- The Vario's screen: everything in digits
+-- A screen with everything in digits, as on the Vario. All of it stays clear of the corners, which may be round
 local function makeDigital(screen)
 	local gui, w, h = screen.gui, screen.wide, screen.high
+	local tall = math.min(h, w * 0.5) -- what the letters go by: on a squarer screen they would not fit next to each other
 	local light, faint = Color3.fromRGB(226, 240, 255), Color3.fromRGB(52, 66, 84)
-	box(gui, w / 2, h / 2, w, h, Color3.fromRGB(14, 20, 30), 10)
-	local fast = words(gui, w * 0.44, h * 0.42, w * 0.44, h * 0.8, "0", h * 0.74, light)
-	words(gui, w * 0.72, h * 0.62, w * 0.16, h * 0.25, "km/h", h * 0.17, light)
-	local lit = arrows(gui, w * 0.09, w * 0.91, h * 0.2, h * 0.26)
-	local clock = words(gui, w * 0.72, h * 0.22, w * 0.24, h * 0.3, "", h * 0.21, light)
-	fuel(gui, w * 0.79, h * 0.86, w * 0.32, h * 0.13, light, faint)
-	local far = words(gui, w * 0.26, h * 0.87, w * 0.46, h * 0.24, "", h * 0.18, light)
+	box(gui, w / 2, h / 2, w, h, Color3.fromRGB(14, 20, 30), math.max(screen.corner, 10))
+	local fast = words(gui, w * 0.36, h * 0.54, w * 0.56, h * 0.7, "0", tall * 0.54, light)
+	local lit = arrows(gui, w * 0.25, w * 0.75, h * 0.15, h * 0.2)
+	local clock = words(gui, w * 0.5, h * 0.15, w * 0.3, h * 0.24, "", tall * 0.17, light)
+	words(gui, w * 0.76, h * 0.4, w * 0.24, h * 0.22, "km/h", tall * 0.17, light)
+	local far = words(gui, w * 0.76, h * 0.6, w * 0.34, h * 0.22, "", tall * 0.16, light) -- the gear, or the trip without gears
+	fuel(gui, w * 0.74, h * 0.79, w * 0.26, h * 0.11, light, faint)
 	return function(kmh, side, metres)
 		write(fast, tostring(math.floor(kmh + 0.5)))
 		lit(side)
 		write(clock, os.date("%H:%M"))
-		write(far, string.format("TRIP %.1f", metres / 1000))
+		if now.id and Gearbox.has(now.id) then
+			write(far, "GEAR " .. Gearbox.letter(now.id, now.speed / M * 3.6, now.gear, now.manual))
+		else
+			write(far, string.format("%.1f km", metres / 1000))
+		end
+	end
+end
+-- The round meter of the XSR 155: the revs along the edge, the speed in the middle, and the gear below it
+local function makeMeter(screen)
+	local gui, c, r = screen.gui, screen.wide / 2, screen.wide / 2
+	local light, faint = Color3.fromRGB(236, 242, 250), Color3.fromRGB(150, 160, 174)
+	box(gui, c, c, 2 * r, 2 * r, Color3.fromRGB(8, 10, 14), r)
+	local set, red = Gauges.ring(gui, c, r * 0.87, 41, r * 0.17, r * 0.045)
+	local fast = words(gui, c, c - r * 0.14, r * 1.5, r * 0.7, "0", r * 0.72, light)
+	words(gui, c, c + r * 0.27, r, r * 0.2, "km/h", r * 0.17, faint)
+	local gear = words(gui, c, c + r * 0.57, r * 0.5, r * 0.4, "N", r * 0.38, light)
+	local mode = words(gui, c, c + r * 0.84, r, r * 0.16, "AUTO", r * 0.14, faint)
+	local lit = arrows(gui, c - r * 0.45, c + r * 0.45, c + r * 0.5, r * 0.24)
+	local of, most
+	return function(kmh, side)
+		if now.id and now.id ~= of then
+			local hot
+			of = now.id
+			most, hot = Engines.dial(of)
+			red(hot and hot / most)
+		end
+		set(now.revs / 1000 / (most or 12))
+		write(fast, tostring(math.floor(kmh + 0.5)))
+		write(gear, Gearbox.letter(of, now.speed / M * 3.6, now.gear, now.manual))
+		write(mode, now.manual and "MANUAL" or "AUTO")
+		lit(side)
 	end
 end
 
@@ -408,7 +443,7 @@ local function makeMirror(folder, this, side)
 	view.Size, view.BorderSizePixel = UDim2.new(1, 0, 1, 0), 0
 	view.BackgroundColor3, view.Ambient, view.LightColor = Color3.fromRGB(176, 204, 230), Color3.fromRGB(150, 152, 158), Color3.fromRGB(255, 250, 240)
 	view.LightDirection = Vector3.new(0.4, -1, 0.3)
-	if this.round then Hud.round(view, screen.wide / 2) end -- the picture fills the glass to its edges
+	if screen.corner > 0 then Hud.round(view, screen.corner) end -- the picture fills the glass to its edges
 	local camera = Instance.new("Camera")
 	camera.FieldOfView = MIRROR.field
 	camera.Parent = view
@@ -417,7 +452,9 @@ local function makeMirror(folder, this, side)
 	view.Parent = screen.gui
 	local half = math.tan(math.rad(MIRROR.field / 2)) * screen.wide / screen.high -- of its width, per metre away
 	-- Looks back from the glass: a frame from the ground between the wheels
-	local eye = CFrame.new(screen.place.Position) * CFrame.Angles(0, math.pi - side * math.rad(-MIRROR.out), 0) * CFrame.Angles(math.rad(MIRROR.down), 0, 0)
+	-- A glass that stands askew does not turn the road with it: the camera rolls back by as much
+	local up = screen.place.UpVector
+	local eye = CFrame.new(screen.place.Position) * CFrame.Angles(0, math.pi - side * math.rad(-MIRROR.out), 0) * CFrame.Angles(math.rad(MIRROR.down), 0, 0) * CFrame.Angles(0, 0, math.atan2(-up.X, up.Y))
 	return { screen = screen, view = view, camera = camera, half = half, eye = eye, things = {}, vehicles = {}, since = 1 }
 end
 
@@ -696,7 +733,8 @@ local function dress(root)
 		if bike.needle then bike.needle.LocalTransparencyModifier = 1 end
 		if bike.screen then table.insert(own.gauges, makeOdometer(screen(screenOn(folder, "odometer", bike.screen, 300)))) end
 	elseif bike.dash then
-		table.insert(own.gauges, makeDigital(screen(screenOn(folder, "speedometer", bike.dash, 460))))
+		local round = bike.dash.round
+		table.insert(own.gauges, (round and makeMeter or makeDigital)(screen(screenOn(folder, "speedometer", bike.dash, round and 400 or 460))))
 	end
 	for _, side in ipairs({ -1, 1 }) do
 		if bike.glass[side] then
@@ -947,5 +985,7 @@ function RiderView.on() return active end
 function RiderView.ride(speed, turn, lean, gas, brake)
 	now.speed, now.turn, now.lean, now.gas, now.brake = speed, turn, lean, gas, brake
 end
+-- For the meter, every frame: the engine (an id of Engines), its revs, the gear it is in, and whether the player changes gear
+function RiderView.engine(id, revs, gear, manual) now.id, now.revs, now.gear, now.manual = id, revs, gear, manual end
 
 return RiderView

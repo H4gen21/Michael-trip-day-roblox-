@@ -58,6 +58,7 @@ function Graphics.load(player)
 		if Keys.valid(id, name) then player:SetAttribute(Keys.attribute(id), name) end
 	end
 	if type(saved.loudness) == "number" then player:SetAttribute("Loudness", math.clamp(saved.loudness, 0, 10)) end
+	if type(saved.gauges) == "boolean" then player:SetAttribute("Gauges", saved.gauges) end
 	if type(saved.muted) == "boolean" then player:SetAttribute("Muted", saved.muted) end
 end
 function Graphics.choose(player, level)
@@ -80,12 +81,19 @@ function Graphics.sound(player, loudness, muted)
 	player:SetAttribute("Loudness", math.clamp(math.floor(loudness), 0, 10))
 	player:SetAttribute("Muted", muted)
 end
+-- Whether the speed and the revs are on the screen: Gauges
+function Graphics.gauges(player, on)
+	if type(on) ~= "boolean" then return end
+	unsaved[player] = true
+	player:SetAttribute("Gauges", on)
+end
 function Graphics.save(player)
 	if not unsaved[player] then return end
 	local newKeys = keyed[player] and {} or nil
 	unsaved[player], keyed[player] = nil, nil
 	local level, paints = player:GetAttribute("Graphics"), {}
 	local loudness, muted = player:GetAttribute("Loudness"), player:GetAttribute("Muted")
+	local gauges = player:GetAttribute("Gauges")
 	if not store then return end
 	for name, value in pairs(player:GetAttributes()) do
 		if name:find("^Paint_") then paints[name] = value end
@@ -96,6 +104,7 @@ function Graphics.save(player)
 			old = type(old) == "table" and old or {}
 			old.graphics = level or old.graphics
 			if loudness ~= nil then old.loudness, old.muted = loudness, muted end
+			if gauges ~= nil then old.gauges = gauges end
 			if newKeys then old.keys = newKeys end
 			old.paints = old.paints or {}
 			for name, number in pairs(paints) do old.paints[name] = number end

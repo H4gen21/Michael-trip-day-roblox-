@@ -423,6 +423,8 @@ event.OnServerEvent:Connect(function(player, what, x, y, z, yaw)
 		if table.find(Bikes.Order, x) and type(y) == "number" and Bikes.paints(x)[y] then Graphics.paint(player, Bikes.paintKey(x), y) end
 	elseif what == "graphics" then
 		Graphics.choose(player, x)
+	elseif what == "gauges" then
+		Graphics.gauges(player, x)
 	elseif what == "sound" then
 		Graphics.sound(player, x, y)
 	elseif what == "key" then

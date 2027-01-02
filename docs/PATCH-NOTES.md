@@ -15,6 +15,8 @@ Items marked **(not verified)** passed simulated tests at most, or have no Studi
 - Menu sounds, and a volume and sound switch for the game in Settings. Keeping these and the graphics choice for the next visit is **(not verified)**.
 - On High graphics, trees, buildings and sidewalks close to you have much more detail. Low stays as it was.
 - First-person view: V switches to the rider's eyes, with hands, a working speedometer and mirrors. C turns free look on or off.
+- Speed, revs, gear and transmission on the screen at the right, for every vehicle you drive. Settings can hide them. **(not verified)**
+- The XSE 155 has a round meter, and the mirrors and dashboard of the NX-25R fit their housings. **(not verified)**
 - The mirrors no longer show missing chunks of road. **(not verified)**
 - You can drive the Transjakarta bus on four lines, with doors, horn and a driver's view.
 - Other players can sit in the bus you drive. **(not verified)**

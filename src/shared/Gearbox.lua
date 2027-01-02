@@ -73,4 +73,11 @@ function Gearbox:hint(id, kmh)
 	return 0
 end
 
+-- What a display shows: R backwards, the gear, N when an automatic stands still, and D for one without gears
+function Gearbox.letter(id, kmh, gear, manual)
+	if kmh < -0.3 then return "R" end
+	if manual then return tostring(gear) end
+	return math.abs(kmh) < 0.5 and "N" or Gearbox.has(id) and tostring(gear) or "D"
+end
+
 return Gearbox

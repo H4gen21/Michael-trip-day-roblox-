@@ -702,7 +702,11 @@ local function geared(name, paints, half, seat, grip, fairing)
 	else
 		add("Headlight", "Cylinder", 0.12, 0.19, 0.19, LAMP, 0, 0.86, -0.56, 0, 90, 0)
 	end
-	add("Dash screen", "Block", 0.12, 0.01, 0.07, { 34, 42, 50 }, 0, grip + 0.03, -0.42, 40, 0, 0, "fine")
+	if fairing then
+		add("Dash screen", "Block", 0.12, 0.01, 0.07, { 34, 42, 50 }, 0, grip + 0.03, -0.42, 40, 0, 0, "fine")
+	else -- a round meter
+		add("Dash screen", "Cylinder", 0.018, 0.11, 0.11, { 14, 16, 20 }, 0, grip + 0.03, -0.42, 130, 90, 0, "fine")
+	end
 	pair("Signal", "Egg", 0.05, 0.05, 0.05, AMBER, 0.19, 0.7, -0.5, 0, 0, 0, "fine")
 	pair("Rear signal", "Egg", 0.05, 0.05, 0.05, AMBER, 0.14, 0.68, 0.9, 0, 0, 0, "fine")
 	add("Floor", "Block", 0.34, 0.05, 0.3, DARK, 0, fairing and 0.355 or 0.27, fairing and 0.26 or 0.1) -- a sport bike has its pegs high

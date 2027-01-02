@@ -32,18 +32,19 @@ local CLIPS = {
 	},
 }
 -- How the kinds of engine work. idle: revs when standing.
-local SCOOTER = { idle = 1700, clip = "Scooter", idleClip = "ScooterIdle" }
+local SCOOTER = { idle = 1700, clip = "Scooter", idleClip = "ScooterIdle", dial = 10, red = 9 }
 -- redline: the most revs, for the ones a player can change gear in (Gearbox); a guess for most of them.
+-- dial: where the rev counter ends, in thousands; red: where its red part starts, if that is not the redline (a guess)
 -- gears: km/h per 1000 revs in each gear. up and down: where it changes gear on a gentle throttle; full throttle adds pull
-local CAR = { idle = 800, clip = "Car", idleClip = "CarIdle", gears = { 7, 13, 20, 28, 37 }, up = 2300, down = 1300, pull = 1900, redline = 6200 }
-local DIESEL = { idle = 750, clip = "Diesel", idleClip = "DieselIdle", gears = { 8, 15, 24, 34, 46 }, up = 1900, down = 1100, pull = 1200, redline = 4400 }
-local BUS = { idle = 650, clip = "Diesel", idleClip = "DieselIdle", gears = { 7, 12, 19, 29, 42 }, up = 1700, down = 1000, pull = 700 }
+local CAR = { idle = 800, clip = "Car", idleClip = "CarIdle", gears = { 7, 13, 20, 28, 37 }, up = 2300, down = 1300, pull = 1900, redline = 6200, dial = 8 }
+local DIESEL = { idle = 750, clip = "Diesel", idleClip = "DieselIdle", gears = { 8, 15, 24, 34, 46 }, up = 1900, down = 1100, pull = 1200, redline = 4400, dial = 6 }
+local BUS = { idle = 650, clip = "Diesel", idleClip = "DieselIdle", gears = { 7, 12, 19, 29, 42 }, up = 1700, down = 1000, pull = 700, dial = 4, red = 2.8 }
 -- Motorbikes with a gearbox play the scooter's clip: one cylinder for the XSR; four cylinders fire four times as often, so there
 -- the clip runs much faster (pitch), up to `most` times its own speed
-local SINGLE = { idle = 1400, clip = "Scooter", idleClip = "ScooterIdle", gears = { 4.6, 7.2, 9.6, 11.6, 13, 14.2 }, up = 5000, down = 2800, pull = 4500, redline = 11000 }
-local FOUR = { idle = 1500, clip = "Scooter", idleClip = "ScooterIdle", gears = { 5.4, 7.6, 9.3, 10.6, 11.6, 12.4 }, up = 7000, down = 4000, pull = 8500, most = 4.5, redline = 17000 }
+local SINGLE = { idle = 1400, clip = "Scooter", idleClip = "ScooterIdle", gears = { 4.6, 7.2, 9.6, 11.6, 13, 14.2 }, up = 5000, down = 2800, pull = 4500, redline = 11000, dial = 12 }
+local FOUR = { idle = 1500, clip = "Scooter", idleClip = "ScooterIdle", gears = { 5.4, 7.6, 9.3, 10.6, 11.6, 12.4 }, up = 7000, down = 4000, pull = 8500, most = 4.5, redline = 17000, dial = 18 }
 -- No recording of an electric bus: a soft hum that rises with the speed, made of a car's clip
-local ELECTRIC = { idle = 400, clip = "Car", gears = { 26 }, up = math.huge, down = 0, pull = 0 }
+local ELECTRIC = { idle = 400, clip = "Car", gears = { 26 }, up = math.huge, down = 0, pull = 0, dial = 5 }
 -- pitch: a small engine sounds higher than a big one at the same revs. The differences between models are a guess.
 local MODELS = {
 	Scoopy2017 = { kind = SCOOTER, pitch = 1.08, volume = 0.9 },
@@ -102,6 +103,12 @@ end)
 function Engines.gears(id)
 	local model = MODELS[id]
 	return model and model.kind.redline and model.kind or nil
+end
+
+-- For a rev counter: where it ends and where the red part starts, in thousands. No second one for an electric motor
+function Engines.dial(id)
+	local kind = (MODELS[id] or MODELS.Motorbike).kind
+	return kind.dial, kind.red or kind.redline and kind.redline / 1000
 end
 
 -- The revs an engine should have. throttle: 0 to 1. gear: the one it is in. held: the player picked that one

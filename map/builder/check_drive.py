@@ -58,7 +58,10 @@ Obj("BusEvent").Parent=S.ReplicatedStorage;S.ReplicatedStorage.BusEvent.FireClie
 assert(load(SRC.BikeClient.."\nAPI={speed=function() return speed end,setSpeed=function(v) speed=v end,yaw=function() return yaw end,setYaw=function(v) yaw=v end,busRides=busRides,ride=function() return ride end,served=served,status=status,doors=useDoors,back=backToRoad,arrive=arrive,rides=rides}","client"))()
 math.randomseed(1)
 -- vehicles: those of the server, which every player sees
-do local s=SRC.TrafficServer:gsub("local vehicles = {}","vehicles = {}",1) assert(load(s,"traffic server"))() end;assert(load(SRC.Traffic,"traffic"))()
+do local s=SRC.TrafficServer:gsub("local vehicles = {}","vehicles = {}",1)
+-- HOP: the bus is put down right behind someone on purpose. After a real skip the game takes away the traffic around the player.
+local n,m,k;s,n=s:gsub("local moved = p%.pos and","local moved = HOP and 0 or p.pos and");local c=SRC.Traffic c,m=c:gsub("local moved = lastPos and","local moved = not HOP and lastPos and");assert(n==1 and m==1)
+assert(load(s,"traffic server"))();assert(load(c,"traffic"))() end
 workspace:SetAttribute("BusClockStart",NOW);do local f=Obj("BusShifts","Folder");f.Parent=S.ReplicatedStorage;rawset(f,"own",{GetAttributes=function() return {} end,AttributeChanged=signal()}) end;require("BusSeats").serve();require("Riders").serve() -- what BusServer does first
 assert(load(SRC.Bus.."\nTOLL={held=held,lanes=lanes,at=at,cars=carPool,folder=folder}","bus"))()
 function grab() B=workspace["ran_Motor"];R=B.Root;SEAT=hum.SeatPart;assert(SEAT and SEAT.Parent==B and not R.Anchored,"not seated") R.Position=R.CFrame.p;HRP.Position=R.Position;R.AssemblyMass=20;R.AssemblyLinearVelocity=Vector3.new();if B.Body then B.Body.Position=R.Position;B.Body.CFrame=R.CFrame end;workspace.CurrentCamera.CFrame=R.CFrame end
@@ -211,11 +214,11 @@ function ram(kind) for try=1,60 do NOW=NOW+3
 if not V then return nil end
 V.rammed=true;local back=(6+V.long/2+3)/.28;local dx,dz=-math.sin(V.yaw),-math.cos(V.yaw)
 local fast=75/3.6/.28;API.setYaw(V.yaw);API.setSpeed(fast);R.Position=Vector3.new(V.x-dx*back,V.y+1.7,V.z-dz*back);R.CFrame=CFrame.new(R.Position.X,R.Position.Y,R.Position.Z)*CFrame.Angles(0,V.yaw,0);R.AssemblyLinearVelocity=Vector3.new(dx*fast,0,dz*fast);HRP.Position=R.Position;HRP.AssemblyLinearVelocity=R.AssemblyLinearVelocity;B.Body.Position=R.Position;B.Body.CFrame=R.CFrame
-local was=V.speed;HITS={};local t,before=0,0
+HOP=true;local was=V.speed;HITS={};local t,before=0,0
 while t<4 and not V.crash and V.active do before=API.speed()*.28*3.6;step(1/60,1,0);t=t+1/60 end
 local f=((V.x-R.Position.X)*dx+(V.z-R.Position.Z)*dz)*.28;local a=math.abs((V.z-R.Position.Z)*dx-(V.x-R.Position.X)*dz)*.28
 local through=not V.crash and V.active and f<0 and a<1 -- behind the front of the bus and in its way, unhurt
-local out={V.crash~=nil,through,was*.28*3.6,before-API.speed()*.28*3.6,not Crash.isDown() and hum.SeatPart~=nil,f,a,#HITS};for i=1,40 do step(1/20,-1,0) end;return table.unpack(out) end''')
+local out={V.crash~=nil,through,was*.28*3.6,before-API.speed()*.28*3.6,not Crash.isDown() and hum.SeatPart~=nil,f,a,#HITS};HOP=nil;for i=1,40 do step(1/20,-1,0) end;return table.unpack(out) end''')
 for kind in('Car','Motorbike'):
     got=[q for q in (G.ram(kind) for _ in range(6)) if q]
     say(got and any(q[0] for q in got) and not any(q[1] for q in got) and all(q[4] and (not q[0] or q[3]<15) for q in got),f'drives at {len(got)} of kind {kind} at 75 km/h: {sum(q[0] for q in got)} wrecks, {sum(q[1] for q in got)} driven through; their km/h, km/h the bus lost in the hit, m ahead, m aside, hits:',[tuple(round(v,1) for v in(q[2],q[3],q[5],q[6],q[7])) for q in got])

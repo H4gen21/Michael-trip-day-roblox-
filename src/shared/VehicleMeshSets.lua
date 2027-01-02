@@ -3,7 +3,9 @@
 -- between the wheels; forward is -Z.
 -- A row: name, mesh, texture, size (3), place (3), turn (3), colour (3), flags. Without a mesh it is a plain part.
 -- Flags: paint and accent (take that colour of the vehicle), own (keeps its texture in the first paint), tint (takes one of Tints), core (still drawn far away), fine (only on the
--- player's own bike), clear0.5 (transparency), shine0.2 (how much it mirrors the sky), block / wedge / cylinder / egg (its shape without a mesh)
+-- player's own bike), clear0.5 (transparency), shine0.2 (how much it mirrors the sky), block / wedge / cylinder / egg (its shape without a mesh),
+-- round0.4 (a mirror glass or dash screen whose picture has round corners, as a part of its shorter side; with clear1, so that only the
+-- picture shows and no corner of the part sticks out of the housing of the model)
 return {
 	Scoopy2017 = {
 		Seat = { x = 0, y = 2.85, z = .9 }, Keep = { { "^Dial", 0, -0.13, 0.47 }, { "^Screen$", 0, -0.13, 0.47 } },
@@ -1063,7 +1065,7 @@ return {
 			{ "Mirror glass", false, false, .08, .38, .38, .98, 4.15, -.943, 0, 90, 0, 176, 179, 184, "fine cylinder" },
 			{ "Signal", false, false, .1, .1, .1, .68, 2.51, -1.78, 0, 0, 0, 26, 26, 29, "fine clear1 block" },
 			{ "Rear signal", false, false, .1, .1, .1, .45, 2.35, 3.15, 0, 0, 0, 26, 26, 29, "fine clear1 block" },
-			{ "Dash screen", false, false, .46, .03, .28, .01, 3.59, -1.42, 45, 0, 0, 34, 42, 50, "fine block" },
+			{ "Dash screen", false, false, .03, .336, .336, -.05, 3.557, -1.469, 135, 90, 0, 14, 16, 20, "fine cylinder" },
 		},
 	},
 	ZX25R = {
@@ -1126,15 +1128,15 @@ return {
 			{ "Footpeg", false, false, .5, .11, .13, .45, 1.035, .75, 0, 0, 0, 120, 123, 128, "fine cylinder" },
 			{ "Grip", false, false, .46, .13, .13, -1, 3.5, -1, 0, 33, 0, 26, 26, 29, "fine clear1 cylinder" },
 			{ "Brake lever", false, false, .54, .043, .05, -.95, 3.48, -1.22, 0, 41, 0, 176, 179, 184, "fine clear1 block" },
-			{ "Fixed Mirror glass", false, false, .44, .18, .02, -1.37, 3.78, -2.36, 0, 0, 0, 176, 179, 184, "fine block" },
+			{ "Fixed Mirror glass", false, false, .375, .3, .02, -1.349, 3.803, -2.36, 0, 0, -6, 176, 179, 184, "fine block clear1 round0.5" },
 			{ "Signal", false, false, .1, .1, .1, -.5, 1.82, -2.3, 0, 0, 0, 26, 26, 29, "fine clear1 block" },
 			{ "Rear signal", false, false, .1, .1, .1, -.6, 2.84, 3.25, 0, 0, 0, 26, 26, 29, "fine clear1 block" },
 			{ "Grip", false, false, .46, .13, .13, 1, 3.5, -1, 0, -33, 0, 26, 26, 29, "fine clear1 cylinder" },
 			{ "Brake lever", false, false, .54, .043, .05, .95, 3.48, -1.22, 0, -41, 0, 176, 179, 184, "fine clear1 block" },
-			{ "Fixed Mirror glass", false, false, .44, .18, .02, 1.3, 3.92, -2.36, 0, 0, 0, 176, 179, 184, "fine block" },
+			{ "Fixed Mirror glass", false, false, .39, .283, .02, 1.242, 3.928, -2.36, 0, 0, 16, 176, 179, 184, "fine block clear1 round0.5" },
 			{ "Signal", false, false, .1, .1, .1, .5, 1.82, -2.3, 0, 0, 0, 26, 26, 29, "fine clear1 block" },
 			{ "Rear signal", false, false, .1, .1, .1, .6, 2.84, 3.25, 0, 0, 0, 26, 26, 29, "fine clear1 block" },
-			{ "Fixed Dash screen", false, false, .5, .03, .26, 0, 3.44, -2, 50, 0, 0, 34, 42, 50, "fine block" },
+			{ "Fixed Dash screen", false, false, .575, .03, .264, -.027, 3.429, -1.991, 50, 0, 0, 34, 42, 50, "fine block clear1 round0.45" },
 		},
 	},
 }

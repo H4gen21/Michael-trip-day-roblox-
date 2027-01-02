@@ -25,6 +25,7 @@ for _, set in pairs(Sets) do
 			if SHAPES[flag] then d.Shape = SHAPES[flag] end
 			if flag:sub(1, 5) == "clear" then d.Transparency = tonumber(flag:sub(6)) end
 			if flag:sub(1, 5) == "shine" then d.Shine = tonumber(flag:sub(6)) end
+			if flag:sub(1, 5) == "round" then d.Round = tonumber(flag:sub(6)) end
 			if flag == "core" then d.Core = true end
 			if flag == "fine" then d.Fine = true end
 			if flag == "tint" then d.Tint = true end
@@ -89,6 +90,7 @@ local function finish(parts)
 		p.Transparency, p.Reflectance = missing and 1 or d.Transparency or 0, d.Shine or 0
 		p.CanCollide, p.CanQuery, p.CanTouch, p.Massless = false, false, false, true
 		p.CastShadow = d.Core == true and not missing
+		if d.Round then p:SetAttribute("Round", d.Round) end
 		made[i] = p
 	end
 	loaded[parts] = made
