@@ -425,6 +425,13 @@ event.OnServerEvent:Connect(function(player, what, x, y, z, yaw)
 		Graphics.choose(player, x)
 	elseif what == "gauges" then
 		Graphics.gauges(player, x)
+	elseif what == "kick" then
+		Graphics.kick(player, x)
+	elseif what == "hop" then
+		-- thrown up by a speed bump, for the others to see (RiderPose): counts on, with the height in metres behind the dot
+		if model and model.Parent and type(x) == "number" and x > 0 and x < 0.9 then
+			model:SetAttribute("Hop", math.floor(model:GetAttribute("Hop") or 0) % 1000 + 1 + x)
+		end
 	elseif what == "sound" then
 		Graphics.sound(player, x, y)
 	elseif what == "key" then

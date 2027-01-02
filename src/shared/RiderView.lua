@@ -34,6 +34,7 @@ local Gauges = require(ReplicatedStorage:WaitForChild("Gauges"))
 local Engines = require(ReplicatedStorage:WaitForChild("Engines"))
 local Gearbox = require(ReplicatedStorage:WaitForChild("Gearbox"))
 local Crash = require(ReplicatedStorage:WaitForChild("Crash"))
+local RideFeel = require(ReplicatedStorage:WaitForChild("RideFeel"))
 local player = Players.LocalPlayer
 local RiderView = {}
 
@@ -43,7 +44,7 @@ local wanted, active = false, false -- wanted: chosen by the player; active: see
 local free, turned, tilted = false, 0, 0 -- free look, and where the head points: radians to the left and up
 local now = { speed = 0, turn = 0, lean = 0, gas = 0, brake = 0, id = nil, revs = 0, gear = 1, manual = false }
 local bars = { turn = 0, gas = 0, brake = 0 } -- a little behind `now`
-local drawn = { turn = 0, gas = 0, brake = 0 } -- as they are drawn: these follow `bars` in small steps, which saves most of the work
+local drawn = { turn = 0, gas = 0, brake = 0, clutch = 0 } -- as they are drawn: these follow `bars` in small steps, which saves most of the work
 local STEP = { turn = 0.006, gas = 0.04, brake = 0.04 }
 local mirrorsOn = true
 
@@ -149,13 +150,15 @@ end
 local function turnBike()
 	if bike.turn.Parent then bike.turn.C0 = GROUND * turnBars(drawn.turn) end
 end
--- A lever is pulled towards the grip round its inner end
-local function pullLevers()
+-- How far the lever on a side is pulled: with gears the left one is the clutch
+local function pulled(side) return side < 0 and now.id and Gearbox.has(now.id) and drawn.clutch or drawn.brake end
+-- A lever is pulled towards the grip round its inner end. only: just the one on that side
+local function pullLevers(only)
 	for side, lever in pairs(bike.levers) do
 		local hold = lever.part:FindFirstChild("Hold")
-		if hold then
+		if hold and (not only or only == side) then
 			local inner = CFrame.new(lever.place.Position - Vector3.new(side * lever.size.X / 2, 0, 0))
-			hold.C0 = inner * CFrame.Angles(0, -side * 0.16 * drawn.brake, 0) * inner:Inverse() * lever.place
+			hold.C0 = inner * CFrame.Angles(0, -side * 0.16 * pulled(side), 0) * inner:Inverse() * lever.place
 		end
 	end
 end
@@ -745,21 +748,21 @@ local function dress(root)
 	end
 	folder.Parent = bike.model
 end
--- Where they are on the bike. Only needed when the hands or the handlebar move; onlyGas: just the right hand did
-local function placeOwn(onlyGas)
+-- Where they are on the bike. Only needed when the hands or the handlebar move; only: just the hand on that side did
+local function placeOwn(only)
 	local function put(p, frame) own.at[own.index[p]] = frame end
 	local turn = turnBars(drawn.turn)
-	if not onlyGas then
+	if not only then
 		for _, s in ipairs(own.screens) do put(s.part, s.still and s.place or turn * s.place) end
 	end
 	for side, arm in pairs(own.arms) do
-		if side > 0 or not onlyGas then
+		if not only or only == side then
 			local at = bike.grips[side].place
 			local along = at.RightVector.X < 0 and -at.RightVector or at.RightVector -- some bars sweep back
 			local grip = turn * CFrame.new(at.Position) * CFrame.Angles(0, math.atan2(-along.Z, along.X), 0)
 			-- The right hand rolls back with the gas
 			if side > 0 then grip = grip * CFrame.Angles(math.rad(26) * drawn.gas, 0, 0) end
-			arm(put, grip, side, drawn.brake)
+			arm(put, grip, side, pulled(side))
 		end
 	end
 end
@@ -898,6 +901,12 @@ function RiderView.start(riding, covered)
 			if off >= step or off > 0 and bars[name] == now[name] then drawn[name], changed[name] = bars[name], true end
 		end
 		local steered = changed.turn or changed.brake
+		-- The clutch is quick: drawn as it is, without easing
+		local clutch = math.abs(RideFeel.clutch - drawn.clutch) > 0.08 or RideFeel.clutch == 0 and drawn.clutch ~= 0
+		if clutch then
+			drawn.clutch = RideFeel.clutch
+			if bike and not changed.brake then pullLevers(-1) end
+		end
 		if bike and changed.turn then turnBike() end
 		if bike and changed.brake then pullLevers() end
 		metres = metres + math.abs(now.speed) / M * dt
@@ -910,7 +919,12 @@ function RiderView.start(riding, covered)
 			dress(root)
 			steered = true
 		end
-		if own and (steered or changed.gas) then placeOwn(not steered) end
+		if own and steered then
+			placeOwn()
+		elseif own then
+			if changed.gas then placeOwn(1) end
+			if clutch then placeOwn(-1) end
+		end
 		if os.clock() - hiddenAt > 1 then -- again and again, as clothes may load late
 			hiddenAt = os.clock()
 			hideBody(true)
@@ -933,7 +947,7 @@ function RiderView.start(riding, covered)
 		local camera = workspace.CurrentCamera
 		if camera.CameraType ~= Enum.CameraType.Scriptable then camera.CameraType = Enum.CameraType.Scriptable end
 		local body = root.CFrame * GROUND
-		local ahead = CFrame.new(body * EYE) * root.CFrame.Rotation * CFrame.Angles(0, 0, -now.lean * (1 - LEAN))
+		local ahead = CFrame.new(body * (EYE + RideFeel.head())) * root.CFrame.Rotation * CFrame.Angles(0, 0, -now.lean * (1 - LEAN))
 		camera.CFrame = ahead * CFrame.Angles(0, turned, 0) * CFrame.Angles(DOWN + tilted, 0, 0)
 		camera.Focus = camera.CFrame * CFrame.new(0, 0, -10)
 		if own then moveOwn(body) end

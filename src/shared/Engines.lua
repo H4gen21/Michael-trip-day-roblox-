@@ -200,6 +200,12 @@ local function newVoice(clip, parent)
 	return voice
 end
 
+-- Your own engine while the gear is changed: up, the throttle closes for a moment and the revs fall at once; down, it blips.
+-- by: 1 up, -1 down. hard: 0 to 1
+local CHANGING, BLIP = 0.3, 0.13 -- seconds, and how far over the new revs it goes
+local change
+function Engines.change(by, hard) change = { by = by, hard = hard, left = CHANGING } end
+
 -- An engine that sounds at parent, silent until it is run
 function Engines.new(parent)
 	local engine, sounds = {}, {}
@@ -220,8 +226,20 @@ function Engines.new(parent)
 		local want
 		want, gear = wantedRevs(kind, kmh, throttle, math.min(held or gear, kind.gears and #kind.gears or 1), held ~= nil)
 		if revs == 0 then revs = want end
-		revs = revs + (want - revs) * math.min(dt * (want > revs and 7 or 3.5), 1)
-		load = load + (throttle - load) * math.min(dt * 8, 1)
+		local rises, falls, quick = 7, 3.5, 8
+		if change and engine.own then
+			change.left = change.left - dt
+			quick = 30
+			if change.by > 0 then
+				falls, throttle = 3.5 + 12 * change.hard, throttle * (1 - change.hard)
+			else
+				rises, throttle = 7 + 11 * change.hard, math.max(throttle, 0.8 * change.hard)
+				want = math.min(want * (1 + BLIP * change.hard), kind.redline or want)
+			end
+			if change.left <= 0 then change = nil end
+		end
+		revs = revs + (want - revs) * math.min(dt * (want > revs and rises or falls), 1)
+		load = load + (throttle - load) * math.min(dt * quick, 1)
 		level = level + ((on and 1 or 0) - level) * math.min(dt * 6, 1)
 		local loud = model.volume * (volume or 1) * level
 		pitch = model.pitch * (pitch or 1)
@@ -248,6 +266,7 @@ end
 function Engines.own()
 	local engine = Engines.new(game:GetService("SoundService"))
 	local quiet = 1
+	engine.own = true
 	return function(dt, id, kmh, throttle, on, honking, held)
 		quiet = quiet + ((honking and WITH_HORN or 1) - quiet) * math.min(dt * 12, 1)
 		return engine.run(dt, id, kmh, throttle, on, OWN * quiet, nil, held)
