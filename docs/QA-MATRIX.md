@@ -2,13 +2,13 @@
 
 Every bug on record, its fix and whether the fix was seen working. Dates are in Jakarta time (WIB), all 2026. Newest version first, like the [patch notes](PATCH-NOTES.md).
 
-Last updated: 2 January 2027, for the cleaner menus (no bug), for the brakes, keys, gears and car dashboard (QA-112 and QA-113), for the race lobbies and item boxes (no bug), for the traffic at the orange barriers (QA-085 fixed), for the feet and the lean on the ZX-25R (QA-110 and QA-111), for a Studio test on PC 1 of the cars and the Python checks (QA-107 fixed, QA-109 found; its fix was run, QA-110 found, its fix was run and two cases still fail; QA-111 found on the store ZX-25R), for the cars to drive and the Beat (QA-108 fixed), for a Studio test on PC 1 of the older fixes, the store vehicles and the new bikes (QA-085 reopened, QA-108), and for the race mode (QA-107, found on the way), the new main menu, three more motorbikes (no new bugs) and the handlebar that jumped up after getting off (QA-106), after a Studio test on PC 2 in a cut-out of the map.
+Last updated: 2 January 2027, for a Studio test on PC 1 of the lobbies, item boxes, brakes and keys (QA-112 and QA-113 fixed, QA-114 to QA-116 found), for the cleaner menus (no bug), for the brakes, keys, gears and car dashboard (QA-112 and QA-113), for the race lobbies and item boxes (no bug), for the traffic at the orange barriers (QA-085 fixed), for the feet and the lean on the ZX-25R (QA-110 and QA-111), for a Studio test on PC 1 of the cars and the Python checks (QA-107 fixed, QA-109 found; its fix was run, QA-110 found, its fix was run and two cases still fail; QA-111 found on the store ZX-25R), for the cars to drive and the Beat (QA-108 fixed), for a Studio test on PC 1 of the older fixes, the store vehicles and the new bikes (QA-085 reopened, QA-108), and for the race mode (QA-107, found on the way), the new main menu, three more motorbikes (no new bugs) and the handlebar that jumped up after getting off (QA-106), after a Studio test on PC 2 in a cut-out of the map.
 
 | Status | Meaning | Bugs |
 | --- | --- | --- |
-| open | No fix yet. | 7 |
+| open | No fix yet. | 8 |
 | fixed-untested-in-Studio | The fix is on main, but no Studio test of it is on record. Simulated tests do not count. | 13 |
-| fixed | Claude saw the fix working in Studio. For Tools: the script was run. | 93 |
+| fixed | Claude saw the fix working in Studio. For Tools: the script was run. | 95 |
 | verified by ran | ran played it and said it works. | 0 |
 
 No bug is marked "verified by ran" yet, because no such confirmation is on record. ran can change any row to it after a ride.
@@ -53,15 +53,15 @@ Cars, seen in Studio on PC 1 on 2 January (full map, High graphics, main at `97c
 | Motorbike | Two real players on one motorbike: riding, getting off, and a crash. | untested |
 | Motorbike | The engine sounds and horns of the XSR 155 and ZX-25R, by ear. | untested |
 | Motorbike | The passenger's place on the NMAX, XSR 155 and ZX-25R. | untested |
-| Motorbike | The stronger brakes on all six motorbikes, by feel. | untested |
-| Cars | Ploughing through motorbikes at low and high speed, and that other cars still stop you. | untested |
-| Cars | The new dashboard and cabin: look, readable dials, and frames per second. | untested |
-| Controls | Manual gears (M, E up, Q down) in a car, the XSR 155 and the ZX-25R. | untested |
-| Controls | Change the keys: pick a new key, swap two, put them all back. Still there on the next visit needs the published game. | untested |
+| Motorbike | The stronger brakes on all six motorbikes, by feel. The ZX-25R and XSR 155 were timed on 2 Jan (about as designed); the other four were not. | untested |
+| Cars | Ploughing through motorbikes at high speed, and that other cars still stop you. At low speed it worked on 2 Jan. | untested |
+| Cars | The frame rate with the new dashboard and cabin, with nothing else running on the PC. Look and dials were fine on 2 Jan. | untested |
+| Controls | Manual gears (M, E up, Q down) on the XSR 155 and the ZX-25R. In a car they worked on 2 Jan. | untested |
+| Controls | Changed keys are still there on the next visit. Needs the published game. Changing, swapping and resetting worked on 2 Jan. | untested (needs the published game) |
 | Race | Lobbies in the published game: creating one moves you to its own server, a second account sees and joins it, leaving goes back. | untested (needs the published game) |
-| Race | The lobby screens in Studio, on a PC and a phone: list, new lobby, lobby. | untested |
-| Race | Item boxes: the parcels, each of the five items, the T key and the tap on a phone. Alone only the full tank comes up. | untested (the others need two players) |
-| Race | A race with NPC traffic off: empty roads, and its own best times. | untested |
+| Race | The lobby screens on a phone. On a PC they worked on 2 Jan. | untested |
+| Race | Item boxes: the four items besides the full tank, and the tap on a phone. The parcels, the full tank and T worked on 2 Jan. | untested (needs two players) |
+| Race | Best times of a race with NPC traffic off and item boxes off. The empty roads were seen on 2 Jan. | untested |
 | Race | Two players: standing side by side, going at the same moment, and places. | untested (needs two players) |
 | Race | A death during a race: it goes on, and only costs time. A crash and R were seen to work on 2 Jan. | untested |
 | Race | Best times are still there on the next visit. Needs the published game. | untested |
@@ -78,6 +78,7 @@ Cars, seen in Studio on PC 1 on 2 January (full map, High graphics, main at `97c
 | QA-101 | Map | Some floating props, parts in the road and flicker remain after four glitch rounds. | 25 Dec | none | none | open | Last counts: 247 in the road, 777 floating, most of them meant to be there. Flicker was last counted after round 2 (5,115). |
 | QA-102 | Multiplayer | 50 players on one server will not work. | 26 Dec | none | none | open | An estimate from the code: 10 to 15 is best. See [server-capacity.md](server-capacity.md). |
 | QA-103 | Tools | `check_rail.py` on the separate train map fails "cici calls the train behind them". | 25 Dec | none | none | open | Also failed before the glitch fixes. |
+| QA-116 | Menu | Before the first race of a visit, the vehicle shown behind the lobby screens can be the yellow Skupi although another one was picked in the garage. | 2 Jan | none | none | open | Seen in Studio on PC 1 with the XSR 155. |
 
 ## Not released yet: main after `63cc27e`, up to 2 January 2027
 
@@ -85,8 +86,10 @@ No upload of these is on record.
 
 | ID | Area | Bug | Found | Fix commit | Version fixed | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| QA-113 | Crashes | The cars ran drives are too weak: a motorbike in the way slows or stops them. Reported by ran. | 2 Jan | [2027-01-02 brakes, keys and gears](updates/2027-01-02-brakes-keys-and-gears.md) | main | fixed-untested-in-Studio |
-| QA-112 | Bike | The brakes are too weak, the ZX-25R most of all. Reported by ran. Real figures plus 20 % now. | 2 Jan | [2027-01-02 brakes, keys and gears](updates/2027-01-02-brakes-keys-and-gears.md) | main | fixed-untested-in-Studio |
+| QA-115 | Menu | The lobby form cuts off its text when NPC traffic is off and item boxes are on. The text is shorter now. | 2 Jan | this commit | main | fixed-untested-in-Studio |
+| QA-114 | Menu | The Race card says seven routes, but there are thirteen. It no longer gives a number. | 2 Jan | this commit | main | fixed-untested-in-Studio |
+| QA-113 | Crashes | The cars ran drives are too weak: a motorbike in the way slows or stops them. Reported by ran. Seen on PC 1 on 2 Jan with the Xpander, at low speed. | 2 Jan | [2027-01-02 brakes, keys and gears](updates/2027-01-02-brakes-keys-and-gears.md) | main | fixed |
+| QA-112 | Bike | The brakes are too weak, the ZX-25R most of all. Reported by ran. Real figures plus 20 % now. Seen on PC 1 on 2 Jan: the ZX-25R and XSR 155 stop in about 1.3 to 1.4 s from 60 km/h. | 2 Jan | [2027-01-02 brakes, keys and gears](updates/2027-01-02-brakes-keys-and-gears.md) | main | fixed |
 | QA-085 | Traffic | NPCs drive through the orange barriers at km 3.7 to 3.8 (57 vehicles in one simulated ride). | 25 Dec | [f2a8ee2](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/f2a8ee2), [a3ca47e](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/a3ca47e), [79ccf27](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/79ccf27), see [update](updates/2027-01-02-traffic-keeps-left-of-barriers.md) | main | fixed (seen 2 Jan: 51 vehicles passed the row in 2 minutes, none touched it) |
 | QA-111 | Bike | On the store ZX-25R, which players see, the rider's soles sit about 5 cm above the footpegs. The bike model has no rider footpeg on the left: what is there is the gear lever and the side stand, lower down. It has footpegs under both soles now, and the seat is 2 cm lower for riders with short legs. Seen on PC 2. | 2 Jan | [2027-01-02 cars to drive](updates/2027-01-02-cars-to-drive.md) | main | fixed |
 | QA-110 | Bike | `check_pose.py` fails the rider's pose on the part-built NMAX and ZX-25R: feet above the footboard (fixed in `22a9e9a`, run on PC 1), and the standard rider on the ZX-25R leans 37 degrees with the bar turned (limit 36). Its handlebar is 5 cm higher now: the pose code, run in Studio with the riders of the check, gives 30 degrees. Run on 2 Jan on PC 1 (`fbe2457`): `check_pose.py` and `check_view.py` are both all OK. | 2 Jan | [2027-01-02 cars to drive](updates/2027-01-02-cars-to-drive.md) | main | fixed |

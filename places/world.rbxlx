@@ -991,7 +991,7 @@ function LobbyMenu.new(menu)
 	note.TextWrapped, note.TextYAlignment = true, Enum.TextYAlignment.Top
 	local function tellForm()
 		note.Text = string.format("%s, %s.  Late after %s.\n%s%s", course().name, km(course()), RaceClient.clock(course().late),
-			want.npc and "With the cars and motorbikes of the city." or "No cars or motorbikes of the city. Buses and trains keep running." .. (want.items and "" or " It has its own best times."),
+			want.npc and "With the cars and motorbikes of the city." or "Empty roads: only buses and trains." .. (want.items and "" or " It has its own best times."),
 			want.items and " Random items on the way, so no best times." or "")
 	end
 	local function set(key)
@@ -5336,7 +5336,7 @@ local modes, modesFrame = page("Modes")
 local modesHeader = Look.header(modesFrame, nil, "Play")
 local MODES = {
 	{ id = "FreeRoam", words = "Free roam", more = "Start anywhere on the map and ride where you like." },
-	{ id = "Race", words = "Race", more = "Seven routes. Join a lobby or create your own." },
+	{ id = "Race", words = "Race", more = "Short and long routes. Join a lobby or create your own." },
 }
 local tiles, lit = {}, 0
 local function light(n, quiet)
