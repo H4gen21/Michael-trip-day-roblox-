@@ -239,6 +239,12 @@ end
 
 local SHIFTER, LIFT = math.rad(26), 0.035 * M -- how far the left toes go up or down to change gear, and the whole foot with them
 local SQUEEZE = math.rad(14) -- how far the left hand rolls back with the clutch
+local function changed(character, rider)
+	for _, joint in pairs(rider.joints) do
+		if joint[4].Parent ~= character or joint[1].Parent == nil then return true end
+	end
+	return rider.joints.UpperTorso[4].Size ~= rider.size
+end
 local function pose(me, rider, root, now)
 	local character, seat = rider.character, rider.seat
 	if not rider.joints or not rider.holds or seat and rider.holds.looks.Parent ~= seat.Parent then
@@ -248,9 +254,9 @@ local function pose(me, rider, root, now)
 		rider.joints = rider.holds and RiderPose.joints(character)
 		rider.turns, rider.forward = nil, nil
 		if not rider.joints then return end
-		rider.size = character.UpperTorso.Size
+		rider.size = rider.joints.UpperTorso[4].Size
 		rider.since = rider.since or now
-	elseif character.UpperTorso.Size ~= rider.size then -- got another size: read the joints again
+	elseif changed(character, rider) then -- got another size or body: read the joints again
 		rider.joints = nil
 		return
 	end

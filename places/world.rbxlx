@@ -459853,6 +459853,12 @@ end
 
 local SHIFTER, LIFT = math.rad(26), 0.035 * M -- how far the left toes go up or down to change gear, and the whole foot with them
 local SQUEEZE = math.rad(14) -- how far the left hand rolls back with the clutch
+local function changed(character, rider)
+	for _, joint in pairs(rider.joints) do
+		if joint[4].Parent ~= character or joint[1].Parent == nil then return true end
+	end
+	return rider.joints.UpperTorso[4].Size ~= rider.size
+end
 local function pose(me, rider, root, now)
 	local character, seat = rider.character, rider.seat
 	if not rider.joints or not rider.holds or seat and rider.holds.looks.Parent ~= seat.Parent then
@@ -459862,9 +459868,9 @@ local function pose(me, rider, root, now)
 		rider.joints = rider.holds and RiderPose.joints(character)
 		rider.turns, rider.forward = nil, nil
 		if not rider.joints then return end
-		rider.size = character.UpperTorso.Size
+		rider.size = rider.joints.UpperTorso[4].Size
 		rider.since = rider.since or now
-	elseif character.UpperTorso.Size ~= rider.size then -- got another size: read the joints again
+	elseif changed(character, rider) then -- got another size or body: read the joints again
 		rider.joints = nil
 		return
 	end
@@ -459974,14 +459980,17 @@ function RiderPose.start()
 end
 
 return RiderPose
-</ProtectedString></Properties></Item><Item class="ModuleScript" referent="R242168"><Properties><string name="Name">RiderSize</string><ProtectedString name="Source">-- Every player's character gets the size of a real rider, so that a tall or bulky avatar does not hide the motorbike.
--- Used on the server; the size reaches all players from there.
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="R242168"><Properties><string name="Name">RiderSize</string><ProtectedString name="Source">-- Every player has the same body: the standard one of Roblox, as tall and wide as a real rider, so that it fits every seat and does
+-- not hide the motorbike. The head, face, hair, clothes, accessories and colours stay the player's own.
+-- Used on the server; the body reaches all players from there.
 local RiderSize = {}
 
 local STUDS = 1 / 0.28
 RiderSize.Height = 1.6 * STUDS -- standing, to the top of the head
-local WIDTH = 0.66 * STUDS -- over both arms, at most
-local DEPTH = 0.25 * STUDS -- of the chest, at most: arms and legs get as deep as the chest, and more than this makes slabs of them
+local NECK = 1.314 * STUDS -- to where the neck begins: by this they are all as tall, whatever head they have
+local HEAD = 0.85 -- the scale of the head and the hair
+local WIDTH = 0.66 * STUDS -- over both arms
+local DEPTH = 0.25 * STUDS -- of the chest: arms and legs get as deep as the chest, and more than this makes slabs of them
 
 local function part(character, name)
 	local p = character:FindFirstChild(name)
@@ -459993,36 +460002,40 @@ local function rise(character, lower, upper, joint)
 	a, b = a and a:FindFirstChild(joint .. "RigAttachment"), b and b:FindFirstChild(joint .. "RigAttachment")
 	return a and b and a.Position.Y - b.Position.Y or 0
 end
--- Its height standing, whatever it is doing now, without hair and hats
-function RiderSize.height(character)
-	local humanoid, root, head = character:FindFirstChildOfClass("Humanoid"), part(character, "HumanoidRootPart"), part(character, "Head")
-	if not humanoid or not root or not head then return nil end
-	if humanoid.RigType == Enum.HumanoidRigType.R6 then return 5 / 2 * root.Size.Y end
+local function neckOf(character)
+	local chest = part(character, "UpperTorso")
+	local neck = chest and chest:FindFirstChild("NeckRigAttachment")
+	return neck and neck.Position.Y or 0
+end
+-- How high the neck is when it stands, whatever it is doing now
+function RiderSize.neck(character)
+	local humanoid, root = character:FindFirstChildOfClass("Humanoid"), part(character, "HumanoidRootPart")
+	if not humanoid or not root then return nil end
 	return humanoid.HipHeight + root.Size.Y / 2 + rise(character, "HumanoidRootPart", "LowerTorso", "Root") + rise(character, "LowerTorso", "UpperTorso", "Waist")
-		+ rise(character, "UpperTorso", "Head", "Neck") + head.Size.Y / 2
+		+ neckOf(character)
 end
 
 -- One step towards the right size; true when nothing had to change
 local function step(character, humanoid)
-	local height = RiderSize.height(character)
-	if not height or height &lt; 1 then return true end
-	local k = math.clamp(RiderSize.Height / height, 0.3, 3)
 	if humanoid.RigType == Enum.HumanoidRigType.R6 then
+		local root = part(character, "HumanoidRootPart")
+		local k = root and math.clamp(RiderSize.Height / (5 / 2 * root.Size.Y), 0.3, 3) or 1
 		if math.abs(k - 1) &lt; 0.01 then return true end
 		character:ScaleTo(character:GetScale() * k)
 		return false
 	end
+	local neck = RiderSize.neck(character)
 	local tall, wide, deep, head = humanoid:FindFirstChild("BodyHeightScale"), humanoid:FindFirstChild("BodyWidthScale"), humanoid:FindFirstChild("BodyDepthScale"), humanoid:FindFirstChild("HeadScale")
 	local chest, arm = part(character, "UpperTorso"), part(character, "LeftUpperArm")
-	if not (tall and wide and deep and head and chest and arm) then return true end
-	-- Width and depth grow and shrink with the height, unless that is still too much
-	local w = math.min(k, WIDTH / (chest.Size.X + 2 * arm.Size.X))
-	local d = math.min(k, DEPTH / chest.Size.Z)
-	if math.abs(k - 1) &lt; 0.01 and w &gt; 0.98 and d &gt; 0.98 then return true end
+	if not neck or neck &lt; 1 or not (tall and wide and deep and head and chest and arm) then return true end
+	local k = math.clamp(NECK / neck, 0.3, 3)
+	local w = math.clamp(WIDTH / (chest.Size.X + 2 * arm.Size.X), 0.2, 3)
+	local d = math.clamp(DEPTH / chest.Size.Z, 0.2, 3)
+	if math.max(math.abs(k - 1), math.abs(w - 1), math.abs(d - 1)) &lt; 0.01 and math.abs(head.Value - HEAD) &lt; 0.01 then return true end
 	tall.Value = tall.Value * k
 	wide.Value = wide.Value * w
 	deep.Value = deep.Value * d
-	head.Value = head.Value * math.min(k, math.max(w, 0.85)) -- a head as wide as before on narrow shoulders looks like a doll
+	head.Value = HEAD
 	return false
 end
 
@@ -460030,10 +460043,36 @@ end
 function RiderSize.fit(character)
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	if not humanoid then return end
-	for _ = 1, 4 do
+	for _ = 1, 5 do
 		if not character.Parent or step(character, humanoid) then return end
 		task.wait(0.1)
 	end
+end
+
+-- The shape: torso, arms and legs of the standard body (0), no slim or tall type. To be called once the player's own look is there,
+-- and followed by fit. True when it is the standard body now
+local PARTS = { "Torso", "LeftArm", "RightArm", "LeftLeg", "RightLeg" }
+function RiderSize.shape(character)
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	for try = 1, 3 do
+		if not humanoid or not character.Parent or humanoid.Health &lt;= 0 then return false end
+		local ok, done = pcall(function()
+			local look = humanoid:GetAppliedDescription()
+			local same = look.BodyTypeScale == 0 and look.ProportionScale == 0
+			for _, name in ipairs(PARTS) do
+				if look[name] ~= 0 then look[name], same = 0, false end
+			end
+			if same then return true end
+			look.BodyTypeScale, look.ProportionScale = 0, 0
+			look.HeightScale, look.WidthScale, look.DepthScale, look.HeadScale = 1, 1, 1, 1
+			humanoid:ApplyDescriptionAsync(look)
+			return true
+		end)
+		if ok and done then return true end
+		if try == 3 then warn("The standard body could not be put on " .. character.Name .. ": " .. tostring(done)) end
+		task.wait(1)
+	end
+	return false
 end
 
 return RiderSize
@@ -463967,8 +464006,9 @@ local function onCharacter(player, character)
 	task.spawn(function() -- clothes and body can arrive late
 		if not player:HasAppearanceLoaded() then
 			player.CharacterAppearanceLoaded:Wait()
-			RiderSize.fit(character)
 		end
+		RiderSize.shape(character) -- the same body for everyone, in their own clothes
+		RiderSize.fit(character)
 		character:SetAttribute("Dressed", true) -- the loading screen waits for it
 	end)
 	task.wait(0.4)

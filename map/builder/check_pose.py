@@ -11,7 +11,7 @@ C.__add=function(c,v) return CFrame.new(c[1]+v.X,c[2]+v.Y,c[3]+v.Z,table.unpack(
 C.__index=function(c,k) if k=="ToObjectSpace" then return function(a,b) return a:Inverse()*b end elseif k=="Lerp" then return function(a,b,t) return b end end return get(c,k) end
 S.RunService.PreSimulation=signal()
 -- The standard R15 body. name, its joint, before it, size, joint in the part before, joint in this part
-local BODY={{"LowerTorso","Root","HumanoidRootPart",{2,.4,1},{0,-1,0},{0,-.2,0}},{"UpperTorso","Waist","LowerTorso",{2,1.6,1},{0,.2,0},{0,-.8,0}},{"Head","Neck","UpperTorso",{1.2,1.2,1.2},{0,.8,0},{0,-.6,0}}}
+BODY={{"LowerTorso","Root","HumanoidRootPart",{2,.4,1},{0,-1,0},{0,-.2,0}},{"UpperTorso","Waist","LowerTorso",{2,1.6,1},{0,.2,0},{0,-.8,0}},{"Head","Neck","UpperTorso",{1.2,1.2,1.2},{0,.8,0},{0,-.6,0}}}
 for s,n in pairs({[-1]="Left",[1]="Right"}) do for _,b in ipairs({
  {"UpperArm","Shoulder","UpperTorso",{1,1.169,1},{s,.563,0},{-.5*s,.394,0}},{"LowerArm","Elbow",n.."UpperArm",{1,1.052,1},{0,-.334,0},{0,.259,0}},{"Hand","Wrist",n.."LowerArm",{1,.3,1},{0,-.501,0},{0,.125,0}},
  {"UpperLeg","Hip","LowerTorso",{1,1.217,1},{.5*s,-.2,0},{0,.421,0}},{"LowerLeg","Knee",n.."UpperLeg",{1,1.193,1},{0,-.401,0},{0,.379,0}},{"Foot","Ankle",n.."LowerLeg",{1,.3,1},{0,-.547,0},{0,.102,0}}}) do
@@ -42,9 +42,9 @@ function measure()
 POSE=require("RiderPose");POSE.start();CLOCK=0;os.clock=function() CLOCK=CLOCK+1 return CLOCK end
 ''')
 R=[id for id in G.Bikes.Order.values() if G.Bikes.kind(id)=="bike"];dump=sys.argv[sys.argv.index('--dump')+1] if '--dump' in sys.argv else None;out={}
-STUD=.28;H=1.6/(5.2*STUD)
+STUD=.28;H=1.6/(5.2*STUD);SAME=(1.314/(4*STUD),.66/(4*STUD),.25/STUD)  # the body that RiderSize gives everyone
 for id in R:
-    for label,(tall,wide,deep,cls) in {'standard':(H,.75*H*1.0,.9*H,'Motor6D'),'slim, new joints':(H,.6*H,.7*H,'AnimationConstraint'),'bulky, short legs':(.9,.59,.95,'AnimationConstraint')}.items():
+    for label,(tall,wide,deep,cls) in {'every player':(*SAME,'AnimationConstraint'),'standard':(H,.75*H*1.0,.9*H,'Motor6D'),'slim, new joints':(H,.6*H,.7*H,'AnimationConstraint'),'bulky, short legs':(.9,.59,.95,'AnimationConstraint')}.items():
         G.RV.ride(0,0,0,0,0);G.ride(id);c=G.person(tall,wide,deep,cls);G.PERSON=c;G.ID=id;G.TALL=tall
         # How high Roblox seats someone: measured in Studio, soles 17 cm above the floorboard of the Scoopy in the usual pose
         L.execute('''player.Character=PERSON;local r=PERSON.HumanoidRootPart;local s=Obj("Seat","VehicleSeat");s.Parent=BIKE;s.Size=Vector3.new(1,0,2);SEAT_=s;s.CFrame=ROOT.CFrame*GROUND_*Bikes.seat(ID)
@@ -78,13 +78,13 @@ function ride_along(kind,seatAt,floor,tall,wide,deep,class,dummy)
  local o={thigh=flat("RightUpperLeg"),shin=flat("RightLowerLeg"),sole=(here(at.RightFoot*Vector3.new(0,-c.RightFoot.Size.Y/2,0)).Y+floor)*28,ahead=-here(at.RightFoot.Position).Z*28,hips=here(at.LowerTorso.Position).Y*28-c.LowerTorso.Size.Y*14,hand=here(at.RightHand.Position)*28,open=0,chest=at.UpperTorso.UpVector.Y}
  for n,j in pairs(POSE.joints(c)) do if n~="LowerTorso" then o.open=math.max(o.open,j[1].Transform.Position.Magnitude*28) end end
  LAST=c;m.Name=dummy and "x_Motor" or "done";SEAT_=s return o end""")
-people={'standard':(H,.75*H,.9*H,'Motor6D'),'bulky, short legs':(.9,.59,.95,'AnimationConstraint')}
+people={'every player':(*SAME,'AnimationConstraint'),'standard':(H,.75*H,.9*H,'Motor6D'),'bulky, short legs':(.9,.59,.95,'AnimationConstraint')}
 places=[(id,'Pillion',G.Bikes.pillion(id),.44*M) for id in R]+[(id,'Passenger',G.CFrame.new(G.Bikes.car(id).seats[k]),None) for id in G.Bikes.Order.values() if G.Bikes.kind(id)=='car' for k in(1,2)]+[('a driven bus','Passenger 3',G.CFrame.new(0,5,0),.465*M),('a bus of the timetable','timetable',G.CFrame.new(0,5,0),.465*M)]
 for id,kind,at,floor in places:
     car=floor is None
     if car: floor=at.Position.Y-.36*M
     for label,p in people.items():
-        for dummy in((False,True) if kind=='Pillion' and label=='standard' else(False,)):
+        for dummy in((False,True) if kind=='Pillion' and label=='every player' else(False,)):
             o=G.ride_along(kind,at,floor,*p,dummy)
             say((-50 if car else -5)<o.thigh<(50 if 'bulky' in label else 36) and -2<o.sole<(15 if 'bulky' in label else 1) and o.ahead>(14 if 'bulky' in label else 20) and -6<o.hips<3 and o.open<.1 and o.chest>.8,f'{id}, {kind}, {label}{", no player" if dummy else ""}: thighs {o.thigh:.0f} degrees down, shins {o.shin:.0f}, soles {o.sole:.1f} cm above their place, {o.ahead:.0f} cm ahead, hips {o.hips:.1f} cm from the seat, chest {o.chest:.2f}')
             if dummy:

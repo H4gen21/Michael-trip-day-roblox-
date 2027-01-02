@@ -10,6 +10,7 @@ One short file per change to the game, newest first. Dates are in Jakarta time (
 
 | Date | Update | Status |
 | --- | --- | --- |
+| 2027-01-02 | [One body for every player](2027-01-02-one-body-for-everyone.md) | not seen in Studio yet |
 | 2027-01-02 | [Passengers sit](2027-01-02-passengers-sit.md) | not seen in Studio yet |
 | 2027-01-02 | [One gear change at a time in automatic, and a clutch hand you can see](2027-01-02-calmer-automatic.md) | not seen in Studio yet |
 | 2027-01-02 | [More detailed vehicles, a new pickup and a new angkot](2027-01-02-more-detailed-vehicles.md) | not seen in the big map yet |
