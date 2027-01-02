@@ -27,7 +27,7 @@ In Studio on PC 2: a normal start (all models in 9 s), a start with a third of t
 ## Not tested
 
 - The full map on PC 1, its frame rate with the detailed motorbikes, and the Python checks.
-- The Bit Karbu is still part-built: the store has no model of it.
+- The Bit Karbu was still part-built here; see [its detailed model](2027-01-02-detailed-bit-karbu.md).
 
 ## What it affects
 

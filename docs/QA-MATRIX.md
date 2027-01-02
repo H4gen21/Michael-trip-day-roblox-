@@ -88,8 +88,8 @@ No upload of these is on record.
 
 | ID | Area | Bug | Found | Fix commit | Version fixed | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| QA-118 | Vehicles | Every vehicle in the garage on PC 1 is the low-poly stand-in. Reported by ran. Most likely the meshes took more than 60 s, after which the game gave up on them. It now keeps trying. Seen working on PC 2, also with refusals and delays put in by hand, but not yet in the full map on PC 1. | 2 Jan | this commit | main | fixed-untested-in-Studio |
-| QA-119 | Vehicles | The Varia shows its brand name on its side. | 2 Jan | this commit | main | fixed |
+| QA-118 | Vehicles | Every vehicle in the garage on PC 1 is the low-poly stand-in. Reported by ran. Most likely the meshes took more than 60 s, after which the game gave up on them. It now keeps trying. Seen working on PC 2, also with refusals and delays put in by hand, but not yet in the full map on PC 1. | 2 Jan | `a2d92a4` | main | fixed-untested-in-Studio |
+| QA-119 | Vehicles | The Varia shows its brand name on its side. | 2 Jan | `a2d92a4` | main | fixed |
 | QA-115 | Menu | The lobby form cuts off its text when NPC traffic is off and item boxes are on. The text is shorter now. | 2 Jan | this commit | main | fixed-untested-in-Studio |
 | QA-114 | Menu | The Race card says seven routes, but there are thirteen. It no longer gives a number. | 2 Jan | this commit | main | fixed-untested-in-Studio |
 | QA-117 | Traffic | On a busy PC there is no traffic at all: Roblox stops the traffic script because it works too long while starting. Seen in Studio on PC 1. | 2 Jan | [2027-01-02 no traffic on top of you](updates/2027-01-02-no-traffic-on-top-of-you.md) | main | fixed |

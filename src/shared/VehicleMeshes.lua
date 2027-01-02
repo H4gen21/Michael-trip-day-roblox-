@@ -24,7 +24,7 @@ for _, set in pairs(Sets) do
 		for flag in r[16]:gmatch("%S+") do
 			if SHAPES[flag] then d.Shape = SHAPES[flag] end
 			if flag:sub(1, 5) == "clear" then d.Transparency = tonumber(flag:sub(6)) end
-			if flag:sub(1, 5) == "shine" then d.Shine = tonumber(flag:sub(6)) end
+			if flag:sub(1, 5) == "shine" then d.Shine, d.Given = tonumber(flag:sub(6)), true end
 			if flag == "core" then d.Core = true end
 			if flag == "fine" then d.Fine = true end
 			if flag == "tint" then d.Tint = true end
@@ -33,7 +33,7 @@ for _, set in pairs(Sets) do
 			if flag == "accent" then d.Slot = "accent" end
 		end
 		-- Motorbikes (they have a Seat) have more gloss: smaller and rounder, they show less of the sky
-		if set.Seat and not d.Texture and (d.Slot == "paint" or not d.Shine and not d.Slot and math.max(d.r, d.g, d.b) > 150) then d.Shine = 0.14 end
+		if set.Seat and not d.Given and not d.Texture and (d.Slot == "paint" or not d.Shine and not d.Slot and math.max(d.r, d.g, d.b) > 150) then d.Shine = 0.14 end
 		set.Parts[i] = d
 	end
 end
