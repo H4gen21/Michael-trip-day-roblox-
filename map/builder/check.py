@@ -135,7 +135,7 @@ for n in pairs(SRC) do if n~="RouteData" and n~="BusData" and not S.ReplicatedSt
 assert(load(SRC.BikeServer,"server"))();assert(load(SRC.BikeClient,"client"))()
 math.randomseed(SEED)
 -- vehicles: those of the server, which every player sees; drawn: how this player's side draws them
-do local src=SRC.TrafficServer:gsub("local vehicles = {}","vehicles = {}",1) assert(load(src,"traffic server"))() end
+do local src=SRC.TrafficServer:gsub("local vehicles = {}","vehicles = {}",1):gsub("local REACH = ","REACH = ",1) assert(load(src,"traffic server"))() end
 do local src=SRC.Traffic:gsub("local vehicles = {}","local vehicles = {} drawn = vehicles",1) assert(load(src,"traffic"))() end
 function snap() local o={} for i,v in ipairs(vehicles) do if v.active and v.x then o[#o+1]={i,v.kind,v.manner,v.x,v.z,v.speed,v.s,v.dir,v.index,v.side,v.stuck,(v.runsRed or v.sneaks or v.manner=='cutting') and 1 or 0} end end return o end
 assert(anchoredWithoutGround,"bike let go before the ground was there")
@@ -354,6 +354,7 @@ function OVER(seen) for _,q in ipairs(Crash.obstacles) do for _,o in ipairs(vehi
  if f<(o.long+q.long*c+q.width*n)/2-.1 and a<(o.width+q.width*c+q.long*n)/2-.1 then seen[o]=q.what..string.format(" %.1fx%.1f",q.width,q.long).." at "..math.floor(o.speed*.28*3.6).." by "..o.kind.." "..tostring(o.manner)..string.format(" f%.1f a%.1f",f,a) end end end end end
 -- pushes cars sideways until one loses control, then watches who crashes into it
 local rides,GO=Mine.ride,nil;Mine.ride=function(dt,root,going) return rides(dt,root,GO or going) end -- GO: the way the bike goes, whatever way the client steers
+if REACH then JUMP=REACH.jump;REACH.jump=math.huge end -- the crash tests put the player right beside cars, which would be taken away
 do local tries,slid=0,nil;local yaw=R.CFrame.yaw
  local home=R.Position
  while tries<150 and not slid do tries=tries+1;Crash.pileups=0
@@ -387,7 +388,8 @@ for _,kind in ipairs({"Car","Motorbike"}) do
  CRASH=CRASH..(busy and string.format("ambulance there %.0f s after its crash, off at %.0f s, ",came or -1,off or -1) or "no scene, ")..string.format("all over at %.0f s, at most %d slow or waiting, %d people, room to squeeze past %d of %d times, longest wait for it %d s; ",NOW-t0,most,crowd,ROOMY or 0,ROOMS or 0,(TIGHT or 0)*2);crowd,asked,ROOMY,ROOMS,TIGHT,NARROW=nil,nil,nil,nil,nil,nil
  for i=1,30*20 do HRP.Position=R.Position;step(1/20,0,0) end;for _,o in ipairs(Crash.wrecks) do if o.v.crash and o.scene then error("scene stays") end end
  local worst=0 for _,o in ipairs(vehicles) do if o.active then worst=math.max(worst,o.stuck) end end;local over,ex=0,"" for _,e in pairs(seen) do over=over+1;ex=ex..e.."/" end;CRASH=CRASH..string.format("%d drove over something %s, ",over,ex)..string.format("longest wait after it cleared %.0f s; ",worst)
-end""");print('crashes:',G.CRASH)
+end
+if REACH then REACH.jump=JUMP end""");print('crashes:',G.CRASH)
 # is any road buried in the land, or floating above it?
 gap=[]
 for c,r,z in RD:

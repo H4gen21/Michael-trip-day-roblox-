@@ -112,6 +112,11 @@ local KMH = M / 3.6
 local BRAKE = 7 * M
 local NEAR, FAR, GONE = 380, 820, 920 -- studs along the road from a player
 local AHEAD = 640 -- studs (179 m, past Traffic.client DRAWN=620): where a player is heading, nothing appears closer than this. Elsewhere not closer than NEAR
+-- Nothing appears where a player could be within this many seconds: how fast they go now, and how much faster they could
+-- get, at the pace they speed up with and never less than least (m/s2), up to top (km/h). far: studs past that place where they
+-- still appear. cleared: who is put down somewhere else gets this many metres free of traffic at once.
+-- jump: metres further than they could have ridden, from where on they count as put down somewhere else.
+local REACH = { seconds = 6, least = 4, top = 200, far = 180, cleared = 20, jump = 12 }
 local SEEN = 900 -- studs: a player is told about everything closer than this
 local SPAWN_TRIES = 8 -- for each player in one step, because many at once show as a hitch
 local NONE = {}
@@ -214,11 +219,22 @@ for _, path in ipairs(paths) do
 	end
 end
 -- How crowded it is, for each point of the traffic paths. The first path is the commute, there; the second the way back.
+-- Looking up where a point is along the whole commute takes long, so only where it is needed, and with pauses: a script that
+-- works too long without one is stopped by Roblox, and then there is no traffic at all.
+local worked = os.clock()
+local along = Route.Sections and #Route.Sections > 1
 for index, path in ipairs(paths) do
 	for i, p in ipairs(path.points) do
 		p.crowd = Crowds.Other
-		local s, away = project(paths[1], p.x, p.z)
-		if Route.Sections and #Route.Sections > 1 and path.ride and (index <= 2 or away < 40 * M) then
+		local s, away = path.along[i], 0
+		if along and path.ride and index > 1 then
+			if os.clock() - worked > 0.5 then
+				task.wait()
+				worked = os.clock()
+			end
+			s, away = project(paths[1], p.x, p.z)
+		end
+		if along and path.ride and (index <= 2 or away < 40 * M) then
 			local a, b = path.points[math.max(i - 1, 1)], path.points[math.min(i + 1, #path.points)]
 			local _, _, dx, dz = pose(paths[1], s, 0)
 			local there = index == 1 or index ~= 2 and dx * (b.x - a.x) + dz * (b.z - a.z) > 0
@@ -597,15 +613,15 @@ local function inSight(index, s) -- whether a vehicle that appeared here would d
 	for _, q in ipairs(watch) do
 		local dx, dz = x - q.pos.X, z - q.pos.Z
 		local away = math.sqrt(dx * dx + dz * dz)
-		if away < NEAR then return true end
+		if away < q.around then return true end
 		-- in front of them: within 70 degrees of where they are going, or in the strip straight ahead
 		local front, side = dx * q.headX + dz * q.headZ, math.abs(dz * q.headX - dx * q.headZ)
-		if front > 0 and away < AHEAD and (front > away * 0.34 or side < 80) then return true end
+		if front > 0 and away < q.ahead and (front > away * 0.34 or side < 80) then return true end
 		-- further along the road they are on, whichever way it bends
 		local me = q.here[index]
 		if me and me.side then
 			local along = (s - me.s) * ((me.speed or 0) < -2 and -1 or 1)
-			if along > 0 and along < AHEAD then return true end
+			if along > 0 and along < q.ahead then return true end
 		end
 	end
 	return false
@@ -634,8 +650,8 @@ local function spawnVehicle(v, p, filling)
 		if (x - p.pos.X) ^ 2 + (z - p.pos.Z) ^ 2 > NEAR ^ 2 then s = further end
 	else
 		local forward = math.random() < 0.65
-		local lo = forward and AHEAD or NEAR
-		local gap = lo + math.random() * (FAR - lo)
+		local lo = forward and p.ahead or p.around
+		local gap = lo + math.random() * (math.max(forward and p.far or FAR, lo + REACH.far) - lo)
 		s = me.s + (forward and gap or -gap)
 	end
 	if s < 0 or s > path.length or noTraffic(path, s, true) or jam and (s < jam.from or s > jam.to) then return end
@@ -1150,8 +1166,18 @@ local function find(p)
 	-- What arrives here is a moment old: they are a bit further by now
 	pos = pos + velocity * (math.clamp(p.player:GetNetworkPing(), 0, 0.2) + 0.03)
 	-- Taken somewhere else: everything has to be looked up again, and the road there is filled at once
-	if not p.pos or (pos - p.pos).Magnitude > 150 then p.here, p.fill = {}, 3 end
-	p.pos, p.velocity, p.bus = pos, velocity, bus
+	local pace, passed = math.sqrt(velocity.X ^ 2 + velocity.Z ^ 2), math.max(clock - (p.foundAt or clock), 0)
+	local moved = p.pos and (pos - p.pos).Magnitude or math.huge
+	if moved > 150 then p.here, p.fill = {}, 3 end
+	p.landed = moved > REACH.jump * M + 2 * passed * math.max(pace, p.pace or 0) -- further than they could ride
+	-- How far they could get, see REACH
+	local gains = passed > 0 and not p.landed and (pace - p.pace) / passed or 0
+	p.gains = math.clamp((p.gains or 0) + (gains - (p.gains or 0)) * math.min(passed * 3, 1), 0, 12 * M)
+	local top = math.max(math.min(pace + math.max(p.gains, REACH.least * M) * REACH.seconds, REACH.top * KMH), pace)
+	p.reach = (pace + top) / 2 * REACH.seconds
+	p.ahead, p.around = math.max(AHEAD, p.reach), math.max(NEAR, p.reach / 2)
+	p.far = math.max(FAR, p.ahead + REACH.far)
+	p.pos, p.velocity, p.bus, p.pace, p.foundAt = pos, velocity, bus, pace, clock
 	-- Where they are heading: the way they move, or the way they face before they have moved
 	local head = velocity.X ^ 2 + velocity.Z ^ 2 > 9 and velocity or not p.headX and hrp.CFrame and hrp.CFrame.LookVector
 	local flat = head and math.sqrt(head.X ^ 2 + head.Z ^ 2) or 0
@@ -1301,6 +1327,21 @@ local function step(dt)
 	for _, set in ipairs(sets) do
 		if set.owner and set.owner.empty or not wanted then
 			for _, v in ipairs(set) do if v.active and not v.crash then retire(v) end end
+		end
+	end
+
+	-- Put down somewhere else, at the start, by a skip or by the button back to the road: nobody stands there, and nobody
+	-- comes from close by. Further off than REACH.cleared only what no other player sees.
+	for _, p in ipairs(watch) do
+		for _, v in ipairs(p.landed and vehicles or NONE) do
+			if v.active and v.x and not v.crash then
+				local away = math.sqrt((v.x - p.pos.X) ^ 2 + (v.z - p.pos.Z) ^ 2)
+				local goes = away < REACH.cleared * M or p.fill == 3 and away < p.around
+				for _, q in ipairs(goes and away >= REACH.cleared * M and watch or NONE) do
+					if q ~= p and (v.x - q.pos.X) ^ 2 + (v.z - q.pos.Z) ^ 2 < AHEAD ^ 2 then goes = false end
+				end
+				if goes then retire(v) end
+			end
 		end
 	end
 
@@ -1905,7 +1946,8 @@ local function step(dt)
 			for _, q in ipairs(path.turn and NONE or watch) do
 				local me = q.here[v.index]
 				local along = math.abs(v.s - me.s)
-				if me.away <= 1050 and along < far then far, off = along, me.away end
+				local more = q.far - FAR -- who rides fast has traffic further ahead
+				if me.away <= 1050 + more and along - more < far then far, off = along - more, me.away - more end
 			end
 			-- a vehicle that cannot get past you gives up after a while, so a queue never locks up
 			if not path.cross and (far > GONE or off > 1050 or v.stuck > (far > 250 and 45 or 20)) then gone = true end

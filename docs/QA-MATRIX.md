@@ -2,13 +2,13 @@
 
 Every bug on record, its fix and whether the fix was seen working. Dates are in Jakarta time (WIB), all 2026. Newest version first, like the [patch notes](PATCH-NOTES.md).
 
-Last updated: 2 January 2027, for the sharper cars (no bug on record), for a Studio test on PC 1 of the lobbies, item boxes, brakes and keys (QA-112 and QA-113 fixed, QA-114 to QA-116 found), for the cleaner menus (no bug), for the brakes, keys, gears and car dashboard (QA-112 and QA-113), for the race lobbies and item boxes (no bug), for the traffic at the orange barriers (QA-085 fixed), for the feet and the lean on the ZX-25R (QA-110 and QA-111), for a Studio test on PC 1 of the cars and the Python checks (QA-107 fixed, QA-109 found; its fix was run, QA-110 found, its fix was run and two cases still fail; QA-111 found on the store ZX-25R), for the cars to drive and the Beat (QA-108 fixed), for a Studio test on PC 1 of the older fixes, the store vehicles and the new bikes (QA-085 reopened, QA-108), and for the race mode (QA-107, found on the way), the new main menu, three more motorbikes (no new bugs) and the handlebar that jumped up after getting off (QA-106), after a Studio test on PC 2 in a cut-out of the map.
+Last updated: 2 January 2027, for the vehicles that appeared on top of the player (QA-083 reopened by ran and fixed, QA-117 found and fixed), for the sharper cars (no bug on record), for a Studio test on PC 1 of the lobbies, item boxes, brakes and keys (QA-112 and QA-113 fixed, QA-114 to QA-116 found), for the cleaner menus (no bug), for the brakes, keys, gears and car dashboard (QA-112 and QA-113), for the race lobbies and item boxes (no bug), for the traffic at the orange barriers (QA-085 fixed), for the feet and the lean on the ZX-25R (QA-110 and QA-111), for a Studio test on PC 1 of the cars and the Python checks (QA-107 fixed, QA-109 found; its fix was run, QA-110 found, its fix was run and two cases still fail; QA-111 found on the store ZX-25R), for the cars to drive and the Beat (QA-108 fixed), for a Studio test on PC 1 of the older fixes, the store vehicles and the new bikes (QA-085 reopened, QA-108), and for the race mode (QA-107, found on the way), the new main menu, three more motorbikes (no new bugs) and the handlebar that jumped up after getting off (QA-106), after a Studio test on PC 2 in a cut-out of the map.
 
 | Status | Meaning | Bugs |
 | --- | --- | --- |
 | open | No fix yet. | 8 |
 | fixed-untested-in-Studio | The fix is on main, but no Studio test of it is on record. Simulated tests do not count. | 13 |
-| fixed | Claude saw the fix working in Studio. For Tools: the script was run. | 95 |
+| fixed | Claude saw the fix working in Studio. For Tools: the script was run. | 96 |
 | verified by ran | ran played it and said it works. | 0 |
 
 No bug is marked "verified by ran" yet, because no such confirmation is on record. ran can change any row to it after a ride.
@@ -90,6 +90,7 @@ No upload of these is on record.
 | --- | --- | --- | --- | --- | --- | --- |
 | QA-115 | Menu | The lobby form cuts off its text when NPC traffic is off and item boxes are on. The text is shorter now. | 2 Jan | this commit | main | fixed-untested-in-Studio |
 | QA-114 | Menu | The Race card says seven routes, but there are thirteen. It no longer gives a number. | 2 Jan | this commit | main | fixed-untested-in-Studio |
+| QA-117 | Traffic | On a busy PC there is no traffic at all: Roblox stops the traffic script because it works too long while starting. Seen in Studio on PC 1. | 2 Jan | [2027-01-02 no traffic on top of you](updates/2027-01-02-no-traffic-on-top-of-you.md) | main | fixed |
 | QA-113 | Crashes | The cars ran drives are too weak: a motorbike in the way slows or stops them. Reported by ran. Seen on PC 1 on 2 Jan with the Xpander, at low speed. | 2 Jan | [2027-01-02 brakes, keys and gears](updates/2027-01-02-brakes-keys-and-gears.md) | main | fixed |
 | QA-112 | Bike | The brakes are too weak, the ZX-25R most of all. Reported by ran. Real figures plus 20 % now. Seen on PC 1 on 2 Jan: the ZX-25R and XSR 155 stop in about 1.3 to 1.4 s from 60 km/h. | 2 Jan | [2027-01-02 brakes, keys and gears](updates/2027-01-02-brakes-keys-and-gears.md) | main | fixed |
 | QA-085 | Traffic | NPCs drive through the orange barriers at km 3.7 to 3.8 (57 vehicles in one simulated ride). | 25 Dec | [f2a8ee2](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/f2a8ee2), [a3ca47e](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/a3ca47e), [79ccf27](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/79ccf27), see [update](updates/2027-01-02-traffic-keeps-left-of-barriers.md) | main | fixed (seen 2 Jan: 51 vehicles passed the row in 2 minutes, none touched it) |
@@ -120,7 +121,7 @@ The newest upload on record. It went up with the crossing barrier rows, 084.
 
 | ID | Area | Bug | Found | Fix commit | Version fixed | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| QA-083 | Traffic | Crowd vehicles appear on top of the player. | 25 Dec | [918b36b](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/918b36b) | v3 | fixed (seen 2 Jan: 30 s at km 23: no vehicle appeared under 90 m) |
+| QA-083 | Traffic | Crowd vehicles appear on top of the player. | 25 Dec | [918b36b](https://github.com/H4gen21/Michael-trip-day-roblox-/commit/918b36b) | v3 | fixed. Reopened by ran on 2 Jan and fixed again, see [update](updates/2027-01-02-no-traffic-on-top-of-you.md): some vehicles close by were not drawn until late (seen in Studio with a scripted ride: none appeared under 95 m) |
 
 ## v2: uploaded 25 Dec 2026, 13:33 (`86cf222`)
 

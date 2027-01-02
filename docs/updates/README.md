@@ -10,6 +10,7 @@ One short file per change to the game, newest first. Dates are in Jakarta time (
 
 | Date | Update | Status |
 | --- | --- | --- |
+| 2027-01-02 | [No traffic appears on top of you](2027-01-02-no-traffic-on-top-of-you.md) | done |
 | 2027-01-02 | [Sharper cars: new Aila, Pajeru Sport and Zenia, and shiny paint](2027-01-02-sharper-cars.md) | done |
 | 2027-01-02 | [Cleaner menus: the street behind, a lit garage, one narrow font](2027-01-02-cleaner-menus.md) | done |
 | 2027-01-02 | [Stronger brakes, heavier cars, keys to choose, manual gears and a car dashboard](2027-01-02-brakes-keys-and-gears.md) | done |

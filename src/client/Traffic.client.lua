@@ -7,9 +7,12 @@ local DRAWN = 620 -- studs: closer than this they are drawn
 local DETAIL = 150 -- studs: closer than this a vehicle has all its parts, further away only the big ones
 local SOLID = 90 -- studs: only this close can the player bump into a vehicle
 -- Vehicles whose parts are kept. The parts of one that is out of sight are made again when it is back.
-local KEPT = 100
+-- Crowded stretches have more vehicles than this: then the nearest ones are drawn, never one right beside you last.
+local KEPT = 140
+local CLOSER = 80 -- studs: how much nearer one has to be to take the parts of another that is in sight
 -- Work that is spread over frames, because a lot of it in one frame shows as a hitch
 local BUILDS, DETAIL_CHANGES = 2, 2
+local SILENT = 3 -- seconds: when nothing at all arrives for this long they all go
 local LOST = 0.7 -- seconds: whoever the server does not mention any more for this long is out of sight
 -- How hard they swing into another lane at most, in m/s2, and how soon they get to it: higher is sooner
 local SWING = { Car = 4, Motorbike = 7, soon = 5 }
@@ -214,6 +217,14 @@ local function scrapOldest() -- of those that are out of sight
 	if oldest then scrap(oldest) end
 	return oldest ~= nil
 end
+local function scrapFarthest(than) -- of those in sight, if one is clearly further away than this
+	local farthest
+	for _, v in ipairs(vehicles) do
+		if v.big and v.away and v.away > than + CLOSER and (not farthest or v.away > farthest.away) then farthest = v end
+	end
+	if farthest then scrap(farthest) end
+	return farthest ~= nil
+end
 
 -- Turn signals: a few orange lights that go to whichever vehicles near you are signalling
 local blinkers = {}
@@ -380,7 +391,13 @@ local soundEngines = Engines.traffic()
 local wrecked -- the folder with the wrecks, moved by the game's physics on the server
 local first = true
 local parts, frames = {}, {}
+-- Put down somewhere else, by a skip or the button back to the road: the server takes away the traffic there (REACH in
+-- TrafficServer), and until that is known here, clearFor seconds, nothing is drawn within clear studs
+local lastPos, clear, clearFor = nil, 0, 0
+local newest = 0 -- when the last message about any vehicle was sent
+local missing = {} -- vehicles close enough to be seen that have no parts yet
 RunService.Heartbeat:Connect(function(dt)
+	local real = dt
 	dt = math.min(dt, 0.1)
 	if (not passenger() and not inDrivenBus()) ~= solidsOn then setSolid() end -- got into or out of a driven bus
 	local clock = Roads.clock()
@@ -399,6 +416,10 @@ RunService.Heartbeat:Connect(function(dt)
 	if not hrp then return end
 	local pos = hrp.Position
 	showLights(pos)
+	clearFor = clearFor - real
+	local moved = lastPos and (pos - lastPos).Magnitude or 0
+	if moved > 12 * M + 2 * real * hrp.AssemblyLinearVelocity.Magnitude then clear, clearFor = moved > 150 and 380 or 20 * M, 1 end
+	lastPos = pos
 	wrecked = wrecked or workspace:FindFirstChild("Wrecks")
 
 	local count, blinking, live = 0, 0, {}
@@ -411,9 +432,21 @@ RunService.Heartbeat:Connect(function(dt)
 	local function park(v, list)
 		for _, p in ipairs(list) do move(p, v.parked) end
 	end
+	-- The nearest first. Those close by are never left for a later frame.
+	table.sort(missing, function(a, b) return a.away < b.away end)
+	for i, v in ipairs(missing) do
+		if v.active and not v.big and (builds > 0 or v.away < DETAIL) then
+			if built >= KEPT and not scrapOldest() and not scrapFarthest(v.away) then break end
+			builds = builds - 1
+			build(v)
+		end
+	end
+	table.clear(missing)
+	for _, v in ipairs(vehicles) do if v.active then newest = math.max(newest, v.time) end end
 	for _, v in ipairs(vehicles) do
 		local age = v.active and clock - v.time or 0
-		if age > LOST then v.active = false end
+		-- When the server says nothing about anyone for a moment they all stay, or they would come back right beside you
+		if age > LOST and (newest - v.time > LOST or age > SILENT) then v.active = false end
 		local visible = false
 		if v.active then
 			table.insert(live, v)
@@ -460,10 +493,9 @@ RunService.Heartbeat:Connect(function(dt)
 				cf = CFrame.new(v.x, y + (v.side < -hw - 0.2 and 0.45 or 0.35), v.z) * CFrame.Angles(0, v.yaw, 0) * CFrame.Angles(math.atan(slope) * v.dir, 0, v.lean)
 			end
 			local away = math.sqrt((v.x - pos.X) ^ 2 + (v.z - pos.Z) ^ 2)
-			if cf and away < DRAWN and not v.big and builds > 0 and (built < KEPT or scrapOldest()) then
-				builds = builds - 1
-				build(v)
-			end
+			v.away = away
+			if clearFor > 0 and away < clear and not v.crash then cf = nil end
+			if cf and away < DRAWN and not v.big then table.insert(missing, v) end
 			if cf and v.big and away < DRAWN then
 				visible, v.seen = true, clock
 				if v.people and away < DETAIL then Crash.heads(v, dt) end
