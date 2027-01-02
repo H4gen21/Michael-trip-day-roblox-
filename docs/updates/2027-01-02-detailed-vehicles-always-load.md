@@ -2,7 +2,7 @@
 
 - **Date:** 2027-01-02
 - **Commit:** the one that adds this file
-- **Status:** Done, seen in Studio on PC 2 in a cut-out of the map. The full map on PC 1 still has to confirm it (QA-118).
+- **Status:** Done, seen in Studio in the full map on PC 1: the garage opened about 22 s after Play with every vehicle detailed except the Bit Karbu, and 49 to 55 frames per second.
 
 ran saw low-poly stand-ins for every vehicle in the garage on PC 1, twice.
 
@@ -26,7 +26,7 @@ In Studio on PC 2: a normal start (all models in 9 s), a start with a third of t
 
 ## Not tested
 
-- The full map on PC 1, its frame rate with the detailed motorbikes, and the Python checks.
+- An N-Maks in traffic in the full map: none was clearly recognised.
 - The Bit Karbu was still part-built here; see [its detailed model](2027-01-02-detailed-bit-karbu.md).
 
 ## What it affects

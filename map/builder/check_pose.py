@@ -47,7 +47,7 @@ for id in R:
     for label,(tall,wide,deep,cls) in {'standard':(H,.75*H*1.0,.9*H,'Motor6D'),'slim, new joints':(H,.6*H,.7*H,'AnimationConstraint'),'bulky, short legs':(.9,.59,.95,'AnimationConstraint')}.items():
         G.RV.ride(0,0,0,0,0);G.ride(id);c=G.person(tall,wide,deep,cls);G.PERSON=c;G.ID=id;G.TALL=tall
         # How high Roblox seats someone: measured in Studio, soles 17 cm above the floorboard of the Scoopy in the usual pose
-        L.execute('''player.Character=PERSON;local r=PERSON.HumanoidRootPart;local s=Obj("Seat","VehicleSeat");s.Parent=BIKE;SEAT_=s;s.CFrame=ROOT.CFrame*GROUND_*Bikes.seat(ID)
+        L.execute('''player.Character=PERSON;local r=PERSON.HumanoidRootPart;local s=Obj("Seat","VehicleSeat");s.Parent=BIKE;s.Size=Vector3.new(1,0,2);SEAT_=s;s.CFrame=ROOT.CFrame*GROUND_*Bikes.seat(ID)
 r.CFrame=s.CFrame*CFrame.new(0,(0.88-0.745)/.28+TALL,0);PERSON.Humanoid.SeatPart=s;workspace.CurrentCamera.CFrame=r.CFrame;for _,p in ipairs(BIKE.Looks._c) do p.CFrame=ROOT.CFrame*p.Hold.C0 end''')
         for turn in (0,.5,-.5):
             L.execute('''local t=... local pivot=CFrame.new(0,0,0) for _,p in ipairs(BIKE.Looks._c) do if p.Name=="Grip" then local at=ROOT.CFrame*p.Hold.C0;local mid=CFrame.new(ROOT.Position.X,at.Position.Y,at.Position.Z);p.CFrame=mid*CFrame.Angles(0,t,0)*mid:Inverse()*at end end''',turn)

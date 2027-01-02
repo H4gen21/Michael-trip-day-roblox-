@@ -56,14 +56,14 @@ local function page(name)
 end
 
 -- The view behind ---------------------------------------------------------------------------------------
--- The street in blue and a little darker, so that white and amber stand out
+-- The street a little blue, so that white and amber stand out, but the rider keeps their own colours
 local tint = Instance.new("ColorCorrectionEffect")
 tint.Name, tint.Enabled = "MenuTint", false
-tint.TintColor, tint.Saturation, tint.Contrast, tint.Brightness = Color3.fromRGB(176, 196, 255), -0.35, 0.1, -0.03
+tint.TintColor, tint.Saturation, tint.Contrast, tint.Brightness = Color3.fromRGB(206, 218, 255), -0.2, 0.06, 0
 local lamp = Instance.new("Part") -- lights the vehicle from the side of the camera, also at night
 lamp.Name, lamp.Anchored, lamp.CanCollide, lamp.CanQuery, lamp.CanTouch, lamp.Transparency, lamp.Size = "MenuLamp", true, false, false, false, 1, Vector3.new(0.2, 0.2, 0.2)
 local beam = Instance.new("SpotLight")
-beam.Face, beam.Angle, beam.Brightness, beam.Color, beam.Shadows, beam.Parent = Enum.NormalId.Front, 60, 3, Color3.fromRGB(255, 236, 210), false, lamp
+beam.Face, beam.Angle, beam.Brightness, beam.Color, beam.Shadows, beam.Parent = Enum.NormalId.Front, 60, 5, Color3.fromRGB(255, 236, 210), false, lamp
 local was -- the field of view before the menu opened
 local hidden = {} -- names over the street, which would lie behind the menu
 local STREET = { Home = true, Modes = true, Settings = true, Credits = true, Lobbies = true, LobbyForm = true, Room = true }
@@ -100,7 +100,7 @@ local function street(dt)
 	local upright = w < h * 0.8
 	local field = upright and 50 or 36
 	local lens = math.tan(math.rad(field / 2))
-	local yaw = math.atan2(-at.LookVector.X, -at.LookVector.Z) + math.rad(38 + math.sin(clock * 0.12) * 12)
+	local yaw = math.atan2(-at.LookVector.X, -at.LookVector.Z) + math.rad(48 + math.sin(clock * 0.12) * 10)
 	local away = (half * 1.05 + 1.6) / (lens * (upright and w / h * 0.92 or w / h * 0.46)) * 0.9
 	local target = at.Position + Vector3.new(0, 0.3, 0)
 	local way = Vector3.new(-math.sin(yaw), 0.14, -math.cos(yaw)).Unit
