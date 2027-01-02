@@ -128,7 +128,7 @@ function Bikes.parts(id, number)
 			p.Size = Vector3.new(d.sx, d.sy, d.sz)
 			local c = d.Slot and paints[number][d.Slot] or { d.r, d.g, d.b }
 			p.Color = Color3.fromRGB(c[1], c[2], c[3])
-			p.Transparency = d.Transparency or 0
+			p.Transparency, p.Reflectance = d.Transparency or 0, d.Shine or 0
 			p.Material = Enum.Material[d.Material or "SmoothPlastic"]
 			p.TopSurface, p.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
 			p.CanCollide, p.CanQuery, p.CanTouch, p.Massless = false, false, false, true

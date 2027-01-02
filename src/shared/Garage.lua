@@ -64,15 +64,15 @@ local function studio()
 	end
 	local dark = Color3.fromRGB(30, 33, 42)
 	local floor, wall, roof, front, left, right = part(Color3.fromRGB(38, 41, 51)), part(dark), part(dark), part(dark), part(dark), part(dark)
-	floor.Reflectance = 0.06
 	-- The round stand under the vehicle, with a thin line of light around it
 	local ring, stand = part(Look.Paper), part(Color3.fromRGB(52, 56, 68))
-	ring.Material, ring.CastShadow, ring.Shape, stand.Shape, stand.Reflectance = Enum.Material.Neon, false, Enum.PartType.Cylinder, Enum.PartType.Cylinder, 0.08
+	ring.Material, ring.CastShadow, ring.Shape, stand.Shape = Enum.Material.Neon, false, Enum.PartType.Cylinder, Enum.PartType.Cylinder
+	-- The lamps stay weak: the paint shines, and strong ones turn every colour into white
 	local lamps = {}
 	for i, l in ipairs({
-		{ -1.5, 2.3, -2.1, Color3.fromRGB(255, 244, 228), 5, 75 }, -- the main one, from the front left
-		{ 2.3, 1.5, -1.2, Color3.fromRGB(176, 200, 255), 2.2, 80 }, -- softer and cooler from the other side
-		{ 0.6, 2.4, 2, Color3.fromRGB(255, 255, 255), 5, 80 }, -- from behind, for a bright edge
+		{ -1.5, 2.3, -2.1, Color3.fromRGB(255, 244, 228), 0.45, 75 }, -- the main one, from the front left
+		{ 2.3, 1.5, -1.2, Color3.fromRGB(176, 200, 255), 0.2, 80 }, -- softer and cooler from the other side
+		{ 0.6, 2.4, 2, Color3.fromRGB(255, 255, 255), 0.45, 80 }, -- from behind, for a bright edge
 	}) do
 		local p = part(dark)
 		p.Transparency, p.CastShadow, p.Size = 1, false, Vector3.new(0.5, 0.5, 0.5)

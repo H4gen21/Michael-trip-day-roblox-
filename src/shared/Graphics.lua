@@ -27,6 +27,8 @@ function Graphics.start()
 	Graphics.onChange(function(level)
 		local high = level == "High"
 		Lighting.GlobalShadows = high -- the place files do not set it
+		-- The sky in the paint and the windows of the cars, and a little of its light in the shadows
+		Lighting.EnvironmentSpecularScale, Lighting.EnvironmentDiffuseScale = high and 1 or 0, high and 0.3 or 0
 		for _, effect in ipairs(Lighting:GetChildren()) do
 			if effect:IsA("PostEffect") then
 				if was[effect] == nil then was[effect] = effect.Enabled end

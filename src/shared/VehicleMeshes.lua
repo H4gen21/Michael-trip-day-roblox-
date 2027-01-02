@@ -23,6 +23,7 @@ for _, set in pairs(Sets) do
 		for flag in r[16]:gmatch("%S+") do
 			if SHAPES[flag] then d.Shape = SHAPES[flag] end
 			if flag:sub(1, 5) == "clear" then d.Transparency = tonumber(flag:sub(6)) end
+			if flag:sub(1, 5) == "shine" then d.Shine = tonumber(flag:sub(6)) end
 			if flag == "core" then d.Core = true end
 			if flag == "fine" then d.Fine = true end
 			if flag == "tint" then d.Tint = true end
@@ -144,7 +145,10 @@ function VehicleMeshes.paint(set, d, p, paints, number)
 		if mesh then mesh.VertexColor = Vector3.new(t[1], t[2], t[3]) end
 	elseif d.Slot and not (d.Own and number == 1) then
 		local c = paints[number][d.Slot]
-		if c then p.Color = Color3.fromRGB(c[1], c[2], c[3]) end
+		if c then
+			p.Color = Color3.fromRGB(c[1], c[2], c[3])
+			p.Reflectance = (d.Shine or 0) * math.max(c[1], c[2], c[3]) / 255 -- the sky in it would make black paint grey
+		end
 		if d.Own then p.TextureID = "" end
 	end
 end

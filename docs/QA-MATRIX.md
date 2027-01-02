@@ -2,7 +2,7 @@
 
 Every bug on record, its fix and whether the fix was seen working. Dates are in Jakarta time (WIB), all 2026. Newest version first, like the [patch notes](PATCH-NOTES.md).
 
-Last updated: 2 January 2027, for the cleaner menus (no bug), for the brakes, keys, gears and car dashboard (QA-112 and QA-113), for the race lobbies and item boxes (no bug), for the traffic at the orange barriers (QA-085 fixed), for the feet and the lean on the ZX-25R (QA-110 and QA-111), for a Studio test on PC 1 of the cars and the Python checks (QA-107 fixed, QA-109 found; its fix was run, QA-110 found, its fix was run and two cases still fail; QA-111 found on the store ZX-25R), for the cars to drive and the Beat (QA-108 fixed), for a Studio test on PC 1 of the older fixes, the store vehicles and the new bikes (QA-085 reopened, QA-108), and for the race mode (QA-107, found on the way), the new main menu, three more motorbikes (no new bugs) and the handlebar that jumped up after getting off (QA-106), after a Studio test on PC 2 in a cut-out of the map.
+Last updated: 2 January 2027, for the sharper cars (no bug on record), for the cleaner menus (no bug), for the brakes, keys, gears and car dashboard (QA-112 and QA-113), for the race lobbies and item boxes (no bug), for the traffic at the orange barriers (QA-085 fixed), for the feet and the lean on the ZX-25R (QA-110 and QA-111), for a Studio test on PC 1 of the cars and the Python checks (QA-107 fixed, QA-109 found; its fix was run, QA-110 found, its fix was run and two cases still fail; QA-111 found on the store ZX-25R), for the cars to drive and the Beat (QA-108 fixed), for a Studio test on PC 1 of the older fixes, the store vehicles and the new bikes (QA-085 reopened, QA-108), and for the race mode (QA-107, found on the way), the new main menu, three more motorbikes (no new bugs) and the handlebar that jumped up after getting off (QA-106), after a Studio test on PC 2 in a cut-out of the map.
 
 | Status | Meaning | Bugs |
 | --- | --- | --- |
@@ -37,7 +37,9 @@ Cars, seen in Studio on PC 1 on 2 January (full map, High graphics, main at `97c
 
 | Area | What to try | Status |
 | --- | --- | --- |
-| Crashes | A crash with the Brio and the Calya. Xenia, Xpander, Carry and Angkot were crashed into on 2 Jan. | untested |
+| Crashes | A crash with the Brio and the Calya, and with the new models of the Xenia, Ayla and Pajero Sport. Xpander, Carry and Angkot were crashed into on 2 Jan. | untested |
+| Cars | The sharper cars on the full map: frames per second in traffic, and Low graphics. A cut-out worked on PC 2 on 2 Jan. | untested |
+| Cars | The Python checks after the sharper cars. PC 2 has no Python. | untested |
 | Menu | The new main menu on a real phone, with two-finger zoom on the start map. A simulated iPhone worked on 2 Jan. | untested |
 | Menu | The cleaner menus on the full map, where the street behind them still has to load, and the frame rate there. A cut-out worked on 2 Jan. | untested |
 | Menu | The Python checks after the cleaner menus. PC 2 has no Python; the stand-ins got `Font`, `MouseEnter` and `MouseLeave`. | untested |
