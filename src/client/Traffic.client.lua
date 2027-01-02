@@ -409,7 +409,8 @@ local first = true
 local parts, frames = {}, {}
 -- Put down somewhere else, by a skip or the button back to the road: the server takes away the traffic there (REACH in
 -- TrafficServer), and until that is known here, clearFor seconds, nothing is drawn within clear studs
-local lastPos, clear, clearFor = nil, 0, 0
+local lastPos, lastPace, clear, clearFor = nil, 0, 0, 0
+local LATE = 1.5 -- seconds: who rides along with somebody hears late where they are at times, and that is no jump
 local newest = 0 -- when the last message about any vehicle was sent
 local missing = {} -- vehicles close enough to be seen that have no parts yet
 RunService.Heartbeat:Connect(function(dt)
@@ -433,9 +434,9 @@ RunService.Heartbeat:Connect(function(dt)
 	local pos = hrp.Position
 	showLights(pos)
 	clearFor = clearFor - real
-	local moved = lastPos and (pos - lastPos).Magnitude or 0
-	if moved > 12 * M + 2 * real * hrp.AssemblyLinearVelocity.Magnitude then clear, clearFor = moved > 150 and 380 or 20 * M, 1 end
-	lastPos = pos
+	local moved, pace = lastPos and (pos - lastPos).Magnitude or 0, hrp.AssemblyLinearVelocity.Magnitude
+	if moved > 12 * M + math.max(2 * real * pace, LATE * math.min(pace, lastPace)) then clear, clearFor = moved > 150 and 380 or 20 * M, 1 end
+	lastPos, lastPace = pos, pace
 	wrecked = wrecked or workspace:FindFirstChild("Wrecks")
 
 	local count, blinking, live = 0, 0, {}

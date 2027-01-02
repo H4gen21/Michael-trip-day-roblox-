@@ -14,6 +14,7 @@ local Hud = require(ReplicatedStorage:WaitForChild("Hud"))
 local Look = require(ReplicatedStorage:WaitForChild("MenuLook"))
 local Sounds = require(ReplicatedStorage:WaitForChild("MenuSounds"))
 local Graphics = require(ReplicatedStorage:WaitForChild("Graphics"))
+local Gauges = require(ReplicatedStorage:WaitForChild("Gauges"))
 local RaceClient -- read in start(): it needs the data of the map, and the loading screen has to come first
 local MainMenu = {}
 
@@ -355,6 +356,7 @@ local settings, settingsFrame = page("Settings")
 local settingsHeader = Look.header(settingsFrame, nil, "Settings")
 local form = Look.form(settingsFrame)
 form.add("Graphics", { "Low", "High" }, function() return table.find(Graphics.Levels, Graphics.get()) end, function(n) Graphics.set(Graphics.Levels[n]) end)
+form.add("Speed and revs", { "Hide", "Show" }, function() return Gauges.shown() and 2 or 1 end, function(n) Gauges.set(n == 2) end)
 form.add("Sound", { "Off", "On" }, function() return Sounds.muted() and 1 or 2 end, function(n) Sounds.set(Sounds.loudness(), n == 1) end)
 form.slide("Volume", function() return Sounds.muted() and 0 or Sounds.loudness() end, function(n) Sounds.set(n, n == 0) end)
 local settingsNote = Look.text(settingsFrame, "Low runs smoother on a weak PC or phone. The volume is only that of this game.", 15, Look.Mist, Look.Plain)
@@ -478,6 +480,7 @@ local function hold(on)
 	Hud.cover(on, { back, front, top })
 	GuiService.TouchControlsEnabled = not on
 	if on then
+		game:GetService("ProximityPromptService").Enabled = false -- BikeClient brings them back
 		ContextActionService:BindActionAtPriority("MainMenu", function() return Enum.ContextActionResult.Sink end, false, 10000, Enum.UserInputType.Keyboard, Enum.UserInputType.Gamepad1)
 		fit()
 	else

@@ -22,6 +22,7 @@ local Crash = require(ReplicatedStorage:WaitForChild("Crash"))
 local BusDrive = require(ReplicatedStorage:WaitForChild("BusDrive"))
 local HeldHorn = require(ReplicatedStorage:WaitForChild("HeldHorn"))
 local Engines = require(ReplicatedStorage:WaitForChild("Engines"))
+local Gauges = require(ReplicatedStorage:WaitForChild("Gauges"))
 local Places = require(ReplicatedStorage:WaitForChild("Places"))
 local RoadMap = require(ReplicatedStorage:WaitForChild("RoadMap"))
 local TurnSignals = require(ReplicatedStorage:WaitForChild("TurnSignals"))
@@ -666,6 +667,10 @@ end)
 local graphicsItem = Hud.item(9, "", function() Graphics.set(Graphics.get() == "Low" and "High" or "Low") end)
 Graphics.onChange(function(level) graphicsItem.set("Graphics: " .. level) end)
 Graphics.start()
+do
+	local item = Hud.item(9, "", function() Gauges.set(not Gauges.shown()) end)
+	Gauges.onChange(function() item.set("Speed and revs: " .. (Gauges.shown() and "on" or "off")) end)
+end
 viewItem.set("Driver's view", false)
 RiderPose.start() -- hands on the grips and feet on the floorboard, for every player
 RiderView.start(function() return root and root.Parent and not driving() and not shell() and not Crash.isDown() and root or nil end, function() return picker.Visible or Hud.open() or MainMenu.isOpen() end)
@@ -703,14 +708,16 @@ local function shift(by)
 		tell("Too fast for gear " .. gearbox.gear - 1)
 	end
 end
--- For the status: the gear, with an arrow when it is time to change
-local function gearText()
-	local id, text = currentBike(), ""
-	if gearbox:on(id) and seated() then
+-- The status on the road. The speed and the gear are in it only when the dials (Gauges) are hidden
+local function riding(road, rest)
+	local id, line = currentBike(), {}
+	if not Gauges.shown() then table.insert(line, string.format("%d km/h", math.floor(math.abs(speed) / KMH + 0.5))) end
+	if rest then table.insert(line, rest) end
+	if gearbox:on(id) and seated() and not Gauges.shown() then
 		local hint = gearbox:hint(id, speed / KMH)
-		text = "   " .. (speed < -0.3 and "R" or "gear " .. gearbox.gear) .. (hint > 0 and " ▲" or hint < 0 and " ▼" or "")
+		table.insert(line, (speed < -0.3 and "R" or "gear " .. gearbox.gear) .. (hint > 0 and " ▲" or hint < 0 and " ▼" or ""))
 	end
-	return os.clock() < noticeUntil and text .. "\n" .. notice or text
+	return road .. (#line > 0 and "\n" .. table.concat(line, "   ") or "") .. (os.clock() < noticeUntil and "\n" .. notice or "")
 end
 UserInputService.InputBegan:Connect(function(input, typing)
 	if typing then return end
@@ -899,7 +906,6 @@ local function onCharacter(character)
 		if lastBus and on:FindFirstChild("Root") then side = on.Root.CFrame:PointToObjectSpace(humanoid.SeatPart.Position).X > 0 and 1 or -1 end
 		if not humanoid.SeatPart and behind and not Crash.isDown() then Pillion.getOff(behind, humanoid) end
 		behind = on and humanoid.SeatPart.Name == "Pillion" and on or nil
-		PromptService.Enabled = humanoid.SeatPart == nil -- no "Get on" for who already sits in it
 		if humanoid.SeatPart then onSeated(humanoid, true, humanoid.SeatPart) end
 	end)
 	if humanoid.SeatPart then onSeated(humanoid, true, humanoid.SeatPart) end
@@ -928,7 +934,7 @@ local function showLine(done, side, stuck)
 		return
 	end
 	local i, left = nextStop(done)
-	local text = string.format("%s to %s   %d km/h\n", ride.line.route, ride.line.to, kmh)
+	local text = string.format("%s to %s", ride.line.route, ride.line.to) .. (Gauges.shown() and "\n" or string.format("   %d km/h\n", kmh))
 	if not i then
 		text = text .. "Past the last stop"
 	else
@@ -1020,9 +1026,14 @@ local lookedAt = 0 -- when the ground under a player on foot was last looked for
 RunService.Heartbeat:Connect(function(dt)
 	-- The engine runs while you sit on the bike and dies when you fall
 	local on = root ~= nil and root.Parent ~= nil and not Crash.isDown() and not MainMenu.isOpen()
+	-- "Get on" and the like: not for who already sits somewhere, and not behind a menu or the loading screen
+	local body = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	PromptService.Enabled = body ~= nil and body.SeatPart == nil and not (MainMenu.isOpen() or Hud.open() or picker.Visible)
 	local held = on and gearbox:on(currentBike()) and gearbox.gear or nil
 	local revs, gear = runEngine(dt, Bikes.engine(currentBike()), on and speed / KMH or 0, on and not root.Anchored and math.max((Keys.drive(seat.ThrottleFloat, 0)), 0) or 0, on, player:GetAttribute("Horn"), held)
 	if on and shell() then CarView.engine(revs, gear, held ~= nil) end
+	RiderView.engine(Bikes.engine(currentBike()), revs, gear, held ~= nil)
+	Gauges.run(on and not flying and Bikes.engine(currentBike()) or nil, speed / KMH, revs, gear, held ~= nil, gearbox:hint(currentBike(), speed / KMH), driving() and BUS.top or nil)
 	if hornButton then hornButton.Visible = root ~= nil and root.Parent ~= nil end
 	if flying and fly(dt) then return end
 	if Crash.isDown() then
@@ -1224,14 +1235,14 @@ RunService.Heartbeat:Connect(function(dt)
 	skip.set(following and "Skip to " .. following.name or "Skip ahead", #sections > 1 and not RaceClient.active())
 	if RaceClient.active() then
 		-- The race has its own status with the clock and the way left
-		status.show(string.format("%s\n%d km/h%s", road, math.floor(math.abs(speed) / KMH + 0.5), gearText()), nil, stuckFor > 1.5 and { "Back to road" .. Hud.key("Road"), backToRoad } or nil)
+		status.show(riding(road), nil, stuckFor > 1.5 and { "Back to road" .. Hud.key("Road"), backToRoad } or nil)
 	elseif finishedIn and side > 100 then
 		-- Riding on after the end
-		status.show(string.format("%s\n%d km/h%s", road, math.floor(math.abs(speed) / KMH + 0.5), gearText()), nil, stuckFor > 1.5 and { "Back to road" .. Hud.key("Road"), backToRoad } or nil)
+		status.show(riding(road), nil, stuckFor > 1.5 and { "Back to road" .. Hud.key("Road"), backToRoad } or nil)
 	elseif finishedIn then
 		status.show("You reached " .. ride.finish .. " in " .. clock .. (skipped and " (skipped ahead)" or ""), nil, { "Ride again", startOver })
 	else
-		status.show(string.format("%s\n%d km/h   %s   %.1f km%s", road, math.floor(math.abs(speed) / KMH + 0.5), clock, left / Route.StudsPerMetre / 1000, gearText()),
+		status.show(riding(road, string.format("%s   %.1f km", clock, left / Route.StudsPerMetre / 1000)),
 			nil, stuckFor > 1.5 and { "Back to road" .. Hud.key("Road"), backToRoad }
 			or big and (doorSide ~= 0 or math.abs(speed) <= 0.6 * M) and { (doorSide ~= 0 and "Close doors" or "Open doors") .. Hud.key("Doors"), useDoors } or nil)
 	end

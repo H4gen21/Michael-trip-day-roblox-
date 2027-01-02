@@ -58,7 +58,7 @@ Obj("BusEvent").Parent=S.ReplicatedStorage;S.ReplicatedStorage.BusEvent.FireClie
 assert(load(SRC.BikeClient.."\nAPI={speed=function() return speed end,setSpeed=function(v) speed=v end,yaw=function() return yaw end,setYaw=function(v) yaw=v end,busRides=busRides,ride=function() return ride end,served=served,status=status,doors=useDoors,back=backToRoad,arrive=arrive,rides=rides}","client"))()
 math.randomseed(1)
 -- vehicles: those of the server, which every player sees
-do local s=SRC.TrafficServer:gsub("local vehicles = {}","vehicles = {}",1) assert(load(s,"traffic server"))() end;assert(load(SRC.Traffic,"traffic"))()
+do local s=SRC.TrafficServer:gsub("local vehicles = {}","vehicles = {}",1):gsub("local REACH = ","REACH = ",1) assert(load(s,"traffic server"))() end;assert(load(SRC.Traffic,"traffic"))()
 workspace:SetAttribute("BusClockStart",NOW);do local f=Obj("BusShifts","Folder");f.Parent=S.ReplicatedStorage;rawset(f,"own",{GetAttributes=function() return {} end,AttributeChanged=signal()}) end;require("BusSeats").serve();require("Riders").serve() -- what BusServer does first
 assert(load(SRC.Bus.."\nTOLL={held=held,lanes=lanes,at=at,cars=carPool,folder=folder}","bus"))()
 function grab() B=workspace["ran_Motor"];R=B.Root;SEAT=hum.SeatPart;assert(SEAT and SEAT.Parent==B and not R.Anchored,"not seated") R.Position=R.CFrame.p;HRP.Position=R.Position;R.AssemblyMass=20;R.AssemblyLinearVelocity=Vector3.new();if B.Body then B.Body.Position=R.Position;B.Body.CFrame=R.CFrame end;workspace.CurrentCamera.CFrame=R.CFrame end
@@ -200,7 +200,8 @@ for _ in range(1200): G.step(1/20,-1 if G.API.speed()>1 else 0,0);i,c=G.near(M);
 deepest=max([e.deep for e in G.DEEP.values()] or [0]);say(deepest<.4,f'standing still for 60 s: {close/frames:.1f} vehicles within 30 m, {inside} touching the bus over {frames} frames, deepest {deepest:.2f} m, bumps {len(list(G.HITS.values()))}')
 # into cars and motorbikes at speed, at 75 km/h, up to six of each: they are wrecks, the driver stays in the seat and the bus goes on
 # Only vehicles with nobody else within 30 m: the bus is put down right behind them, and would stand in someone else.
-L.execute('''HOME=R.CFrame;HOMEYAW=API.yaw()
+# The server takes away who stands where a player is put down (REACH): not here, or there would be nothing to hit
+L.execute('''HOME=R.CFrame;HOMEYAW=API.yaw();if REACH then REACH.jump=math.huge end
 function ram(kind) for try=1,60 do NOW=NOW+3
  if try==1 then API.setSpeed(0);API.setYaw(HOMEYAW);R.Position=HOME.Position;R.CFrame=HOME;HRP.Position=R.Position;B.Body.Position=R.Position;B.Body.CFrame=HOME end -- waits on the road, where vehicles come by
  for i=1,20 do step(1/20,API.speed()>1 and -1 or 0,0) end;V=nil
