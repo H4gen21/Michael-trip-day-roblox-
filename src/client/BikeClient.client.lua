@@ -1356,6 +1356,13 @@ local shown = MainMenu.start({
 		local big, car = bus(), Bikes.car(currentBike())
 		return root.CFrame, big and 21 or car and car.length / 2 or 3.6, root.Parent
 	end,
+	-- How much of its detailed model the vehicle has, and whether the player wears their own clothes: the server does both.
+	-- And whether Roblox refuses to give the model
+	dressed = function()
+		local model, character = root and root.Parent, player.Character
+		local part = model and (bus() and 1 or model:GetAttribute("Looks") == currentBike() and model:GetAttribute("Loaded")) or 0
+		return part, character ~= nil and character:GetAttribute("Dressed") == true, model ~= nil and model:GetAttribute("Refused") == true
+	end,
 	state = function()
 		local character = player.Character
 		if not character or not character:FindFirstChild("HumanoidRootPart") then return 0.2, "Loading your character" end
@@ -1364,6 +1371,7 @@ local shown = MainMenu.start({
 		if root.Anchored and not RaceClient.held() or not groundUnder(root.Position) then return 0.7, "Loading the road" end
 		return 1, "Drawing the street"
 	end,
+	wear = function(vehicle) if vehicle.id ~= currentBike() then choose(vehicle.id) end end,
 	-- To free roam. The mode is the attribute "Mode" of the player: "FreeRoam", or "Race" from the start of a race to its end
 	go = function(vehicle, start)
 		event:FireServer("mode", "FreeRoam")

@@ -10,7 +10,8 @@ One short file per change to the game, newest first. Dates are in Jakarta time (
 
 | Date | Update | Status |
 | --- | --- | --- |
-| 2027-01-02 | [The game is now called Michael's day trip](2027-01-02-michaels-day-trip.md) | not seen in Studio yet |
+| 2027-01-02 | [The loading screen waits for the models, and can be skipped](2027-01-02-loading-screen-with-skip.md) | done |
+| 2027-01-02 | [The game is now called Michael's day trip](2027-01-02-michaels-day-trip.md) | done |
 | 2027-01-02 | [A detailed Bit Karbu](2027-01-02-detailed-bit-karbu.md) | done |
 | 2027-01-02 | [Speed and revs on the screen, a round XSR meter, mirrors that fit](2027-01-02-gauges-and-fitted-screens.md) | not seen in Studio yet |
 | 2027-01-02 | [No "Get on" behind a menu](2027-01-02-no-get-on-behind-menus.md) | not seen in Studio yet |

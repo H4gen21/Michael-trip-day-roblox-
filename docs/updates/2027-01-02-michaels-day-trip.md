@@ -2,7 +2,7 @@
 
 - **Date:** 2027-01-02
 - **Commit:** the one that adds this file
-- **Status:** Not seen in Studio yet.
+- **Status:** Done. Seen in Studio on PC 2, on a desktop and a simulated iPhone.
 
 ran renamed the game from "Commute game". The new name is on the home screen and the loading screen (`TITLE` in `MainMenu`, in capitals like the rest of that style), and at the top of the README and the patch notes. No other text in the game had the old name.
 

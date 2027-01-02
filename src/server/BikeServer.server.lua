@@ -223,6 +223,20 @@ local function dress(model, id, player)
 	model.Seat.Hold.C0 = GROUND * Bikes.seat(id) * CFrame.new(0, -0.2, 0)
 	if model:FindFirstChild("Pillion") then model.Pillion.Hold.C0 = GROUND * Bikes.pillion(id) * CFrame.new(0, -0.2, 0) end
 	model:SetAttribute("Looks", id)
+	-- For the loading screen: 1 once it wears its detailed model
+	local part = Bikes.progress(id)
+	model:SetAttribute("Loaded", part)
+	model:SetAttribute("Refused", false)
+	if part < 1 then
+		task.spawn(function()
+			while looks.Parent == model do
+				local now, refused = Bikes.progress(id)
+				model:SetAttribute("Loaded", math.min(now, 0.99))
+				model:SetAttribute("Refused", refused)
+				task.wait(0.4)
+			end
+		end)
+	end
 	Bikes.later(id, function()
 		if model.Parent and model:GetAttribute("Looks") == id then dress(model, id, player) end
 	end)
@@ -380,6 +394,7 @@ local function onCharacter(player, character)
 			player.CharacterAppearanceLoaded:Wait()
 			RiderSize.fit(character)
 		end
+		character:SetAttribute("Dressed", true) -- the loading screen waits for it
 	end)
 	task.wait(0.4)
 	-- After a reset or a fall the player's side asks for the bike where the player was; at the start if it does not ask
