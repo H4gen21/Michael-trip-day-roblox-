@@ -11,7 +11,7 @@
 - **Skupi and XSE 155:** the round mirrors have a rounded back. The mirror glass did not move.
 - **Skupi:** a red tail lamp and orange turn signals.
 - **Bit Karbu:** steel grey brake discs, engine and wheel hubs instead of plain white, and orange turn signals.
-- **Varia 125:** the lamps are behind clear glass. The brand name on its side is gone (QA-128). With it went the stripes beside it, which were in the same picture.
+- **Varia 125:** the lamps are behind clear glass. The brand name on its side is gone (QA-131). With it went the stripes beside it, which were in the same picture.
 - **N-Maks 155:** orange turn signals, and no more white dots on the windscreen or red edge below the lamp.
 - **XSE 155:** black tyres instead of grey, a gold fork instead of bright yellow, and an engine you can make out.
 - **NX-25R:** darker lamp frames and orange turn signals.

@@ -392,8 +392,9 @@ local function onCharacter(player, character)
 	task.spawn(function() -- clothes and body can arrive late
 		if not player:HasAppearanceLoaded() then
 			player.CharacterAppearanceLoaded:Wait()
-			RiderSize.fit(character)
 		end
+		RiderSize.shape(character) -- the same body for everyone, in their own clothes
+		RiderSize.fit(character)
 		character:SetAttribute("Dressed", true) -- the loading screen waits for it
 	end)
 	task.wait(0.4)
