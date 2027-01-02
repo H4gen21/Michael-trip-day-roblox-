@@ -87,7 +87,13 @@ function Bikes.pillion(id)
 	return Bikes.seat(id) * CFrame.new(0, by[1], by[2])
 end
 -- Calls back when the store model of a bike arrives after its parts were made: then they have to be made again
-function Bikes.later(id, call) Meshes.later(id, call) end
+-- number: its paint, if only the model for that one matters
+function Bikes.later(id, call, number)
+	Meshes.later(id, call)
+	for n, other in pairs(Meshes.Sets[id] and Meshes.Sets[id].Other or {}) do
+		if not number or n == number then Meshes.later(other, call) end
+	end
+end
 function Bikes.coming(id) return Meshes.coming(id) end -- whether that can still happen
 -- How much of it is there: 1 once it can be made, or if nothing has to come. And whether Roblox refuses to give it
 function Bikes.progress(id)
@@ -163,6 +169,8 @@ function Bikes.parts(id, number)
 	local paints = CARS[id] and CARS[id].paints or VehicleModels[id].Paints
 	number = number or 1
 	local set, parts = Meshes.get(id, true)
+	local other = set and set.Other and set.Other[number]
+	if other and Meshes.get(other, true) then set, parts = Meshes.get(other, true) end -- until that has loaded, the usual model
 	for i, d in ipairs(set and set.Parts or {}) do
 		local p = parts[i]:Clone()
 		Meshes.paint(set, d, p, paints, number)

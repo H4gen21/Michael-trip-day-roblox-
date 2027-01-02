@@ -120,6 +120,7 @@ local function scoopy()
 		{ Name = "White and green", paint = { 240, 240, 236 }, accent = { 140, 180, 40 }, seat = BLACK, wheel = DARK },
 		{ Name = "White and blue", paint = { 240, 240, 236 }, accent = { 30, 150, 215 }, seat = BLACK, wheel = DARK },
 		{ Name = "Black", paint = { 22, 22, 25 }, accent = { 40, 34, 32 }, seat = BROWN, wheel = { 190, 192, 195 } },
+		{ Name = "White", paint = { 240, 240, 236 }, accent = { 26, 26, 28 }, seat = BLACK, wheel = DARK },
 	}
 	local parts, add, pair = kit(paints)
 	running(add, 0.628, 0.485, 0.505, 0.115, 0.4, BLACK)
@@ -742,7 +743,8 @@ return {
 	}, false),
 	NMAX = nmax(),
 	XSR155 = geared("XSE 155", {
-		{ Name = "Black", paint = { 17, 17, 18 }, accent = { 240, 238, 243 }, wheel = DARK },
+		-- dark: everything on it, also the engine, the fork and the metal
+		{ Name = "Black", paint = { 17, 17, 18 }, accent = { 17, 17, 18 }, wheel = DARK, dark = { 21, 21, 23 } },
 		{ Name = "Matte silver", paint = { 150, 153, 158 }, accent = { 26, 26, 28 }, wheel = DARK },
 		{ Name = "Matte blue", paint = { 34, 58, 92 }, accent = { 206, 210, 214 }, wheel = DARK },
 		{ Name = "Matte green", paint = { 62, 74, 58 }, accent = { 20, 20, 22 }, wheel = DARK },

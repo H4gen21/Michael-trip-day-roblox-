@@ -239,7 +239,7 @@ local function dress(model, id, player)
 	end
 	Bikes.later(id, function()
 		if model.Parent and model:GetAttribute("Looks") == id then dress(model, id, player) end
-	end)
+	end, Bikes.paint(player, id))
 end
 
 local function buildBike(player, cf)

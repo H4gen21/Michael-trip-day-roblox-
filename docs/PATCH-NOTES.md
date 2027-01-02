@@ -26,6 +26,9 @@ Items marked **(not verified)** passed simulated tests at most, or have no Studi
 - Other players can sit in the bus you drive. **(not verified)**
 - Another player can sit behind you on your motorbike: E to get on, jump to get off. Riding with two real players is **(not verified)**.
 - The bus you drive ploughs through motorbikes and cars without losing speed, and throws them far: motorbikes go over and their riders are thrown, cars spin out. It also speeds up about 40% quicker to 50 km/h and reaches 102 km/h instead of 80. Timetabled buses are unchanged. **(not verified)**
+- The Skupi comes in white too, and the black XSE 155 is black all over. In the big map **(not verified)**.
+- Traffic is lighter: less detail on vehicles further away, and on Low a plainer look. How many more frames per second it gives is **(not verified)**.
+- The first car of a kind you crash into keeps its detailed model. In the big map **(not verified)**.
 - The motorbikes have number plates, better mirrors and lamps, and steel brake discs and engines. In the big map **(not verified)**.
 - The cars have glossy paint, interiors, number plates and better lamps, and the pickup and the angkot are new models. The garage light shows dark motorbikes and white cars better. In the big map **(not verified)**.
 - New models for the Scoopy, your own Vario and most cars in traffic. The handlebar of the Scoopy does not turn. Crashes with the new cars are **(not verified)**.

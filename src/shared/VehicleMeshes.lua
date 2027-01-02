@@ -4,7 +4,9 @@
 -- Sets[id] = {
 --   Parts = like those of VehicleModels, with Mesh, Texture and Tint (the texture takes one of the Tints)
 --   Keep = { { name pattern, x, y, z } }: part-built parts that stay, and how far they move
+--   Light = { rows }: for the traffic, what takes the place of the rows with "near" further away
 --   Seat = where the rider sits, if not where VehicleModels says
+--   Other = { [number] = id }: for that paint of a player's own bike another set
 --   Player = true if it is too heavy for the traffic and only goes on the player's own bike
 -- }
 local AssetService = game:GetService("AssetService")
@@ -14,28 +16,37 @@ local Sets = require(ReplicatedStorage:WaitForChild("VehicleMeshSets"))
 local VehicleMeshes = { Sets = Sets }
 
 local SHAPES = { block = "Block", cylinder = "Cylinder", wedge = "Wedge", egg = "Egg" }
+local function read(r)
+	local d = {
+		Name = r[1], Mesh = r[2] or nil, Texture = r[3] or nil, sx = r[4], sy = r[5], sz = r[6], x = r[7], y = r[8], z = r[9],
+		rx = r[10], ry = r[11], rz = r[12], r = r[13], g = r[14], b = r[15],
+	}
+	for flag in r[16]:gmatch("%S+") do
+		if SHAPES[flag] then d.Shape = SHAPES[flag] end
+		if flag:sub(1, 5) == "clear" then d.Transparency = tonumber(flag:sub(6)) end
+		if flag:sub(1, 5) == "shine" then d.Shine, d.Given = tonumber(flag:sub(6)), true end
+		if flag:sub(1, 5) == "round" then d.Round = tonumber(flag:sub(6)) end
+		if flag == "core" then d.Core = true end
+		if flag == "fine" then d.Fine = true end
+		if flag == "near" then d.Near = true end
+		if flag == "dark" then d.Dark = true end
+		if flag == "tint" then d.Tint = true end
+		if flag == "own" then d.Own = true end
+		if flag == "paint" then d.Slot, d.Shine = "paint", 0.07 end
+		if flag == "accent" then d.Slot = "accent" end
+	end
+	return d
+end
 for _, set in pairs(Sets) do
 	set.Parts = {}
 	for i, r in ipairs(set.Rows) do
-		local d = {
-			Name = r[1], Mesh = r[2] or nil, Texture = r[3] or nil, sx = r[4], sy = r[5], sz = r[6], x = r[7], y = r[8], z = r[9],
-			rx = r[10], ry = r[11], rz = r[12], r = r[13], g = r[14], b = r[15],
-		}
-		for flag in r[16]:gmatch("%S+") do
-			if SHAPES[flag] then d.Shape = SHAPES[flag] end
-			if flag:sub(1, 5) == "clear" then d.Transparency = tonumber(flag:sub(6)) end
-			if flag:sub(1, 5) == "shine" then d.Shine, d.Given = tonumber(flag:sub(6)), true end
-			if flag:sub(1, 5) == "round" then d.Round = tonumber(flag:sub(6)) end
-			if flag == "core" then d.Core = true end
-			if flag == "fine" then d.Fine = true end
-			if flag == "tint" then d.Tint = true end
-			if flag == "own" then d.Own = true end
-			if flag == "paint" then d.Slot, d.Shine = "paint", 0.07 end
-			if flag == "accent" then d.Slot = "accent" end
-		end
+		local d = read(r)
 		-- Motorbikes (they have a Seat) have more gloss: smaller and rounder, they show less of the sky
 		if set.Seat and not d.Given and not d.Texture and (d.Slot == "paint" or not d.Shine and not d.Slot and math.max(d.r, d.g, d.b) > 150) then d.Shine = 0.14 end
 		set.Parts[i] = d
+	end
+	if set.Light then
+		for i, r in ipairs(set.Light) do set.Light[i] = read(r) end
 	end
 end
 -- The pickup also drives round with a load: its rows come on top of those of the pickup
@@ -46,7 +57,7 @@ for _, id in ipairs({ "CarrySacks", "CarryTarpaulin" }) do
 		local all = {}
 		for _, d in ipairs(under.Parts) do table.insert(all, d) end
 		for _, d in ipairs(set.Parts) do table.insert(all, d) end
-		set.Parts = all
+		set.Parts, set.Light = all, under.Light
 	end
 end
 
@@ -98,6 +109,12 @@ local function gloss(p, kind, colour)
 	s.Name, s.Color, s.Parent = "Finish", colour, p
 	p.Reflectance = 0
 end
+-- Takes the gloss off again, for the traffic on Low
+function VehicleMeshes.dull(p)
+	local s = p:FindFirstChild("Finish")
+	if s then s:Destroy() end
+	p.Reflectance = 0
+end
 -- Changes the colour of a part, also if it has such a gloss
 function VehicleMeshes.tone(p, colour)
 	p.Color = colour
@@ -111,22 +128,23 @@ local function kindOf(d)
 	if not d.Given then return math.max(d.r, d.g, d.b) < 215 and math.max(d.r, d.g, d.b) - math.min(d.r, d.g, d.b) < 12 and "Alloy" or "Paint" end -- grey on a motorbike is bare metal
 	return d.Shine >= 0.3 and "Chrome" or d.Shine >= 0.1 and "Alloy" or nil
 end
+local function make(d)
+	local p = copy(d)
+	local missing = d.Mesh and not byMesh[d.Mesh]
+	p.Name, p.Size = d.Name, Vector3.new(d.sx, d.sy, d.sz)
+	p.Color = Color3.fromRGB(d.r, d.g, d.b)
+	p.Material = Enum.Material.SmoothPlastic
+	p.Transparency, p.Reflectance = missing and 1 or d.Transparency or 0, d.Shine or 0
+	p.CanCollide, p.CanQuery, p.CanTouch, p.Massless = false, false, false, true
+	p.CastShadow = d.Core == true and not missing
+	if d.Round then p:SetAttribute("Round", d.Round) end
+	local kind = not missing and not d.Texture and kindOf(d)
+	if kind then gloss(p, kind, p.Color) end
+	return p
+end
 local function finish(parts)
 	local made = {}
-	for i, d in ipairs(parts) do
-		local p = copy(d)
-		local missing = d.Mesh and not byMesh[d.Mesh]
-		p.Name, p.Size = d.Name, Vector3.new(d.sx, d.sy, d.sz)
-		p.Color = Color3.fromRGB(d.r, d.g, d.b)
-		p.Material = Enum.Material.SmoothPlastic
-		p.Transparency, p.Reflectance = missing and 1 or d.Transparency or 0, d.Shine or 0
-		p.CanCollide, p.CanQuery, p.CanTouch, p.Massless = false, false, false, true
-		p.CastShadow = d.Core == true and not missing
-		if d.Round then p:SetAttribute("Round", d.Round) end
-		local kind = not missing and not d.Texture and kindOf(d)
-		if kind then gloss(p, kind, p.Color) end
-		made[i] = p
-	end
+	for i, d in ipairs(parts) do made[i] = make(d) end
 	loaded[parts] = made
 	local calls = waiting[parts] or {}
 	waiting[parts] = nil
@@ -187,8 +205,9 @@ local function ask(mesh, id)
 	end
 	task.delay(PATIENCE, function() if not over then done(nil, "no answer in " .. PATIENCE .. " s") end end)
 	task.spawn(function()
+		-- Performance: from 250 studs on it has half the triangles and from 500 a quarter. Closer by it is the same
 		local ok, p = pcall(function()
-			return AssetService:CreateMeshPartAsync(Content.fromUri("rbxassetid://" .. mesh), { CollisionFidelity = Enum.CollisionFidelity.Box })
+			return AssetService:CreateMeshPartAsync(Content.fromUri("rbxassetid://" .. mesh), { CollisionFidelity = Enum.CollisionFidelity.Box, RenderFidelity = Enum.RenderFidelity.Performance })
 		end)
 		done(ok and p or nil, p)
 	end)
@@ -220,10 +239,16 @@ local function want(id, parts, first)
 	check() -- its meshes may all be there from others
 	pump()
 end
--- A player needs all of them soon, the server only those that somebody drives or crashes into
-if possible and RunService:IsClient() then
+-- A player needs all of them soon. The server needs those that somebody drives at once, and a bit later those of the traffic:
+-- it makes the wrecks, and a vehicle that had to load when it crashed would turn into the part-built one.
+local LATER = 15 -- seconds
+if possible then
 	task.spawn(function()
-		for id, set in pairs(Sets) do want(id, set.Parts, false) end
+		local client = RunService:IsClient()
+		if not client then task.wait(LATER) end
+		for id, set in pairs(Sets) do
+			if client or not set.Player then want(id, set.Parts, false) end
+		end
 	end)
 end
 
@@ -236,6 +261,19 @@ function VehicleMeshes.get(id, player)
 		if not loaded[set.Parts] then return nil end
 	end
 	return set, loaded[set.Parts]
+end
+-- What a vehicle of the traffic shows further away instead of its parts with Near: the rows of Light and the part to copy for
+-- each. Their meshes come from other vehicles; nil until those are there, and empty if this vehicle needs none.
+local lights, NONE = {}, {}
+function VehicleMeshes.light(id)
+	local rows = Sets[id] and Sets[id].Light
+	if not rows then return NONE, NONE end
+	if not lights[rows] then
+		for _, d in ipairs(rows) do if d.Mesh and not byMesh[d.Mesh] then return nil end end
+		lights[rows] = {}
+		for i, d in ipairs(rows) do lights[rows][i] = make(d) end
+	end
+	return rows, lights[rows]
 end
 -- Whether the detailed model of a vehicle can still be expected: a menu then waits for it instead of showing the part-built one
 local begun = os.clock()
@@ -292,7 +330,12 @@ function VehicleMeshes.keeps(set, name)
 end
 -- Puts a paint on the copy p of the part d. paints: those of VehicleModels
 function VehicleMeshes.paint(set, d, p, paints, number)
-	if d.Tint then
+	local dark = d.Dark and paints[number] and paints[number].dark
+	if dark then
+		if d.Texture then p.TextureID = "" end
+		VehicleMeshes.tone(p, Color3.fromRGB(dark[1], dark[2], dark[3]))
+		if p.Reflectance > 0 then p.Reflectance = 0.02 end
+	elseif d.Tint then
 		local mesh, t = p:FindFirstChild("Tinted"), set.Tints[(number - 1) % #set.Tints + 1]
 		if mesh then mesh.VertexColor = Vector3.new(t[1], t[2], t[3]) end
 	elseif d.Slot and not (d.Own and number == 1) then

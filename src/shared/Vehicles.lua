@@ -63,17 +63,50 @@ function Vehicles.describe(look)
 end
 
 local function place(d) return CFrame.new(d.x, d.y, d.z) * CFrame.Angles(math.rad(d.rx), math.rad(d.ry), math.rad(d.rz)) end
--- Adds the store model of a vehicle, in the paint it was given
-local function dressMeshes(v, set, parts, model, number, folder, at)
+-- How far off a part is still drawn on a vehicle of the traffic: v.rank[part]. Traffic.client has the distances.
+--   1 only right beside you: specks, and parts with very many triangles    2 close by    3 small ones of the big parts    4 always
+-- v.light has the parts that stand in for those with many triangles, where these are not drawn.
+-- In studs: below SPECK a small part has rank 1, and a big one below WHEEL has rank 3. Only parts from SHADE on cast a shadow.
+-- On Low, small parts below LITTLE have rank 1 too, and specks are left out.
+local SPECK, LITTLE, WHEEL, SHADE = 1, 1.5, 2, 2.3
+local function rankOf(d, light, traffic)
+	local long = math.max(d.sx, d.sy, d.sz)
+	if d.Near and light then return 1 end
+	if d.Core then return long < WHEEL and 3 or 4 end
+	if traffic == "Low" and long < SPECK then return nil end
+	return long < (traffic == "Low" and LITTLE or SPECK) and 1 or 2
+end
+local DARK_GLASS = Color3.fromRGB(28, 32, 38)
+-- Adds the store model of a vehicle, in the paint it was given. traffic: "High" or "Low" for one that only drives by, which is
+-- lighter; on Low without gloss and specks, and with dark windows. A wreck and the player's own vehicle have everything.
+local function dressMeshes(v, set, parts, model, number, folder, at, traffic)
+	local rows, stand
+	if traffic then rows, stand = Meshes.light(v.type) end
+	local function put(d, p, rank)
+		Meshes.paint(set, d, p, model.Paints, number)
+		p.Anchored, p.CFrame = true, at
+		if rank then
+			v.rank[p] = rank
+			if math.max(d.sx, d.sy, d.sz) < SHADE then p.CastShadow = false end
+		end
+		if traffic == "Low" then
+			Meshes.dull(p)
+			if d.Name == "Window" and d.Transparency then p.Transparency, p.Color = 0, DARK_GLASS end
+		end
+		p.Parent = folder
+		table.insert(d.Core and v.big or v.small, p)
+		table.insert(d.Core and v.bigAt or v.smallAt, place(d))
+	end
 	for i, d in ipairs(set.Parts) do
 		if not d.Fine then
-			local p = parts[i]:Clone()
-			Meshes.paint(set, d, p, model.Paints, number)
-			p.Anchored, p.CFrame = true, at
-			p.Parent = folder
-			table.insert(d.Core and v.big or v.small, p)
-			table.insert(d.Core and v.bigAt or v.smallAt, place(d))
+			local rank = traffic and rankOf(d, rows, traffic)
+			if rank or not traffic then put(d, parts[i]:Clone(), rank) end
 		end
+	end
+	for i, d in ipairs(rows or {}) do
+		local p = stand[i]:Clone()
+		v.light[p] = true
+		put(d, p, d.Core and 4 or 2)
 	end
 end
 -- Adds the parts of a model to a vehicle; with a set of meshes, only the ones that stay next to them. Small parts are left out and only big ones cast a shadow, to stay light.
@@ -101,12 +134,12 @@ local function dress(v, model, number, folder, at, set)
 	end
 end
 -- Makes the parts: big ones that are always there and small ones for close by, and where each belongs on the vehicle
-function Vehicles.build(v, folder, at)
+function Vehicles.build(v, folder, at, traffic)
 	local look = v.look
-	v.big, v.bigAt, v.small, v.smallAt = {}, {}, {}, {}
+	v.big, v.bigAt, v.small, v.smallAt, v.rank, v.light = {}, {}, {}, {}, {}, {}
 	local model = Models[look[1]]
 	local set, parts = Meshes.get(look[1])
-	if set then dressMeshes(v, set, parts, model, look[3], folder, at) end -- first: a crash marks v.big[1]
+	if set then dressMeshes(v, set, parts, model, look[3], folder, at, traffic) end -- first: a crash marks v.big[1]
 	dress(v, model, look[3], folder, at, set)
 	if v.kind == "Motorbike" then v.people = { big = #v.big, small = #v.small } end -- the parts after these are people, who fall off in a crash
 	for i = 4, #look, 2 do dress(v, Models.Riders[look[i]], look[i + 1], folder, at) end

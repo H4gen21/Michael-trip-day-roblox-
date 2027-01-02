@@ -4,7 +4,10 @@
 local BLINKERS = 12 -- turn signals that can be seen at the same time
 local MOST_HORNS = 8 -- sounding at the same time
 local DRAWN = 620 -- studs: closer than this they are drawn
-local DETAIL = 150 -- studs: closer than this a vehicle has all its parts, further away only the big ones
+local DETAIL = 150 -- studs: closer than this nobody waits for their parts, and riders turn their heads
+-- Studs: up to where the parts of rank 1, 2 and 3 are drawn (see Vehicles); those of rank 4 always are.
+local REACH = { High = { 45, 120, 300 }, Low = { 20, 60, 150 } }
+local SLACK = { 8, 20, 30 } -- studs further before they go again, so that they do not flicker at the edge
 local SOLID = 90 -- studs: only this close can the player bump into a vehicle
 -- Vehicles whose parts are kept. The parts of one that is out of sight are made again when it is back.
 -- Crowded stretches have more vehicles than this: then the nearest ones are drawn, never one right beside you last.
@@ -32,6 +35,7 @@ local CrashView = require(ReplicatedStorage:WaitForChild("CrashView"))
 local Specs = require(ReplicatedStorage:WaitForChild("VehicleSpecs"))
 local Horns = require(ReplicatedStorage:WaitForChild("Horns"))
 local Engines = require(ReplicatedStorage:WaitForChild("Engines"))
+local Graphics = require(ReplicatedStorage:WaitForChild("Graphics"))
 local event = ReplicatedStorage:WaitForChild("TrafficEvent")
 local snapshot = ReplicatedStorage:WaitForChild("TrafficSnapshot")
 local player = Players.LocalPlayer
@@ -190,8 +194,11 @@ end
 player:GetAttributeChangedSignal("OnBus"):Connect(setSolid)
 player:GetAttributeChangedSignal("OnTrain"):Connect(setSolid)
 
+local level -- of the graphics, "High" or "Low": vehicles made for the other one are made again, a few per frame
+Graphics.onChange(function(now) level = now end)
 local function build(v)
-	Vehicles.build(v, folder, v.parked)
+	v.level, v.heavy = level, Meshes.light(v.type) == nil -- without its light parts yet: made again once they are there
+	Vehicles.build(v, folder, v.parked, level)
 	-- One plain hidden box is all the player can bump into
 	local solid = block("Solid", v.size, Color3.fromRGB(0, 0, 0), folder)
 	solid.Transparency, solid.CastShadow, solid.CanCollide, solid.CFrame = 1, false, solidsOn ~= false and not passenger(), v.parked
@@ -511,13 +518,22 @@ RunService.Heartbeat:Connect(function(dt)
 			end
 			local away = math.sqrt((v.x - pos.X) ^ 2 + (v.z - pos.Z) ^ 2)
 			v.away = away
+			if v.big and not v.crash and builds > 0 and (v.level ~= level or v.heavy and Meshes.light(v.type)) then
+				builds = builds - 1
+				scrap(v)
+				build(v)
+			end
 			if clearFor > 0 and away < clear and not v.crash then cf = nil end
 			if cf and away < DRAWN and not v.big then table.insert(missing, v) end
 			if cf and v.big and away < DRAWN then
 				visible, v.seen = true, clock
 				if v.people and away < DETAIL then Crash.heads(v, dt) end
-				local detailed = away < DETAIL + (v.detailed and 25 or 0)
-				if detailed ~= v.detailed then
+				-- The lowest rank that is drawn: 4 is only the biggest parts
+				local detailed, reach = 4, REACH[v.level]
+				for rank = 3, 1, -1 do
+					if away < reach[rank] + (v.detailed and v.detailed <= rank and SLACK[rank] or 0) then detailed = rank end
+				end
+				if v.detailed and detailed ~= v.detailed then
 					if changes > 0 then changes = changes - 1 else detailed = v.detailed end
 				end
 				local solid = away < SOLID
@@ -527,12 +543,18 @@ RunService.Heartbeat:Connect(function(dt)
 					and math.abs(v.x - was.x) + math.abs(v.y - was.y) + math.abs(v.z - was.z) < 0.004 and math.abs(v.yaw - was.yaw) + math.abs((v.lean or 0) - was.lean) < 0.001
 				if not still then
 					v.putAt = { x = v.x, y = v.y, z = v.z, yaw = v.yaw, lean = v.lean or 0, hurt = v.hurt, head = v.headTurn }
-					for i, p in ipairs(v.big) do move(p, cf * v.bigAt[i]) end
-					if detailed then
-						for i, p in ipairs(v.small) do move(p, cf * v.smallAt[i]) end
-					elseif v.detailed then
-						park(v, v.small)
+					-- Parts without a rank are of a person or part-built: small ones are drawn as far as rank 2
+					local rank, light, before = v.rank, v.light, v.detailed or 5
+					local function put(list, at, usual)
+						for i, p in ipairs(list) do
+							local r = rank[p] or usual
+							local instead = light[p]
+							if r >= detailed and not (instead and detailed == 1) then move(p, cf * at[i])
+							elseif r >= before and not (instead and before == 1) then move(p, v.parked) end
+						end
 					end
+					put(v.big, v.bigAt, 4)
+					put(v.small, v.smallAt, 2)
 				end
 				if solid and not still then move(v.solid, cf * v.solidAt) elseif not solid and v.solidOut then move(v.solid, v.parked) end
 				v.detailed, v.shown, v.solidOut = detailed, true, solid

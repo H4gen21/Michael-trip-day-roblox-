@@ -22,7 +22,7 @@ From the Roblox Creator Store, by ProSoundEffects, diman's group, SpartanXGenera
 
 VEHICLE MODELS
 
-From the Roblox Creator Store, changed, by prestonian_boy, idoknowwhatisthat, Martindolanan, Snowycatcher, ARMY_ADAM1, BIMA414142, JEMUELLLOYDCORSINO, philipson_13, qiqiejunior, JEMUELLLOYDDALIUAG, CookieJar187, BBgghhhhkhhkug, opilotoo_59d, vivendoempaz9k and Nhozmatloz.
+From the Roblox Creator Store, changed, by prestonian_boy, idoknowwhatisthat, Martindolanan, Snowycatcher, ARMY_ADAM1, BIMA414142, JEMUELLLOYDCORSINO, philipson_13, qiqiejunior, JEMUELLLOYDDALIUAG, CookieJar187, BBgghhhhkhhkug, opilotoo_59d, vivendoempaz9k, Nhozmatloz and ericcar_05 (Studio JMT).
 
 This game is made by a fan of the route. It is not made, approved or sponsored by any company, school or transport operator in it. Some names are changed.
 ]]
