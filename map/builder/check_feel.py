@@ -55,11 +55,22 @@ function shift(id,from,to,manual,kmh,gas,strength)
 for id in('XSR155','ZX25R'):
     u,d,a,n=G.shift(id,2,3,True,45,1,2),G.shift(id,3,2,True,45,0,2),G.shift(id,2,3,False,45,1,2),G.shift(id,2,3,True,45,1,0)
     r=list(u.revs.values());q=list(d.revs.values())
-    say(u.clutch>.95 and u.foot>.95 and .05<u.lost<.16 and deg(u.nose)<1 and .004<u.head<.03 and u.rest==0 and u.long<.36,f'{id}, up by hand: {u.lost*1000:.0f} ms of drive lost, clutch for {u.long:.2f} s, nose {deg(u.nose):.2f} degrees, head {u.head*100:.1f} cm')
+    say(u.clutch>.95 and u.foot>.95 and .05<u.lost<.16 and deg(u.nose)<1 and .004<u.head<.03 and u.rest==0 and u.long<.42,f'{id}, up by hand: {u.lost*1000:.0f} ms of drive lost, clutch for {u.long:.2f} s, nose {deg(u.nose):.2f} degrees, head {u.head*100:.1f} cm')
     say(r[0]>r[17]*1.1 and abs(r[17]/r[-1]-1)<.08,f'{id}: revs {r[0]:.0f} fall to {r[17]:.0f} in 0.3 s')
     say(d.foot<-.95 and max(q)>q[-1]*1.03 and d.lost==0,f'{id}, down by hand: revs {q[0]:.0f} blip to {max(q):.0f} and settle at {q[-1]:.0f}')
     say(a.lost==0 and a.clutch>.5 and a.head<u.head*.6 and a.nose<u.nose*.6,f'{id}, automatic: softer, no drive lost, head {a.head*100:.1f} cm')
     say(n.head==0 and n.nose==0 and n.clutch>.95,f'{id}, camera kick off: the hand still moves, the view does not')
+# An automatic: full gas to a speed, let go, roll out. How often it changes, and the shortest time between two
+L.execute(r"""
+function auto(id,brake)
+ local own=Engines.own();local v,t,last,o=0,0,nil,{n=0,least=9,up=0,top=0,best=0};local was
+ while t<60 and (t<14 or v>0.5) do local gas=t<14 and 1 or 0;v=gas==1 and v+Specs.pull(id,v)/60*3.6 or math.max(v-(brake and Specs.stop(id) or 1.2)/60*3.6,0);t=t+1/60
+  local r,g=own(1/60,id,v,gas,true,false);o.best=math.max(o.best,r)
+  if was and g~=was then o.n=o.n+1;if last then o.least=math.min(o.least,t-last) end last=t;if gas==0 and g>was then o.up=o.up+1 end end;was=g;o.top=math.max(o.top,g) end
+ o.gear=was return o end""")
+for id in('XSR155','ZX25R','Brio'):
+    for brake in(False,True):
+        q=G.auto(id,brake);say(q.least>.45 and q.gear==1 and q.top>=4 and q.up<=3 and q.best<=G.Gearbox.redline(id)*1.02,f'{id}, automatic, full gas and then {"brakes" if brake else "rolls out"}: {q.n} changes up to gear {q.top}, {q.up} of them up after letting go, at least {q.least:.2f} s apart, at most {q.best:.0f} revs')
 for id in('Scoopy2017','Brio'):
     s=G.shift(id,2 if id=='Brio' else 1,3 if id=='Brio' else 1,id=='Brio',45,1,2);say(s.clutch==0 and s.head==0 and s.lost==0,f'{id}: none of it')
 print('ALL OK' if ok else 'SOMETHING FAILED');sys.exit(not ok)

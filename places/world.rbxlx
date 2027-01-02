@@ -282,8 +282,8 @@ function ShiftFeel.run(dt, id, gear, manual, kmh, gas, box)
 		lastId, lastGear, change = nil, nil, nil
 		return
 	end
-	if lastId == id and math.abs(gear - lastGear) == 1 then
-		change = { by = gear - lastGear, hard = manual and 1 or SOFT, age = 0, gas = gas, moving = math.clamp((kmh - 3) / 15, 0, 1) }
+	if lastId == id and gear ~= lastGear and (math.abs(gear - lastGear) == 1 or kmh &gt; 3) then
+		change = { by = gear &gt; lastGear and 1 or -1, hard = manual and 1 or SOFT, age = 0, gas = gas, moving = math.clamp((kmh - 3) / 15, 0, 1) }
 		clack(change.hard)
 		Engines.change(change.by, change.hard)
 		RideFeel.kick(0, -(change.by &gt; 0 and NOD.up * (0.4 + 0.6 * gas) or NOD.down) * change.hard * change.moving)
@@ -292,8 +292,8 @@ function ShiftFeel.run(dt, id, gear, manual, kmh, gas, box)
 	if not change then return end
 	change.age = change.age + dt
 	local t, hard = change.age, change.hard * change.moving
-	RideFeel.clutch = pulse(t, -0.01, 0.06, 0.16, 0.32) * (manual and 1 or 0.7)
-	RideFeel.foot = pulse(t, 0, 0.07, 0.15, 0.28) * change.by
+	RideFeel.clutch = pulse(t, -0.01, 0.07, 0.2, 0.38) * (manual and 1 or 0.7)
+	RideFeel.foot = pulse(t, 0, 0.08, 0.19, 0.36) * change.by
 	box.cut = manual and change.by &gt; 0 and pulse(t, -0.01, 0.03, 0.13, 0.2) * CUT or 0
 	if change.by &gt; 0 then
 		-- The pull stops and takes hold again in the next gear
@@ -458367,8 +458367,11 @@ function Engines.dial(id)
 	return kind.dial, kind.red or kind.redline and kind.redline / 1000
 end
 
--- The revs an engine should have. throttle: 0 to 1. gear: the one it is in. held: the player picked that one
-local function wantedRevs(kind, kmh, throttle, gear, held)
+-- An automatic changes one gear up at a time, and down to the one that fits, with at least this many seconds in between
+local UP_AFTER, DOWN_AFTER = 0.9, 0.5
+-- The revs an engine should have. throttle: 0 to 1. gear: the one it is in. held: the player picked that one. since: seconds
+-- since it last changed gear
+local function wantedRevs(kind, kmh, throttle, gear, held, since)
 	kmh = math.abs(kmh)
 	if held and kind.gears then
 		return math.clamp(kmh / kind.gears[gear] * 1000, kind.idle + throttle * (gear == 1 and 1600 or 900), kind.redline or math.huge), gear
@@ -458380,10 +458383,12 @@ local function wantedRevs(kind, kmh, throttle, gear, held)
 		return rolling + (math.max(pulling, rolling) - rolling) * throttle, 1
 	end
 	local revs = kmh / kind.gears[gear] * 1000
-	if revs &gt; kind.up + kind.pull * throttle and gear &lt; #kind.gears then
+	-- Who lets go of the gas stays in the gear for a while, and only changes up when the engine screams
+	local up, down = kind.up + kind.pull * math.max(throttle, 0.5 - throttle * 4), kind.down + kind.pull * 0.4 * throttle
+	if gear &lt; #kind.gears and revs &gt; up and (since &gt; UP_AFTER or revs &gt; (kind.redline or math.huge)) then
 		gear = gear + 1
-	elseif revs &lt; kind.down + kind.pull * 0.4 * throttle and gear &gt; 1 then
-		gear = gear - 1
+	elseif gear &gt; 1 and revs &lt; down and since &gt; DOWN_AFTER then
+		repeat gear = gear - 1 until gear == 1 or kmh / kind.gears[gear] * 1000 &gt;= down
 	end
 	revs = kmh / kind.gears[gear] * 1000
 	return math.max(revs, kind.idle + throttle * 900), gear
@@ -458466,6 +458471,7 @@ function Engines.change(by, hard) change = { by = by, hard = hard, left = CHANGI
 function Engines.new(parent)
 	local engine, sounds = {}, {}
 	local revs, load, gear, level = 0, 0, 1, 0
+	local since = math.huge -- seconds since it changed gear
 	local function play(dt, name, volume, pitch, most)
 		local clip = ready[name]
 		if not clip then return end
@@ -458480,7 +458486,10 @@ function Engines.new(parent)
 		local model = MODELS[id] or MODELS.Motorbike
 		local kind = model.kind
 		local want
-		want, gear = wantedRevs(kind, kmh, throttle, math.min(held or gear, kind.gears and #kind.gears or 1), held ~= nil)
+		local was = math.min(held or gear, kind.gears and #kind.gears or 1)
+		since = since + dt
+		want, gear = wantedRevs(kind, kmh, throttle, was, held ~= nil, since)
+		if gear ~= was then since = 0 end
 		if revs == 0 then revs = want end
 		local rises, falls, quick = 7, 3.5, 8
 		if change and engine.own then
@@ -458510,7 +458519,7 @@ function Engines.new(parent)
 		return revs, gear
 	end
 	-- For another vehicle: starts afresh
-	function engine.reset() revs, load, gear, level = 0, 0, 1, 0 end
+	function engine.reset() revs, load, gear, level, since = 0, 0, 1, 0, math.huge end
 	function engine.stop()
 		engine.reset()
 		for _, voice in pairs(sounds) do voice.stop() end
@@ -459829,7 +459838,8 @@ local function hopOf(player, rider, now)
 	return math.max(h, 0) * M
 end
 
-local SHIFTER = math.rad(16) -- how far the left toes go up or down to change gear
+local SHIFTER, LIFT = math.rad(26), 0.035 * M -- how far the left toes go up or down to change gear, and the whole foot with them
+local SQUEEZE = math.rad(14) -- how far the left hand rolls back with the clutch
 local function pose(player, rider, root, now)
 	local character = rider.character
 	if not rider.joints or not rider.holds or rider.holds.looks.Parent ~= rider.seat.Parent then
@@ -459866,7 +459876,8 @@ local function pose(player, rider, root, now)
 	end
 	local left, right, floor = spot:ToObjectSpace(h.grips[-1].CFrame), spot:ToObjectSpace(h.grips[1].CFrame), spot:ToObjectSpace(h.floor.CFrame)
 	local hop = hopOf(player, rider, now)
-	if hop ~= (rider.hop or 0) then rider.hop, rider.turns = hop, nil end
+	local tap = player == Players.LocalPlayer and RideFeel.foot or 0
+	if hop ~= (rider.hop or 0) or tap ~= (rider.tap or 0) then rider.hop, rider.tap, rider.turns = hop, tap, nil end
 	if not rider.turns or not (near(rider.left, left) and near(rider.right, right) and near(rider.floor, floor)) then
 		rider.left, rider.right, rider.floor = left, right, floor
 		local feet = {}
@@ -459874,6 +459885,7 @@ local function pose(player, rider, root, now)
 			local ankle, foot = rider.joints[name .. "Foot"][3].Position, character[name .. "Foot"].Size
 			local wide = math.min(rider.joints[name .. "UpperLeg"][2].Position.X * side, math.max(h.floor.Size.X / 2 - foot.X * 0.4, 0.05 * M))
 			feet[side] = floor * Vector3.new(side * math.abs(wide), h.floor.Size.Y / 2 + foot.Y / 2 + ankle.Y, -FOOT)
+			if side &lt; 0 and tap &gt; 0 then feet[side] = feet[side] + Vector3.new(0, tap * LIFT, 0) end
 		end
 		local grips = { [-1] = left, [1] = right }
 		rider.down = rider.forward and rider.down or RiderPose.down(rider.joints, spot:ToObjectSpace(rider.seat.CFrame).Position.Y + rider.seat.Size.Y / 2)
@@ -459885,6 +459897,10 @@ local function pose(player, rider, root, now)
 	if RideFeel.foot ~= 0 and player == Players.LocalPlayer then
 		local ankle = rider.joints.LeftFoot[1]
 		ankle.Transform = ankle.Transform * CFrame.Angles(RideFeel.foot * SHIFTER, 0, 0)
+	end
+	if RideFeel.clutch ~= 0 and player == Players.LocalPlayer then
+		local wrist = rider.joints.LeftHand[1]
+		wrist.Transform = wrist.Transform * CFrame.Angles(RideFeel.clutch * SQUEEZE, 0, 0)
 	end
 end
 
@@ -460164,6 +460180,12 @@ local function darker(c, by) return Color3.new(c.R * by, c.G * by, c.B * by) end
 local function makeArm(folder, add)
 	local shade, pink = darker(skin, 0.93), skin:Lerp(Color3.fromRGB(240, 205, 190), 0.5)
 	local limbs, eggs = {}, {}
+	-- The fingers of a very dark hand or glove are a little greyer, or nobody could see them move
+	local finger = skin
+	if skin.R * 0.3 + skin.G * 0.6 + skin.B * 0.1 &lt; 0.2 then
+		finger = skin:Lerp(Color3.fromRGB(128, 130, 136), 0.3)
+		shade = darker(finger, 0.85)
+	end
 	-- A rounded piece from one joint to the next: a cylinder with a ball on its far end
 	local function limb(name, thick, color, ball)
 		local l = { thick = thick, rod = part(name, "Cylinder", Vector3.new(0.1, thick * M, thick * M), color, folder) }
@@ -460182,7 +460204,7 @@ local function makeArm(folder, add)
 	local fingers = {}
 	for i, f in ipairs(FINGERS) do
 		fingers[i] = { knuckle = egg("Knuckle", f.thick * 1.12, 0.017, 0.024, shade) }
-		for k = 1, 3 do fingers[i][k] = limb("Finger", f.thick * (1.03 - 0.07 * k), skin, true) end
+		for k = 1, 3 do fingers[i][k] = limb("Finger", f.thick * (1.03 - 0.07 * k), finger, true) end
 		fingers[i].bone = egg("Hand", f.thick * 1.1, 0.013, 0.074, skin)
 		fingers[i].nail = egg("Nail", f.thick * 0.62, 0.005, 0.011, pink)
 	end
@@ -460196,7 +460218,7 @@ local function makeArm(folder, add)
 	local sleeve = { limb("Sleeve", 0.084, JACKET, true), limb("Sleeve", 0.092, JACKET, true), limb("Sleeve", 0.102, JACKET, true) }
 	local fold = { egg("Sleeve", 0.03, 0.094, 0.094, JACKET), egg("Sleeve", 0.03, 0.102, 0.102, JACKET) }
 
-	return function(put, grip, side, brake)
+	return function(put, grip, side, brake, whole) -- whole: all four fingers pull, as on a clutch
 		local function at(x, y, z) return grip * Vector3.new(x * side * M, y * M, z * M) end
 		local function stretch(l, a, b)
 			local way = b - a
@@ -460212,9 +460234,9 @@ local function makeArm(folder, add)
 			local mine, joints = fingers[i], {}
 			for k = 1, 4 do
 				local c, r = CLOSED[k], REACHING[k]
-				local t = f.reach and 0.35 + 0.65 * brake or 0 -- two fingers always rest near the lever
+				local t = f.reach and 0.35 + 0.65 * brake or whole and brake or 0 -- two fingers always rest near the lever
 				local y, z = c[1] + (r[1] - c[1]) * t, c[2] + (r[2] - c[2]) * t
-				if f.reach and k &gt; 2 then z = z + 0.012 * brake end -- the lever comes with them
+				if (f.reach or whole) and k &gt; 2 then z = z + (whole and 0.022 or 0.012) * brake end -- the lever comes with them
 				joints[k] = at(f.x, y, z * f.long)
 			end
 			for k = 1, 3 do stretch(mine[k], joints[k], joints[k + 1]) end
@@ -460739,7 +460761,7 @@ local function placeOwn(only)
 			local grip = turn * CFrame.new(at.Position) * CFrame.Angles(0, math.atan2(-along.Z, along.X), 0)
 			-- The right hand rolls back with the gas
 			if side &gt; 0 then grip = grip * CFrame.Angles(math.rad(26) * drawn.gas, 0, 0) end
-			arm(put, grip, side, pulled(side))
+			arm(put, grip, side, pulled(side), side &lt; 0 and now.id and Gearbox.has(now.id))
 		end
 	end
 end

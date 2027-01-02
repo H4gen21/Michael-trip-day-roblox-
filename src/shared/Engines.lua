@@ -111,8 +111,11 @@ function Engines.dial(id)
 	return kind.dial, kind.red or kind.redline and kind.redline / 1000
 end
 
--- The revs an engine should have. throttle: 0 to 1. gear: the one it is in. held: the player picked that one
-local function wantedRevs(kind, kmh, throttle, gear, held)
+-- An automatic changes one gear up at a time, and down to the one that fits, with at least this many seconds in between
+local UP_AFTER, DOWN_AFTER = 0.9, 0.5
+-- The revs an engine should have. throttle: 0 to 1. gear: the one it is in. held: the player picked that one. since: seconds
+-- since it last changed gear
+local function wantedRevs(kind, kmh, throttle, gear, held, since)
 	kmh = math.abs(kmh)
 	if held and kind.gears then
 		return math.clamp(kmh / kind.gears[gear] * 1000, kind.idle + throttle * (gear == 1 and 1600 or 900), kind.redline or math.huge), gear
@@ -124,10 +127,12 @@ local function wantedRevs(kind, kmh, throttle, gear, held)
 		return rolling + (math.max(pulling, rolling) - rolling) * throttle, 1
 	end
 	local revs = kmh / kind.gears[gear] * 1000
-	if revs > kind.up + kind.pull * throttle and gear < #kind.gears then
+	-- Who lets go of the gas stays in the gear for a while, and only changes up when the engine screams
+	local up, down = kind.up + kind.pull * math.max(throttle, 0.5 - throttle * 4), kind.down + kind.pull * 0.4 * throttle
+	if gear < #kind.gears and revs > up and (since > UP_AFTER or revs > (kind.redline or math.huge)) then
 		gear = gear + 1
-	elseif revs < kind.down + kind.pull * 0.4 * throttle and gear > 1 then
-		gear = gear - 1
+	elseif gear > 1 and revs < down and since > DOWN_AFTER then
+		repeat gear = gear - 1 until gear == 1 or kmh / kind.gears[gear] * 1000 >= down
 	end
 	revs = kmh / kind.gears[gear] * 1000
 	return math.max(revs, kind.idle + throttle * 900), gear
@@ -210,6 +215,7 @@ function Engines.change(by, hard) change = { by = by, hard = hard, left = CHANGI
 function Engines.new(parent)
 	local engine, sounds = {}, {}
 	local revs, load, gear, level = 0, 0, 1, 0
+	local since = math.huge -- seconds since it changed gear
 	local function play(dt, name, volume, pitch, most)
 		local clip = ready[name]
 		if not clip then return end
@@ -224,7 +230,10 @@ function Engines.new(parent)
 		local model = MODELS[id] or MODELS.Motorbike
 		local kind = model.kind
 		local want
-		want, gear = wantedRevs(kind, kmh, throttle, math.min(held or gear, kind.gears and #kind.gears or 1), held ~= nil)
+		local was = math.min(held or gear, kind.gears and #kind.gears or 1)
+		since = since + dt
+		want, gear = wantedRevs(kind, kmh, throttle, was, held ~= nil, since)
+		if gear ~= was then since = 0 end
 		if revs == 0 then revs = want end
 		local rises, falls, quick = 7, 3.5, 8
 		if change and engine.own then
@@ -254,7 +263,7 @@ function Engines.new(parent)
 		return revs, gear
 	end
 	-- For another vehicle: starts afresh
-	function engine.reset() revs, load, gear, level = 0, 0, 1, 0 end
+	function engine.reset() revs, load, gear, level, since = 0, 0, 1, 0, math.huge end
 	function engine.stop()
 		engine.reset()
 		for _, voice in pairs(sounds) do voice.stop() end

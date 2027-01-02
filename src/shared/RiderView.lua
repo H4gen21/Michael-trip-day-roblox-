@@ -187,6 +187,12 @@ local function darker(c, by) return Color3.new(c.R * by, c.G * by, c.B * by) end
 local function makeArm(folder, add)
 	local shade, pink = darker(skin, 0.93), skin:Lerp(Color3.fromRGB(240, 205, 190), 0.5)
 	local limbs, eggs = {}, {}
+	-- The fingers of a very dark hand or glove are a little greyer, or nobody could see them move
+	local finger = skin
+	if skin.R * 0.3 + skin.G * 0.6 + skin.B * 0.1 < 0.2 then
+		finger = skin:Lerp(Color3.fromRGB(128, 130, 136), 0.3)
+		shade = darker(finger, 0.85)
+	end
 	-- A rounded piece from one joint to the next: a cylinder with a ball on its far end
 	local function limb(name, thick, color, ball)
 		local l = { thick = thick, rod = part(name, "Cylinder", Vector3.new(0.1, thick * M, thick * M), color, folder) }
@@ -205,7 +211,7 @@ local function makeArm(folder, add)
 	local fingers = {}
 	for i, f in ipairs(FINGERS) do
 		fingers[i] = { knuckle = egg("Knuckle", f.thick * 1.12, 0.017, 0.024, shade) }
-		for k = 1, 3 do fingers[i][k] = limb("Finger", f.thick * (1.03 - 0.07 * k), skin, true) end
+		for k = 1, 3 do fingers[i][k] = limb("Finger", f.thick * (1.03 - 0.07 * k), finger, true) end
 		fingers[i].bone = egg("Hand", f.thick * 1.1, 0.013, 0.074, skin)
 		fingers[i].nail = egg("Nail", f.thick * 0.62, 0.005, 0.011, pink)
 	end
@@ -219,7 +225,7 @@ local function makeArm(folder, add)
 	local sleeve = { limb("Sleeve", 0.084, JACKET, true), limb("Sleeve", 0.092, JACKET, true), limb("Sleeve", 0.102, JACKET, true) }
 	local fold = { egg("Sleeve", 0.03, 0.094, 0.094, JACKET), egg("Sleeve", 0.03, 0.102, 0.102, JACKET) }
 
-	return function(put, grip, side, brake)
+	return function(put, grip, side, brake, whole) -- whole: all four fingers pull, as on a clutch
 		local function at(x, y, z) return grip * Vector3.new(x * side * M, y * M, z * M) end
 		local function stretch(l, a, b)
 			local way = b - a
@@ -235,9 +241,9 @@ local function makeArm(folder, add)
 			local mine, joints = fingers[i], {}
 			for k = 1, 4 do
 				local c, r = CLOSED[k], REACHING[k]
-				local t = f.reach and 0.35 + 0.65 * brake or 0 -- two fingers always rest near the lever
+				local t = f.reach and 0.35 + 0.65 * brake or whole and brake or 0 -- two fingers always rest near the lever
 				local y, z = c[1] + (r[1] - c[1]) * t, c[2] + (r[2] - c[2]) * t
-				if f.reach and k > 2 then z = z + 0.012 * brake end -- the lever comes with them
+				if (f.reach or whole) and k > 2 then z = z + (whole and 0.022 or 0.012) * brake end -- the lever comes with them
 				joints[k] = at(f.x, y, z * f.long)
 			end
 			for k = 1, 3 do stretch(mine[k], joints[k], joints[k + 1]) end
@@ -762,7 +768,7 @@ local function placeOwn(only)
 			local grip = turn * CFrame.new(at.Position) * CFrame.Angles(0, math.atan2(-along.Z, along.X), 0)
 			-- The right hand rolls back with the gas
 			if side > 0 then grip = grip * CFrame.Angles(math.rad(26) * drawn.gas, 0, 0) end
-			arm(put, grip, side, pulled(side))
+			arm(put, grip, side, pulled(side), side < 0 and now.id and Gearbox.has(now.id))
 		end
 	end
 end

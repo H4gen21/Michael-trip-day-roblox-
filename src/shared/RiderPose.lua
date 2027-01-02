@@ -224,7 +224,8 @@ local function hopOf(player, rider, now)
 	return math.max(h, 0) * M
 end
 
-local SHIFTER = math.rad(16) -- how far the left toes go up or down to change gear
+local SHIFTER, LIFT = math.rad(26), 0.035 * M -- how far the left toes go up or down to change gear, and the whole foot with them
+local SQUEEZE = math.rad(14) -- how far the left hand rolls back with the clutch
 local function pose(player, rider, root, now)
 	local character = rider.character
 	if not rider.joints or not rider.holds or rider.holds.looks.Parent ~= rider.seat.Parent then
@@ -261,7 +262,8 @@ local function pose(player, rider, root, now)
 	end
 	local left, right, floor = spot:ToObjectSpace(h.grips[-1].CFrame), spot:ToObjectSpace(h.grips[1].CFrame), spot:ToObjectSpace(h.floor.CFrame)
 	local hop = hopOf(player, rider, now)
-	if hop ~= (rider.hop or 0) then rider.hop, rider.turns = hop, nil end
+	local tap = player == Players.LocalPlayer and RideFeel.foot or 0
+	if hop ~= (rider.hop or 0) or tap ~= (rider.tap or 0) then rider.hop, rider.tap, rider.turns = hop, tap, nil end
 	if not rider.turns or not (near(rider.left, left) and near(rider.right, right) and near(rider.floor, floor)) then
 		rider.left, rider.right, rider.floor = left, right, floor
 		local feet = {}
@@ -269,6 +271,7 @@ local function pose(player, rider, root, now)
 			local ankle, foot = rider.joints[name .. "Foot"][3].Position, character[name .. "Foot"].Size
 			local wide = math.min(rider.joints[name .. "UpperLeg"][2].Position.X * side, math.max(h.floor.Size.X / 2 - foot.X * 0.4, 0.05 * M))
 			feet[side] = floor * Vector3.new(side * math.abs(wide), h.floor.Size.Y / 2 + foot.Y / 2 + ankle.Y, -FOOT)
+			if side < 0 and tap > 0 then feet[side] = feet[side] + Vector3.new(0, tap * LIFT, 0) end
 		end
 		local grips = { [-1] = left, [1] = right }
 		rider.down = rider.forward and rider.down or RiderPose.down(rider.joints, spot:ToObjectSpace(rider.seat.CFrame).Position.Y + rider.seat.Size.Y / 2)
@@ -280,6 +283,10 @@ local function pose(player, rider, root, now)
 	if RideFeel.foot ~= 0 and player == Players.LocalPlayer then
 		local ankle = rider.joints.LeftFoot[1]
 		ankle.Transform = ankle.Transform * CFrame.Angles(RideFeel.foot * SHIFTER, 0, 0)
+	end
+	if RideFeel.clutch ~= 0 and player == Players.LocalPlayer then
+		local wrist = rider.joints.LeftHand[1]
+		wrist.Transform = wrist.Transform * CFrame.Angles(RideFeel.clutch * SQUEEZE, 0, 0)
 	end
 end
 

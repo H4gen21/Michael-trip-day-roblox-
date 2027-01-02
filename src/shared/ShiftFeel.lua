@@ -53,8 +53,8 @@ function ShiftFeel.run(dt, id, gear, manual, kmh, gas, box)
 		lastId, lastGear, change = nil, nil, nil
 		return
 	end
-	if lastId == id and math.abs(gear - lastGear) == 1 then
-		change = { by = gear - lastGear, hard = manual and 1 or SOFT, age = 0, gas = gas, moving = math.clamp((kmh - 3) / 15, 0, 1) }
+	if lastId == id and gear ~= lastGear and (math.abs(gear - lastGear) == 1 or kmh > 3) then
+		change = { by = gear > lastGear and 1 or -1, hard = manual and 1 or SOFT, age = 0, gas = gas, moving = math.clamp((kmh - 3) / 15, 0, 1) }
 		clack(change.hard)
 		Engines.change(change.by, change.hard)
 		RideFeel.kick(0, -(change.by > 0 and NOD.up * (0.4 + 0.6 * gas) or NOD.down) * change.hard * change.moving)
@@ -63,8 +63,8 @@ function ShiftFeel.run(dt, id, gear, manual, kmh, gas, box)
 	if not change then return end
 	change.age = change.age + dt
 	local t, hard = change.age, change.hard * change.moving
-	RideFeel.clutch = pulse(t, -0.01, 0.06, 0.16, 0.32) * (manual and 1 or 0.7)
-	RideFeel.foot = pulse(t, 0, 0.07, 0.15, 0.28) * change.by
+	RideFeel.clutch = pulse(t, -0.01, 0.07, 0.2, 0.38) * (manual and 1 or 0.7)
+	RideFeel.foot = pulse(t, 0, 0.08, 0.19, 0.36) * change.by
 	box.cut = manual and change.by > 0 and pulse(t, -0.01, 0.03, 0.13, 0.2) * CUT or 0
 	if change.by > 0 then
 		-- The pull stops and takes hold again in the next gear
