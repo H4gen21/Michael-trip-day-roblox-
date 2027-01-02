@@ -81,7 +81,7 @@ function Bikes.seat(id)
 	return CFrame.new(s.x, s.y, s.z)
 end
 -- Top of the seat behind the rider, for another player: further back and a little higher
-local BEHIND = { Scoopy2017 = { 0.1, 1.3 }, Beat = { 0.15, 1.3 }, Vario125 = { 0.35, 1.35 }, NMAX = { 0.33, 1.4 }, XSR155 = { 0.26, 1.3 }, ZX25R = { 0.88, 1.3 } }
+local BEHIND = { Scoopy2017 = { 0.1, 1.3 }, Beat = { 0.28, 1.1 }, Vario125 = { 0.35, 1.35 }, NMAX = { 0.33, 1.4 }, XSR155 = { 0.26, 1.3 }, ZX25R = { 0.88, 1.3 } }
 function Bikes.pillion(id)
 	local by = BEHIND[id] or BEHIND[Bikes.Default]
 	return Bikes.seat(id) * CFrame.new(0, by[1], by[2])

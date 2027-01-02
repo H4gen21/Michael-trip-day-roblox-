@@ -42,7 +42,7 @@ What a motorbike does, in km/h:
 
 - `check_feel.py` (new): every speed for the three sorts of vehicle, at 15 to 144 frames per second. Nobody falls below 62 and 38 km/h, whatever the luck.
 - `check.py`, `check_view.py`, `check_car.py`, `check_drive.py`, `check_race.py`, `check_two.py`, `check_riders.py`: all OK.
-- `check_pose.py`: one body shape ("bulky, short legs") on the XSR 155 still leans 31 degrees with the bar turned, one more than allowed. It did that before this change too.
+- `check_pose.py`: two cases fail, as they did before this change: the body "bulky, short legs" on the XSR 155 with the bar turned.
 
 ## Known
 

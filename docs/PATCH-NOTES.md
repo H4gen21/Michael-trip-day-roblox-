@@ -1,4 +1,4 @@
-# Patch notes
+# Patch notes: Michael's day trip
 
 **New version:** main (27 December 2026).
 **Compared with:** main `4b3de19`, the version uploaded to Roblox on 23 December 2026 at 21:43 WIB.
@@ -9,6 +9,7 @@ Items marked **(not verified)** passed simulated tests at most, or have no Studi
 
 ## Driving
 
+- The game is now called Michael's day trip.
 - Loading screens and a main menu with Play, Settings and Credits. Play has Free roam and Race, then a garage to pick the vehicle and its colour, and a map where you click the road to start there. It fits phones too; a real phone is **(not verified)**.
 - All menus have a cleaner look: the main menu lies over your own vehicle on the real street, and the garage is a lit studio. The menu and status during a ride match it.
 - Race picks one of seven routes, with a countdown, checkpoints, a clock and best times. Racing with other players is **(not verified)**.
@@ -28,9 +29,9 @@ Items marked **(not verified)** passed simulated tests at most, or have no Studi
 - Three more motorbikes to pick: N-Maks 155 (NMAX), XSE 155 (XSR 155) and NX-25R (ZX-25R), as quick as the real ones. Their engine sounds and crashes are **(not verified)**.
 - Six cars to drive, each in six colours: Ekspander (Xpander), Zenia (Xenia), Kalya (Calya), Brivo (Brio), Aila (Ayla) and Pajeru Sport (Pajero Sport). The camera follows from behind and above, as in racing games. V gives the driver's seat with a dashboard, C looks back.
 - The Aila, Pajeru Sport and Zenia have new, much more detailed models, in traffic too. On High graphics the paint and windows of all cars reflect the sky. Frames per second on the full map are **(not verified)**.
-- Detailed vehicles no longer stay low-poly after a slow start: they keep loading, the one you look at first. The Varia and N-Maks in traffic are detailed too. The full map is **(not verified)**.
+- Detailed vehicles no longer stay low-poly after a slow start: they keep loading, the one you look at first. The Varia in traffic is detailed too; the N-Maks in traffic on the full map is **(not verified)**.
 - Three other players can get in your car. **(not verified)**
-- One more motorbike: the Bit Karbu (Honda Beat with a carburettor).
+- One more motorbike: the Bit Karbu (Honda Beat with a carburettor), now with a detailed model.
 - Crashed cars no longer have a brown block sticking out of them.
 - Pick a colour for your motorbike in the main menu. Keeping it for the next visit is **(not verified)**.
 - Every avatar is now 1.6 m tall, so it no longer hides the motorbike.
