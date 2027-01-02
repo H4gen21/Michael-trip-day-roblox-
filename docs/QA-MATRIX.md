@@ -35,6 +35,8 @@ Race mode, seen in Studio on PC 1 on 2 January (Stasiun Palmerah to BINA Syahdan
 
 Race with item boxes, seen in Studio on PC 1 on 2 January (`bcbd330`, alone, the bike moved along the route by a script): lobby created, started, parcels picked up (full tank), used with T, finished in 3:07.368 with no best time. One press of T right after picking up did nothing; the next two presses used the item. Not looked into.
 
+Detailed Bit Karbu and first-person views, seen in Studio on PC 1 on 2 January (full map, `2a13c99`): the Bit Karbu loads detailed in the garage, rides, and in first person shows its speedometer with both mirror pictures inside the housings (they do not fill them). The Vario 125 and NMAX mirrors and screens are inside their frames. The passenger's place was not judged: a test dummy on the seat is not posed as a player is. All automatic checks pass on `e549cfa`; its loading screen, lobby vehicle, gear shifts and speed bumps are not yet seen on PC 1.
+
 Cars, seen in Studio on PC 1 on 2 January (full map, High graphics, main at `97c9d05`, alone): the Aila picked in the garage and driven from Joglo and on Jalan Raya Serpong, both cameras and the speedometer, 0 to 60 km/h in about 6 s, 60 to 0 in about 2 s, then reverse. At speed in traffic it knocked a motorbike over and the driver stayed seated, with no script error. A race from Stasiun Palmerah to BINA Syahdan in the Aila finished with its card and best times (2:07.577); the long stretch was moved by a script at 72 km/h. Frames per second, standing in traffic: Ekspander 44, Zenia 42, Kalya 36, Brivo 42, Pajeru Sport 46, Aila 38 to 44, Bit Karbu 41.
 
 | Area | What to try | Status |
