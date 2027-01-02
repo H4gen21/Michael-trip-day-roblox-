@@ -11,6 +11,7 @@
 - **Pickup:** a new model with lamps, grille, wheels, a ribbed bed and plates. It has 50 parts instead of 107. Its loads are real sacks, or a tarpaulin with three straps, instead of blocks.
 - **Angkot:** a new model with seats you can see, a roof rack, a bar in front and yellow plates, in 24 parts.
 - **No logos:** badges and lettering of the store models are left out or covered, also the name pressed into the tail gate of the pickup.
+- **NX-25R:** its exhaust and brake discs are steel grey instead of plain white.
 - **Garage light:** the light from everywhere is low while the garage is open, and the lamps follow the brightness of the paint. Dark motorbikes can be seen, and white cars keep their shape. The old light comes back when it closes.
 
 ## Checked
