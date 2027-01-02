@@ -24,7 +24,7 @@ for _, set in pairs(Sets) do
 		for flag in r[16]:gmatch("%S+") do
 			if SHAPES[flag] then d.Shape = SHAPES[flag] end
 			if flag:sub(1, 5) == "clear" then d.Transparency = tonumber(flag:sub(6)) end
-			if flag:sub(1, 5) == "shine" then d.Shine = tonumber(flag:sub(6)) end
+			if flag:sub(1, 5) == "shine" then d.Shine, d.Given = tonumber(flag:sub(6)), true end
 			if flag:sub(1, 5) == "round" then d.Round = tonumber(flag:sub(6)) end
 			if flag == "core" then d.Core = true end
 			if flag == "fine" then d.Fine = true end
@@ -34,7 +34,7 @@ for _, set in pairs(Sets) do
 			if flag == "accent" then d.Slot = "accent" end
 		end
 		-- Motorbikes (they have a Seat) have more gloss: smaller and rounder, they show less of the sky
-		if set.Seat and not d.Texture and (d.Slot == "paint" or not d.Shine and not d.Slot and math.max(d.r, d.g, d.b) > 150) then d.Shine = 0.14 end
+		if set.Seat and not d.Given and not d.Texture and (d.Slot == "paint" or not d.Shine and not d.Slot and math.max(d.r, d.g, d.b) > 150) then d.Shine = 0.14 end
 		set.Parts[i] = d
 	end
 end
@@ -209,6 +209,23 @@ VehicleMeshes.WAIT = 120 -- seconds from the start
 function VehicleMeshes.coming(id)
 	local set = Sets[id]
 	return possible and set ~= nil and not loaded[set.Parts] and os.clock() - begun < VehicleMeshes.WAIT
+end
+-- For a loading screen: how many meshes have arrived and how many there are, of one vehicle or of all of them. ready is true once
+-- nothing more is expected: everything is there, or Roblox gives no meshes here
+function VehicleMeshes.progress(id)
+	local seen, here, all, ready = {}, 0, 0, true
+	for name, set in pairs(Sets) do
+		if id == nil or name == id then
+			ready = ready and (loaded[set.Parts] ~= nil or not possible)
+			for _, d in ipairs(set.Parts) do
+				if d.Mesh and not seen[d.Mesh] then
+					seen[d.Mesh], all = true, all + 1
+					if byMesh[d.Mesh] or loaded[set.Parts] then here = here + 1 end
+				end
+			end
+		end
+	end
+	return here, all, ready
 end
 -- Calls back once the meshes of a vehicle are there, if they still have to come
 function VehicleMeshes.later(id, call)
