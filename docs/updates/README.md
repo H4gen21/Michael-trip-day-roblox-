@@ -10,6 +10,7 @@ One short file per change to the game, newest first. Dates are in Jakarta time (
 
 | Date | Update | Status |
 | --- | --- | --- |
+| 2027-01-02 | [Wide riders reach the grips of the XSR 155 in a turn](2027-01-02-arms-reach-the-grips.md) | done |
 | 2027-01-02 | [Gear changes you feel, speed bumps to respect](2027-01-02-gear-shifts-and-speed-bumps.md) | not seen in Studio yet |
 | 2027-01-02 | [The loading screen waits for the models, and can be skipped](2027-01-02-loading-screen-with-skip.md) | done |
 | 2027-01-02 | [The game is now called Michael's day trip](2027-01-02-michaels-day-trip.md) | done |
