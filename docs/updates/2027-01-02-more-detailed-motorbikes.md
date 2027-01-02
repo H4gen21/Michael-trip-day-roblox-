@@ -2,7 +2,7 @@
 
 - **Date:** 2027-01-02
 - **Commit:** see `git log` for this file
-- **Status:** Seen in Studio on PC 2 in the small test map: all six, and the rider's view of the Skupi, Varia 125, N-Maks 155 and XSE 155. Not seen in the big map yet.
+- **Status:** Seen in Studio on PC 2 in the small test map: all six, and the rider's view of the Skupi, Varia 125, N-Maks 155 and XSE 155. Seen in the big map on PC 1.
 
 ## What changed
 
@@ -24,7 +24,11 @@ The dashboards did not move.
 
 ## Not tested yet
 
-- The big map, the Python checks, phones, and the motorbikes of other players.
+- Phones and the motorbikes of other players.
+
+## Seen in the big map
+
+PC 1, 2 January: all six from the front and back and from the rider's seat, plates, mirrors and meters in place, no errors. All Python checks passed. The cape of the avatar used for the test hangs through the rear of the motorbikes.
 
 ## What it affects
 
