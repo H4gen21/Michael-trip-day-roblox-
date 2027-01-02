@@ -39,6 +39,7 @@ local function picture(view, vehicle)
 	local world = view:FindFirstChildOfClass("WorldModel") or Instance.new("WorldModel")
 	world:ClearAllChildren()
 	local list, size, flat = gather(vehicle)
+	if vehicle.coming() then list = {} end -- empty until its detailed model is there
 	for _, e in ipairs(list) do e[1].CFrame, e[1].Parent = e[2], world end
 	world.Parent = view
 	local camera = view.CurrentCamera or Instance.new("Camera")
@@ -99,6 +100,7 @@ local function studio()
 			local spot = STUDIO + Vector3.new(l[3][1], l[3][2], l[3][3]) * r
 			l[1].CFrame = CFrame.lookAt(spot, STUDIO + Vector3.new(0, size.Y * 0.4, 0))
 			l[2].Range = math.min(r * 6, 60)
+			l[2].Brightness = l[3][5] * (r < 5.5 and 2 or 1) -- motorbikes are small and mostly black
 		end
 	end
 	local parts, frames, goals = {}, {}, {}
@@ -186,9 +188,13 @@ function Garage.new(back, page, hooks)
 	local cards = {}
 
 	local angle, rested, dirty, size, flat = FACING, 0, false, Vector3.new(4, 4, 8), 4
+	local wait = Look.text(page, "Loading the model", 18, Look.Mist, Look.Plain, Enum.TextXAlignment.Center)
+	wait.Visible = false
 	local function stand()
 		local list
 		list, size, flat = gather(vehicles[this.picked])
+		wait.Visible = vehicles[this.picked].coming()
+		if wait.Visible then list = {} end -- the stand stays empty until the detailed model is there
 		room.stand(list)
 		room.fit(size, flat)
 		dirty = true
@@ -290,10 +296,13 @@ function Garage.new(back, page, hooks)
 				this.pick(i)
 			end)
 			cards[i] = c
-			v.later(function() -- the store model has arrived
+			local function again()
 				if c.made then this.card(i) end
 				if this.open and this.picked == i then stand() end
-			end)
+			end
+			v.later(again) -- the store model has arrived
+			-- Roblox does not give it: then the part-built one is better than nothing
+			if v.coming() then task.delay(121, again) end -- a second after VehicleMeshes stops waiting
 		end
 		row.CanvasSize = UDim2.fromOffset(#list * (CARD_W + GAP), 0)
 	end
@@ -320,6 +329,7 @@ function Garage.new(back, page, hooks)
 		Look.put(count, w - side - 100, h - 38, 100, 22)
 		keys.fit(side, h - 42)
 		Look.put(touchpad, free[1], free[2], free[3], free[4])
+		Look.put(wait, free[1], free[2] + free[4] * 0.45, free[3], 26)
 		dirty = true
 	end
 

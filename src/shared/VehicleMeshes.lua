@@ -9,6 +9,7 @@
 -- }
 local AssetService = game:GetService("AssetService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local Sets = require(ReplicatedStorage:WaitForChild("VehicleMeshSets"))
 local VehicleMeshes = { Sets = Sets }
 
@@ -31,15 +32,19 @@ for _, set in pairs(Sets) do
 			if flag == "paint" then d.Slot, d.Shine = "paint", 0.07 end
 			if flag == "accent" then d.Slot = "accent" end
 		end
+		-- Motorbikes (they have a Seat) have more gloss: smaller and rounder, they show less of the sky
+		if set.Seat and not d.Texture and (d.Slot == "paint" or not d.Shine and not d.Slot and math.max(d.r, d.g, d.b) > 150) then d.Shine = 0.14 end
 		set.Parts[i] = d
 	end
 end
 -- The pickup also drives round with a load, which is part-built
 for _, id in ipairs({ "CarrySacks", "CarryTarpaulin" }) do Sets[id] = Sets.Carry and { Parts = Sets.Carry.Parts, Keep = { { "^Load$", 0, 0, 0 } } } end
 
+Sets.Vario150 = Sets.Vario125 -- in traffic: the same scooter in other colours
+
 local loaded = {} -- by the list of parts: the part to copy for each of them, once all are there
 local waiting = {} -- by the list of parts: what to call then
-local byMesh = {} -- the same wheel is used more than once but loads once
+local byMesh = {} -- by mesh number: the part Roblox made of it. The same wheel is used more than once but loads once
 
 local function plain(d)
 	local p = Instance.new(d.Shape == "Wedge" and "WedgePart" or "Part")
@@ -51,78 +56,157 @@ local function plain(d)
 	end
 	return p
 end
-local function fetch(parts) -- all at the same time: one after another takes most of a minute
-	local pending, problem = 0, nil
-	for _, d in ipairs(parts) do
-		if d.Mesh and not byMesh[d.Mesh] then
-			byMesh[d.Mesh] = true -- on its way
-			pending = pending + 1
-			task.spawn(function()
-				local ok, p = pcall(function()
-					return AssetService:CreateMeshPartAsync(Content.fromUri("rbxassetid://" .. d.Mesh), { CollisionFidelity = Enum.CollisionFidelity.Box })
-				end)
-				if ok and p then byMesh[d.Mesh] = p else byMesh[d.Mesh], problem = nil, p or "no mesh" end
-				pending = pending - 1
-			end)
-		end
+local function copy(d)
+	if not d.Mesh then return plain(d) end
+	local p = byMesh[d.Mesh]
+	if not p then -- a small part that Roblox does not give: a speck that nobody sees
+		p = Instance.new("Part")
+		p.Transparency = 1
+		return p
 	end
-	for _ = 1, 600 do
-		if pending == 0 then break end
-		task.wait(0.1)
+	p = p:Clone()
+	if d.Tint then -- only this older kind of mesh can change the colours of its texture
+		local native = p.MeshSize
+		p = Instance.new("Part")
+		local mesh = Instance.new("SpecialMesh")
+		mesh.Name, mesh.MeshType, mesh.MeshId = "Tinted", Enum.MeshType.FileMesh, "rbxassetid://" .. d.Mesh
+		mesh.TextureId = "rbxassetid://" .. d.Texture
+		mesh.Scale = Vector3.new(d.sx / native.X, d.sy / native.Y, d.sz / native.Z)
+		mesh.Parent = p
+	elseif d.Texture then
+		p.TextureID = "rbxassetid://" .. d.Texture
 	end
-	if problem or pending > 0 then error(tostring(problem or "it took too long"), 0) end
+	return p
 end
-local function load(parts)
-	fetch(parts)
+local function finish(parts)
 	local made = {}
 	for i, d in ipairs(parts) do
-		local p
-		if not d.Mesh then
-			p = plain(d)
-		else
-			while byMesh[d.Mesh] == true do task.wait(0.1) end -- another vehicle asked for the same one
-			if not byMesh[d.Mesh] then error("no mesh " .. d.Mesh, 0) end
-			p = byMesh[d.Mesh]:Clone()
-			if d.Tint then -- only this older kind of mesh can change the colours of its texture
-				local native = p.MeshSize
-				p = Instance.new("Part")
-				local mesh = Instance.new("SpecialMesh")
-				mesh.Name, mesh.MeshType, mesh.MeshId = "Tinted", Enum.MeshType.FileMesh, "rbxassetid://" .. d.Mesh
-				mesh.TextureId = "rbxassetid://" .. d.Texture
-				mesh.Scale = Vector3.new(d.sx / native.X, d.sy / native.Y, d.sz / native.Z)
-				mesh.Parent = p
-			elseif d.Texture then
-				p.TextureID = "rbxassetid://" .. d.Texture
-			end
-		end
+		local p = copy(d)
+		local missing = d.Mesh and not byMesh[d.Mesh]
 		p.Name, p.Size = d.Name, Vector3.new(d.sx, d.sy, d.sz)
 		p.Color = Color3.fromRGB(d.r, d.g, d.b)
 		p.Material = Enum.Material.SmoothPlastic
-		p.Transparency, p.Reflectance = d.Transparency or 0, d.Shine or 0
+		p.Transparency, p.Reflectance = missing and 1 or d.Transparency or 0, d.Shine or 0
 		p.CanCollide, p.CanQuery, p.CanTouch, p.Massless = false, false, false, true
-		p.CastShadow = d.Core == true
+		p.CastShadow = d.Core == true and not missing
 		made[i] = p
 	end
 	loaded[parts] = made
-	for _, call in ipairs(waiting[parts] or {}) do task.spawn(call) end
+	local calls = waiting[parts] or {}
 	waiting[parts] = nil
+	for _, call in ipairs(calls) do task.spawn(call) end
 end
-local started = {}
-for id, set in pairs(Sets) do
-	if not started[set.Parts] then
-		started[set.Parts] = true
-		task.spawn(function()
-			local ok, problem = pcall(load, set.Parts)
-			if not ok then warn("The store model of " .. id .. " did not load, so it keeps its part-built look: " .. tostring(problem)) end
-		end)
+
+-- Loading. Hundreds of meshes at the same moment are more than Roblox gives in time, so a few go at once, those of the
+-- vehicle somebody looks at first. One that fails is asked for again and again: a vehicle never stays part-built for good
+-- because of a slow start.
+local ATONCE, PATIENCE, TRIES = 96, 30, 5 -- meshes at once; seconds for one; after so many tries a small part may be left out
+local possible = pcall(function() assert(AssetService.CreateMeshPartAsync) end)
+local order = {} -- the lists of parts still to load, the next one first
+local names = {} -- by the list of parts: a vehicle that uses it
+local busy, tries, rest, flying = {}, {}, {}, 0
+local pump
+local function settle(parts) -- true once it is done
+	local missing, needed = 0, 0
+	for _, d in ipairs(parts) do
+		if d.Mesh then
+			needed = needed + 1
+			if not byMesh[d.Mesh] then
+				if d.Core or (tries[d.Mesh] or 0) < TRIES then return false end
+				missing = missing + 1
+			end
+		end
 	end
+	if missing > needed * 0.1 then return false end
+	finish(parts)
+	return true
+end
+local function check()
+	for i = #order, 1, -1 do
+		local parts = order[i]
+		if parts and settle(parts) then
+			local at = table.find(order, parts) -- a call that waited may have changed the order
+			if at then table.remove(order, at) end
+		end
+	end
+end
+local function ask(mesh, id)
+	busy[mesh], flying = true, flying + 1
+	local over = false
+	local function done(p, problem)
+		if p then byMesh[mesh] = byMesh[mesh] or p end -- also when it comes too late
+		if not over then
+			over = true
+			busy[mesh], flying = nil, flying - 1
+			if not byMesh[mesh] then
+				local n = (tries[mesh] or 0) + 1
+				local pause = math.min(2 ^ n, 30)
+				tries[mesh], rest[mesh] = n, os.clock() + pause
+				if n == 3 then warn("Mesh " .. mesh .. " of " .. id .. " does not load yet; trying again: " .. tostring(problem)) end
+				task.delay(pause + 0.1, function() pump() end)
+			end
+		end
+		check()
+		pump()
+	end
+	task.delay(PATIENCE, function() if not over then done(nil, "no answer in " .. PATIENCE .. " s") end end)
+	task.spawn(function()
+		local ok, p = pcall(function()
+			return AssetService:CreateMeshPartAsync(Content.fromUri("rbxassetid://" .. mesh), { CollisionFidelity = Enum.CollisionFidelity.Box })
+		end)
+		done(ok and p or nil, p)
+	end)
+end
+local function nextMesh()
+	local now = os.clock()
+	for _, parts in ipairs(order) do
+		for _, d in ipairs(parts) do
+			local m = d.Mesh
+			if m and not byMesh[m] and not busy[m] and (rest[m] or 0) <= now then return m, names[parts] end
+		end
+	end
+	return nil
+end
+function pump()
+	while flying < ATONCE do
+		local mesh, id = nextMesh()
+		if not mesh then return end
+		ask(mesh, id)
+	end
+end
+local function want(id, parts, first)
+	if not possible or loaded[parts] then return end
+	local at = table.find(order, parts)
+	if at == 1 or (at and not first) then return end
+	if at then table.remove(order, at) end
+	names[parts] = names[parts] or id
+	table.insert(order, first and 1 or #order + 1, parts)
+	check() -- its meshes may all be there from others
+	pump()
+end
+-- A player needs all of them soon, the server only those that somebody drives or crashes into
+if possible and RunService:IsClient() then
+	task.spawn(function()
+		for id, set in pairs(Sets) do want(id, set.Parts, false) end
+	end)
 end
 
 -- The set of a vehicle and the parts to copy for it, or nil if it has to be built from parts. player: for a player's own bike
 function VehicleMeshes.get(id, player)
 	local set = Sets[id]
-	if not set or not loaded[set.Parts] or (set.Player and not player) then return nil end
+	if not set or (set.Player and not player) then return nil end
+	if not loaded[set.Parts] then
+		want(id, set.Parts, player == true)
+		if not loaded[set.Parts] then return nil end
+	end
 	return set, loaded[set.Parts]
+end
+-- Whether the detailed model of a vehicle can still be expected: a menu then waits for it instead of showing the part-built one
+local begun = os.clock()
+VehicleMeshes.WAIT = 120 -- seconds from the start
+function VehicleMeshes.coming(id)
+	local set = Sets[id]
+	return possible and set ~= nil and not loaded[set.Parts] and os.clock() - begun < VehicleMeshes.WAIT
 end
 -- Calls back once the meshes of a vehicle are there, if they still have to come
 function VehicleMeshes.later(id, call)
@@ -130,6 +214,7 @@ function VehicleMeshes.later(id, call)
 	if not set or loaded[set.Parts] then return end
 	waiting[set.Parts] = waiting[set.Parts] or {}
 	table.insert(waiting[set.Parts], call)
+	want(id, set.Parts, false)
 end
 -- Where a part-built part goes next to the meshes: how far it moves, or nil if the meshes take its place
 function VehicleMeshes.keeps(set, name)

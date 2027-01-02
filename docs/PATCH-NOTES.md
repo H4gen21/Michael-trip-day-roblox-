@@ -24,6 +24,7 @@ Items marked **(not verified)** passed simulated tests at most, or have no Studi
 - Three more motorbikes to pick: N-Maks 155 (NMAX), XSE 155 (XSR 155) and NX-25R (ZX-25R), as quick as the real ones. Their engine sounds and crashes are **(not verified)**.
 - Six cars to drive, each in six colours: Ekspander (Xpander), Zenia (Xenia), Kalya (Calya), Brivo (Brio), Aila (Ayla) and Pajeru Sport (Pajero Sport). The camera follows from behind and above, as in racing games. V gives the driver's seat with a dashboard, C looks back.
 - The Aila, Pajeru Sport and Zenia have new, much more detailed models, in traffic too. On High graphics the paint and windows of all cars reflect the sky. Frames per second on the full map are **(not verified)**.
+- Detailed vehicles no longer stay low-poly after a slow start: they keep loading, the one you look at first. The Varia and N-Maks in traffic are detailed too. The full map is **(not verified)**.
 - Three other players can get in your car. **(not verified)**
 - One more motorbike: the Bit Karbu (Honda Beat with a carburettor).
 - Crashed cars no longer have a brown block sticking out of them.

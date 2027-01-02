@@ -1328,6 +1328,7 @@ for _, id in ipairs(shownTiles) do
 		id = id, name = id == "Bus" and "Transjakarta bus" or Bikes.name(id), kind = id == "Bus" and "Bus" or Bikes.kind(id) == "car" and "Car" or "Motorbike", engine = id, long = id == "Bus" or Bikes.kind(id) == "car", top = id == "Bus" and BUS.top or nil,
 		starts = id == "Bus" and stops or starts, build = function() return partsOf(id) end,
 		later = function(call) if id ~= "Bus" then Bikes.later(id, call) end end,
+		coming = function() return id ~= "Bus" and Bikes.coming(id) end,
 		paints = id == "Bus" and {} or Bikes.paints(id),
 		painted = function() return Bikes.paint(player, id) end,
 		paint = function(number)

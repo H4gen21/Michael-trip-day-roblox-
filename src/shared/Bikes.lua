@@ -88,6 +88,7 @@ function Bikes.pillion(id)
 end
 -- Calls back when the store model of a bike arrives after its parts were made: then they have to be made again
 function Bikes.later(id, call) Meshes.later(id, call) end
+function Bikes.coming(id) return Meshes.coming(id) end -- whether that can still happen
 -- The paints a player can pick for a motorbike or a car: { Name, paint = { r, g, b } }. None for a bus: it has those of its line.
 function Bikes.paints(id)
 	if Bikes.bus(id) or not VehicleModels[id] then return {} end

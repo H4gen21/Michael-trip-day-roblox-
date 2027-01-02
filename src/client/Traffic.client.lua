@@ -25,6 +25,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Route = require(ReplicatedStorage:WaitForChild("RouteData"))
 local Roads = require(ReplicatedStorage:WaitForChild("Roads"))
 local Vehicles = require(ReplicatedStorage:WaitForChild("Vehicles"))
+local Meshes = require(ReplicatedStorage:WaitForChild("VehicleMeshes"))
 local Crash = require(ReplicatedStorage:WaitForChild("Crash"))
 local CrashParts = require(ReplicatedStorage:WaitForChild("CrashParts"))
 local CrashView = require(ReplicatedStorage:WaitForChild("CrashView"))
@@ -208,6 +209,21 @@ local function scrap(v)
 	v.big, v.small, v.bigAt, v.smallAt, v.solid, v.people, v.hurt, v.head, v.headTurn, v.speaker = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
 	v.shown, v.detailed, v.solidOut = false, false, false
 	built = built - 1
+end
+-- Those made before the detailed model of their kind had arrived are made again with it, a few per frame
+for id in pairs(Meshes.Sets) do
+	Meshes.later(id, function()
+		if not Meshes.get(id) then return end -- only for a player's own bike
+		local n = 0
+		for _, v in ipairs(vehicles) do
+			if v.big and v.type == id and not v.crash then
+				scrap(v)
+				if v.active then build(v) end
+				n = n + 1
+				if n % BUILDS == 0 then task.wait() end
+			end
+		end
+	end)
 end
 local function scrapOldest() -- of those that are out of sight
 	local oldest
