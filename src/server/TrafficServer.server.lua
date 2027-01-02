@@ -115,8 +115,9 @@ local AHEAD = 640 -- studs (179 m, past Traffic.client DRAWN=620): where a playe
 -- Nothing appears where a player could be within this many seconds: how fast they go now, and how much faster they could
 -- get, at the pace they speed up with and never less than least (m/s2), up to top (km/h). far: studs past that place where they
 -- still appear. cleared: who is put down somewhere else gets this many metres free of traffic at once.
--- jump: metres further than they could have ridden, from where on they count as put down somewhere else.
-local REACH = { seconds = 6, least = 4, top = 200, far = 180, cleared = 20, jump = 12 }
+-- jump: metres further than they could have ridden, from where on they count as put down somewhere else. late: seconds that
+-- news of someone who rides can be late; then they seem to jump, but those in front of them must stay, to be hit.
+local REACH = { seconds = 6, least = 4, top = 200, far = 180, cleared = 20, jump = 12, late = 1.5 }
 local SEEN = 900 -- studs: a player is told about everything closer than this
 local SPAWN_TRIES = 8 -- for each player in one step, because many at once show as a hitch
 local NONE = {}
@@ -1169,7 +1170,8 @@ local function find(p)
 	local pace, passed = math.sqrt(velocity.X ^ 2 + velocity.Z ^ 2), math.max(clock - (p.foundAt or clock), 0)
 	local moved = p.pos and (pos - p.pos).Magnitude or math.huge
 	if moved > 150 then p.here, p.fill = {}, 3 end
-	p.landed = moved > REACH.jump * M + 2 * passed * math.max(pace, p.pace or 0) -- further than they could ride
+	local before = p.pace or 0
+	p.landed = moved > REACH.jump * M + math.max(2 * passed * math.max(pace, before), REACH.late * math.min(pace, before))
 	-- How far they could get, see REACH
 	local gains = passed > 0 and not p.landed and (pace - p.pace) / passed or 0
 	p.gains = math.clamp((p.gains or 0) + (gains - (p.gains or 0)) * math.min(passed * 3, 1), 0, 12 * M)

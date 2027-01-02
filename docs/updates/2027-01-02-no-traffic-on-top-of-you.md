@@ -30,7 +30,8 @@ Nearest place where a vehicle became visible, in simulations with the player's s
 
 - Studio, 60 km/h from km 3 with a jump: no whole vehicle appeared closer than 95 m. Closer by, only the fine parts of vehicles already in sight are added. 42 frames per second.
 - The roads are as busy as before. After a long jump it takes about 15 seconds to fill up.
-- `check_turns.py` and `check_two.py`: all OK.
+- `check_turns.py`, `check_two.py` and `check_drive.py`: all OK.
+- Added later: a stalled connection of up to 1.5 seconds no longer counts as a jump. Without that, all vehicles round a fast player vanished after a stall of 0.6 s (simulated: 74 of 74, now 0 of 72). `check_drive.py` puts the bus right behind vehicles, so it switches the rule off for that.
 
 ## Known
 
@@ -39,4 +40,4 @@ Nearest place where a vehicle became visible, in simulations with the player's s
 
 ## What it affects
 
-`src/client/Traffic.client.lua`, `src/server/TrafficServer.server.lua`, `map/builder/check.py`, `places/world.rbxlx` (scripts only)
+`src/client/Traffic.client.lua`, `src/server/TrafficServer.server.lua`, `map/builder/check.py`, `map/builder/check_drive.py`, `places/world.rbxlx` (scripts only)
