@@ -1,5 +1,7 @@
--- Puts every player on a motorbike in a riding position: hands on the grips, feet on the floorboard, elbows down.
--- Roblox only has one way to sit, with the arms and legs in the air. Each player's side does this for everyone it sees, so nothing
+-- Puts everyone on a motorbike in a riding position: hands on the grips, feet on the floorboard, elbows down. Passengers sit too:
+-- behind the rider with the feet on the pegs, and in cars and buses with bent knees and the hands on them.
+-- Roblox only has one way to sit, with the arms and legs in the air. Each player's side does this for everyone it sees, also a character
+-- that is no player, as it has no animations and would stand on the seat; so nothing
 -- is sent. It writes the joints right after the animations did; when someone gets off or falls, it stops and the animations go on.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -17,7 +19,11 @@ local EASY = math.rad(30) -- leaning more than this, they rather slide forward
 local BACK = 0.08 * M -- the feet stay on the floorboard: at most this far behind where they would like to be, and higher if need be
 local FOOT = 0.02 * M -- how far before the middle of the floorboard the ankles would like to be
 -- Who sits behind the rider: hands at the rider's waist, feet on the pegs, in metres from the top of their own seat
-local WAIST, PEG = Vector3.new(0.19, 0.2, -0.38), Vector3.new(0.21, -0.48, -0.22)
+local WAIST, PEG = Vector3.new(0.19, 0.2, -0.38), Vector3.new(0.21, -0.44, -0.25)
+-- Who sits in a car or a bus, the same way: hands on the thighs, feet on the floor, which is SEAT below the seat in a bus
+local LAP, SEAT = Vector3.new(0.12, 0.19, -0.27), 0.465
+local ASTRIDE, AHEAD, LOW = 0.11, 0.28, 0.55 -- where the feet are: beside the middle, before the hips, and further for each metre the seat is lower
+local CAR_FLOOR, ROOT = 0.36, 1.7 -- of a car: metres above the road, and studs from there to the middle of its root
 local ELBOW = 0.2 -- how far the elbows point outwards, for 1 downwards
 local SINK = 0.45 -- the thighs go this part of their thickness into the seat, as a soft seat gives way
 local X = Vector3.new(1, 0, 0)
@@ -191,11 +197,17 @@ function RiderPose.turns(joints, pose)
 	return turns
 end
 
--- The grips and the floorboard of a motorbike, or nil: a bus, or not here yet
+-- What is there to hold and stand on. Motorbike: the grips and the floorboard, or nil for the driver of something else, or when it
+-- is not here yet. Passengers: where the hands and soles go, from the top of their seat. seat: nil in a bus of the timetable
 local function holds(model, seat)
-	if seat.Name == "Pillion" then
-		local looks = model:FindFirstChild("Looks")
-		return looks and { looks = looks, behind = true }
+	if seat and seat.Name == "Pillion" then return { looks = seat, hands = WAIST, feet = PEG } end
+	if not seat or seat.Name:match("^Passenger") then
+		local high, root = SEAT, seat and model:FindFirstChild("Root")
+		if root and model:FindFirstChild("Shell") then
+			high = (root.CFrame:PointToObjectSpace(seat.Position).Y + seat.Size.Y / 2 + ROOT) / M - CAR_FLOOR
+		end
+		high = math.clamp(high, 0.08, 0.5)
+		return { looks = seat, hands = LAP, feet = Vector3.new(ASTRIDE, -high, -AHEAD - math.max(SEAT - high, 0) * LOW) }
 	end
 	local looks, root = model:FindFirstChild("Looks"), model:FindFirstChild("Root")
 	if not looks or not root then return nil end
@@ -206,14 +218,15 @@ local function holds(model, seat)
 	return found.floor and found.grips[1] and found.grips[-1] and found or nil
 end
 
-local riders = {} -- by player: { character, seat, holds, joints, turns, since, next }
+local riders = {} -- by character: { character, seat, holds, joints, turns, since, next }
 local function near(a, b) return a and (a.Position - b.Position).Magnitude < 0.004 and a.RightVector:Dot(b.RightVector) > 0.99999 end
 
 -- How far someone is thrown up off the seat by a speed bump, in studs. Your own motorbike knows that itself (RideFeel); of the
 -- others the server says how high, in the attribute "Hop": a number that goes on, with the height in metres behind the dot
 local HOP_FALL = 14 -- m/s2
-local function hopOf(player, rider, now)
-	if player == Players.LocalPlayer and not rider.holds.behind then return RideFeel.hop * M end
+local function hopOf(me, rider, now)
+	if not rider.seat then return 0 end
+	if me and not rider.holds.hands then return RideFeel.hop * M end
 	local n = rider.seat.Parent:GetAttribute("Hop") or 0
 	if rider.hopped and n ~= rider.hopped then rider.hopAt, rider.high = now, n % 1 end
 	rider.hopped = n
@@ -226,12 +239,12 @@ end
 
 local SHIFTER, LIFT = math.rad(26), 0.035 * M -- how far the left toes go up or down to change gear, and the whole foot with them
 local SQUEEZE = math.rad(14) -- how far the left hand rolls back with the clutch
-local function pose(player, rider, root, now)
-	local character = rider.character
-	if not rider.joints or not rider.holds or rider.holds.looks.Parent ~= rider.seat.Parent then
+local function pose(me, rider, root, now)
+	local character, seat = rider.character, rider.seat
+	if not rider.joints or not rider.holds or seat and rider.holds.looks.Parent ~= seat.Parent then
 		if now < rider.next then return end
 		rider.next = now + 0.5
-		rider.holds = holds(rider.seat.Parent, rider.seat)
+		rider.holds = holds(seat and seat.Parent, seat)
 		rider.joints = rider.holds and RiderPose.joints(character)
 		rider.turns, rider.forward = nil, nil
 		if not rider.joints then return end
@@ -242,27 +255,29 @@ local function pose(player, rider, root, now)
 		return
 	end
 	local spot, h = root.CFrame, rider.holds
-	if h.behind then
+	if h.hands then
 		-- All of it is fixed to the seat, so it is worked out once
 		if not rider.turns then
-			local top = spot:ToObjectSpace(rider.seat.CFrame) * CFrame.new(0, rider.seat.Size.Y / 2, 0)
+			-- in a bus of the timetable BusSeats holds them, half a stud above the seat
+			local top = seat and spot:ToObjectSpace(seat.CFrame) * CFrame.new(0, seat.Size.Y / 2, 0) or CFrame.new(0, -root.Size.Y / 2 - 0.5, 0)
+			local hand, foot = h.hands * M, h.feet * M
 			local grips, feet = {}, {}
 			for side, name in pairs({ [-1] = "Left", [1] = "Right" }) do
-				grips[side] = top * CFrame.new(WAIST.X * side * M, WAIST.Y * M, WAIST.Z * M)
+				grips[side] = top * CFrame.new(hand.X * side, hand.Y, hand.Z)
 				local sole = character[name .. "Foot"].Size.Y / 2 + rider.joints[name .. "Foot"][3].Position.Y
-				feet[side] = top * Vector3.new(PEG.X * side * M, PEG.Y * M + sole, PEG.Z * M)
+				feet[side] = top * Vector3.new(foot.X * side, foot.Y + sole, foot.Z)
 			end
 			rider.turns = RiderPose.turns(rider.joints, (RiderPose.solve(rider.joints, grips, feet, 0, RiderPose.down(rider.joints, top.Position.Y))))
 		end
 		local part = math.min((now - rider.since) / IN, 1)
 		for joint, turn in pairs(rider.turns) do joint.Transform = part < 1 and joint.Transform:Lerp(turn, part) or turn end
-		local hop, hips = hopOf(player, rider, now), rider.joints.LowerTorso[1]
+		local hop, hips = hopOf(me, rider, now), rider.joints.LowerTorso[1]
 		if hop > 0 then hips.Transform = CFrame.new(0, hop, 0) * hips.Transform end
 		return
 	end
 	local left, right, floor = spot:ToObjectSpace(h.grips[-1].CFrame), spot:ToObjectSpace(h.grips[1].CFrame), spot:ToObjectSpace(h.floor.CFrame)
-	local hop = hopOf(player, rider, now)
-	local tap = player == Players.LocalPlayer and RideFeel.foot or 0
+	local hop = hopOf(me, rider, now)
+	local tap = me and RideFeel.foot or 0
 	if hop ~= (rider.hop or 0) or tap ~= (rider.tap or 0) then rider.hop, rider.tap, rider.turns = hop, tap, nil end
 	if not rider.turns or not (near(rider.left, left) and near(rider.right, right) and near(rider.floor, floor)) then
 		rider.left, rider.right, rider.floor = left, right, floor
@@ -280,37 +295,68 @@ local function pose(player, rider, root, now)
 	end
 	local part = math.min((now - rider.since) / IN, 1)
 	for joint, turn in pairs(rider.turns) do joint.Transform = part < 1 and joint.Transform:Lerp(turn, part) or turn end
-	if RideFeel.foot ~= 0 and player == Players.LocalPlayer then
+	if RideFeel.foot ~= 0 and me then
 		local ankle = rider.joints.LeftFoot[1]
 		ankle.Transform = ankle.Transform * CFrame.Angles(RideFeel.foot * SHIFTER, 0, 0)
 	end
-	if RideFeel.clutch ~= 0 and player == Players.LocalPlayer then
+	if RideFeel.clutch ~= 0 and me then
 		local wrist = rider.joints.LeftHand[1]
 		wrist.Transform = wrist.Transform * CFrame.Angles(RideFeel.clutch * SQUEEZE, 0, 0)
 	end
 end
 
+-- Characters that are no player, on the seats of the players' vehicles. Looked up now and then
+local others, lookAt = {}, 0
+local function findOthers(now)
+	if now < lookAt then return end
+	lookAt = now + 0.5
+	others = {}
+	for _, model in ipairs(workspace:GetChildren()) do
+		if model.Name:match("_Motor$") then
+			for _, seat in ipairs(model:GetChildren()) do
+				local who = (seat:IsA("Seat") or seat:IsA("VehicleSeat")) and seat.Occupant
+				if who and who.Parent and not Players:GetPlayerFromCharacter(who.Parent) then table.insert(others, who.Parent) end
+			end
+		end
+	end
+end
+-- One character, this frame. True when it sits on something that has a pose
+local function one(character, player, now)
+	local humanoid, root = character:FindFirstChildOfClass("Humanoid"), character:FindFirstChild("HumanoidRootPart")
+	if not humanoid or not root or humanoid.Health <= 0 then return false end
+	local seat, me = humanoid.SeatPart, player ~= nil and player == Players.LocalPlayer
+	if seat then
+		if not seat.Parent then return false end
+		if not (seat:IsA("VehicleSeat") and seat.Name == "Seat" or seat.Name == "Pillion" or seat.Name:match("^Passenger")) then return false end
+	elseif not (player and player:GetAttribute("BusSeat")) or me and not humanoid.Sit then
+		return false
+	end
+	local rider = riders[character]
+	if (root.Position - workspace.CurrentCamera.CFrame.Position).Magnitude < FAR then
+		if not rider or rider.seat ~= seat then
+			rider = { character = character, seat = seat, next = 0, alone = player == nil }
+			riders[character] = rider
+		end
+		pose(me, rider, root, now)
+	end
+	return true
+end
 function RiderPose.start()
 	RunService.PreSimulation:Connect(function() -- after the animations, before anything is drawn
-		local now, camera = os.clock(), workspace.CurrentCamera
+		local now, sits = os.clock(), {}
 		for _, player in ipairs(Players:GetPlayers()) do
-			local character = player.Character
-			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-			local seat, root = humanoid and humanoid.SeatPart, character and character:FindFirstChild("HumanoidRootPart")
-			local rider = riders[player]
-			local posed = seat and (seat.Name == "Seat" and seat:IsA("VehicleSeat") or seat.Name == "Pillion")
-			if not posed or not root or humanoid.Health <= 0 or not seat.Parent then
-				riders[player] = nil
-			elseif (root.Position - camera.CFrame.Position).Magnitude < FAR then
-				if not rider or rider.seat ~= seat or rider.character ~= character then
-					rider = { character = character, seat = seat, next = 0 }
-					riders[player] = rider
-				end
-				pose(player, rider, root, now)
+			if player.Character then sits[player.Character] = one(player.Character, player, now) end
+		end
+		findOthers(now)
+		for _, character in ipairs(others) do sits[character] = one(character, nil, now) end
+		for character, rider in pairs(riders) do
+			if not sits[character] then
+				riders[character] = nil
+				-- no animation takes over the joints of these
+				if rider.alone then for joint in pairs(rider.turns or {}) do joint.Transform = CFrame.new() end end
 			end
 		end
 	end)
-	Players.PlayerRemoving:Connect(function(player) riders[player] = nil end)
 end
 
 return RiderPose

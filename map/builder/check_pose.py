@@ -61,5 +61,34 @@ r.CFrame=s.CFrame*CFrame.new(0,(0.88-0.745)/.28+TALL,0);PERSON.Humanoid.SeatPart
                 out[f'{id}|{label}|{turn}']=tolist(G.OUT)
     L.execute('J=PERSON.LeftHand.LeftWrist;J.Transform="free";PERSON.Humanoid.SeatPart=nil;for i=1,3 do S.RunService.PreSimulation:fire(1/60) end')
     say(G.J.Transform=='free','off the bike: the arms are left alone')
+# Passengers: behind the rider of every motorbike, in every car, on a seat of a bus, in a bus of the timetable, and a dummy that is no player
+L.execute(r"""
+rawset(S.Players,"GetPlayerFromCharacter",function(_,c) return c==player.Character and player or nil end)
+function ride_along(kind,seatAt,floor,tall,wide,deep,class,dummy)
+ local c=person(tall,wide,deep,class);PERSON=c;local r=c.HumanoidRootPart
+ local m=Obj("x_Motor","Model");m.Parent=workspace;local root=Instance.new("Part");root.Name="Root";root.CFrame=ROOT.CFrame;root.Parent=m;if kind=="Passenger" then Obj("Shell","Part").Parent=m end
+ local s=Obj(kind,"Seat");s.Size=Vector3.new(1,.4,1);s.CFrame=ROOT.CFrame*GROUND_*seatAt*CFrame.new(0,-.2,0);s.Parent=m;s.Position=s.CFrame.Position
+ -- as Roblox does it
+ r.CFrame=s.CFrame*CFrame.new(0,.2+(0.88-0.745)/.28+tall,0);r.Position=r.CFrame.Position;workspace.CurrentCamera.CFrame=r.CFrame
+ if kind=="timetable" then r.CFrame=s.CFrame*CFrame.new(0,.2+r.Size.Y/2+.5,0);r.Position=r.CFrame.Position;c.Humanoid.Sit=true;player:SetAttribute("BusSeat","b#1") else player:SetAttribute("BusSeat",nil);c.Humanoid.SeatPart=s;s.Occupant=c.Humanoid end
+ player.Character=not dummy and c or nil
+ for i=1,3 do S.RunService.PreSimulation:fire(1/60) end
+ local at=bodyOf(c);local top=s.CFrame*CFrame.new(0,.2,0);local function here(v) return top:PointToObjectSpace(v) end
+ local function flat(n) return math.deg(math.asin(math.clamp(at[n].UpVector.Y,-1,1))) end
+ local o={thigh=flat("RightUpperLeg"),shin=flat("RightLowerLeg"),sole=(here(at.RightFoot*Vector3.new(0,-c.RightFoot.Size.Y/2,0)).Y+floor)*28,ahead=-here(at.RightFoot.Position).Z*28,hips=here(at.LowerTorso.Position).Y*28-c.LowerTorso.Size.Y*14,hand=here(at.RightHand.Position)*28,open=0,chest=at.UpperTorso.UpVector.Y}
+ for n,j in pairs(POSE.joints(c)) do if n~="LowerTorso" then o.open=math.max(o.open,j[1].Transform.Position.Magnitude*28) end end
+ LAST=c;m.Name=dummy and "x_Motor" or "done";SEAT_=s return o end""")
+people={'standard':(H,.75*H,.9*H,'Motor6D'),'bulky, short legs':(.9,.59,.95,'AnimationConstraint')}
+places=[(id,'Pillion',G.Bikes.pillion(id),.44*M) for id in R]+[(id,'Passenger',G.CFrame.new(G.Bikes.car(id).seats[k]),None) for id in G.Bikes.Order.values() if G.Bikes.kind(id)=='car' for k in(1,2)]+[('a driven bus','Passenger 3',G.CFrame.new(0,5,0),.465*M),('a bus of the timetable','timetable',G.CFrame.new(0,5,0),.465*M)]
+for id,kind,at,floor in places:
+    car=floor is None
+    if car: floor=at.Position.Y-.36*M
+    for label,p in people.items():
+        for dummy in((False,True) if kind=='Pillion' and label=='standard' else(False,)):
+            o=G.ride_along(kind,at,floor,*p,dummy)
+            say((-50 if car else -5)<o.thigh<(50 if 'bulky' in label else 36) and -2<o.sole<(15 if 'bulky' in label else 1) and o.ahead>(14 if 'bulky' in label else 20) and -6<o.hips<3 and o.open<.1 and o.chest>.8,f'{id}, {kind}, {label}{", no player" if dummy else ""}: thighs {o.thigh:.0f} degrees down, shins {o.shin:.0f}, soles {o.sole:.1f} cm above their place, {o.ahead:.0f} cm ahead, hips {o.hips:.1f} cm from the seat, chest {o.chest:.2f}')
+            if dummy:
+                L.execute('LAST.Humanoid.SeatPart=nil;SEAT_.Occupant=nil;for i=1,3 do S.RunService.PreSimulation:fire(1/60) end;SEAT_.Parent.Name="done"')
+                say(abs(L.eval('LAST.RightUpperLeg.RightHip.Transform.Rotation.LookVector.Z')+1)<1e-6,'a dummy that gets off stands again')
 if dump: json.dump(out,open(dump,'w'))
 print('ALL OK' if ok else 'SOMETHING FAILED');sys.exit(not ok)
