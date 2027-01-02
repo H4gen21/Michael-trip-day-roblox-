@@ -459440,7 +459440,15 @@ function RiderPose.solve(joints, grips, feet, forward, down)
 			h.start = chest * upper[2].Position
 			most = math.max(most, (h.wrist - h.start - chest.RightVector * out.X).Magnitude / long)
 		end
-		if most &lt;= STRETCH - 0.015 or lean &gt;= LEAN then break end
+		local there = most &lt;= STRETCH - 0.015
+		if there then -- the elbow turns the shoulder joint a little: only now it is certain that a wide arm reaches
+			for side, h in pairs(hands) do
+				local lower, last = joints[h.name .. "LowerArm"], joints[h.name .. "Hand"]
+				local _, elbow = twoBones(-1, h.start, h.wrist, Vector3.new(side * ELBOW, -1, 0.25), joints[h.name .. "UpperArm"], lower, last)
+				if math.abs((h.wrist - elbow).Magnitude - (last[2].Position - lower[3].Position).Magnitude) &gt; 0.002 then there = false end
+			end
+		end
+		if there or lean &gt;= LEAN then break end
 		lean = math.min(lean + math.rad(2), LEAN)
 	end
 	pose.UpperTorso = chest
