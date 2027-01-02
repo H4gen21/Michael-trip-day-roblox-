@@ -1109,7 +1109,7 @@ RunService.Heartbeat:Connect(function(dt)
 			speed = math.min(speed + BUS.coasting * dt, 0)
 		end
 	else
-		speed = (box and wagon or bike):drive(dt, model, speed / M, SpeedBumps.flying() and 0 or throttle, pitch, gearbox) * M
+		speed = (box and wagon or bike):drive(dt, model, speed / M, SpeedBumps.gas(throttle), pitch, gearbox) * M
 		speed = RaceClient.ride(speed, VehicleSpecs.of(model).top * KMH, throttle, dt) -- the item boxes of a race
 		if throttle > 0 and not startedAt and not finishedIn then startedAt = os.clock() end
 	end
@@ -1119,7 +1119,7 @@ RunService.Heartbeat:Connect(function(dt)
 	if late then speed = math.min(speed, math.max(speed - 2 * (big and BUS.braking or VehicleSpecs.of(model).brakes * M) * dt, 20)) end
 
 	local jump, knock -- how fast it goes up after a speed bump, and how hard it was hit
-	speed, jump, knock = SpeedBumps.ride(sort(), root, speed, ground and ground.Position.Y, math.max(math.abs(bike.lean) / 0.6, bike.brake), dt)
+	speed, jump, knock = SpeedBumps.ride(sort(), root, speed, ground and ground.Position.Y, math.max(math.abs(bike.lean) / 0.6, bike.brake), dt, steer)
 	if Crash.isDown() then return end
 	steer = steer * SpeedBumps.grip()
 	if not big and not jump then speed = Sidewalks.ride(root.Position, speed, dt) end
@@ -1189,7 +1189,7 @@ RunService.Heartbeat:Connect(function(dt)
 		CarView.ride(speed, wagon.wheel, wagon.hands, wagon.gas, wagon.brake, hit and (hit.speed and 0.7 or hit.bump and 0.45) or knock)
 	elseif not big then
 		-- At speed the front wheel hardly turns; the handlebar shows it larger than it is
-		RiderView.ride(speed, math.clamp(bike.wheel * 2.5, -0.5, 0.5), hit and lean + hit.lean or lean, bike.gas, bike.brake)
+		RiderView.ride(speed, math.clamp(bike.wheel * 2.5, -0.5, 0.5) + SpeedBumps.bar(), hit and lean + hit.lean or lean, bike.gas, bike.brake)
 	end
 
 	local done, side, i = locate(root.Position)

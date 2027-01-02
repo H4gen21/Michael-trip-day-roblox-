@@ -1,21 +1,27 @@
 -- The player's vehicle on speed bumps and rumble strips (RouteData.Bumps). Slowly it is a gentle rock. Too fast, the rider
--- is thrown up off the seat and comes down hard. Much too fast, the motorbike leaves the ground, comes down wobbling, and can
--- throw the rider off (Crash). Cars and the bus thump over them: a car can jump, but nobody falls out.
+-- is thrown up off the seat and comes down hard. Much too fast, the motorbike leaves the ground, and then it is luck: it lands well,
+-- it lands in a death wobble that the rider has to catch (DeathWobble), or it throws the rider off at once (Crash). Cars and the bus thump over them: a car can jump, but nobody falls out.
 -- Only the player's own side: BikeClient calls it every frame. The other riders and the traffic brake for bumps themselves.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Route = require(ReplicatedStorage:WaitForChild("RouteData"))
 local Crash = require(ReplicatedStorage:WaitForChild("Crash"))
+local DeathWobble = require(ReplicatedStorage:WaitForChild("DeathWobble"))
 local RideFeel = require(ReplicatedStorage:WaitForChild("RideFeel"))
 local M = Route.StudsPerMetre
 local KMH = M / 3.6
 local SpeedBumps = {}
 
--- Change these to tune it. In km/h, for a motorbike: up to easy nothing happens, from leave it jumps, from throw the rider can
--- come off, and at sure they nearly always do. half: metres from the middle to the edge, as the map builder makes them;
+-- Change these to tune it. ODDS: what happens after the jump, by km/h: { speed, fine, death wobble, fall at once }. Each line adds up
+-- to 1, and between two lines it changes evenly. 30, 40 and 30% from 60 to 70 is what ran asked for; the rest follows from it
+local ODDS = {
+	bump = { { 42, 1, 0, 0 }, { 55, 0.6, 0.35, 0.05 }, { 60, 0.3, 0.4, 0.3 }, { 70, 0.3, 0.4, 0.3 }, { 85, 0.1, 0.35, 0.55 }, { 100, 0.03, 0.12, 0.85 } },
+	tall = { { 24, 1, 0, 0 }, { 33, 0.6, 0.35, 0.05 }, { 38, 0.3, 0.4, 0.3 }, { 46, 0.3, 0.4, 0.3 }, { 58, 0.1, 0.35, 0.55 }, { 70, 0.03, 0.12, 0.85 } },
+}
+-- In km/h, for a motorbike: up to easy nothing happens, from leave it jumps, and at sure the jump is at its worst. half: metres from the middle to the edge, as the map builder makes them;
 -- the tall ones are 15 cm high, the others 8 cm
 local KINDS = {
-	bump = { easy = 22, leave = 42, throw = 62, sure = 100, half = 1.05 },
-	tall = { easy = 8, leave = 24, throw = 38, sure = 70, half = 1.3 },
+	bump = { easy = 22, leave = 42, sure = 100, half = 1.05 },
+	tall = { easy = 8, leave = 24, sure = 70, half = 1.3 },
 }
 -- How each sort of vehicle takes them. slower: how much faster it may go; jump: how high it goes, compared; nose: how much
 -- of the nose is seen; front: metres from its middle to the front wheels; keep: the part left of the speed it had too much
@@ -27,8 +33,26 @@ local SORTS = {
 local FLOAT = 16 -- m/s2 it comes down with after a jump. Roblox's own gravity is over 50: too short to see
 local RISE, RISE_MORE = 2.2, 2.6 -- m/s it goes up with when it only just jumps, and on top of that at `sure`
 local HOP, HOP_MORE, HOP_FALL = 0.05, 0.17, 14 -- metres the rider leaves the seat, and the m/s2 they come back with
-local RISKY = 0.25 -- more chance to fall while leaning into a bend or braking hard
+local RISKY = 0.25 -- more chance to fall at once while leaning into a bend or braking hard
+local SLAP, SLAP_LEAN, SLAP_BAR = 27, math.rad(11), 0.42 -- the death wobble: radians per second, how far it leans, and how far the handlebar goes
+local SLOWS, WALK = 1.5, 10 -- m/s2 it loses during it, down to this many km/h. Braked below half of that it is over
+local BRAKES = 0.4 -- how much of the brakes the rider dares to use
 local SHAKE = 0.022 -- radians the nose dips on a rumble strip
+
+-- Draws from the odds: "fine", "wobble" or "fall". luck: 0 to 1
+local function outcome(kind, now, risk, luck)
+	local list = ODDS[kind]
+	local a, b = list[1], list[1]
+	for _, line in ipairs(list) do
+		a, b = b, line
+		if now <= line[1] then break end
+	end
+	local part = b[1] > a[1] and math.clamp((now - a[1]) / (b[1] - a[1]), 0, 1) or 1
+	local fall = math.min(a[4] + (b[4] - a[4]) * part + risk * RISKY * math.min((now - list[1][1]) / (list[3][1] - list[1][1]), 1), 1)
+	local slap = math.min(a[3] + (b[3] - a[3]) * part, 1 - fall)
+	return luck < fall and "fall" or luck < fall + slap and "wobble" or "fine"
+end
+SpeedBumps.outcome = outcome
 
 local strips = {}
 for _, b in ipairs(Route.Bumps or {}) do
@@ -54,33 +78,44 @@ end
 local jolt, last = 0, nil -- the nose right now, and the bump that was felt last
 local second -- { left, loud }: the back wheels, a moment later
 local hopSpeed = 0 -- of the rider off the seat
-local air -- { rise, age, fall, force, hard } while it flies
+local air -- { rise, age, hard, nose, after } while it flies; after: see outcome
 local rest = 2.4 -- studs from the ground to its middle, on the road
-local wobble -- { age, lean, way }
+local wobble -- { age, lean, way } after a good landing
+local slap, slapped = 0, 0 -- the beat of the death wobble, and seconds until it rattles again
 local rattled = 0
 
 -- After it was put somewhere else
 local whose -- the root of the vehicle all of this is about
 function SpeedBumps.rest()
 	jolt, last, second, hopSpeed, air, wobble = 0, nil, nil, 0, nil, nil
+	DeathWobble.stop()
 	RideFeel.rest()
 end
 function SpeedBumps.flying() return air ~= nil end
 -- How much of the steering works: little in the air, and not all of it while it wobbles
-function SpeedBumps.grip() return air and 0.15 or wobble and math.clamp(wobble.age / 0.9, 0.4, 1) or 1 end
+function SpeedBumps.grip() return air and 0.15 or DeathWobble.on() and 0.25 or wobble and math.clamp(wobble.age / 0.9, 0.4, 1) or 1 end
 -- Radians the nose is up, and the lean and the turning (per second) of the wobble
 function SpeedBumps.nose() return jolt + (air and math.clamp(air.rise * 0.02, -0.06, 0.1) * air.nose or 0) end
 function SpeedBumps.sway()
+	if DeathWobble.on() then
+		local s = math.sin(slap + 0.6) * DeathWobble.strength()
+		return s * SLAP_LEAN, s * SLAP_LEAN * 2
+	end
 	if not wobble then return 0, 0 end
 	local s = wobble.way * math.sin(wobble.age * 12) * (1 - wobble.age / 1.3)
 	return s * wobble.lean, s * wobble.lean * 0.9
 end
+-- What the gas does: nothing in the air, and in a death wobble only some of the brake works
+function SpeedBumps.gas(throttle) return air and 0 or DeathWobble.on() and math.min(throttle, 0) * BRAKES or throttle end
+-- How far the handlebar is slapped aside right now
+function SpeedBumps.bar() return DeathWobble.on() and math.sin(slap) * SLAP_BAR * DeathWobble.strength() or 0 end
 local function thump(kind, root, loud) Crash.sound(kind, root.Position + root.AssemblyLinearVelocity * 0.15, loud) end
 
 -- Every frame on the road. sort: "bike", "car" or "bus". speed: studs per second. floor: the height of the ground, or nil. risk: 0 to 1, how far it leans or brakes.
+-- steer: -1 to 1, what the player does, to catch a death wobble.
 -- Returns the speed that is left, how fast it has to go up (studs per second) while it flies, or nil, and how hard it was
 -- hit just now, 0 to 1, or nil.
-function SpeedBumps.ride(sort, root, speed, floor, risk, dt)
+function SpeedBumps.ride(sort, root, speed, floor, risk, dt, steer)
 	local this, pos, now = SORTS[sort], root.Position, math.abs(speed) / KMH
 	local way, knock = speed < 0 and -1 or 1, nil
 	if whose ~= root then
@@ -108,6 +143,26 @@ function SpeedBumps.ride(sort, root, speed, floor, risk, dt)
 			second = nil
 		end
 	end
+	local caught = DeathWobble.step(dt, steer or 0)
+	if DeathWobble.on() and now < WALK / 2 then
+		DeathWobble.stop()
+		caught = "saved"
+	end
+	if caught == "fall" then
+		thump("landing", root, 0.8)
+		Crash.fall(root, Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z) * speed, now)
+		return speed, nil, 1
+	elseif caught == "saved" then
+		wobble = { age = 0.5, lean = math.rad(4), way = math.sin(slap) < 0 and -1 or 1 } -- a last small swing
+	elseif DeathWobble.on() then
+		slap, slapped = slap + SLAP * dt, slapped - dt
+		if now > WALK then speed = way * math.max(math.abs(speed) - SLOWS * M * dt, WALK * KMH) end
+		if slapped <= 0 then
+			slapped = math.pi / SLAP -- once for each side
+			thump("rattle", root, 0.5 + 0.5 * DeathWobble.strength())
+			RideFeel.kick(0.008 * DeathWobble.strength(), 0)
+		end
+	end
 	if wobble then
 		wobble.age = wobble.age + dt
 		if wobble.age > 1.3 then wobble = nil end
@@ -119,14 +174,17 @@ function SpeedBumps.ride(sort, root, speed, floor, risk, dt)
 		local landed = air.rise < 0 and floor and pos.Y <= floor + rest + 0.15
 		if not landed and air.age < 1.6 then return speed, air.rise * M end
 		-- Down again, hard
-		local hard, fall = air.hard, air.fall
+		local hard, after = air.hard, air.after
 		air = nil
 		root.AssemblyLinearVelocity = Vector3.new(root.AssemblyLinearVelocity.X, math.min(root.AssemblyLinearVelocity.Y, 0) * 0.2, root.AssemblyLinearVelocity.Z)
 		thump("landing", root, 0.6 + 0.4 * hard)
 		RideFeel.kick(-0.06 - 0.06 * hard, 0)
 		jolt = (-0.05 - 0.05 * hard) * this.nose
-		if this.wobble > 0 then wobble = { age = 0, lean = math.rad(5 + 13 * hard) * this.wobble, way = math.random() < 0.5 and 1 or -1 } end
-		if fall and floor then
+		if after == "wobble" and floor then
+			slap, slapped = math.random() < 0.5 and 0 or math.pi, 0
+			DeathWobble.start(hard)
+		elseif this.wobble > 0 then wobble = { age = 0, lean = math.rad(4 + 6 * hard) * this.wobble, way = math.random() < 0.5 and 1 or -1 } end
+		if after == "fall" and floor then
 			Crash.fall(root, Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z) * speed, now)
 			return speed, nil, 1
 		end
@@ -166,10 +224,8 @@ function SpeedBumps.ride(sort, root, speed, floor, risk, dt)
 		hopSpeed = math.sqrt(2 * HOP_FALL * high)
 		if SpeedBumps.hopped then SpeedBumps.hopped(high) end
 	end
-	if over > 0 and this.jump > 0 and way > 0 and floor then
-		local from, sure = kind.throw, kind.sure
-		local chance = now > from and math.min((now - from) / (sure - from) + risk * RISKY, 0.97) or 0
-		air = { age = 0, rise = (RISE + RISE_MORE * over) * this.jump, hard = over, nose = this.nose, fall = this.falls and math.random() < chance }
+	if over > 0 and this.jump > 0 and way > 0 and floor and not DeathWobble.on() then -- one thing at a time: no second jump during a wobble
+		air = { age = 0, rise = (RISE + RISE_MORE * over) * this.jump, hard = over, nose = this.nose, after = this.falls and outcome(b.kind, now, risk, math.random()) or "fine" }
 		return left, air.rise * M, knock
 	end
 	second = { left = wheels, loud = 0.5 + 0.4 * hard }
