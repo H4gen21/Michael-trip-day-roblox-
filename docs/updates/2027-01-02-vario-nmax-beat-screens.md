@@ -2,7 +2,7 @@
 
 - **Date:** 2027-01-02
 - **Commit:** see `git log` for this file
-- **Status:** Done, measured on pictures from PC 1. The new fit is not seen in Studio yet.
+- **Status:** Done, measured on pictures from PC 1. The new fit was seen in Studio in the small map only (PC 2, 2 January) and looks right; not in the big map yet.
 
 ## What was wrong, and what changed
 

@@ -2,7 +2,7 @@
 
 - **Date:** 2027-01-02
 - **Commit:** see `git log` for this file
-- **Status:** Done, only simulated. Not seen or heard in Studio yet. No bug on record.
+- **Status:** Done. Seen in Studio in the small map only (PC 2, 2 January), results in the [QA matrix](../QA-MATRIX.md). Not seen in the big map, and not heard yet. No bug on record.
 
 ## Gear changes (XSR 155 and ZX-25R)
 
