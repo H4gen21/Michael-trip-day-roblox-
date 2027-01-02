@@ -1,4 +1,4 @@
-# Commute game
+# Michael's day trip
 
 A Roblox game about riding a motorbike from Gading Serpong to BINUS Anggrek before class starts.
 

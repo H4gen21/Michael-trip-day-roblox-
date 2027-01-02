@@ -18,7 +18,7 @@ local Gauges = require(ReplicatedStorage:WaitForChild("Gauges"))
 local RaceClient -- read in start(): it needs the data of the map, and the loading screen has to come first
 local MainMenu = {}
 
-local TITLE = "COMMUTE GAME"
+local TITLE = "MICHAEL'S DAY TRIP"
 local GIVE_UP = 30 -- seconds: after this the loading screen goes away whatever is still missing
 local SETTLE = 1 -- seconds the road has to be there, in which the street is drawn
 local PICTURES = 6 -- seconds at most to wait for the pictures and models that are still on their way after that

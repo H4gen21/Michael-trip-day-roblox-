@@ -1,4 +1,4 @@
-# Patch notes
+# Patch notes: Michael's day trip
 
 **New version:** main (27 December 2026).
 **Compared with:** main `4b3de19`, the version uploaded to Roblox on 23 December 2026 at 21:43 WIB.
@@ -9,6 +9,7 @@ Items marked **(not verified)** passed simulated tests at most, or have no Studi
 
 ## Driving
 
+- The game is now called Michael's day trip.
 - Loading screens and a main menu with Play, Settings and Credits. Play has Free roam and Race, then a garage to pick the vehicle and its colour, and a map where you click the road to start there. It fits phones too; a real phone is **(not verified)**.
 - All menus have a cleaner look: the main menu lies over your own vehicle on the real street, and the garage is a lit studio. The menu and status during a ride match it.
 - Race picks one of seven routes, with a countdown, checkpoints, a clock and best times. Racing with other players is **(not verified)**.
