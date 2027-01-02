@@ -38,8 +38,17 @@ for _, set in pairs(Sets) do
 		set.Parts[i] = d
 	end
 end
--- The pickup also drives round with a load, which is part-built
-for _, id in ipairs({ "CarrySacks", "CarryTarpaulin" }) do Sets[id] = Sets.Carry and { Parts = Sets.Carry.Parts, Keep = { { "^Load$", 0, 0, 0 } } } end
+-- The pickup also drives round with a load: its rows come on top of those of the pickup
+for _, id in ipairs({ "CarrySacks", "CarryTarpaulin" }) do
+	local set = Sets[id]
+	local under = set and Sets[set.On]
+	if under then
+		local all = {}
+		for _, d in ipairs(under.Parts) do table.insert(all, d) end
+		for _, d in ipairs(set.Parts) do table.insert(all, d) end
+		set.Parts = all
+	end
+end
 
 Sets.Vario150 = Sets.Vario125 -- in traffic: the same scooter in other colours
 
@@ -99,7 +108,8 @@ local function kindOf(d)
 	if not d.Mesh or d.Tint or d.Transparency or d.Name == "Window" then return nil end
 	if d.Slot == "paint" then return "Paint" end
 	if d.Texture or d.Slot or not d.Shine then return nil end
-	return not d.Given and "Paint" or d.Shine >= 0.3 and "Chrome" or d.Shine >= 0.1 and "Alloy" or nil
+	if not d.Given then return math.max(d.r, d.g, d.b) < 215 and math.max(d.r, d.g, d.b) - math.min(d.r, d.g, d.b) < 12 and "Alloy" or "Paint" end -- grey on a motorbike is bare metal
+	return d.Shine >= 0.3 and "Chrome" or d.Shine >= 0.1 and "Alloy" or nil
 end
 local function finish(parts)
 	local made = {}

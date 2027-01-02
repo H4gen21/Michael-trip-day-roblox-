@@ -2,6 +2,7 @@
 -- the other vehicles in a row below. It takes any number of vehicles; see MainMenu.start for what each of them has to bring.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
+local Lighting = game:GetService("Lighting")
 local Look = require(ReplicatedStorage:WaitForChild("MenuLook"))
 local Sounds = require(ReplicatedStorage:WaitForChild("MenuSounds"))
 local Graphics = require(ReplicatedStorage:WaitForChild("Graphics"))
@@ -68,12 +69,13 @@ local function studio()
 	-- The round stand under the vehicle, with a thin line of light around it
 	local ring, stand = part(Look.Paper), part(Color3.fromRGB(52, 56, 68))
 	ring.Material, ring.CastShadow, ring.Shape, stand.Shape = Enum.Material.Neon, false, Enum.PartType.Cylinder, Enum.PartType.Cylinder
-	-- The lamps stay weak: the paint shines, and strong ones turn every colour into white
-	local lamps = {}
+	-- While the garage is open the light from everywhere is low (below), so that the lamps show the shape of a vehicle. They stay
+	-- weak: strong ones turn every colour into white
+	local lamps, level = {}, 1
 	for i, l in ipairs({
-		{ -1.5, 2.3, -2.1, Color3.fromRGB(255, 244, 228), 0.45, 75 }, -- the main one, from the front left
-		{ 2.3, 1.5, -1.2, Color3.fromRGB(176, 200, 255), 0.2, 80 }, -- softer and cooler from the other side
-		{ 0.6, 2.4, 2, Color3.fromRGB(255, 255, 255), 0.45, 80 }, -- from behind, for a bright edge
+		{ -1.5, 2.3, -2.1, Color3.fromRGB(255, 244, 228), 0.9, 75 }, -- the main one, from the front left
+		{ 2.3, 1.5, -1.2, Color3.fromRGB(176, 200, 255), 0.35, 80 }, -- softer and cooler from the other side
+		{ 0.6, 2.4, 2, Color3.fromRGB(255, 255, 255), 1, 80 }, -- from behind, for a bright edge
 	}) do
 		local p = part(dark)
 		p.Transparency, p.CastShadow, p.Size = 1, false, Vector3.new(0.5, 0.5, 0.5)
@@ -100,21 +102,41 @@ local function studio()
 			local spot = STUDIO + Vector3.new(l[3][1], l[3][2], l[3][3]) * r
 			l[1].CFrame = CFrame.lookAt(spot, STUDIO + Vector3.new(0, size.Y * 0.4, 0))
 			l[2].Range = math.min(r * 6, 60)
-			l[2].Brightness = l[3][5] * (r < 5.5 and 2 or 1) -- motorbikes are small and mostly black
+			l[2].Brightness = l[3][5] * (r < 5.5 and 1.6 or level) -- motorbikes are small and mostly black
 		end
 	end
 	local parts, frames, goals = {}, {}, {}
 	function this.stand(list)
 		for _, p in ipairs(parts) do p:Destroy() end
 		parts, frames, goals = {}, {}, {}
-		for i, e in ipairs(list) do parts[i], frames[i], e[1].Parent = e[1], e[2], folder end
+		local most = 0
+		for i, e in ipairs(list) do
+			local p = e[1]
+			parts[i], frames[i], p.Parent = p, e[2], folder
+			-- Black paint gets more light than white. The paint is the colour of the biggest part that has a gloss.
+			local big = p.Size.X * p.Size.Y * p.Size.Z
+			if big > most and p:FindFirstChild("Finish") then
+				most, level = big, 1.9 - 1.6 * (0.3 * p.Color.R + 0.6 * p.Color.G + 0.1 * p.Color.B) ^ 0.6
+			end
+		end
+		if most == 0 then level = 1 end
 	end
 	function this.turn(degrees)
 		local spot = CFrame.new(STUDIO) * CFrame.Angles(0, math.rad(degrees), 0)
 		for i, c in ipairs(frames) do goals[i] = spot * c end
 		if #parts > 0 then workspace:BulkMoveTo(parts, goals, Enum.BulkMoveMode.FireCFrameChanged) end
 	end
-	function this.show(on) folder.Parent = on and workspace or nil end
+	local was -- the light from everywhere before the garage opened
+	function this.show(on)
+		folder.Parent = on and workspace or nil
+		if on and not was then
+			was = { Lighting.Ambient, Lighting.OutdoorAmbient, Lighting.Brightness }
+			Lighting.Ambient, Lighting.OutdoorAmbient, Lighting.Brightness = Color3.fromRGB(52, 55, 64), Color3.fromRGB(52, 55, 64), 1.5
+		elseif was and not on then
+			Lighting.Ambient, Lighting.OutdoorAmbient, Lighting.Brightness = was[1], was[2], was[3]
+			was = nil
+		end
+	end
 	return this
 end
 
