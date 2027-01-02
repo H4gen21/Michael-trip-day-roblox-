@@ -137,7 +137,7 @@ function LobbyMenu.new(menu)
 	note.TextWrapped, note.TextYAlignment = true, Enum.TextYAlignment.Top
 	local function tellForm()
 		note.Text = string.format("%s, %s.  Late after %s.\n%s%s", course().name, km(course()), RaceClient.clock(course().late),
-			want.npc and "With the cars and motorbikes of the city." or "No cars or motorbikes of the city. Buses and trains keep running." .. (want.items and "" or " It has its own best times."),
+			want.npc and "With the cars and motorbikes of the city." or "Empty roads: only buses and trains." .. (want.items and "" or " It has its own best times."),
 			want.items and " Random items on the way, so no best times." or "")
 	end
 	local function set(key)

@@ -287,7 +287,7 @@ local modes, modesFrame = page("Modes")
 local modesHeader = Look.header(modesFrame, nil, "Play")
 local MODES = {
 	{ id = "FreeRoam", words = "Free roam", more = "Start anywhere on the map and ride where you like." },
-	{ id = "Race", words = "Race", more = "Seven routes. Join a lobby or create your own." },
+	{ id = "Race", words = "Race", more = "Short and long routes. Join a lobby or create your own." },
 }
 local tiles, lit = {}, 0
 local function light(n, quiet)
