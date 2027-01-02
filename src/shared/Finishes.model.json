@@ -1,0 +1,20 @@
+{
+  "ClassName": "Folder",
+  "Children": [
+    {
+      "Name": "Paint",
+      "ClassName": "SurfaceAppearance",
+      "Properties": { "RoughnessMap": "rbxassetid://4504689679" }
+    },
+    {
+      "Name": "Chrome",
+      "ClassName": "SurfaceAppearance",
+      "Properties": { "MetalnessMap": "rbxassetid://5901441926", "RoughnessMap": "rbxassetid://4504689679" }
+    },
+    {
+      "Name": "Alloy",
+      "ClassName": "SurfaceAppearance",
+      "Properties": { "MetalnessMap": "rbxassetid://5901441926", "RoughnessMap": "rbxassetid://5901436385" }
+    }
+  ]
+}

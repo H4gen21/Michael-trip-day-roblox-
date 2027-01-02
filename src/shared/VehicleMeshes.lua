@@ -79,6 +79,28 @@ local function copy(d)
 	end
 	return p
 end
+-- The gloss of paint, chrome and alloy wheels: SurfaceAppearances in the folder Finishes, made from Finishes.model.json because a
+-- script may not make them in a published game. Without the folder a part keeps its plain mirroring.
+local function gloss(p, kind, colour)
+	local all = ReplicatedStorage:FindFirstChild("Finishes")
+	local s = all and all:FindFirstChild(kind)
+	if not s then return end
+	s = s:Clone()
+	s.Name, s.Color, s.Parent = "Finish", colour, p
+	p.Reflectance = 0
+end
+-- Changes the colour of a part, also if it has such a gloss
+function VehicleMeshes.tone(p, colour)
+	p.Color = colour
+	local s = p.ClassName == "MeshPart" and p:FindFirstChild("Finish")
+	if s then s.Color = colour end
+end
+local function kindOf(d)
+	if not d.Mesh or d.Tint or d.Transparency or d.Name == "Window" then return nil end
+	if d.Slot == "paint" then return "Paint" end
+	if d.Texture or d.Slot or not d.Shine then return nil end
+	return not d.Given and "Paint" or d.Shine >= 0.3 and "Chrome" or d.Shine >= 0.1 and "Alloy" or nil
+end
 local function finish(parts)
 	local made = {}
 	for i, d in ipairs(parts) do
@@ -91,6 +113,8 @@ local function finish(parts)
 		p.CanCollide, p.CanQuery, p.CanTouch, p.Massless = false, false, false, true
 		p.CastShadow = d.Core == true and not missing
 		if d.Round then p:SetAttribute("Round", d.Round) end
+		local kind = not missing and not d.Texture and kindOf(d)
+		if kind then gloss(p, kind, p.Color) end
 		made[i] = p
 	end
 	loaded[parts] = made
@@ -250,8 +274,9 @@ function VehicleMeshes.paint(set, d, p, paints, number)
 	elseif d.Slot and not (d.Own and number == 1) then
 		local c = paints[number][d.Slot]
 		if c then
-			p.Color = Color3.fromRGB(c[1], c[2], c[3])
-			p.Reflectance = (d.Shine or 0) * math.max(c[1], c[2], c[3]) / 255 -- the sky in it would make black paint grey
+			VehicleMeshes.tone(p, Color3.fromRGB(c[1], c[2], c[3]))
+			if d.Own and kindOf(d) then gloss(p, kindOf(d), p.Color) end -- in its first colour it has a picture instead
+			if p.Reflectance > 0 then p.Reflectance = (d.Shine or 0) * math.max(c[1], c[2], c[3]) / 255 end -- the sky in it would make black paint grey
 		end
 		if d.Own then p.TextureID = "" end
 	end

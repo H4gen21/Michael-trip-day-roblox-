@@ -75,6 +75,13 @@ local function eachPart(v, seen)
 end
 local function volume(p) return p.Size.X * p.Size.Y * p.Size.Z end
 
+-- The glossy parts of the store models take their colour from a Finish, see VehicleMeshes
+local function tone(p, colour)
+	p.Color = colour
+	local s = p:FindFirstChild("Finish")
+	if s then s.Color = colour end
+end
+
 -- Pushes the panels around a spot inwards. (x, z) is the spot and (nx, nz) the push, both seen from the vehicle.
 -- seed: a number, the same for everyone, so that the dents are too.
 local function dent(v, x, z, nx, nz, force, seed)
@@ -98,7 +105,7 @@ local function dent(v, x, z, nx, nz, force, seed)
 		places[i] = CFrame.new(nx * push, 0, nz * push) * at * CFrame.Angles(between(-turn, turn), between(-turn, turn), between(-turn, turn))
 		if not whole and p.Transparency < 0.5 then
 			local c, dark = p.Color, 1 - 0.45 * much
-			p.Color = Color3.new(c.R * dark, c.G * dark, c.B * dark)
+			tone(p, Color3.new(c.R * dark, c.G * dark, c.B * dark))
 		end
 	end)
 	if v.kind ~= "Car" or hurt.scar then return end
@@ -147,7 +154,7 @@ function Parts.mend(v)
 	if not hurt then return end
 	for p, was in pairs(hurt.parts) do
 		was.places[was.i] = was.at
-		p.Color = was.color
+		tone(p, was.color)
 	end
 	if hurt.scar then
 		for i, p in ipairs(v.small) do

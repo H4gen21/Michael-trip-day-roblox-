@@ -14,7 +14,7 @@ local WHITE, BLACK, SILVER, GREY = colour("White", 240, 240, 238), colour("Black
 local CARS = {
 	Xpander = { eye = { 0.36, 1.38, -0.25 }, mass = 1240, paints = { WHITE, BLACK, SILVER, GREY, colour("Red", 150, 20, 26), colour("Bronze", 110, 92, 72) } },
 	Xenia = { eye = { 0.34, 1.34, -0.25 }, mass = 1120, paints = { WHITE, BLACK, SILVER, GREY, colour("Red brown", 110, 40, 34), colour("Blue", 34, 62, 120) } },
-	Calya = { eye = { 0.34, 1.24, -0.2 }, mass = 1000, paints = { colour("Orange", 240, 112, 30), WHITE, BLACK, SILVER, colour("Red", 180, 26, 30), colour("Bronze", 110, 92, 72) } },
+	Calya = { eye = { 0.34, 1.24, -0.2 }, mass = 1000, paints = { colour("Orange", 255, 126, 22), WHITE, BLACK, SILVER, colour("Red", 180, 26, 30), colour("Bronze", 110, 92, 72) } },
 	Brio = { eye = { 0.33, 1.17, 0 }, mass = 950, paints = { colour("Lime", 200, 214, 40), colour("Orange", 226, 84, 28), WHITE, BLACK, GREY, colour("Red", 190, 20, 28) } },
 	Ayla = { eye = { 0.33, 1.2, -0.1 }, mass = 850, paints = { colour("Yellow", 226, 196, 30), colour("Red", 186, 22, 28), colour("Orange", 220, 96, 28), WHITE, BLACK, SILVER } },
 	Pajero = { eye = { 0.38, 1.5, -0.2 }, mass = 2000, paints = { BLACK, WHITE, GREY, SILVER, colour("Grey brown", 88, 84, 80), colour("Red", 120, 20, 24) } },
@@ -102,6 +102,55 @@ function Bikes.paint(player, id)
 	local n = player:GetAttribute(Bikes.paintKey(id))
 	return type(n) == "number" and Bikes.paints(id)[n] and (CARS[id] or VehicleModels[id].Paints[n]) and n or 1
 end
+-- The inside of a car, seen through its windows: seats, dashboard and steering wheel. Only on a player's car and in the garage.
+local GLASS = 0.45 -- how clear the windows are
+local function inside(car, add)
+	local DARK, SOFT, TRIM = Color3.fromRGB(38, 39, 43), Color3.fromRGB(74, 72, 70), Color3.fromRGB(128, 131, 136)
+	local CLOTH = Enum.Material.Fabric
+	local s = car.seat
+	local function seat(x, z, wide)
+		add(Vector3.new(wide, 0.16, 0.5), CFrame.new(x, s.Y / M - 0.08, z), SOFT, CLOTH)
+		local back = CFrame.new(x, s.Y / M - 0.02, z + 0.25) * CFrame.Angles(math.rad(14), 0, 0)
+		add(Vector3.new(wide, 0.58, 0.13), back * CFrame.new(0, 0.29, 0), SOFT, CLOTH)
+		for k = 1, wide > 0.8 and 2 or 1 do
+			add(Vector3.new(0.25, 0.17, 0.09), back * CFrame.new(wide > 0.8 and (k * 2 - 3) * wide * 0.27 or 0, 0.68, 0), DARK, CLOTH)
+		end
+	end
+	local x, z, w = s.X / M, s.Z / M, car.width / M - 0.5
+	-- The floor and the lining of the doors: the shell of a model can only be seen from outside
+	local front, back = car.wheel.Z / M - 0.1, math.min(z + 1.9, car.length / M / 2 - 0.5)
+	add(Vector3.new(w, 0.04, back - front), CFrame.new(0, 0.34, (front + back) / 2), DARK)
+	for side = -1, 1, 2 do
+		add(Vector3.new(0.03, s.Y / M - 0.06, back - front), CFrame.new(side * w / 2, 0.34 + (s.Y / M - 0.06) / 2, (front + back) / 2), DARK)
+	end
+	seat(x, z, 0.48)
+	seat(-x, z, 0.48)
+	seat(0, z + 0.85, w - 0.12)
+	local wheel = car.wheel / M
+	add(Vector3.new(w, 0.2, 0.34), CFrame.new(0, wheel.Y - 0.1, wheel.Z - 0.3), DARK)
+	add(Vector3.new(w, 0.03, 0.02), CFrame.new(0, wheel.Y - 0.08, wheel.Z - 0.125), TRIM)
+	add(Vector3.new(0.24, 0.15, 0.02), CFrame.new(0, wheel.Y + 0.03, wheel.Z - 0.13) * CFrame.Angles(math.rad(-10), 0, 0), Color3.fromRGB(16, 20, 28))
+	local hub = CFrame.new(wheel) * CFrame.Angles(math.rad(-24), 0, 0)
+	for k = 1, 8 do
+		add(Vector3.new(0.15, 0.03, 0.03), hub * CFrame.Angles(0, 0, math.rad(k * 45)) * CFrame.new(0, 0.18, 0), DARK)
+	end
+	add(Vector3.new(0.34, 0.05, 0.03), hub, DARK)
+end
+-- A number plate as they look in Jakarta: black on white, with the month and year it is valid to. The number is made up.
+local PLATES = { Xpander = "B 1290 KGM", Xenia = "B 1874 TGR", Calya = "B 2461 JLO", Brio = "B 1357 SRP", Ayla = "B 2083 PLM", Pajero = "B 1068 BNU" }
+local function plate(p, id, front)
+	local gui = Instance.new("SurfaceGui")
+	gui.Name, gui.Face, gui.LightInfluence = "Number", front and Enum.NormalId.Front or Enum.NormalId.Back, 1
+	gui.SizingMode, gui.PixelsPerStud, gui.MaxDistance = Enum.SurfaceGuiSizingMode.PixelsPerStud, 120, 150
+	for i, line in ipairs({ PLATES[id], "12 30" }) do
+		local t = Instance.new("TextLabel")
+		t.BackgroundTransparency, t.TextColor3, t.TextScaled = 1, Color3.fromRGB(20, 20, 22), true
+		t.Font, t.Text = Enum.Font.Oswald, line
+		t.Position, t.Size = UDim2.fromScale(0.05, i == 1 and 0.03 or 0.72), UDim2.fromScale(0.9, i == 1 and 0.72 or 0.24)
+		t.Parent = gui
+	end
+	gui.Parent = p
+end
 -- New parts for a bike, each with its place from the ground between the wheels: { part, place }
 function Bikes.parts(id, number)
 	local made = {}
@@ -111,6 +160,8 @@ function Bikes.parts(id, number)
 	for i, d in ipairs(set and set.Parts or {}) do
 		local p = parts[i]:Clone()
 		Meshes.paint(set, d, p, paints, number)
+		if CARS[id] and d.Name == "Window" then p.Transparency = GLASS end
+		if PLATES[id] and d.Name:find(" plate$") then plate(p, id, d.z < 0) end
 		table.insert(made, { p, CFrame.new(d.x, d.y, d.z) * CFrame.Angles(math.rad(d.rx), math.rad(d.ry), math.rad(d.rz)) })
 	end
 	for _, d in ipairs(VehicleModels[id].Parts) do
@@ -140,6 +191,15 @@ function Bikes.parts(id, number)
 	if CARS[id] then
 		-- Not to be seen: what the driver holds and stands on (RiderPose), and the lamps of the turn signals (TurnSignals)
 		local car = Bikes.car(id)
+		if set and id ~= "Xenia" then -- that model has seats of its own
+			inside(car, function(size, at, colour, material)
+				local p = Instance.new("Part")
+				p.Name, p.Size, p.Color, p.Material = "Interior", size * M, colour, material or Enum.Material.SmoothPlastic
+				p.TopSurface, p.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+				p.CanCollide, p.CanQuery, p.CanTouch, p.Massless, p.CastShadow = false, false, false, true, false
+				table.insert(made, { p, CFrame.new(at.Position * M) * at.Rotation })
+			end)
+		end
 		local function add(name, x, y, z, sx, sy, sz)
 			local p = Instance.new("Part")
 			p.Name, p.Size, p.Transparency = name, Vector3.new(sx, sy, sz), 1
